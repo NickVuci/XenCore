@@ -43,7 +43,8 @@ const violatesCore = (spec: string): boolean => {
     /\/eval(\/|$)/.test(normalized) ||
     /\/convert\/universal(\/|$)/.test(normalized) ||
     /\/convert\/approx(\/|$)/.test(normalized) ||
-    /\/notations(\/|$)/.test(normalized)
+    /\/notations(\/|$)/.test(normalized) ||
+    /\/scales(\/|$)/.test(normalized)
   );
 };
 
