@@ -1,0 +1,543 @@
+/* eslint-env browser */
+
+let api = null;
+
+const statusEl = document.getElementById('loadStatus');
+const guardedButtons = Array.from(document.querySelectorAll('[data-requires-lib]'));
+
+function stringifyValue(value) {
+  if (typeof value === 'bigint') {
+    return `${value.toString()}n`;
+  }
+
+  if (value && typeof value === 'object') {
+    if ('num' in value && 'den' in value && typeof value.num === 'bigint') {
+      return `${value.num.toString()}/${value.den.toString()}`;
+    }
+
+    if (Array.isArray(value)) {
+      return value.map((item) => stringifyValue(item));
+    }
+
+    const result = {};
+    for (const [key, nestedValue] of Object.entries(value)) {
+      result[key] = stringifyValue(nestedValue);
+    }
+    return result;
+  }
+
+  return value;
+}
+
+function print(outEl, payload) {
+  outEl.textContent = JSON.stringify(stringifyValue(payload), null, 2);
+}
+
+function parseRequiredBigInt(raw, label) {
+  const trimmed = raw.trim();
+  if (trimmed.length === 0) {
+    throw new Error(`${label} is required.`);
+  }
+  return BigInt(trimmed);
+}
+
+function parseOptionalBigInt(raw) {
+  const trimmed = raw.trim();
+  if (trimmed.length === 0) {
+    return undefined;
+  }
+  return BigInt(trimmed);
+}
+
+function parseRequiredInteger(raw, label, minValue) {
+  const trimmed = raw.trim();
+  if (!/^-?\d+$/.test(trimmed)) {
+    throw new Error(`${label} must be an integer.`);
+  }
+
+  const parsed = Number(trimmed);
+  if (!Number.isSafeInteger(parsed)) {
+    throw new Error(`${label} must be a safe integer.`);
+  }
+  if (parsed < minValue) {
+    throw new Error(`${label} must be >= ${minValue}.`);
+  }
+
+  return parsed;
+}
+
+function parseRequiredDecimalString(raw, label) {
+  const trimmed = raw.trim();
+  if (!/^[+-]?\d+(?:\.\d+)?$/.test(trimmed)) {
+    throw new Error(`${label} must be a plain decimal string.`);
+  }
+  return trimmed;
+}
+
+function parsePrimeList(raw) {
+  const trimmed = raw.trim();
+  if (trimmed.length === 0) {
+    return [];
+  }
+
+  if (trimmed.includes(',')) {
+    throw new Error('Use period-separated subgroup notation, e.g. 2.3.5');
+  }
+
+  return trimmed
+    .split('.')
+    .map((piece) => piece.trim())
+    .filter((piece) => piece.length > 0)
+    .map((piece) => BigInt(piece));
+}
+
+function parseFractionStrict(raw) {
+  return api.parseFraction(raw);
+}
+
+function describeMonzo(monzo) {
+  return {
+    basisPrimes: monzo.basis.primes.map((p) => p.toString()),
+    exponents: monzo.exponents.map((e) => e.toString()),
+    hash: api.hashMonzo(monzo),
+  };
+}
+
+function loadLibrary() {
+  return import('./xen-tune-core.browser.js');
+}
+
+function setReady(ready) {
+  for (const btn of guardedButtons) {
+    btn.disabled = !ready;
+  }
+}
+
+async function bootstrap() {
+  setReady(false);
+  try {
+    api = await loadLibrary();
+    statusEl.textContent = 'Library loaded from ./xen-tune-core.browser.js';
+    statusEl.classList.remove('error');
+    setReady(true);
+  } catch (error) {
+    statusEl.classList.add('error');
+    statusEl.textContent =
+      'Could not load ./xen-tune-core.browser.js. Run "npm run build:web", then serve the repo root (example: "python -m http.server 8000").';
+  }
+}
+
+function wireInspector() {
+  const typeEl = document.getElementById('inspectorType');
+  const inputEl = document.getElementById('inspectorInput');
+  const outEl = document.getElementById('inspectOut');
+  const buttonEl = document.getElementById('inspectBtn');
+
+  buttonEl.addEventListener('click', () => {
+    try {
+      const notationType = typeEl.value;
+      const raw = inputEl.value;
+
+      if (notationType === 'fraction') {
+        const ratio = parseFractionStrict(raw);
+        const classification = api.classifyJiInterval(ratio);
+        const monzoInfo = describeMonzo(api.toMonzoAutoBasis(ratio).monzo);
+        print(outEl, {
+          mode: 'exact fraction',
+          canonicalRatio: ratio.toFractionString(),
+          classification,
+          monzo: monzoInfo,
+        });
+        return;
+      }
+
+      if (notationType === 'decimal') {
+        const approx = api.parseDecimalRatio(raw);
+        print(outEl, {
+          mode: 'approx container',
+          parsed: approx,
+        });
+        return;
+      }
+
+      const cents = api.parseCents(raw);
+      print(outEl, {
+        mode: 'approx container',
+        parsed: cents,
+      });
+    } catch (error) {
+      outEl.textContent = `Error: ${error instanceof Error ? error.message : String(error)}`;
+    }
+  });
+}
+
+function wireSubgroupCheck() {
+  const ratioEl = document.getElementById('subgroupRatio');
+  const primesEl = document.getElementById('subgroupPrimes');
+  const outEl = document.getElementById('subgroupOut');
+  const buttonEl = document.getElementById('subgroupBtn');
+
+  buttonEl.addEventListener('click', () => {
+    try {
+      const ratio = parseFractionStrict(ratioEl.value);
+      const primes = parsePrimeList(primesEl.value);
+      const basis = api.createPrimeBasis(primes);
+      const result = api.classifyJiIntervalInSubgroup(ratio, basis);
+
+      print(outEl, {
+        ratio: ratio.toFractionString(),
+        subgroup: basis.primes.map((p) => p.toString()),
+        result,
+      });
+    } catch (error) {
+      outEl.textContent = `Error: ${error instanceof Error ? error.message : String(error)}`;
+    }
+  });
+}
+
+function wireGenerator() {
+  const searchNumEl = document.getElementById('genSearchNum');
+  const searchDenEl = document.getElementById('genSearchDen');
+  const maxOddEl = document.getElementById('genMaxOdd');
+  const maxPrimeEl = document.getElementById('genMaxPrime');
+  const subgroupEl = document.getElementById('genSubgroup');
+  const orderEl = document.getElementById('genOrder');
+  const outEl = document.getElementById('generateOut');
+  const buttonEl = document.getElementById('generateBtn');
+
+  buttonEl.addEventListener('click', () => {
+    try {
+      const constraints = {
+        searchMaxNumerator: parseRequiredBigInt(searchNumEl.value, 'searchMaxNumerator'),
+        searchMaxDenominator: parseRequiredBigInt(searchDenEl.value, 'searchMaxDenominator'),
+        order: orderEl.value,
+      };
+
+      const maxOdd = parseOptionalBigInt(maxOddEl.value);
+      if (maxOdd !== undefined) {
+        constraints.maxOddLimit = maxOdd;
+      }
+
+      const maxPrime = parseOptionalBigInt(maxPrimeEl.value);
+      if (maxPrime !== undefined) {
+        constraints.maxPrimeLimit = maxPrime;
+      }
+
+      const subgroupPrimes = parsePrimeList(subgroupEl.value);
+      if (subgroupPrimes.length > 0) {
+        constraints.subgroup = api.createPrimeBasis(subgroupPrimes);
+      }
+
+      const generated = api.generateJiIntervals(constraints);
+      const rows = generated.map((ratio) => ratio.toFractionString());
+
+      print(outEl, {
+        constraints,
+        count: rows.length,
+        intervals: rows,
+      });
+    } catch (error) {
+      outEl.textContent = `Error: ${error instanceof Error ? error.message : String(error)}`;
+    }
+  });
+}
+
+function wireSymbolicPlayground() {
+  const baseEl = document.getElementById('symBase');
+  const exponentEl = document.getElementById('symExponent');
+  const mulRatioEl = document.getElementById('symMulRatio');
+  const edStepsEl = document.getElementById('symEdSteps');
+  const edDivisionsEl = document.getElementById('symEdDivisions');
+  const edPeriodEl = document.getElementById('symEdPeriod');
+  const periodEl = document.getElementById('symPeriod');
+  const shiftEl = document.getElementById('symShift');
+  const compareRepEl = document.getElementById('symCompareRep');
+  const outEl = document.getElementById('symbolicOut');
+  const buttonEl = document.getElementById('symbolicBtn');
+
+  buttonEl.addEventListener('click', () => {
+    try {
+      const factors = [];
+
+      const baseRatio = parseFractionStrict(baseEl.value);
+      const exponent = parseRequiredBigInt(exponentEl.value, 'Exponent');
+      const baseExpr = api.makeRationalExpr(baseRatio);
+      const poweredBase = exponent === 1n ? baseExpr : api.makePowExpr(baseExpr, exponent);
+      factors.push(poweredBase);
+
+      const mulRatioRaw = mulRatioEl.value.trim();
+      if (mulRatioRaw.length > 0) {
+        factors.push(api.makeRationalExpr(parseFractionStrict(mulRatioRaw)));
+      }
+
+      const edStepsRaw = edStepsEl.value.trim();
+      const edDivisionsRaw = edDivisionsEl.value.trim();
+      const edPeriodRaw = edPeriodEl.value.trim();
+      if (edStepsRaw.length > 0 || edDivisionsRaw.length > 0 || edPeriodRaw.length > 0) {
+        const edSteps = parseRequiredBigInt(edStepsRaw, 'ED steps');
+        const edDivisions = parseRequiredBigInt(edDivisionsRaw, 'ED divisions');
+        const edPeriod = parseFractionStrict(edPeriodRaw);
+        factors.push(api.makeEdStepExpr(edSteps, edDivisions, edPeriod));
+      }
+
+      const expr = factors.length === 1 ? factors[0] : api.makeMulExpr(factors);
+      const canonicalExpr = api.canonicalizeIntervalExpr(expr);
+      const exprKey = api.intervalExprStructuralKey(canonicalExpr);
+      const exprHash = api.stableHashIntervalExpr(canonicalExpr);
+
+      const periodExpr = api.makeRationalExpr(parseFractionStrict(periodEl.value));
+      const shift = parseRequiredBigInt(shiftEl.value, 'Shift amount');
+      const shifted = api.applyPeriodShift(canonicalExpr, periodExpr, shift);
+
+      const classA = api.createSymbolicPeriodClass(periodExpr, canonicalExpr, shift);
+
+      const compareRepRaw = compareRepEl.value.trim();
+      let periodClassComparison = null;
+      if (compareRepRaw.length > 0) {
+        const compareRepExpr = api.makeRationalExpr(parseFractionStrict(compareRepRaw));
+        const classB = api.createSymbolicPeriodClass(periodExpr, compareRepExpr, shift);
+        periodClassComparison = {
+          representativeA: api.intervalExprStructuralKey(classA.representative),
+          representativeB: api.intervalExprStructuralKey(classB.representative),
+          ordering: api.compareSymbolicPeriodClass(classA, classB),
+        };
+      }
+
+      const reversedExpr =
+        factors.length > 1 ? api.makeMulExpr([...factors].reverse()) : canonicalExpr;
+
+      print(outEl, {
+        expressionKey: exprKey,
+        expressionHash: exprHash,
+        canonicalExpression: canonicalExpr,
+        shiftedExpressionKey: api.intervalExprStructuralKey(shifted),
+        equalsReversedMultiply: api.equalIntervalExpr(canonicalExpr, reversedExpr),
+        periodClassComparison,
+      });
+    } catch (error) {
+      outEl.textContent = `Error: ${error instanceof Error ? error.message : String(error)}`;
+    }
+  });
+}
+
+function wirePhase4Lab() {
+  const presetEl = document.getElementById('p4Preset');
+  const modeEl = document.getElementById('p4InputMode');
+  const fractionEl = document.getElementById('p4Fraction');
+  const stepsEl = document.getElementById('p4Steps');
+  const divisionsEl = document.getElementById('p4Divisions');
+  const periodEl = document.getElementById('p4Period');
+
+  const precisionKindEl = document.getElementById('p4PrecisionKind');
+  const precisionValueEl = document.getElementById('p4PrecisionValue');
+  const roundingEl = document.getElementById('p4Rounding');
+
+  const fitDivisionsEl = document.getElementById('p4FitDivisions');
+  const fitPeriodEl = document.getElementById('p4FitPeriod');
+  const maxDenEl = document.getElementById('p4MaxDen');
+  const maxNumEl = document.getElementById('p4MaxNum');
+  const tolKindEl = document.getElementById('p4TolKind');
+  const tolValueEl = document.getElementById('p4TolValue');
+
+  const outEl = document.getElementById('phase4Out');
+  const buttonEl = document.getElementById('phase4Btn');
+
+  const presetMap = {
+    custom: null,
+    fraction_3_2: {
+      mode: 'fraction',
+      fraction: '3/2',
+      steps: '7',
+      divisions: '12',
+      period: '2/1',
+      precisionKind: 'fixed',
+      precisionValue: '6',
+      rounding: 'halfEven',
+      fitDivisions: '12',
+      fitPeriod: '2/1',
+      maxDen: '64',
+      maxNum: '',
+      tolKind: 'abs',
+      tolValue: '0.001',
+    },
+    ed_7_12_2_1: {
+      mode: 'edStep',
+      fraction: '3/2',
+      steps: '7',
+      divisions: '12',
+      period: '2/1',
+      precisionKind: 'fixed',
+      precisionValue: '6',
+      rounding: 'halfEven',
+      fitDivisions: '12',
+      fitPeriod: '2/1',
+      maxDen: '64',
+      maxNum: '',
+      tolKind: 'abs',
+      tolValue: '0.002',
+    },
+    ed_1_2_9_4: {
+      mode: 'edStep',
+      fraction: '3/2',
+      steps: '1',
+      divisions: '2',
+      period: '9/4',
+      precisionKind: 'fixed',
+      precisionValue: '8',
+      rounding: 'halfEven',
+      fitDivisions: '12',
+      fitPeriod: '2/1',
+      maxDen: '64',
+      maxNum: '',
+      tolKind: 'abs',
+      tolValue: '0.0001',
+    },
+  };
+
+  function syncModeInputs() {
+    const isFraction = modeEl.value === 'fraction';
+    fractionEl.disabled = !isFraction;
+    stepsEl.disabled = isFraction;
+    divisionsEl.disabled = isFraction;
+    periodEl.disabled = isFraction;
+  }
+
+  function applyPreset() {
+    const preset = presetMap[presetEl.value];
+    if (preset === null || preset === undefined) {
+      syncModeInputs();
+      return;
+    }
+
+    modeEl.value = preset.mode;
+    fractionEl.value = preset.fraction;
+    stepsEl.value = preset.steps;
+    divisionsEl.value = preset.divisions;
+    periodEl.value = preset.period;
+    precisionKindEl.value = preset.precisionKind;
+    precisionValueEl.value = preset.precisionValue;
+    roundingEl.value = preset.rounding;
+    fitDivisionsEl.value = preset.fitDivisions;
+    fitPeriodEl.value = preset.fitPeriod;
+    maxDenEl.value = preset.maxDen;
+    maxNumEl.value = preset.maxNum;
+    tolKindEl.value = preset.tolKind;
+    tolValueEl.value = preset.tolValue;
+    syncModeInputs();
+  }
+
+  presetEl.addEventListener('change', applyPreset);
+  modeEl.addEventListener('change', syncModeInputs);
+  syncModeInputs();
+
+  buttonEl.addEventListener('click', () => {
+    try {
+      let expr;
+      if (modeEl.value === 'fraction') {
+        expr = api.makeRationalExpr(parseFractionStrict(fractionEl.value));
+      } else {
+        expr = api.makeEdStepExpr(
+          parseRequiredBigInt(stepsEl.value, 'ED steps'),
+          parseRequiredBigInt(divisionsEl.value, 'ED divisions'),
+          parseFractionStrict(periodEl.value),
+        );
+      }
+
+      const precisionKind = precisionKindEl.value;
+      const precisionValue = parseRequiredInteger(
+        precisionValueEl.value,
+        'Precision value',
+        precisionKind === 'fixed' ? 0 : 1,
+      );
+
+      const format =
+        precisionKind === 'fixed'
+          ? {
+              precision: { kind: 'fixed', decimals: precisionValue },
+              rounding: roundingEl.value,
+            }
+          : {
+              precision: { kind: 'sig', digits: precisionValue },
+              rounding: roundingEl.value,
+            };
+
+      const exactlyEvaluable = api.isIntervalExprExactlyEvaluable(expr);
+      let exactResult = {
+        exactlyEvaluable,
+      };
+
+      if (exactlyEvaluable) {
+        const exactRatio = api.evaluateIntervalExprExactly(expr);
+        const monzoAuto = api.toMonzoAutoBasis(exactRatio);
+        const roundTrip = api.fromMonzoInBasis(monzoAuto.monzo);
+        exactResult = {
+          exactlyEvaluable,
+          exactRatio: exactRatio.toFractionString(),
+          monzoAutoBasis: monzoAuto.basis.primes.map((p) => p.toString()),
+          monzoExponents: monzoAuto.monzo.exponents.map((e) => e.toString()),
+          roundTripRatio: roundTrip.toFractionString(),
+        };
+      }
+
+      const decimal = api.evaluateToDecimalRatio(expr, format);
+      const cents = api.evaluateToCents(expr, format);
+
+      const nearestEd = api.fitNearestEdStep(expr, {
+        divisions: parseRequiredBigInt(fitDivisionsEl.value, 'Nearest-ED divisions'),
+        period: parseFractionStrict(fitPeriodEl.value),
+        format,
+      });
+
+      const rationalConstraints = {
+        maxDenominator: parseRequiredBigInt(maxDenEl.value, 'Rational fit maxDenominator'),
+      };
+      const maxNumerator = parseOptionalBigInt(maxNumEl.value);
+      if (maxNumerator !== undefined) {
+        rationalConstraints.maxNumerator = maxNumerator;
+      }
+
+      const rationalFit = api.fitRationalApproximation(decimal, rationalConstraints, format);
+      const rationalFitDecimal = api.evaluateToDecimalRatio(rationalFit.candidate, format);
+
+      const tolerance = {
+        kind: tolKindEl.value,
+        value: parseRequiredDecimalString(tolValueEl.value, 'Tolerance'),
+      };
+
+      const compareToEdFit = api.compareApproxRatios(decimal, nearestEd.fittedRatio, {
+        tolerance,
+      });
+      const compareToRationalFit = api.compareApproxRatios(decimal, rationalFitDecimal, {
+        tolerance,
+      });
+
+      print(outEl, {
+        expression: expr,
+        exact: exactResult,
+        universal: {
+          decimalRatio: decimal,
+          cents,
+        },
+        approximation: {
+          nearestEd,
+          rationalFit,
+          rationalFitDecimal,
+        },
+        comparisons: {
+          tolerance,
+          decimalVsEdFit: compareToEdFit,
+          decimalVsRationalFit: compareToRationalFit,
+        },
+      });
+    } catch (error) {
+      outEl.textContent = `Error: ${error instanceof Error ? error.message : String(error)}`;
+    }
+  });
+}
+
+wireInspector();
+wireSubgroupCheck();
+wireGenerator();
+wireSymbolicPlayground();
+wirePhase4Lab();
+bootstrap();

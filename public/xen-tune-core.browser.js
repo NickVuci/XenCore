@@ -1,0 +1,1721 @@
+// src/core/errors.ts
+var InvariantViolationError = class extends Error {
+  constructor(message) {
+    super(message);
+    this.name = "InvariantViolationError";
+  }
+};
+var NonExactOperationError = class extends Error {
+  constructor(message) {
+    super(message);
+    this.name = "NonExactOperationError";
+  }
+};
+
+// src/core/bigint.ts
+var abs = (a) => {
+  return a < 0n ? -a : a;
+};
+var gcd = (a, b) => {
+  let x = abs(a);
+  let y = abs(b);
+  while (y !== 0n) {
+    const remainder = x % y;
+    x = y;
+    y = remainder;
+  }
+  return x;
+};
+var normalizeSign = (num, den) => {
+  if (den < 0n) {
+    return { num: -num, den: -den };
+  }
+  return { num, den };
+};
+
+// src/core/bigRational.ts
+var BigRational = class _BigRational {
+  constructor(num, den) {
+    this._num = num;
+    this._den = den;
+  }
+  static from(num, den = 1n) {
+    if (den === 0n) {
+      throw new InvariantViolationError("Denominator must not be zero.");
+    }
+    const signed = normalizeSign(num, den);
+    if (signed.num === 0n) {
+      return new _BigRational(0n, 1n);
+    }
+    const divisor = gcd(abs(signed.num), signed.den);
+    return new _BigRational(signed.num / divisor, signed.den / divisor);
+  }
+  static fromInt(value) {
+    if (typeof value === "number") {
+      if (!Number.isSafeInteger(value)) {
+        throw new NonExactOperationError("Number input must be a safe integer.");
+      }
+      return _BigRational.from(BigInt(value));
+    }
+    return _BigRational.from(value);
+  }
+  get num() {
+    return this._num;
+  }
+  get den() {
+    return this._den;
+  }
+  add(other) {
+    return _BigRational.from(
+      this._num * other._den + other._num * this._den,
+      this._den * other._den
+    );
+  }
+  sub(other) {
+    return _BigRational.from(
+      this._num * other._den - other._num * this._den,
+      this._den * other._den
+    );
+  }
+  mul(other) {
+    const g1 = gcd(abs(this._num), other._den);
+    const g2 = gcd(abs(other._num), this._den);
+    const leftNum = this._num / g1;
+    const rightDen = other._den / g1;
+    const rightNum = other._num / g2;
+    const leftDen = this._den / g2;
+    return _BigRational.from(leftNum * rightNum, leftDen * rightDen);
+  }
+  div(other) {
+    if (other._num === 0n) {
+      throw new InvariantViolationError("Division by zero.");
+    }
+    const g1 = gcd(abs(this._num), abs(other._num));
+    const g2 = gcd(this._den, other._den);
+    const leftNum = this._num / g1;
+    const rightNum = other._num / g1;
+    const leftDen = this._den / g2;
+    const rightDen = other._den / g2;
+    return _BigRational.from(leftNum * rightDen, leftDen * rightNum);
+  }
+  neg() {
+    return new _BigRational(-this._num, this._den);
+  }
+  inv() {
+    if (this._num === 0n) {
+      throw new InvariantViolationError("Cannot invert zero.");
+    }
+    return _BigRational.from(this._den, this._num);
+  }
+  abs() {
+    if (this._num >= 0n) {
+      return this;
+    }
+    return new _BigRational(-this._num, this._den);
+  }
+  cmp(other) {
+    const left = this._num * other._den;
+    const right = other._num * this._den;
+    if (left < right) {
+      return -1;
+    }
+    if (left > right) {
+      return 1;
+    }
+    return 0;
+  }
+  eq(other) {
+    return this.cmp(other) === 0;
+  }
+  toFractionString() {
+    return `${this._num}/${this._den}`;
+  }
+  toString() {
+    return this.toFractionString();
+  }
+};
+
+// src/core/types.ts
+function isPositiveRational(value) {
+  return value.num > 0n;
+}
+function isNonUnisonPeriod(value) {
+  return value.num !== value.den;
+}
+function makeRationalExpr(value) {
+  if (!isPositiveRational(value)) {
+    throw new InvariantViolationError(
+      "Symbolic rational interval expressions must be strictly positive."
+    );
+  }
+  return {
+    kind: "rational",
+    value
+  };
+}
+function makeEdStepExpr(steps, divisions, period) {
+  if (divisions < 1n) {
+    throw new InvariantViolationError(
+      "ED-step symbolic expressions require divisions >= 1."
+    );
+  }
+  if (!isPositiveRational(period)) {
+    throw new InvariantViolationError(
+      "ED-step symbolic expressions require a strictly positive period."
+    );
+  }
+  if (!isNonUnisonPeriod(period)) {
+    throw new InvariantViolationError(
+      "ED-step symbolic expressions require a non-unison period (not 1/1)."
+    );
+  }
+  return {
+    kind: "edStep",
+    steps,
+    divisions,
+    period
+  };
+}
+function makeMulExpr(factors) {
+  if (factors.length < 1) {
+    throw new InvariantViolationError(
+      "Multiplicative symbolic expressions require at least one factor."
+    );
+  }
+  return {
+    kind: "mul",
+    factors: [...factors]
+  };
+}
+function makePowExpr(base, exponent) {
+  if (exponent === 0n) {
+    throw new InvariantViolationError(
+      "Power symbolic expressions require a non-zero exponent."
+    );
+  }
+  return {
+    kind: "pow",
+    base,
+    exponent
+  };
+}
+function isIntervalExpr(value) {
+  if (typeof value !== "object" || value === null) {
+    return false;
+  }
+  const raw = value;
+  if (typeof raw.kind !== "string") {
+    return false;
+  }
+  if (raw.kind === "rational") {
+    const rationalValue = value.value;
+    return rationalValue instanceof BigRational && isPositiveRational(rationalValue);
+  }
+  if (raw.kind === "edStep") {
+    const candidate = value;
+    return typeof candidate.steps === "bigint" && typeof candidate.divisions === "bigint" && candidate.divisions >= 1n && candidate.period instanceof BigRational && isPositiveRational(candidate.period) && isNonUnisonPeriod(candidate.period);
+  }
+  if (raw.kind === "mul") {
+    const candidate = value;
+    if (!Array.isArray(candidate.factors) || candidate.factors.length < 1) {
+      return false;
+    }
+    return candidate.factors.every((factor) => isIntervalExpr(factor));
+  }
+  if (raw.kind === "pow") {
+    const candidate = value;
+    return typeof candidate.exponent === "bigint" && candidate.exponent !== 0n && isIntervalExpr(candidate.base);
+  }
+  return false;
+}
+
+// src/core/equality.ts
+function structuralKeyFromCanonical(expr) {
+  if (expr.kind === "rational") {
+    return `r(${expr.value.num.toString()}/${expr.value.den.toString()})`;
+  }
+  if (expr.kind === "edStep") {
+    return `e(${expr.steps.toString()}/${expr.divisions.toString()}@${expr.period.num.toString()}/${expr.period.den.toString()})`;
+  }
+  if (expr.kind === "pow") {
+    return `p(${structuralKeyFromCanonical(expr.base)}^${expr.exponent.toString()})`;
+  }
+  return `m(${expr.factors.map((factor) => structuralKeyFromCanonical(factor)).join("*")})`;
+}
+function compareLexicographic(a, b) {
+  if (a < b) {
+    return -1;
+  }
+  if (a > b) {
+    return 1;
+  }
+  return 0;
+}
+function canonicalizeMulFactors(factors) {
+  const flattened = [];
+  for (const factor of factors) {
+    const canonicalFactor = canonicalizeIntervalExpr(factor);
+    if (canonicalFactor.kind === "mul") {
+      flattened.push(...canonicalFactor.factors);
+      continue;
+    }
+    flattened.push(canonicalFactor);
+  }
+  const sorted = [...flattened].sort(
+    (left, right) => compareLexicographic(
+      structuralKeyFromCanonical(left),
+      structuralKeyFromCanonical(right)
+    )
+  );
+  if (sorted.length === 1) {
+    const single = sorted[0];
+    if (single === void 0) {
+      throw new InvariantViolationError(
+        "Canonicalization failed to preserve multiplicative factor."
+      );
+    }
+    return single;
+  }
+  return makeMulExpr(sorted);
+}
+function canonicalizePow(base, exponent) {
+  let currentBase = canonicalizeIntervalExpr(base);
+  let currentExponent = exponent;
+  while (currentBase.kind === "pow") {
+    currentExponent *= currentBase.exponent;
+    currentBase = currentBase.base;
+  }
+  return makePowExpr(currentBase, currentExponent);
+}
+function canonicalizeIntervalExpr(expr) {
+  if (expr.kind === "rational") {
+    return makeRationalExpr(expr.value);
+  }
+  if (expr.kind === "edStep") {
+    return makeEdStepExpr(expr.steps, expr.divisions, expr.period);
+  }
+  if (expr.kind === "mul") {
+    return canonicalizeMulFactors(expr.factors);
+  }
+  return canonicalizePow(expr.base, expr.exponent);
+}
+function intervalExprStructuralKey(expr) {
+  const canonical = canonicalizeIntervalExpr(expr);
+  return structuralKeyFromCanonical(canonical);
+}
+function equalIntervalExpr(a, b) {
+  return intervalExprStructuralKey(a) === intervalExprStructuralKey(b);
+}
+function compareIntervalExprStructural(a, b) {
+  return compareLexicographic(
+    intervalExprStructuralKey(a),
+    intervalExprStructuralKey(b)
+  );
+}
+
+// src/core/hash.ts
+var FNV64_OFFSET_BASIS = 0xcbf29ce484222325n;
+var FNV64_PRIME = 0x100000001b3n;
+var U64_MASK = 0xffffffffffffffffn;
+function fnv1a64(input) {
+  const bytes = new TextEncoder().encode(input);
+  let hash = FNV64_OFFSET_BASIS;
+  for (const byte of bytes) {
+    hash ^= BigInt(byte);
+    hash = hash * FNV64_PRIME & U64_MASK;
+  }
+  return hash;
+}
+function stableHashString(input) {
+  return fnv1a64(input).toString(16).padStart(16, "0");
+}
+function stableHashMonzoShape(basisPrimes, exponents) {
+  if (basisPrimes.length !== exponents.length) {
+    throw new InvariantViolationError(
+      "Monzo hash requires basis and exponent vectors of equal length."
+    );
+  }
+  const canonicalParts = [];
+  for (let i = 0; i < basisPrimes.length; i += 1) {
+    const prime = basisPrimes[i];
+    const exponent = exponents[i];
+    if (prime === void 0 || exponent === void 0) {
+      throw new InvariantViolationError(
+        "Monzo hash encountered undefined basis or exponent entries."
+      );
+    }
+    canonicalParts.push(`${prime.toString()}:${exponent.toString()}`);
+  }
+  return stableHashString(`monzo|${canonicalParts.join("|")}`);
+}
+function stableHashIntervalExpr(expr) {
+  return stableHashString(`expr|${intervalExprStructuralKey(expr)}`);
+}
+
+// src/core/intervalSet.ts
+function intervalStructuralKey(interval) {
+  if (interval.num <= 0n) {
+    throw new InvariantViolationError(
+      "Exact interval sets are defined only for strictly positive intervals."
+    );
+  }
+  return `${interval.num.toString()}/${interval.den.toString()}`;
+}
+function compareStructural(a, b) {
+  if (a.num < b.num) {
+    return -1;
+  }
+  if (a.num > b.num) {
+    return 1;
+  }
+  if (a.den < b.den) {
+    return -1;
+  }
+  if (a.den > b.den) {
+    return 1;
+  }
+  return 0;
+}
+function compareNumeric(a, b) {
+  return a.cmp(b);
+}
+function canonicalizeExactIntervalSet(intervals, order = "structural") {
+  const dedup = /* @__PURE__ */ new Map();
+  for (const interval of intervals) {
+    if (interval.num <= 0n) {
+      throw new InvariantViolationError(
+        "Exact interval sets are defined only for strictly positive intervals."
+      );
+    }
+    const canonical = BigRational.from(interval.num, interval.den);
+    const key = intervalStructuralKey(canonical);
+    if (!dedup.has(key)) {
+      dedup.set(key, canonical);
+    }
+  }
+  const normalized = [...dedup.values()];
+  normalized.sort((a, b) => {
+    if (order === "numeric") {
+      return compareNumeric(a, b);
+    }
+    return compareStructural(a, b);
+  });
+  return normalized;
+}
+
+// src/convert/exact/edstep.ts
+function absBigInt(value) {
+  return value < 0n ? -value : value;
+}
+function powBigInt(base, exponent) {
+  let result = 1n;
+  let currentBase = base;
+  let currentExponent = exponent;
+  while (currentExponent > 0n) {
+    if (currentExponent % 2n === 1n) {
+      result *= currentBase;
+    }
+    currentBase *= currentBase;
+    currentExponent /= 2n;
+  }
+  return result;
+}
+function powRationalInteger(base, exponent) {
+  if (exponent === 0n) {
+    return BigRational.from(1n, 1n);
+  }
+  let currentExponent = absBigInt(exponent);
+  let currentBase = base;
+  let result = BigRational.from(1n, 1n);
+  while (currentExponent > 0n) {
+    if (currentExponent % 2n === 1n) {
+      result = result.mul(currentBase);
+    }
+    currentBase = currentBase.mul(currentBase);
+    currentExponent /= 2n;
+  }
+  return exponent > 0n ? result : result.inv();
+}
+function integerNthRootExact(value, degree) {
+  if (degree <= 0n) {
+    throw new InvariantViolationError("Root degree must be >= 1.");
+  }
+  if (value < 1n) {
+    throw new InvariantViolationError("Root input must be >= 1.");
+  }
+  if (value === 1n || degree === 1n) {
+    return value;
+  }
+  let low = 1n;
+  let high = value;
+  while (low <= high) {
+    const mid = (low + high) / 2n;
+    const powered = powBigInt(mid, degree);
+    if (powered === value) {
+      return mid;
+    }
+    if (powered < value) {
+      low = mid + 1n;
+    } else {
+      high = mid - 1n;
+    }
+  }
+  return null;
+}
+function isEdStepExactlyConvertible(edStep) {
+  try {
+    edStepToRationalExact(edStep);
+    return true;
+  } catch (error) {
+    if (error instanceof NonExactOperationError || error instanceof InvariantViolationError) {
+      return false;
+    }
+    throw error;
+  }
+}
+function edStepToRationalExact(edStep) {
+  if (edStep.divisions < 1n) {
+    throw new InvariantViolationError("ED-step conversion requires divisions >= 1.");
+  }
+  if (edStep.period.num <= 0n) {
+    throw new InvariantViolationError("ED-step conversion requires a strictly positive period.");
+  }
+  const common = gcd(absBigInt(edStep.steps), edStep.divisions);
+  const reducedSteps = edStep.steps / common;
+  const reducedDivisions = edStep.divisions / common;
+  if (reducedDivisions === 1n) {
+    return powRationalInteger(edStep.period, reducedSteps);
+  }
+  const rootNum = integerNthRootExact(edStep.period.num, reducedDivisions);
+  const rootDen = integerNthRootExact(edStep.period.den, reducedDivisions);
+  if (rootNum === null || rootDen === null) {
+    throw new NonExactOperationError(
+      "ED-step expression is not exactly representable as a rational interval."
+    );
+  }
+  const root = BigRational.from(rootNum, rootDen);
+  return powRationalInteger(root, reducedSteps);
+}
+
+// src/convert/exact/predicates.ts
+function absBigInt2(value) {
+  return value < 0n ? -value : value;
+}
+function powRationalInteger2(base, exponent) {
+  if (exponent === 0n) {
+    return BigRational.from(1n, 1n);
+  }
+  let currentExponent = absBigInt2(exponent);
+  let currentBase = base;
+  let result = BigRational.from(1n, 1n);
+  while (currentExponent > 0n) {
+    if (currentExponent % 2n === 1n) {
+      result = result.mul(currentBase);
+    }
+    currentBase = currentBase.mul(currentBase);
+    currentExponent /= 2n;
+  }
+  return exponent > 0n ? result : result.inv();
+}
+function evaluateIntervalExprExactly(expr) {
+  if (expr.kind === "rational") {
+    return expr.value;
+  }
+  if (expr.kind === "edStep") {
+    return edStepToRationalExact(expr);
+  }
+  if (expr.kind === "mul") {
+    if (expr.factors.length < 1) {
+      throw new InvariantViolationError(
+        "Exact interval evaluation requires at least one multiplicative factor."
+      );
+    }
+    let result = BigRational.from(1n, 1n);
+    for (const factor of expr.factors) {
+      result = result.mul(evaluateIntervalExprExactly(factor));
+    }
+    return result;
+  }
+  if (expr.exponent === 0n) {
+    throw new InvariantViolationError(
+      "Exact interval evaluation rejects zero-power symbolic expressions."
+    );
+  }
+  return powRationalInteger2(evaluateIntervalExprExactly(expr.base), expr.exponent);
+}
+function isIntervalExprExactlyEvaluable(expr) {
+  try {
+    evaluateIntervalExprExactly(expr);
+    return true;
+  } catch (error) {
+    if (error instanceof NonExactOperationError || error instanceof InvariantViolationError) {
+      return false;
+    }
+    throw error;
+  }
+}
+
+// src/eval/evaluator.ts
+function absNumber(value) {
+  return value < 0 ? -value : value;
+}
+function assertFinitePositive(value, label) {
+  if (!Number.isFinite(value) || value <= 0) {
+    throw new InvariantViolationError(`${label} must be a finite number > 0.`);
+  }
+}
+function normalizeNegativeZero(input) {
+  return /^-0(?:\.0+)?$/.test(input) ? input.slice(1) : input;
+}
+function parseIntegerField(value, min, label) {
+  if (!Number.isInteger(value) || value < min) {
+    throw new InvariantViolationError(`${label} must be an integer >= ${min.toString()}.`);
+  }
+}
+function roundToIntegerWithMode(value, mode) {
+  const epsilon = 1e-12;
+  if (mode === "floor") {
+    return Math.floor(value);
+  }
+  if (mode === "ceil") {
+    return Math.ceil(value);
+  }
+  if (mode === "trunc") {
+    return value < 0 ? Math.ceil(value) : Math.floor(value);
+  }
+  if (mode === "halfUp") {
+    return value >= 0 ? Math.floor(value + 0.5) : Math.ceil(value - 0.5);
+  }
+  const base = Math.floor(value);
+  const fraction = value - base;
+  if (fraction < 0.5 - epsilon) {
+    return base;
+  }
+  if (fraction > 0.5 + epsilon) {
+    return base + 1;
+  }
+  return base % 2 === 0 ? base : base + 1;
+}
+function formatFixed(value, decimals, rounding) {
+  const scale = 10 ** decimals;
+  if (!Number.isFinite(scale) || scale <= 0) {
+    throw new InvariantViolationError("Precision scale overflow during fixed rounding.");
+  }
+  const roundedInteger = roundToIntegerWithMode(value * scale, rounding);
+  const rounded = roundedInteger / scale;
+  return normalizeNegativeZero(rounded.toFixed(decimals));
+}
+function formatSignificant(value, digits, rounding) {
+  if (value === 0) {
+    return "0";
+  }
+  const magnitude = Math.floor(Math.log10(absNumber(value)));
+  const decimals = digits - magnitude - 1;
+  if (decimals >= 0) {
+    return formatFixed(value, decimals, rounding);
+  }
+  const coarseScale = 10 ** -decimals;
+  if (!Number.isFinite(coarseScale) || coarseScale <= 0) {
+    throw new InvariantViolationError("Precision scale overflow during significant rounding.");
+  }
+  const roundedInteger = roundToIntegerWithMode(value / coarseScale, rounding);
+  const rounded = roundedInteger * coarseScale;
+  return normalizeNegativeZero(rounded.toFixed(0));
+}
+function validateUniversalFormatOptions(options) {
+  if (options.precision.kind === "fixed") {
+    parseIntegerField(options.precision.decimals, 0, "Fixed precision decimals");
+    return;
+  }
+  parseIntegerField(options.precision.digits, 1, "Significant precision digits");
+}
+function ratioToApproxNumber(value) {
+  const numerator = Number(value.num);
+  const denominator = Number(value.den);
+  const numeric = numerator / denominator;
+  assertFinitePositive(numeric, "Ratio value");
+  return numeric;
+}
+function evaluateIntervalExprApproximately(expr) {
+  if (expr.kind === "rational") {
+    return ratioToApproxNumber(expr.value);
+  }
+  if (expr.kind === "edStep") {
+    const period = ratioToApproxNumber(expr.period);
+    const exponent2 = Number(expr.steps) / Number(expr.divisions);
+    const value2 = Math.pow(period, exponent2);
+    assertFinitePositive(value2, "ED-step evaluation");
+    return value2;
+  }
+  if (expr.kind === "mul") {
+    let result = 1;
+    for (const factor of expr.factors) {
+      result *= evaluateIntervalExprApproximately(factor);
+    }
+    assertFinitePositive(result, "Multiplicative interval evaluation");
+    return result;
+  }
+  const base = evaluateIntervalExprApproximately(expr.base);
+  const exponent = Number(expr.exponent);
+  const value = Math.pow(base, exponent);
+  assertFinitePositive(value, "Power interval evaluation");
+  return value;
+}
+function evaluateIntervalExprExactlyOrThrow(expr) {
+  return evaluateIntervalExprExactly(expr);
+}
+function formatApproxNumber(value, options) {
+  if (!Number.isFinite(value)) {
+    throw new InvariantViolationError("Approximate formatting requires a finite value.");
+  }
+  validateUniversalFormatOptions(options);
+  if (options.precision.kind === "fixed") {
+    return formatFixed(value, options.precision.decimals, options.rounding);
+  }
+  return formatSignificant(value, options.precision.digits, options.rounding);
+}
+
+// src/basis/primes.ts
+function isPrimeBigInt(n) {
+  if (n < 2n) {
+    return false;
+  }
+  if (n === 2n) {
+    return true;
+  }
+  if (n % 2n === 0n) {
+    return false;
+  }
+  for (let divisor = 3n; divisor * divisor <= n; divisor += 2n) {
+    if (n % divisor === 0n) {
+      return false;
+    }
+  }
+  return true;
+}
+function primesUpTo(limit) {
+  if (limit < 2n) {
+    return [];
+  }
+  const primes = [];
+  for (let candidate = 2n; candidate <= limit; candidate += 1n) {
+    if (isPrimeBigInt(candidate)) {
+      primes.push(candidate);
+    }
+  }
+  return primes;
+}
+function nextPrimeAfter(n) {
+  if (n < 1n) {
+    return 2n;
+  }
+  let candidate = n + 1n;
+  if (candidate % 2n === 0n) {
+    if (candidate === 2n) {
+      return 2n;
+    }
+    candidate += 1n;
+  }
+  while (!isPrimeBigInt(candidate)) {
+    candidate += 2n;
+  }
+  return candidate;
+}
+
+// src/basis/basis.ts
+function createPrimeBasis(primes) {
+  for (let i = 0; i < primes.length; i += 1) {
+    const prime = primes[i];
+    if (prime === void 0) {
+      throw new InvariantViolationError("Prime basis contains an undefined entry.");
+    }
+    if (!isPrimeBigInt(prime)) {
+      throw new InvariantViolationError(
+        `Prime basis entries must be prime integers >= 2; got ${prime.toString()}.`
+      );
+    }
+    if (i > 0) {
+      const previous = primes[i - 1];
+      if (previous === void 0) {
+        throw new InvariantViolationError("Prime basis contains an undefined entry.");
+      }
+      if (prime <= previous) {
+        throw new InvariantViolationError(
+          "Prime basis must be strictly ascending with unique entries."
+        );
+      }
+    }
+  }
+  return { primes: [...primes] };
+}
+function hasPrimeInBasis(basis, prime) {
+  return indexOfPrimeInBasis(basis, prime) >= 0;
+}
+function indexOfPrimeInBasis(basis, prime) {
+  let low = 0;
+  let high = basis.primes.length - 1;
+  while (low <= high) {
+    const mid = Math.floor((low + high) / 2);
+    const candidate = basis.primes[mid];
+    if (candidate === void 0) {
+      throw new InvariantViolationError("Prime basis lookup encountered undefined entry.");
+    }
+    if (candidate === prime) {
+      return mid;
+    }
+    if (candidate < prime) {
+      low = mid + 1;
+    } else {
+      high = mid - 1;
+    }
+  }
+  return -1;
+}
+function extendPrimeBasis(basis, extraPrimes) {
+  if (extraPrimes.length === 0) {
+    return createPrimeBasis(basis.primes);
+  }
+  const merged = [...basis.primes];
+  for (const prime of extraPrimes) {
+    if (!isPrimeBigInt(prime)) {
+      throw new InvariantViolationError(
+        `Only prime values can extend a basis; got ${prime.toString()}.`
+      );
+    }
+    if (!merged.includes(prime)) {
+      merged.push(prime);
+    }
+  }
+  merged.sort((a, b) => a < b ? -1 : a > b ? 1 : 0);
+  return createPrimeBasis(merged);
+}
+
+// src/basis/factor.ts
+function factorInteger(n) {
+  if (n <= 0n) {
+    throw new InvariantViolationError(
+      "Factorization input must be a strictly positive integer."
+    );
+  }
+  if (n === 1n) {
+    return {
+      input: 1n,
+      factors: []
+    };
+  }
+  const factors = [];
+  let remainder = n;
+  let exponentOfTwo = 0n;
+  while (remainder % 2n === 0n) {
+    exponentOfTwo += 1n;
+    remainder /= 2n;
+  }
+  if (exponentOfTwo > 0n) {
+    factors.push({ prime: 2n, exponent: exponentOfTwo });
+  }
+  for (let divisor = 3n; divisor * divisor <= remainder; divisor += 2n) {
+    let exponent = 0n;
+    while (remainder % divisor === 0n) {
+      exponent += 1n;
+      remainder /= divisor;
+    }
+    if (exponent > 0n) {
+      factors.push({ prime: divisor, exponent });
+    }
+  }
+  if (remainder > 1n) {
+    factors.push({ prime: remainder, exponent: 1n });
+  }
+  return {
+    input: n,
+    factors
+  };
+}
+
+// src/ji/types.ts
+function createMonzo(basis, exponents) {
+  if (basis.primes.length !== exponents.length) {
+    throw new InvariantViolationError(
+      "Monzo exponent vector length must match basis length."
+    );
+  }
+  return {
+    basis: createPrimeBasis(basis.primes),
+    exponents: [...exponents]
+  };
+}
+function toSparseMonzo(monzo) {
+  const sparse = [];
+  for (let i = 0; i < monzo.exponents.length; i += 1) {
+    const exponent = monzo.exponents[i];
+    if (exponent === void 0) {
+      throw new InvariantViolationError(
+        "Monzo exponent vector contains an undefined entry."
+      );
+    }
+    if (exponent !== 0n) {
+      const prime = monzo.basis.primes[i];
+      if (prime === void 0) {
+        throw new InvariantViolationError("Monzo basis contains an undefined entry.");
+      }
+      sparse.push({
+        prime,
+        exponent
+      });
+    }
+  }
+  return sparse;
+}
+function fromSparseMonzo(basis, entries) {
+  createPrimeBasis(basis.primes);
+  const exponents = new Array(basis.primes.length).fill(0n);
+  for (const entry of entries) {
+    if (!hasPrimeInBasis(basis, entry.prime)) {
+      throw new InvariantViolationError(
+        `Sparse monzo contains prime outside basis: ${entry.prime.toString()}.`
+      );
+    }
+    const index = indexOfPrimeInBasis(basis, entry.prime);
+    if (index < 0) {
+      throw new InvariantViolationError("Sparse monzo basis lookup failed.");
+    }
+    if (exponents[index] !== 0n) {
+      throw new InvariantViolationError(
+        `Sparse monzo contains duplicate prime entry: ${entry.prime.toString()}.`
+      );
+    }
+    exponents[index] = entry.exponent;
+  }
+  return createMonzo(basis, exponents);
+}
+function hashMonzo(monzo) {
+  return stableHashMonzoShape(monzo.basis.primes, monzo.exponents);
+}
+
+// src/convert/exact/rational.ts
+function factorExponentMap(n) {
+  const factorization = factorInteger(n);
+  const map = /* @__PURE__ */ new Map();
+  for (const factor of factorization.factors) {
+    map.set(factor.prime, factor.exponent);
+  }
+  return map;
+}
+function powBigInt2(base, exponent) {
+  let result = 1n;
+  for (let i = 0n; i < exponent; i += 1n) {
+    result *= base;
+  }
+  return result;
+}
+function toMonzoInBasis(ratio, basis) {
+  if (ratio.num <= 0n) {
+    throw new InvariantViolationError(
+      "Rational-to-monzo conversion requires a strictly positive ratio."
+    );
+  }
+  const numeratorFactors = factorExponentMap(ratio.num);
+  const denominatorFactors = factorExponentMap(ratio.den);
+  const allPrimes = /* @__PURE__ */ new Set([
+    ...numeratorFactors.keys(),
+    ...denominatorFactors.keys()
+  ]);
+  for (const prime of allPrimes) {
+    if (!basis.primes.includes(prime)) {
+      throw new InvariantViolationError(
+        `Prime ${prime.toString()} is outside the declared basis.`
+      );
+    }
+  }
+  const exponents = basis.primes.map((prime) => {
+    const numExp = numeratorFactors.get(prime) ?? 0n;
+    const denExp = denominatorFactors.get(prime) ?? 0n;
+    return numExp - denExp;
+  });
+  return createMonzo(basis, exponents);
+}
+function toMonzoWithExtendedBasis(ratio, basis) {
+  if (ratio.num <= 0n) {
+    throw new InvariantViolationError(
+      "Rational-to-monzo conversion requires a strictly positive ratio."
+    );
+  }
+  const numeratorFactors = factorExponentMap(ratio.num);
+  const denominatorFactors = factorExponentMap(ratio.den);
+  const requiredPrimes = [
+    ...numeratorFactors.keys(),
+    ...denominatorFactors.keys()
+  ];
+  const extendedBasis = extendPrimeBasis(basis, requiredPrimes);
+  return {
+    basis: extendedBasis,
+    monzo: toMonzoInBasis(ratio, extendedBasis)
+  };
+}
+function toMonzoAutoBasis(ratio) {
+  if (ratio.num <= 0n) {
+    throw new InvariantViolationError(
+      "Rational-to-monzo conversion requires a strictly positive ratio."
+    );
+  }
+  const numeratorFactors = factorExponentMap(ratio.num);
+  const denominatorFactors = factorExponentMap(ratio.den);
+  const primeSet = /* @__PURE__ */ new Set([
+    ...numeratorFactors.keys(),
+    ...denominatorFactors.keys()
+  ]);
+  const primes = [...primeSet].sort((a, b) => a < b ? -1 : a > b ? 1 : 0);
+  const basis = createPrimeBasis(primes);
+  return {
+    basis,
+    monzo: toMonzoInBasis(ratio, basis)
+  };
+}
+function fromMonzoInBasis(monzo) {
+  if (monzo.basis.primes.length !== monzo.exponents.length) {
+    throw new InvariantViolationError(
+      "Monzo exponent vector length must match basis length."
+    );
+  }
+  let numerator = 1n;
+  let denominator = 1n;
+  for (let i = 0; i < monzo.exponents.length; i += 1) {
+    const exponent = monzo.exponents[i];
+    const prime = monzo.basis.primes[i];
+    if (exponent === void 0 || prime === void 0) {
+      throw new InvariantViolationError(
+        "Monzo contains undefined basis or exponent entries."
+      );
+    }
+    if (exponent > 0n) {
+      numerator *= powBigInt2(prime, exponent);
+    } else if (exponent < 0n) {
+      denominator *= powBigInt2(prime, -exponent);
+    }
+  }
+  return BigRational.from(numerator, denominator);
+}
+
+// src/convert/universal/cents.ts
+function resolveRatioValue(input) {
+  if (input instanceof BigRational) {
+    return ratioToApproxNumber(input);
+  }
+  try {
+    return ratioToApproxNumber(evaluateIntervalExprExactlyOrThrow(input));
+  } catch (error) {
+    if (!(error instanceof NonExactOperationError)) {
+      throw error;
+    }
+    return evaluateIntervalExprApproximately(input);
+  }
+}
+function evaluateToCents(input, options) {
+  const ratioValue = resolveRatioValue(input);
+  if (!Number.isFinite(ratioValue) || ratioValue <= 0) {
+    throw new InvariantViolationError("Cents evaluation requires a finite positive ratio.");
+  }
+  const cents = 1200 * Math.log2(ratioValue);
+  if (!Number.isFinite(cents)) {
+    throw new InvariantViolationError("Cents evaluation produced a non-finite result.");
+  }
+  return {
+    kind: "ApproxRatio",
+    value: formatApproxNumber(cents, options),
+    meta: {
+      source: "cents",
+      precision: options.precision,
+      rounding: options.rounding,
+      note: "evaluated cents output"
+    }
+  };
+}
+
+// src/convert/universal/decimalRatio.ts
+function resolveApproxRatioValue(input) {
+  if (input instanceof BigRational) {
+    return ratioToApproxNumber(input);
+  }
+  try {
+    return ratioToApproxNumber(evaluateIntervalExprExactlyOrThrow(input));
+  } catch (error) {
+    if (!(error instanceof NonExactOperationError)) {
+      throw error;
+    }
+    return evaluateIntervalExprApproximately(input);
+  }
+}
+function evaluateToDecimalRatio(input, options) {
+  const ratioValue = resolveApproxRatioValue(input);
+  if (!Number.isFinite(ratioValue) || ratioValue <= 0) {
+    throw new InvariantViolationError(
+      "Decimal-ratio evaluation requires a finite positive ratio value."
+    );
+  }
+  return {
+    kind: "ApproxRatio",
+    value: formatApproxNumber(ratioValue, options),
+    meta: {
+      source: "decimalRatio",
+      precision: options.precision,
+      rounding: options.rounding,
+      note: "evaluated decimal ratio output"
+    }
+  };
+}
+
+// src/convert/approx/edFit.ts
+function parseStrictDecimal(value) {
+  const pattern = /^[+-]?\d+(?:\.\d+)?$/;
+  if (!pattern.test(value)) {
+    throw new InvariantViolationError("ApproxRatio value must be a plain decimal string.");
+  }
+  const parsed = Number(value);
+  if (!Number.isFinite(parsed)) {
+    throw new InvariantViolationError("ApproxRatio value must be finite.");
+  }
+  return parsed;
+}
+function resolveTargetRatio(target) {
+  if (target instanceof BigRational) {
+    return ratioToApproxNumber(target);
+  }
+  if ("kind" in target && target.kind === "ApproxRatio") {
+    const raw = parseStrictDecimal(target.value);
+    if (target.meta.source === "cents") {
+      const ratioFromCents = Math.pow(2, raw / 1200);
+      if (!Number.isFinite(ratioFromCents) || ratioFromCents <= 0) {
+        throw new InvariantViolationError("Cents-derived ratio is invalid for ED fit.");
+      }
+      return ratioFromCents;
+    }
+    if (raw <= 0) {
+      throw new InvariantViolationError("ED fit requires a strictly positive ratio target.");
+    }
+    return raw;
+  }
+  try {
+    return ratioToApproxNumber(evaluateIntervalExprExactlyOrThrow(target));
+  } catch (error) {
+    if (!(error instanceof NonExactOperationError)) {
+      throw error;
+    }
+    return evaluateIntervalExprApproximately(target);
+  }
+}
+function candidateErrorCents(targetRatio, period, divisions, steps) {
+  const exponent = Number(steps) / divisions;
+  const fittedRatio = Math.pow(period, exponent);
+  const centsError = 1200 * Math.log2(fittedRatio / targetRatio);
+  return { fittedRatio, centsError };
+}
+function fitNearestEdStep(target, options) {
+  if (options.divisions < 1n) {
+    throw new InvariantViolationError("ED fit requires divisions >= 1.");
+  }
+  if (options.period.num <= 0n || options.period.num === options.period.den) {
+    throw new InvariantViolationError(
+      "ED fit requires a strictly positive non-unison period."
+    );
+  }
+  const targetRatio = resolveTargetRatio(target);
+  if (!Number.isFinite(targetRatio) || targetRatio <= 0) {
+    throw new InvariantViolationError("ED fit target ratio must be finite and positive.");
+  }
+  const period = ratioToApproxNumber(options.period);
+  const divisions = Number(options.divisions);
+  const estimate = divisions * (Math.log(targetRatio) / Math.log(period));
+  const lower = BigInt(Math.floor(estimate));
+  const upper = BigInt(Math.ceil(estimate));
+  const lowerCandidate = candidateErrorCents(targetRatio, period, divisions, lower);
+  const upperCandidate = candidateErrorCents(targetRatio, period, divisions, upper);
+  const useLower = Math.abs(lowerCandidate.centsError) < Math.abs(upperCandidate.centsError) || Math.abs(lowerCandidate.centsError) === Math.abs(upperCandidate.centsError) && lower <= upper;
+  const bestSteps = useLower ? lower : upper;
+  const best = useLower ? lowerCandidate : upperCandidate;
+  return {
+    kind: "edFit",
+    steps: bestSteps,
+    fittedEdStep: makeEdStepExpr(bestSteps, options.divisions, options.period),
+    fittedRatio: {
+      kind: "ApproxRatio",
+      value: formatApproxNumber(best.fittedRatio, options.format),
+      meta: {
+        source: "other",
+        precision: options.format.precision,
+        rounding: options.format.rounding,
+        note: "nearest ED-step fitted decimal ratio"
+      }
+    },
+    centsError: {
+      kind: "ApproxRatio",
+      value: formatApproxNumber(best.centsError, options.format),
+      meta: {
+        source: "other",
+        precision: options.format.precision,
+        rounding: options.format.rounding,
+        note: "signed cents error of ED-step fit"
+      }
+    }
+  };
+}
+
+// src/convert/approx/rationalFit.ts
+function absBigInt3(value) {
+  return value < 0n ? -value : value;
+}
+function parseStrictPositiveDecimal(input) {
+  const pattern = /^\d+(?:\.\d+)?$/;
+  const trimmed = input.trim();
+  if (!pattern.test(trimmed)) {
+    throw new InvariantViolationError("Rational fit target must be a positive decimal string.");
+  }
+  if (trimmed.includes(".")) {
+    const [rawWhole, rawFraction] = trimmed.split(".");
+    if (rawWhole === void 0 || rawFraction === void 0) {
+      throw new InvariantViolationError("Invalid decimal target for rational fit.");
+    }
+    const scale = 10n ** BigInt(rawFraction.length);
+    const whole = BigInt(rawWhole);
+    const fraction = BigInt(rawFraction);
+    return BigRational.from(whole * scale + fraction, scale);
+  }
+  return BigRational.from(BigInt(trimmed), 1n);
+}
+function compareFractions(aNum, aDen, bNum, bDen) {
+  const left = aNum * bDen;
+  const right = bNum * aDen;
+  if (left < right) {
+    return -1;
+  }
+  if (left > right) {
+    return 1;
+  }
+  return 0;
+}
+function absDifference(target, numerator, denominator) {
+  const left = target.num * denominator;
+  const right = numerator * target.den;
+  const diff = absBigInt3(left - right);
+  const commonDenominator = target.den * denominator;
+  return BigRational.from(diff, commonDenominator);
+}
+function toApproxError(value, format) {
+  const numeric = Number(value.num) / Number(value.den);
+  if (!Number.isFinite(numeric)) {
+    throw new InvariantViolationError("Rational-fit error could not be represented numerically.");
+  }
+  return {
+    kind: "ApproxRatio",
+    value: formatApproxNumber(numeric, format),
+    meta: {
+      source: "other",
+      precision: format.precision,
+      rounding: format.rounding,
+      note: "rational approximation error"
+    }
+  };
+}
+function fitRationalApproximation(target, constraints, format) {
+  if (constraints.maxDenominator < 1n) {
+    throw new InvariantViolationError("Rational-fit maxDenominator must be >= 1.");
+  }
+  if (constraints.maxNumerator !== void 0 && constraints.maxNumerator < 1n) {
+    throw new InvariantViolationError("Rational-fit maxNumerator must be >= 1 when set.");
+  }
+  const targetRatio = parseStrictPositiveDecimal(target.value);
+  if (targetRatio.num <= 0n) {
+    throw new InvariantViolationError("Rational-fit target must be strictly positive.");
+  }
+  let bestNumerator = 0n;
+  let bestDenominator = 1n;
+  let bestError = null;
+  for (let denominator = 1n; denominator <= constraints.maxDenominator; denominator += 1n) {
+    const scaled = targetRatio.num * denominator;
+    const floorNumerator = scaled / targetRatio.den;
+    const candidates = [floorNumerator, floorNumerator + 1n];
+    for (const numerator of candidates) {
+      if (numerator < 1n) {
+        continue;
+      }
+      if (constraints.maxNumerator !== void 0 && numerator > constraints.maxNumerator) {
+        continue;
+      }
+      const error = absDifference(targetRatio, numerator, denominator);
+      if (bestError === null) {
+        bestNumerator = numerator;
+        bestDenominator = denominator;
+        bestError = error;
+        continue;
+      }
+      const compareError = error.cmp(bestError);
+      if (compareError < 0) {
+        bestNumerator = numerator;
+        bestDenominator = denominator;
+        bestError = error;
+        continue;
+      }
+      if (compareError === 0) {
+        const compareDenominator = compareFractions(
+          denominator,
+          1n,
+          bestDenominator,
+          1n
+        );
+        if (compareDenominator < 0 || compareDenominator === 0 && numerator < bestNumerator) {
+          bestNumerator = numerator;
+          bestDenominator = denominator;
+          bestError = error;
+        }
+      }
+    }
+  }
+  if (bestError === null) {
+    throw new InvariantViolationError(
+      "Rational-fit constraints produced no candidate approximation."
+    );
+  }
+  const candidate = BigRational.from(bestNumerator, bestDenominator);
+  const relativeError = targetRatio.num === 0n ? BigRational.from(0n, 1n) : bestError.div(targetRatio);
+  return {
+    kind: "rationalFit",
+    candidate,
+    isExactMatch: bestError.num === 0n,
+    absoluteError: toApproxError(bestError, format),
+    relativeError: toApproxError(relativeError, format)
+  };
+}
+
+// src/convert/approx/compare.ts
+function parseStrictDecimal2(value, label) {
+  const pattern = /^[+-]?\d+(?:\.\d+)?$/;
+  if (!pattern.test(value)) {
+    throw new InvariantViolationError(`${label} must be a plain decimal string.`);
+  }
+  const parsed = Number(value);
+  if (!Number.isFinite(parsed)) {
+    throw new InvariantViolationError(`${label} must be finite.`);
+  }
+  return parsed;
+}
+function compareApproxRatios(left, right, options) {
+  const leftValue = parseStrictDecimal2(left.value, "Left ApproxRatio value");
+  const rightValue = parseStrictDecimal2(right.value, "Right ApproxRatio value");
+  const tolerance = parseStrictDecimal2(
+    options.tolerance.value,
+    "Approximate comparison tolerance"
+  );
+  if (tolerance < 0) {
+    throw new InvariantViolationError("Tolerance must be >= 0.");
+  }
+  const absoluteDifference = Math.abs(leftValue - rightValue);
+  if (options.tolerance.kind === "abs") {
+    return {
+      withinTolerance: absoluteDifference <= tolerance,
+      absoluteDifference: absoluteDifference.toString()
+    };
+  }
+  const reference = Math.max(Math.abs(leftValue), Math.abs(rightValue));
+  const threshold = reference === 0 ? tolerance : reference * tolerance;
+  return {
+    withinTolerance: absoluteDifference <= threshold,
+    absoluteDifference: absoluteDifference.toString()
+  };
+}
+
+// src/notations/ratio.ts
+var INTEGER_PATTERN = /^[+-]?\d+$/;
+var FRACTION_PATTERN = /^([+-]?\d+)\/([+-]?\d+)$/;
+var parseSignedInteger = (value) => {
+  const sign = value[0];
+  const digits = sign === "+" || sign === "-" ? value.slice(1) : value;
+  const magnitude = BigInt(digits);
+  if (sign === "-") {
+    return -magnitude;
+  }
+  return magnitude;
+};
+function parseFraction(input) {
+  const trimmed = input.trim();
+  if (INTEGER_PATTERN.test(trimmed)) {
+    return BigRational.from(parseSignedInteger(trimmed));
+  }
+  const fractionMatch = trimmed.match(FRACTION_PATTERN);
+  if (fractionMatch !== null) {
+    const [, rawNum, rawDen] = fractionMatch;
+    if (rawNum === void 0 || rawDen === void 0) {
+      throw new NonExactOperationError(`Invalid rational fraction notation: "${input}"`);
+    }
+    const num = parseSignedInteger(rawNum);
+    const den = parseSignedInteger(rawDen);
+    return BigRational.from(num, den);
+  }
+  throw new NonExactOperationError(`Invalid rational fraction notation: "${input}"`);
+}
+
+// src/notations/cents.ts
+var CENTS_NUMERIC_PATTERN = /^[+-]?\d+(?:\.\d+)?$/;
+function parseCents(input) {
+  const trimmed = input.trim();
+  if (!trimmed.endsWith("c")) {
+    throw new Error("Invalid cents notation");
+  }
+  const numericPart = trimmed.slice(0, -1);
+  if (!CENTS_NUMERIC_PATTERN.test(numericPart)) {
+    throw new Error("Invalid cents notation");
+  }
+  const result = {
+    kind: "ApproxRatio",
+    value: numericPart,
+    meta: {
+      source: "cents",
+      original: trimmed
+    }
+  };
+  return result;
+}
+
+// src/notations/decimalRatio.ts
+var DECIMAL_RATIO_PATTERN = /^[+-]?\d+(?:\.\d+)?$/;
+function parseDecimalRatio(input) {
+  const trimmed = input.trim();
+  if (trimmed.length === 0) {
+    throw new Error("Invalid decimal ratio notation");
+  }
+  if (!DECIMAL_RATIO_PATTERN.test(trimmed)) {
+    throw new Error("Invalid decimal ratio notation");
+  }
+  const numericValue = Number(trimmed);
+  if (!Number.isFinite(numericValue) || numericValue <= 0) {
+    throw new InvariantViolationError("Decimal ratio must be > 0");
+  }
+  const result = {
+    kind: "ApproxRatio",
+    value: trimmed,
+    meta: {
+      source: "decimalRatio",
+      original: trimmed
+    }
+  };
+  return result;
+}
+
+// src/complexity/exact.ts
+function exactComplexityOfMonzo(monzo) {
+  if (monzo.basis.primes.length !== monzo.exponents.length) {
+    throw new InvariantViolationError(
+      "Monzo exponent vector length must match basis length."
+    );
+  }
+  let supportSize = 0;
+  let maxAbsExponent = 0n;
+  let maxNumeratorExponent = 0n;
+  let maxDenominatorExponent = 0n;
+  for (let i = 0; i < monzo.exponents.length; i += 1) {
+    const exponent = monzo.exponents[i];
+    if (exponent === void 0) {
+      throw new InvariantViolationError(
+        "Monzo exponent vector contains an undefined entry."
+      );
+    }
+    if (exponent !== 0n) {
+      supportSize += 1;
+    }
+    const absExponent = exponent < 0n ? -exponent : exponent;
+    if (absExponent > maxAbsExponent) {
+      maxAbsExponent = absExponent;
+    }
+    if (exponent > maxNumeratorExponent) {
+      maxNumeratorExponent = exponent;
+    }
+    const denominatorExponent = exponent < 0n ? -exponent : 0n;
+    if (denominatorExponent > maxDenominatorExponent) {
+      maxDenominatorExponent = denominatorExponent;
+    }
+  }
+  return {
+    supportSize,
+    maxAbsExponent,
+    maxNumeratorExponent,
+    maxDenominatorExponent
+  };
+}
+function exactComplexityOfBigRational(ratio) {
+  if (ratio.num <= 0n) {
+    throw new InvariantViolationError(
+      "Exact complexity is defined only for strictly positive intervals."
+    );
+  }
+  const { monzo } = toMonzoAutoBasis(ratio);
+  return exactComplexityOfMonzo(monzo);
+}
+
+// src/ji/classify.ts
+function removeFactorsOfTwo(n) {
+  while (n % 2n === 0n) {
+    n /= 2n;
+  }
+  return n;
+}
+function oddLimitOfBigRational(x) {
+  if (x.num <= 0n) {
+    throw new InvariantViolationError(
+      "Odd limit is defined only for strictly positive intervals."
+    );
+  }
+  const absNum = x.num < 0n ? -x.num : x.num;
+  const absDen = x.den < 0n ? -x.den : x.den;
+  const oddNum = removeFactorsOfTwo(absNum);
+  const oddDen = removeFactorsOfTwo(absDen);
+  return oddNum >= oddDen ? oddNum : oddDen;
+}
+function ensurePositiveInterval(x) {
+  if (x.num <= 0n) {
+    throw new InvariantViolationError(
+      "Classification is defined only for strictly positive intervals."
+    );
+  }
+}
+function primesUsedByRatio(x) {
+  const numeratorFactors = factorInteger(x.num);
+  const denominatorFactors = factorInteger(x.den);
+  const primeSet = /* @__PURE__ */ new Set();
+  for (const factor of numeratorFactors.factors) {
+    primeSet.add(factor.prime);
+  }
+  for (const factor of denominatorFactors.factors) {
+    primeSet.add(factor.prime);
+  }
+  return [...primeSet].sort((a, b) => a < b ? -1 : a > b ? 1 : 0);
+}
+function primeLimitOfBigRational(x) {
+  ensurePositiveInterval(x);
+  const usedPrimes = primesUsedByRatio(x);
+  if (usedPrimes.length === 0) {
+    return 1n;
+  }
+  const largest = usedPrimes[usedPrimes.length - 1];
+  if (largest === void 0) {
+    throw new InvariantViolationError("Prime limit calculation failed.");
+  }
+  return largest;
+}
+function isInPrimeSubgroup(x, subgroup) {
+  ensurePositiveInterval(x);
+  const canonicalSubgroup = createPrimeBasis(subgroup.primes);
+  const usedPrimes = primesUsedByRatio(x);
+  for (const prime of usedPrimes) {
+    if (!hasPrimeInBasis(canonicalSubgroup, prime)) {
+      return false;
+    }
+  }
+  return true;
+}
+function classifyJiInterval(x) {
+  ensurePositiveInterval(x);
+  return {
+    oddLimit: oddLimitOfBigRational(x),
+    primeLimit: primeLimitOfBigRational(x),
+    complexity: exactComplexityOfBigRational(x)
+  };
+}
+function classifyJiIntervalInSubgroup(x, subgroup) {
+  const base = classifyJiInterval(x);
+  return {
+    ...base,
+    inSubgroup: isInPrimeSubgroup(x, subgroup)
+  };
+}
+
+// src/ji/sets.ts
+function canonicalizeJiIntervalSet(intervals, order = "structural") {
+  return canonicalizeExactIntervalSet(intervals, order);
+}
+function jiIntervalStructuralKey(interval) {
+  return intervalStructuralKey(interval);
+}
+
+// src/ji/generate.ts
+function assertPositiveBound(name, value) {
+  if (value <= 0n) {
+    throw new InvariantViolationError(`${name} must be a strictly positive integer.`);
+  }
+}
+function canonicalSubgroupOrUndefined(subgroup) {
+  if (subgroup === void 0) {
+    return void 0;
+  }
+  return createPrimeBasis(subgroup.primes);
+}
+function passesConstraints(interval, constraints, subgroup) {
+  if (constraints.maxNumerator !== void 0 && interval.num > constraints.maxNumerator) {
+    return false;
+  }
+  if (constraints.maxDenominator !== void 0 && interval.den > constraints.maxDenominator) {
+    return false;
+  }
+  if (constraints.maxOddLimit !== void 0) {
+    if (oddLimitOfBigRational(interval) > constraints.maxOddLimit) {
+      return false;
+    }
+  }
+  if (constraints.maxPrimeLimit !== void 0) {
+    if (primeLimitOfBigRational(interval) > constraints.maxPrimeLimit) {
+      return false;
+    }
+  }
+  if (subgroup !== void 0 && !isInPrimeSubgroup(interval, subgroup)) {
+    return false;
+  }
+  return true;
+}
+function generateJiIntervals(constraints) {
+  assertPositiveBound("searchMaxNumerator", constraints.searchMaxNumerator);
+  assertPositiveBound("searchMaxDenominator", constraints.searchMaxDenominator);
+  if (constraints.maxNumerator !== void 0) {
+    assertPositiveBound("maxNumerator", constraints.maxNumerator);
+  }
+  if (constraints.maxDenominator !== void 0) {
+    assertPositiveBound("maxDenominator", constraints.maxDenominator);
+  }
+  if (constraints.maxOddLimit !== void 0) {
+    assertPositiveBound("maxOddLimit", constraints.maxOddLimit);
+  }
+  if (constraints.maxPrimeLimit !== void 0) {
+    assertPositiveBound("maxPrimeLimit", constraints.maxPrimeLimit);
+  }
+  const subgroup = canonicalSubgroupOrUndefined(constraints.subgroup);
+  const candidates = [];
+  for (let num = 1n; num <= constraints.searchMaxNumerator; num += 1n) {
+    for (let den = 1n; den <= constraints.searchMaxDenominator; den += 1n) {
+      const reduced = BigRational.from(num, den);
+      if (passesConstraints(reduced, constraints, subgroup)) {
+        candidates.push(reduced);
+      }
+    }
+  }
+  return canonicalizeJiIntervalSet(candidates, constraints.order ?? "structural");
+}
+
+// src/period/mod.ts
+function applyPeriodShift(expr, period, shift) {
+  if (shift === 0n) {
+    return canonicalizeIntervalExpr(expr);
+  }
+  return canonicalizeIntervalExpr(
+    makeMulExpr([expr, makePowExpr(period, shift)])
+  );
+}
+function createSymbolicPeriodClass(period, representative, shift = 0n) {
+  return {
+    period: canonicalizeIntervalExpr(period),
+    representative: canonicalizeIntervalExpr(representative),
+    shift
+  };
+}
+function canonicalizeSymbolicPeriodClass(input) {
+  return createSymbolicPeriodClass(input.period, input.representative, input.shift);
+}
+
+// src/period/ordering.ts
+function compareLexicographic2(a, b) {
+  if (a < b) {
+    return -1;
+  }
+  if (a > b) {
+    return 1;
+  }
+  return 0;
+}
+function compareBigInt(a, b) {
+  if (a < b) {
+    return -1;
+  }
+  if (a > b) {
+    return 1;
+  }
+  return 0;
+}
+function compareSymbolicPeriodClass(a, b) {
+  const left = canonicalizeSymbolicPeriodClass(a);
+  const right = canonicalizeSymbolicPeriodClass(b);
+  const periodOrder = compareLexicographic2(
+    intervalExprStructuralKey(left.period),
+    intervalExprStructuralKey(right.period)
+  );
+  if (periodOrder !== 0) {
+    return periodOrder;
+  }
+  const representativeOrder = compareLexicographic2(
+    intervalExprStructuralKey(left.representative),
+    intervalExprStructuralKey(right.representative)
+  );
+  if (representativeOrder !== 0) {
+    return representativeOrder;
+  }
+  return compareBigInt(left.shift, right.shift);
+}
+export {
+  InvariantViolationError,
+  NonExactOperationError,
+  applyPeriodShift,
+  canonicalizeExactIntervalSet,
+  canonicalizeIntervalExpr,
+  canonicalizeJiIntervalSet,
+  canonicalizeSymbolicPeriodClass,
+  classifyJiInterval,
+  classifyJiIntervalInSubgroup,
+  compareApproxRatios,
+  compareIntervalExprStructural,
+  compareSymbolicPeriodClass,
+  createMonzo,
+  createPrimeBasis,
+  createSymbolicPeriodClass,
+  edStepToRationalExact,
+  equalIntervalExpr,
+  evaluateIntervalExprApproximately,
+  evaluateIntervalExprExactly,
+  evaluateIntervalExprExactlyOrThrow,
+  evaluateToCents,
+  evaluateToDecimalRatio,
+  exactComplexityOfBigRational,
+  exactComplexityOfMonzo,
+  extendPrimeBasis,
+  factorInteger,
+  fitNearestEdStep,
+  fitRationalApproximation,
+  formatApproxNumber,
+  fromMonzoInBasis,
+  fromSparseMonzo,
+  generateJiIntervals,
+  hasPrimeInBasis,
+  hashMonzo,
+  indexOfPrimeInBasis,
+  intervalExprStructuralKey,
+  intervalStructuralKey,
+  isEdStepExactlyConvertible,
+  isInPrimeSubgroup,
+  isIntervalExpr,
+  isIntervalExprExactlyEvaluable,
+  isPrimeBigInt,
+  jiIntervalStructuralKey,
+  makeEdStepExpr,
+  makeMulExpr,
+  makePowExpr,
+  makeRationalExpr,
+  nextPrimeAfter,
+  oddLimitOfBigRational,
+  parseCents,
+  parseDecimalRatio,
+  parseFraction,
+  primeLimitOfBigRational,
+  primesUpTo,
+  ratioToApproxNumber,
+  stableHashIntervalExpr,
+  stableHashMonzoShape,
+  stableHashString,
+  toMonzoAutoBasis,
+  toMonzoInBasis,
+  toMonzoWithExtendedBasis,
+  toSparseMonzo,
+  validateUniversalFormatOptions
+};
