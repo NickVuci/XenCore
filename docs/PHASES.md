@@ -1,4 +1,4 @@
-## Phase 0 — Architecture and Guardrails
+ï»¿## Phase 0 â€” Architecture and Guardrails
 
 ### Status
 - `Completed`
@@ -23,7 +23,7 @@
 - Exact and approximate domains are structurally separated in code organization and types.
 - Public API boundary is locked and protected by guardrails.
 
-## Phase 1 — Exact Rational Substrate and Universal Inputs
+## Phase 1 â€” Exact Rational Substrate and Universal Inputs
 
 ### Status
 - `Completed`
@@ -54,7 +54,7 @@
 - Odd-limit classification is correct in exact arithmetic.
 - Parsing behavior is strict and unambiguous.
 
-## Phase 2 — Prime Basis, Factorization, and JI Limits
+## Phase 2 â€” Prime Basis, Factorization, and JI Limits
 
 ### Status
 - `Planned`
@@ -87,10 +87,11 @@
 - Monzo representation is exact and reversible.
 - Generated JI interval sets are deterministic and canonical.
 
-## Phase 3 — Symbolic Interval Expression Layer
+## Phase 3 â€” Symbolic Interval Expression Layer
 
 ### Status
 - `Planned`
+- Detailed plan: `docs/PHASE_3_PLAN.md`.
 
 ### Objective
 - Represent interval structure symbolically so interval composition can be manipulated without forced numeric evaluation.
@@ -114,7 +115,7 @@
 - Interval structure is manipulable symbolically without automatic evaluation.
 - Structural equality and hashing are stable and deterministic.
 
-## Phase 4 — Interval Conversion and Evaluation
+## Phase 4 â€” Interval Conversion and Evaluation
 
 ### Status
 - `Planned`
@@ -142,7 +143,7 @@
 - Approximation is never silent.
 - Exact and approximate domains remain structurally separated after conversion/evaluation integration.
 
-## Phase 5 — Generators and Scale Construction
+## Phase 5 â€” Generators and Scale Construction
 
 ### Status
 - `Planned`
@@ -167,7 +168,7 @@
 - Scale construction is reproducible and deterministic.
 - Generator-based scale behavior is formalized by implemented rules and checks.
 
-## Phase 6 — Scale Analysis Frameworks (MOS, MV2, MV3, CS)
+## Phase 6 â€” Scale Analysis Frameworks (MOS, MV2, MV3, CS)
 
 ### Status
 - `Planned`
@@ -192,7 +193,7 @@
 - Scale analysis components are generic and reusable.
 - No EDO-specific assumptions are embedded in analysis logic.
 
-## Phase 7 — Equal Divisions (ED / OD / UD)
+## Phase 7 â€” Equal Divisions (ED / OD / UD)
 
 ### Status
 - `Planned`
@@ -218,7 +219,7 @@
 - ED, OD, and UD are implemented as first-class domains.
 - All three are analyzable with the same scale-analysis toolchain.
 
-## Phase 8 — Temperament and Export
+## Phase 8 â€” Temperament and Export
 
 ### Status
 - `Planned`

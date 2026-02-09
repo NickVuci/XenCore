@@ -118,6 +118,8 @@ Enable rigorous just-intonation structure through primes, monzos, and JI interva
 
 ## Phase 3 - Symbolic Interval Expression Layer
 
+Detailed plan: `docs/PHASE_3_PLAN.md`.
+
 ### Goal
 
 Represent intervals symbolically without evaluation.

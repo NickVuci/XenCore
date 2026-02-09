@@ -1,4 +1,6 @@
 import { InvariantViolationError } from './errors';
+import { intervalExprStructuralKey } from './equality';
+import { IntervalExpr } from './types';
 
 const FNV64_OFFSET_BASIS = 0xcbf29ce484222325n;
 const FNV64_PRIME = 0x100000001b3n;
@@ -49,4 +51,11 @@ export function stableHashMonzoShape(
   }
 
   return stableHashString(`monzo|${canonicalParts.join('|')}`);
+}
+
+/**
+ * Returns a deterministic structural hash for symbolic interval expressions.
+ */
+export function stableHashIntervalExpr(expr: IntervalExpr): string {
+  return stableHashString(`expr|${intervalExprStructuralKey(expr)}`);
 }
