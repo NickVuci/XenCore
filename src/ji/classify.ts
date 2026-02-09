@@ -12,8 +12,10 @@ function removeFactorsOfTwo(n: bigint): bigint {
 }
 
 export function oddLimitOfBigRational(x: BigRational): bigint {
-  if (x.num === 0n) {
-    throw new InvariantViolationError('Odd limit is undefined for zero.');
+  if (x.num <= 0n) {
+    throw new InvariantViolationError(
+      'Odd limit is defined only for strictly positive intervals.',
+    );
   }
 
   const absNum = x.num < 0n ? -x.num : x.num;

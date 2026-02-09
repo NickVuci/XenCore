@@ -17,8 +17,10 @@ describe('ji/oddLimitOfBigRational', () => {
     expect(oddLimitOfBigRational(BigRational.from(16n, 9n))).toBe(9n);
   });
 
-  it('ignores sign for -12/7', () => {
-    expect(oddLimitOfBigRational(BigRational.from(-12n, 7n))).toBe(7n);
+  it('throws for negative interval -12/7', () => {
+    expect(() => oddLimitOfBigRational(BigRational.from(-12n, 7n))).toThrow(
+      InvariantViolationError,
+    );
   });
 
   it('returns 1 for 1/1', () => {
