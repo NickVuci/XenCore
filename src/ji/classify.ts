@@ -1,6 +1,10 @@
 // TODO: Define just intonation classification contracts.
 export interface JiClassifySpec {}
 
+import { hasPrimeInBasis, PrimeBasis } from '../basis/basis';
+import { factorInteger } from '../basis/factor';
+import { exactComplexityOfBigRational } from '../complexity/exact';
+import { ExactIntervalComplexity } from '../complexity/types';
 import { BigRational } from '../core/bigRational';
 import { InvariantViolationError } from '../core/errors';
 
@@ -25,4 +29,91 @@ export function oddLimitOfBigRational(x: BigRational): bigint {
   const oddDen = removeFactorsOfTwo(absDen);
 
   return oddNum >= oddDen ? oddNum : oddDen;
+}
+
+function ensurePositiveInterval(x: BigRational): void {
+  if (x.num <= 0n) {
+    throw new InvariantViolationError(
+      'Classification is defined only for strictly positive intervals.',
+    );
+  }
+}
+
+function primesUsedByRatio(x: BigRational): readonly bigint[] {
+  const numeratorFactors = factorInteger(x.num);
+  const denominatorFactors = factorInteger(x.den);
+  const primeSet = new Set<bigint>();
+
+  for (const factor of numeratorFactors.factors) {
+    primeSet.add(factor.prime);
+  }
+  for (const factor of denominatorFactors.factors) {
+    primeSet.add(factor.prime);
+  }
+
+  return [...primeSet].sort((a, b) => (a < b ? -1 : a > b ? 1 : 0));
+}
+
+export function primeLimitOfBigRational(x: BigRational): bigint {
+  ensurePositiveInterval(x);
+  const usedPrimes = primesUsedByRatio(x);
+  if (usedPrimes.length === 0) {
+    return 1n;
+  }
+
+  const largest = usedPrimes[usedPrimes.length - 1];
+  if (largest === undefined) {
+    throw new InvariantViolationError('Prime limit calculation failed.');
+  }
+  return largest;
+}
+
+export function isInPrimeSubgroup(
+  x: BigRational,
+  subgroup: PrimeBasis,
+): boolean {
+  ensurePositiveInterval(x);
+  const usedPrimes = primesUsedByRatio(x);
+
+  for (const prime of usedPrimes) {
+    if (!hasPrimeInBasis(subgroup, prime)) {
+      return false;
+    }
+  }
+
+  return true;
+}
+
+export interface JiIntervalClassification {
+  oddLimit: bigint;
+  primeLimit: bigint;
+  complexity: ExactIntervalComplexity;
+}
+
+export interface JiIntervalClassificationInSubgroup
+  extends JiIntervalClassification {
+  inSubgroup: boolean;
+}
+
+export function classifyJiInterval(
+  x: BigRational,
+): JiIntervalClassification {
+  ensurePositiveInterval(x);
+
+  return {
+    oddLimit: oddLimitOfBigRational(x),
+    primeLimit: primeLimitOfBigRational(x),
+    complexity: exactComplexityOfBigRational(x),
+  };
+}
+
+export function classifyJiIntervalInSubgroup(
+  x: BigRational,
+  subgroup: PrimeBasis,
+): JiIntervalClassificationInSubgroup {
+  const base = classifyJiInterval(x);
+  return {
+    ...base,
+    inSubgroup: isInPrimeSubgroup(x, subgroup),
+  };
 }
