@@ -1,24 +1,31 @@
-// TODO: Define just intonation types.
-export interface JiTypesSpec {}
-
 import {
   PrimeBasis,
   createPrimeBasis,
   hasPrimeInBasis,
   indexOfPrimeInBasis,
 } from '../basis/basis';
+import { stableHashMonzoShape } from '../core/hash';
 import { InvariantViolationError } from '../core/errors';
 
+/**
+ * Canonical dense monzo representation indexed by a canonical prime basis.
+ */
 export interface Monzo {
   basis: PrimeBasis;
   exponents: readonly bigint[];
 }
 
+/**
+ * Sparse prime-exponent entry used for explicit adapter conversion.
+ */
 export interface SparseMonzoEntry {
   prime: bigint;
   exponent: bigint;
 }
 
+/**
+ * Creates a canonical dense monzo from basis and exponent vector.
+ */
 export function createMonzo(
   basis: PrimeBasis,
   exponents: readonly bigint[],
@@ -35,6 +42,9 @@ export function createMonzo(
   };
 }
 
+/**
+ * Converts dense monzo form to sparse adapter form by omitting zero exponents.
+ */
 export function toSparseMonzo(monzo: Monzo): readonly SparseMonzoEntry[] {
   const sparse: SparseMonzoEntry[] = [];
 
@@ -60,6 +70,9 @@ export function toSparseMonzo(monzo: Monzo): readonly SparseMonzoEntry[] {
   return sparse;
 }
 
+/**
+ * Converts sparse adapter form into canonical dense monzo form.
+ */
 export function fromSparseMonzo(
   basis: PrimeBasis,
   entries: readonly SparseMonzoEntry[],
@@ -89,4 +102,11 @@ export function fromSparseMonzo(
   }
 
   return createMonzo(basis, exponents);
+}
+
+/**
+ * Computes deterministic structural hash for canonical monzo data.
+ */
+export function hashMonzo(monzo: Monzo): string {
+  return stableHashMonzoShape(monzo.basis.primes, monzo.exponents);
 }

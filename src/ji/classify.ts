@@ -1,7 +1,4 @@
-// TODO: Define just intonation classification contracts.
-export interface JiClassifySpec {}
-
-import { hasPrimeInBasis, PrimeBasis } from '../basis/basis';
+import { createPrimeBasis, hasPrimeInBasis, PrimeBasis } from '../basis/basis';
 import { factorInteger } from '../basis/factor';
 import { exactComplexityOfBigRational } from '../complexity/exact';
 import { ExactIntervalComplexity } from '../complexity/types';
@@ -15,6 +12,9 @@ function removeFactorsOfTwo(n: bigint): bigint {
   return n;
 }
 
+/**
+ * Returns odd limit for a strictly positive exact interval.
+ */
 export function oddLimitOfBigRational(x: BigRational): bigint {
   if (x.num <= 0n) {
     throw new InvariantViolationError(
@@ -54,6 +54,9 @@ function primesUsedByRatio(x: BigRational): readonly bigint[] {
   return [...primeSet].sort((a, b) => (a < b ? -1 : a > b ? 1 : 0));
 }
 
+/**
+ * Returns prime limit for a strictly positive exact interval.
+ */
 export function primeLimitOfBigRational(x: BigRational): bigint {
   ensurePositiveInterval(x);
   const usedPrimes = primesUsedByRatio(x);
@@ -68,15 +71,19 @@ export function primeLimitOfBigRational(x: BigRational): bigint {
   return largest;
 }
 
+/**
+ * Strict subgroup membership predicate for strictly positive exact intervals.
+ */
 export function isInPrimeSubgroup(
   x: BigRational,
   subgroup: PrimeBasis,
 ): boolean {
   ensurePositiveInterval(x);
+  const canonicalSubgroup = createPrimeBasis(subgroup.primes);
   const usedPrimes = primesUsedByRatio(x);
 
   for (const prime of usedPrimes) {
-    if (!hasPrimeInBasis(subgroup, prime)) {
+    if (!hasPrimeInBasis(canonicalSubgroup, prime)) {
       return false;
     }
   }
@@ -84,17 +91,26 @@ export function isInPrimeSubgroup(
   return true;
 }
 
+/**
+ * Unified exact classification payload for a JI interval.
+ */
 export interface JiIntervalClassification {
   oddLimit: bigint;
   primeLimit: bigint;
   complexity: ExactIntervalComplexity;
 }
 
+/**
+ * Unified exact classification payload with subgroup membership result.
+ */
 export interface JiIntervalClassificationInSubgroup
   extends JiIntervalClassification {
   inSubgroup: boolean;
 }
 
+/**
+ * Classifies a strictly positive exact interval by odd/prime/complexity metrics.
+ */
 export function classifyJiInterval(
   x: BigRational,
 ): JiIntervalClassification {
@@ -107,6 +123,9 @@ export function classifyJiInterval(
   };
 }
 
+/**
+ * Classifies a strictly positive exact interval and evaluates subgroup membership.
+ */
 export function classifyJiIntervalInSubgroup(
   x: BigRational,
   subgroup: PrimeBasis,

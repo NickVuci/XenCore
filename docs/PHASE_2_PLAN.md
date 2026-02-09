@@ -15,6 +15,33 @@
 - Does not include universal/approximate conversion outputs.
 - Does not include symbolic interval-expression design work from Phase 3.
 - Does not include scale construction, scale analysis (MOS/MV2/MV3/CS), equal divisions, temperament, or export.
+## Decision Integration (Resolved)
+
+This phase plan is now governed by the resolved decision log in docs/PHASE_2_DECISIONS.md.
+The following decisions are mandatory implementation constraints:
+
+- D2-01: Factorization domain is strictly positive; reject n <= 0.
+- D2-02: Prime basis must be canonical (strict ascending, unique, prime-only).
+- D2-03: Rational-to-monzo default is strict basis-bounded rejection; extension is explicit-only.
+- D2-04: Canonical monzo form is dense basis-indexed vector; sparse shape is adapter-only.
+- D2-05: Subgroup membership is strict by used-prime set.
+- D2-06: Complexity API exposes explicit fields: supportSize, maxAbsExponent, maxNumeratorExponent, maxDenominatorExponent.
+- D2-07: Exact JI set canonicalization uses structural dedup plus deterministic ordering by default; numeric order is explicit presentation mode.
+- D2-08: Generation bounds are inclusive and enforced after canonical reduction.
+
+## Decision Timing (Subphase Sequencing)
+
+1. 2A: D2-01
+2. 2B: D2-02, D2-04, then D2-03
+3. 2C: D2-05, D2-06
+4. 2D: D2-08, then D2-07
+
+## Current Phase 2 Status
+
+- 2A implemented: prime utilities plus positive-domain factorization policy.
+- 2B implemented: canonical prime basis, dense monzo representation, strict and explicit conversion modes, exact reverse conversion.
+- 2C implemented: odd/prime/subgroup classification and explicit exact complexity metrics.
+- 2D implemented: deterministic exact JI generation, inclusive post-reduction bounds, structural canonical set normalization, explicit numeric ordering mode.
 
 ## Conceptual Foundations
 - Prime factorization of rational intervals:
@@ -62,7 +89,7 @@
 - The zero/negative policy is documented and enforced, not inferred.
 
 #### Open Design Question
-- The master plan requires a clear zero/negative handling policy for factorization but does not define the policy itself. Phase 2 must finalize and codify this policy before downstream subphases are frozen.
+- Resolved by D2-01: factorization domain is strictly positive and enforced at all entry points.
 
 ### Subphase 2B — Prime Basis and Monzo Mapping
 

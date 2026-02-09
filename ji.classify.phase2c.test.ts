@@ -68,4 +68,11 @@ describe('ji/classify phase 2C', () => {
       InvariantViolationError,
     );
   });
+
+  it('rejects non-canonical subgroup basis inputs', () => {
+    const nonCanonicalSubgroup = { primes: [5n, 2n, 3n] };
+    expect(() =>
+      isInPrimeSubgroup(BigRational.from(45n, 32n), nonCanonicalSubgroup),
+    ).toThrow(InvariantViolationError);
+  });
 });
