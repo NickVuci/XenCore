@@ -296,10 +296,18 @@
           <select id="p4InputMode">
             <option value="fraction">Fraction (exact symbolic rational)</option>
             <option value="edStep">ED-step (symbolic)</option>
+            <option value="decimalRatio">Decimal ratio (universal input)</option>
+            <option value="cents">Cents (universal input)</option>
           </select>
 
-          <label for="p4Fraction">Fraction input (when mode = fraction)</label>
+          <label for="p4Fraction">Fraction input (mode = fraction)</label>
           <input id="p4Fraction" value="3/2" />
+
+          <label for="p4Decimal">Decimal-ratio input (mode = decimalRatio)</label>
+          <input id="p4Decimal" value="1.5" />
+
+          <label for="p4Cents">Cents input (mode = cents)</label>
+          <input id="p4Cents" value="702c" />
 
           <div class="row">
             <div>
@@ -377,7 +385,80 @@
         </section>
 
         <section class="card">
-          <h2>6) Phase 5 scale builder lab</h2>
+          <h2>6) Notation bridge</h2>
+          <p class="hint">
+            Converts between fraction, decimal-ratio, and cents with explicit precision and optional fit constraints.
+          </p>
+
+          <div class="row">
+            <div>
+              <label for="bridgeFrom">From notation</label>
+              <select id="bridgeFrom">
+                <option value="fraction">fraction</option>
+                <option value="decimalRatio">decimalRatio</option>
+                <option value="cents">cents</option>
+                <option value="auto">auto-detect</option>
+              </select>
+            </div>
+            <div>
+              <label for="bridgeTo">To notation</label>
+              <select id="bridgeTo">
+                <option value="cents">cents</option>
+                <option value="decimalRatio">decimalRatio</option>
+                <option value="fraction">fraction</option>
+              </select>
+            </div>
+          </div>
+
+          <label for="bridgeInput">Input</label>
+          <input id="bridgeInput" value="3/2" />
+
+          <div class="row">
+            <div>
+              <label for="bridgePrecisionKind">Precision kind</label>
+              <select id="bridgePrecisionKind">
+                <option value="fixed">fixed decimals</option>
+                <option value="sig">significant digits</option>
+              </select>
+            </div>
+            <div>
+              <label for="bridgePrecisionValue">Precision value</label>
+              <input id="bridgePrecisionValue" value="6" />
+            </div>
+          </div>
+
+          <label for="bridgeRounding">Rounding</label>
+          <select id="bridgeRounding">
+            <option value="halfEven">halfEven</option>
+            <option value="halfUp">halfUp</option>
+            <option value="floor">floor</option>
+            <option value="ceil">ceil</option>
+            <option value="trunc">trunc</option>
+          </select>
+
+          <div class="row">
+            <div>
+              <label for="bridgeMaxDen">Fraction fit maxDenominator (optional)</label>
+              <input id="bridgeMaxDen" value="64" />
+            </div>
+            <div>
+              <label for="bridgeMaxNum">Fraction fit maxNumerator (optional)</label>
+              <input id="bridgeMaxNum" value="" />
+            </div>
+          </div>
+
+          <label for="bridgeCentsSuffix">Cents output suffix</label>
+          <select id="bridgeCentsSuffix">
+            <option value="true">include trailing c</option>
+            <option value="false">numeric only</option>
+          </select>
+
+          <button data-requires-lib id="bridgeBtn">Convert notation</button>
+          <pre id="bridgeOut">No result yet.</pre>
+        </section>
+
+        <section class="card">
+          <h2>7) Phase 5 scale builder lab</h2>
           <p class="hint">
             Builds canonical scales from generator or explicit intervals with structural vs numeric ordering.
           </p>

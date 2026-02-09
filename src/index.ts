@@ -14,6 +14,7 @@ export * from './convert/exact/edstep';
 export * from './convert/exact/predicates';
 export * from './convert/universal/cents';
 export * from './convert/universal/decimalRatio';
+export * from './convert/universal/notation';
 export * from './convert/approx/edFit';
 export * from './convert/approx/rationalFit';
 export * from './convert/approx/compare';

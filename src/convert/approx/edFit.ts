@@ -128,7 +128,7 @@ export function fitNearestEdStep(
       kind: 'ApproxRatio',
       value: formatApproxNumber(best.fittedRatio, options.format),
       meta: {
-        source: 'other',
+        source: 'decimalRatio',
         precision: options.format.precision,
         rounding: options.format.rounding,
         note: 'nearest ED-step fitted decimal ratio',
@@ -138,7 +138,7 @@ export function fitNearestEdStep(
       kind: 'ApproxRatio',
       value: formatApproxNumber(best.centsError, options.format),
       meta: {
-        source: 'other',
+        source: 'cents',
         precision: options.format.precision,
         rounding: options.format.rounding,
         note: 'signed cents error of ED-step fit',

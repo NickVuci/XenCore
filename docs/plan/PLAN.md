@@ -165,6 +165,12 @@ Convert symbolic intervals into exact or approximate representations explicitly 
 - Nearest-ED fitting
 - Rational approximation under constraints
 
+#### Phase 4D - Notation Bridge
+
+- Explicit notation conversion between fraction, decimal ratio, and cents
+- Typed approximation semantics for cross-notation paths
+- Explicit rational-fit constraints for approximate-to-fraction conversion
+
 ### Exit Criteria
 
 - Evaluation is explicit.

@@ -1120,99 +1120,122 @@ function evaluateToDecimalRatio(input, options) {
   };
 }
 
-// src/convert/approx/edFit.ts
-function parseStrictDecimal(value) {
-  const pattern = /^[+-]?\d+(?:\.\d+)?$/;
-  if (!pattern.test(value)) {
-    throw new InvariantViolationError("ApproxRatio value must be a plain decimal string.");
+// src/notations/cents.ts
+var CENTS_NUMERIC_PATTERN = /^[+-]?\d+(?:\.\d+)?$/;
+function parseCents(input) {
+  const trimmed = input.trim();
+  if (!trimmed.endsWith("c")) {
+    throw new Error("Invalid cents notation");
   }
-  const parsed = Number(value);
-  if (!Number.isFinite(parsed)) {
-    throw new InvariantViolationError("ApproxRatio value must be finite.");
+  const numericPart = trimmed.slice(0, -1);
+  if (!CENTS_NUMERIC_PATTERN.test(numericPart)) {
+    throw new Error("Invalid cents notation");
   }
-  return parsed;
+  const result = {
+    kind: "ApproxRatio",
+    value: numericPart,
+    meta: {
+      source: "cents",
+      original: trimmed
+    }
+  };
+  return result;
 }
-function resolveTargetRatio(target) {
-  if (target instanceof BigRational) {
-    return ratioToApproxNumber(target);
+
+// src/notations/decimalRatio.ts
+var DECIMAL_RATIO_PATTERN = /^[+-]?\d+(?:\.\d+)?$/;
+function parseDecimalRatio(input) {
+  const trimmed = input.trim();
+  if (trimmed.length === 0) {
+    throw new Error("Invalid decimal ratio notation");
   }
-  if ("kind" in target && target.kind === "ApproxRatio") {
-    const raw = parseStrictDecimal(target.value);
-    if (target.meta.source === "cents") {
-      const ratioFromCents = Math.pow(2, raw / 1200);
-      if (!Number.isFinite(ratioFromCents) || ratioFromCents <= 0) {
-        throw new InvariantViolationError("Cents-derived ratio is invalid for ED fit.");
-      }
-      return ratioFromCents;
+  if (!DECIMAL_RATIO_PATTERN.test(trimmed)) {
+    throw new Error("Invalid decimal ratio notation");
+  }
+  const numericValue = Number(trimmed);
+  if (!Number.isFinite(numericValue) || numericValue <= 0) {
+    throw new InvariantViolationError("Decimal ratio must be > 0");
+  }
+  const result = {
+    kind: "ApproxRatio",
+    value: trimmed,
+    meta: {
+      source: "decimalRatio",
+      original: trimmed
     }
-    if (raw <= 0) {
-      throw new InvariantViolationError("ED fit requires a strictly positive ratio target.");
+  };
+  return result;
+}
+
+// src/notations/ratio.ts
+var INTEGER_PATTERN = /^[+-]?\d+$/;
+var FRACTION_PATTERN = /^([+-]?\d+)\/([+-]?\d+)$/;
+var parseSignedInteger = (value) => {
+  const sign = value[0];
+  const digits = sign === "+" || sign === "-" ? value.slice(1) : value;
+  const magnitude = BigInt(digits);
+  if (sign === "-") {
+    return -magnitude;
+  }
+  return magnitude;
+};
+function parseFraction(input) {
+  const trimmed = input.trim();
+  if (INTEGER_PATTERN.test(trimmed)) {
+    return BigRational.from(parseSignedInteger(trimmed));
+  }
+  const fractionMatch = trimmed.match(FRACTION_PATTERN);
+  if (fractionMatch !== null) {
+    const [, rawNum, rawDen] = fractionMatch;
+    if (rawNum === void 0 || rawDen === void 0) {
+      throw new NonExactOperationError(`Invalid rational fraction notation: "${input}"`);
     }
-    return raw;
+    const num = parseSignedInteger(rawNum);
+    const den = parseSignedInteger(rawDen);
+    return BigRational.from(num, den);
+  }
+  throw new NonExactOperationError(`Invalid rational fraction notation: "${input}"`);
+}
+
+// src/notations/parse.ts
+function parseNotation(input, notation) {
+  if (notation === "fraction") {
+    return {
+      notation,
+      value: parseFraction(input)
+    };
+  }
+  if (notation === "decimalRatio") {
+    return {
+      notation,
+      value: parseDecimalRatio(input)
+    };
+  }
+  return {
+    notation,
+    value: parseCents(input)
+  };
+}
+function parseNotationAuto(input) {
+  const trimmed = input.trim();
+  if (trimmed.endsWith("c")) {
+    return parseNotation(trimmed, "cents");
   }
   try {
-    return ratioToApproxNumber(evaluateIntervalExprExactlyOrThrow(target));
+    return parseNotation(trimmed, "fraction");
   } catch (error) {
     if (!(error instanceof NonExactOperationError)) {
       throw error;
     }
-    return evaluateIntervalExprApproximately(target);
   }
-}
-function candidateErrorCents(targetRatio, period, divisions, steps) {
-  const exponent = Number(steps) / divisions;
-  const fittedRatio = Math.pow(period, exponent);
-  const centsError = 1200 * Math.log2(fittedRatio / targetRatio);
-  return { fittedRatio, centsError };
-}
-function fitNearestEdStep(target, options) {
-  if (options.divisions < 1n) {
-    throw new InvariantViolationError("ED fit requires divisions >= 1.");
-  }
-  if (options.period.num <= 0n || options.period.num === options.period.den) {
-    throw new InvariantViolationError(
-      "ED fit requires a strictly positive non-unison period."
-    );
-  }
-  const targetRatio = resolveTargetRatio(target);
-  if (!Number.isFinite(targetRatio) || targetRatio <= 0) {
-    throw new InvariantViolationError("ED fit target ratio must be finite and positive.");
-  }
-  const period = ratioToApproxNumber(options.period);
-  const divisions = Number(options.divisions);
-  const estimate = divisions * (Math.log(targetRatio) / Math.log(period));
-  const lower = BigInt(Math.floor(estimate));
-  const upper = BigInt(Math.ceil(estimate));
-  const lowerCandidate = candidateErrorCents(targetRatio, period, divisions, lower);
-  const upperCandidate = candidateErrorCents(targetRatio, period, divisions, upper);
-  const useLower = Math.abs(lowerCandidate.centsError) < Math.abs(upperCandidate.centsError) || Math.abs(lowerCandidate.centsError) === Math.abs(upperCandidate.centsError) && lower <= upper;
-  const bestSteps = useLower ? lower : upper;
-  const best = useLower ? lowerCandidate : upperCandidate;
-  return {
-    kind: "edFit",
-    steps: bestSteps,
-    fittedEdStep: makeEdStepExpr(bestSteps, options.divisions, options.period),
-    fittedRatio: {
-      kind: "ApproxRatio",
-      value: formatApproxNumber(best.fittedRatio, options.format),
-      meta: {
-        source: "other",
-        precision: options.format.precision,
-        rounding: options.format.rounding,
-        note: "nearest ED-step fitted decimal ratio"
-      }
-    },
-    centsError: {
-      kind: "ApproxRatio",
-      value: formatApproxNumber(best.centsError, options.format),
-      meta: {
-        source: "other",
-        precision: options.format.precision,
-        rounding: options.format.rounding,
-        note: "signed cents error of ED-step fit"
-      }
+  try {
+    return parseNotation(trimmed, "decimalRatio");
+  } catch (error) {
+    if (error instanceof InvariantViolationError || error instanceof Error) {
+      throw error;
     }
-  };
+    throw new InvariantViolationError("Could not infer notation from input.");
+  }
 }
 
 // src/convert/approx/rationalFit.ts
@@ -1341,8 +1364,257 @@ function fitRationalApproximation(target, constraints, format) {
   };
 }
 
+// src/convert/universal/notation.ts
+function parseStrictDecimal(value, label) {
+  const pattern = /^[+-]?\d+(?:\.\d+)?$/;
+  if (!pattern.test(value)) {
+    throw new InvariantViolationError(`${label} must be a plain decimal string.`);
+  }
+  const parsed = Number(value);
+  if (!Number.isFinite(parsed)) {
+    throw new InvariantViolationError(`${label} must be finite.`);
+  }
+  return parsed;
+}
+function withOptionalOriginal(meta, original) {
+  if (original === void 0) {
+    return meta;
+  }
+  return {
+    ...meta,
+    original
+  };
+}
+function toDecimalRatioApprox(input, format) {
+  const parsed = parseNotation(input.value, input.notation);
+  if (parsed.notation === "fraction") {
+    return evaluateToDecimalRatio(parsed.value, format);
+  }
+  if (parsed.notation === "decimalRatio") {
+    const numeric = parseStrictDecimal(parsed.value.value, "Decimal-ratio value");
+    return {
+      kind: "ApproxRatio",
+      value: formatApproxNumber(numeric, format),
+      meta: withOptionalOriginal(
+        {
+          source: "decimalRatio",
+          precision: format.precision,
+          rounding: format.rounding,
+          note: "formatted decimal-ratio output"
+        },
+        parsed.value.meta.original
+      )
+    };
+  }
+  const centsValue = parseStrictDecimal(parsed.value.value, "Cents value");
+  const ratio = Math.pow(2, centsValue / 1200);
+  if (!Number.isFinite(ratio) || ratio <= 0) {
+    throw new InvariantViolationError("Cents conversion produced an invalid decimal ratio.");
+  }
+  return {
+    kind: "ApproxRatio",
+    value: formatApproxNumber(ratio, format),
+    meta: withOptionalOriginal(
+      {
+        source: "decimalRatio",
+        precision: format.precision,
+        rounding: format.rounding,
+        note: "converted from cents"
+      },
+      parsed.value.meta.original
+    )
+  };
+}
+function toCentsApprox(input, format) {
+  const parsed = parseNotation(input.value, input.notation);
+  if (parsed.notation === "fraction") {
+    return evaluateToCents(parsed.value, format);
+  }
+  if (parsed.notation === "cents") {
+    const numeric = parseStrictDecimal(parsed.value.value, "Cents value");
+    return {
+      kind: "ApproxRatio",
+      value: formatApproxNumber(numeric, format),
+      meta: withOptionalOriginal(
+        {
+          source: "cents",
+          precision: format.precision,
+          rounding: format.rounding,
+          note: "formatted cents output"
+        },
+        parsed.value.meta.original
+      )
+    };
+  }
+  const ratio = parseStrictDecimal(parsed.value.value, "Decimal-ratio value");
+  if (ratio <= 0) {
+    throw new InvariantViolationError("Cents conversion requires a strictly positive ratio.");
+  }
+  const cents = 1200 * Math.log2(ratio);
+  if (!Number.isFinite(cents)) {
+    throw new InvariantViolationError("Decimal-ratio conversion produced invalid cents.");
+  }
+  return {
+    kind: "ApproxRatio",
+    value: formatApproxNumber(cents, format),
+    meta: withOptionalOriginal(
+      {
+        source: "cents",
+        precision: format.precision,
+        rounding: format.rounding,
+        note: "converted from decimal ratio"
+      },
+      parsed.value.meta.original
+    )
+  };
+}
+function convertIntervalNotation(input, target, options) {
+  if (target === "fraction") {
+    const parsed = parseNotation(input.value, input.notation);
+    if (parsed.notation === "fraction") {
+      return {
+        from: input.notation,
+        to: target,
+        value: parsed.value.toFractionString(),
+        exactness: "exact",
+        exactRatio: parsed.value
+      };
+    }
+    if (options.rationalFit === void 0) {
+      throw new InvariantViolationError(
+        "Converting decimal or cents notation to fraction requires explicit rational-fit constraints."
+      );
+    }
+    const decimalTarget = toDecimalRatioApprox(input, options.format);
+    const fit = fitRationalApproximation(decimalTarget, options.rationalFit, options.format);
+    return {
+      from: input.notation,
+      to: target,
+      value: fit.candidate.toFractionString(),
+      exactness: fit.isExactMatch ? "exact" : "approx",
+      exactRatio: fit.candidate,
+      approxValue: decimalTarget,
+      note: fit.isExactMatch ? "exact match under rational-fit constraints" : "approximation under rational-fit constraints"
+    };
+  }
+  if (target === "decimalRatio") {
+    const approx2 = toDecimalRatioApprox(input, options.format);
+    return {
+      from: input.notation,
+      to: target,
+      value: approx2.value,
+      exactness: "approx",
+      approxValue: approx2
+    };
+  }
+  const approx = toCentsApprox(input, options.format);
+  const includeSuffix = options.centsSuffix ?? true;
+  return {
+    from: input.notation,
+    to: target,
+    value: includeSuffix ? `${approx.value}c` : approx.value,
+    exactness: "approx",
+    approxValue: approx
+  };
+}
+
+// src/convert/approx/edFit.ts
+function parseStrictDecimal2(value) {
+  const pattern = /^[+-]?\d+(?:\.\d+)?$/;
+  if (!pattern.test(value)) {
+    throw new InvariantViolationError("ApproxRatio value must be a plain decimal string.");
+  }
+  const parsed = Number(value);
+  if (!Number.isFinite(parsed)) {
+    throw new InvariantViolationError("ApproxRatio value must be finite.");
+  }
+  return parsed;
+}
+function resolveTargetRatio(target) {
+  if (target instanceof BigRational) {
+    return ratioToApproxNumber(target);
+  }
+  if ("kind" in target && target.kind === "ApproxRatio") {
+    const raw = parseStrictDecimal2(target.value);
+    if (target.meta.source === "cents") {
+      const ratioFromCents = Math.pow(2, raw / 1200);
+      if (!Number.isFinite(ratioFromCents) || ratioFromCents <= 0) {
+        throw new InvariantViolationError("Cents-derived ratio is invalid for ED fit.");
+      }
+      return ratioFromCents;
+    }
+    if (raw <= 0) {
+      throw new InvariantViolationError("ED fit requires a strictly positive ratio target.");
+    }
+    return raw;
+  }
+  try {
+    return ratioToApproxNumber(evaluateIntervalExprExactlyOrThrow(target));
+  } catch (error) {
+    if (!(error instanceof NonExactOperationError)) {
+      throw error;
+    }
+    return evaluateIntervalExprApproximately(target);
+  }
+}
+function candidateErrorCents(targetRatio, period, divisions, steps) {
+  const exponent = Number(steps) / divisions;
+  const fittedRatio = Math.pow(period, exponent);
+  const centsError = 1200 * Math.log2(fittedRatio / targetRatio);
+  return { fittedRatio, centsError };
+}
+function fitNearestEdStep(target, options) {
+  if (options.divisions < 1n) {
+    throw new InvariantViolationError("ED fit requires divisions >= 1.");
+  }
+  if (options.period.num <= 0n || options.period.num === options.period.den) {
+    throw new InvariantViolationError(
+      "ED fit requires a strictly positive non-unison period."
+    );
+  }
+  const targetRatio = resolveTargetRatio(target);
+  if (!Number.isFinite(targetRatio) || targetRatio <= 0) {
+    throw new InvariantViolationError("ED fit target ratio must be finite and positive.");
+  }
+  const period = ratioToApproxNumber(options.period);
+  const divisions = Number(options.divisions);
+  const estimate = divisions * (Math.log(targetRatio) / Math.log(period));
+  const lower = BigInt(Math.floor(estimate));
+  const upper = BigInt(Math.ceil(estimate));
+  const lowerCandidate = candidateErrorCents(targetRatio, period, divisions, lower);
+  const upperCandidate = candidateErrorCents(targetRatio, period, divisions, upper);
+  const useLower = Math.abs(lowerCandidate.centsError) < Math.abs(upperCandidate.centsError) || Math.abs(lowerCandidate.centsError) === Math.abs(upperCandidate.centsError) && lower <= upper;
+  const bestSteps = useLower ? lower : upper;
+  const best = useLower ? lowerCandidate : upperCandidate;
+  return {
+    kind: "edFit",
+    steps: bestSteps,
+    fittedEdStep: makeEdStepExpr(bestSteps, options.divisions, options.period),
+    fittedRatio: {
+      kind: "ApproxRatio",
+      value: formatApproxNumber(best.fittedRatio, options.format),
+      meta: {
+        source: "decimalRatio",
+        precision: options.format.precision,
+        rounding: options.format.rounding,
+        note: "nearest ED-step fitted decimal ratio"
+      }
+    },
+    centsError: {
+      kind: "ApproxRatio",
+      value: formatApproxNumber(best.centsError, options.format),
+      meta: {
+        source: "cents",
+        precision: options.format.precision,
+        rounding: options.format.rounding,
+        note: "signed cents error of ED-step fit"
+      }
+    }
+  };
+}
+
 // src/convert/approx/compare.ts
-function parseStrictDecimal2(value, label) {
+function parseStrictDecimal3(value, label) {
   const pattern = /^[+-]?\d+(?:\.\d+)?$/;
   if (!pattern.test(value)) {
     throw new InvariantViolationError(`${label} must be a plain decimal string.`);
@@ -1359,9 +1631,9 @@ function compareApproxRatios(left, right, options) {
       "Approximate comparison requires matching source units (for example cents vs cents)."
     );
   }
-  const leftValue = parseStrictDecimal2(left.value, "Left ApproxRatio value");
-  const rightValue = parseStrictDecimal2(right.value, "Right ApproxRatio value");
-  const tolerance = parseStrictDecimal2(
+  const leftValue = parseStrictDecimal3(left.value, "Left ApproxRatio value");
+  const rightValue = parseStrictDecimal3(right.value, "Right ApproxRatio value");
+  const tolerance = parseStrictDecimal3(
     options.tolerance.value,
     "Approximate comparison tolerance"
   );
@@ -1383,81 +1655,12 @@ function compareApproxRatios(left, right, options) {
   };
 }
 
-// src/notations/ratio.ts
-var INTEGER_PATTERN = /^[+-]?\d+$/;
-var FRACTION_PATTERN = /^([+-]?\d+)\/([+-]?\d+)$/;
-var parseSignedInteger = (value) => {
-  const sign = value[0];
-  const digits = sign === "+" || sign === "-" ? value.slice(1) : value;
-  const magnitude = BigInt(digits);
-  if (sign === "-") {
-    return -magnitude;
-  }
-  return magnitude;
-};
-function parseFraction(input) {
-  const trimmed = input.trim();
-  if (INTEGER_PATTERN.test(trimmed)) {
-    return BigRational.from(parseSignedInteger(trimmed));
-  }
-  const fractionMatch = trimmed.match(FRACTION_PATTERN);
-  if (fractionMatch !== null) {
-    const [, rawNum, rawDen] = fractionMatch;
-    if (rawNum === void 0 || rawDen === void 0) {
-      throw new NonExactOperationError(`Invalid rational fraction notation: "${input}"`);
-    }
-    const num = parseSignedInteger(rawNum);
-    const den = parseSignedInteger(rawDen);
-    return BigRational.from(num, den);
-  }
-  throw new NonExactOperationError(`Invalid rational fraction notation: "${input}"`);
+// src/notations/format.ts
+function formatNotation(input, target, options) {
+  return convertIntervalNotation(input, target, options).value;
 }
-
-// src/notations/cents.ts
-var CENTS_NUMERIC_PATTERN = /^[+-]?\d+(?:\.\d+)?$/;
-function parseCents(input) {
-  const trimmed = input.trim();
-  if (!trimmed.endsWith("c")) {
-    throw new Error("Invalid cents notation");
-  }
-  const numericPart = trimmed.slice(0, -1);
-  if (!CENTS_NUMERIC_PATTERN.test(numericPart)) {
-    throw new Error("Invalid cents notation");
-  }
-  const result = {
-    kind: "ApproxRatio",
-    value: numericPart,
-    meta: {
-      source: "cents",
-      original: trimmed
-    }
-  };
-  return result;
-}
-
-// src/notations/decimalRatio.ts
-var DECIMAL_RATIO_PATTERN = /^[+-]?\d+(?:\.\d+)?$/;
-function parseDecimalRatio(input) {
-  const trimmed = input.trim();
-  if (trimmed.length === 0) {
-    throw new Error("Invalid decimal ratio notation");
-  }
-  if (!DECIMAL_RATIO_PATTERN.test(trimmed)) {
-    throw new Error("Invalid decimal ratio notation");
-  }
-  const numericValue = Number(trimmed);
-  if (!Number.isFinite(numericValue) || numericValue <= 0) {
-    throw new InvariantViolationError("Decimal ratio must be > 0");
-  }
-  const result = {
-    kind: "ApproxRatio",
-    value: trimmed,
-    meta: {
-      source: "decimalRatio",
-      original: trimmed
-    }
-  };
-  return result;
+function formatNotationDetailed(input, target, options) {
+  return convertIntervalNotation(input, target, options);
 }
 
 // src/complexity/exact.ts
@@ -1902,6 +2105,7 @@ export {
   compareApproxRatios,
   compareIntervalExprStructural,
   compareSymbolicPeriodClass,
+  convertIntervalNotation,
   createMonzo,
   createPrimeBasis,
   createSymbolicPeriodClass,
@@ -1919,6 +2123,8 @@ export {
   fitNearestEdStep,
   fitRationalApproximation,
   formatApproxNumber,
+  formatNotation,
+  formatNotationDetailed,
   fromMonzoInBasis,
   fromSparseMonzo,
   generateJiIntervals,
@@ -1943,6 +2149,8 @@ export {
   parseCents,
   parseDecimalRatio,
   parseFraction,
+  parseNotation,
+  parseNotationAuto,
   primeLimitOfBigRational,
   primesUpTo,
   ratioToApproxNumber,

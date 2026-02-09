@@ -365,6 +365,8 @@ function wirePhase4Lab() {
   const presetEl = document.getElementById('p4Preset');
   const modeEl = document.getElementById('p4InputMode');
   const fractionEl = document.getElementById('p4Fraction');
+  const decimalEl = document.getElementById('p4Decimal');
+  const centsEl = document.getElementById('p4Cents');
   const stepsEl = document.getElementById('p4Steps');
   const divisionsEl = document.getElementById('p4Divisions');
   const periodEl = document.getElementById('p4Period');
@@ -388,6 +390,8 @@ function wirePhase4Lab() {
     fraction_3_2: {
       mode: 'fraction',
       fraction: '3/2',
+      decimal: '1.5',
+      cents: '702c',
       steps: '7',
       divisions: '12',
       period: '2/1',
@@ -404,6 +408,8 @@ function wirePhase4Lab() {
     ed_7_12_2_1: {
       mode: 'edStep',
       fraction: '3/2',
+      decimal: '1.5',
+      cents: '702c',
       steps: '7',
       divisions: '12',
       period: '2/1',
@@ -420,6 +426,8 @@ function wirePhase4Lab() {
     ed_1_2_9_4: {
       mode: 'edStep',
       fraction: '3/2',
+      decimal: '1.5',
+      cents: '702c',
       steps: '1',
       divisions: '2',
       period: '9/4',
@@ -437,10 +445,15 @@ function wirePhase4Lab() {
 
   function syncModeInputs() {
     const isFraction = modeEl.value === 'fraction';
+    const isEdStep = modeEl.value === 'edStep';
+    const isDecimal = modeEl.value === 'decimalRatio';
+    const isCents = modeEl.value === 'cents';
     fractionEl.disabled = !isFraction;
-    stepsEl.disabled = isFraction;
-    divisionsEl.disabled = isFraction;
-    periodEl.disabled = isFraction;
+    decimalEl.disabled = !isDecimal;
+    centsEl.disabled = !isCents;
+    stepsEl.disabled = !isEdStep;
+    divisionsEl.disabled = !isEdStep;
+    periodEl.disabled = !isEdStep;
   }
 
   function applyPreset() {
@@ -452,6 +465,8 @@ function wirePhase4Lab() {
 
     modeEl.value = preset.mode;
     fractionEl.value = preset.fraction;
+    decimalEl.value = preset.decimal;
+    centsEl.value = preset.cents;
     stepsEl.value = preset.steps;
     divisionsEl.value = preset.divisions;
     periodEl.value = preset.period;
@@ -473,15 +488,30 @@ function wirePhase4Lab() {
 
   buttonEl.addEventListener('click', () => {
     try {
-      let expr;
+      let expr = null;
+      let sourceNotation = null;
       if (modeEl.value === 'fraction') {
         expr = api.makeRationalExpr(parseFractionStrict(fractionEl.value));
-      } else {
+        sourceNotation = {
+          notation: 'fraction',
+          value: fractionEl.value,
+        };
+      } else if (modeEl.value === 'edStep') {
         expr = api.makeEdStepExpr(
           parseRequiredBigInt(stepsEl.value, 'ED steps'),
           parseRequiredBigInt(divisionsEl.value, 'ED divisions'),
           parseFractionStrict(periodEl.value),
         );
+      } else if (modeEl.value === 'decimalRatio') {
+        sourceNotation = {
+          notation: 'decimalRatio',
+          value: decimalEl.value,
+        };
+      } else {
+        sourceNotation = {
+          notation: 'cents',
+          value: centsEl.value,
+        };
       }
 
       const precisionKind = precisionKindEl.value;
@@ -502,7 +532,13 @@ function wirePhase4Lab() {
               rounding: roundingEl.value,
             };
 
-      const exactlyEvaluable = api.isIntervalExprExactlyEvaluable(expr);
+      let decimal;
+      let cents;
+      let fitTarget;
+      let expressionOutput = expr;
+
+      const exactlyEvaluable =
+        expr === null ? false : api.isIntervalExprExactlyEvaluable(expr);
       let exactResult = {
         exactlyEvaluable,
       };
@@ -520,10 +556,44 @@ function wirePhase4Lab() {
         };
       }
 
-      const decimal = api.evaluateToDecimalRatio(expr, format);
-      const cents = api.evaluateToCents(expr, format);
+      if (expr !== null) {
+        decimal = api.evaluateToDecimalRatio(expr, format);
+        cents = api.evaluateToCents(expr, format);
+        fitTarget = expr;
+      } else {
+        const notationInput = sourceNotation;
+        if (notationInput === null) {
+          throw new Error('No notation input was provided.');
+        }
 
-      const nearestEd = api.fitNearestEdStep(expr, {
+        const decimalConverted = api.convertIntervalNotation(
+          notationInput,
+          'decimalRatio',
+          {
+            format,
+            centsSuffix: false,
+          },
+        );
+        const centsConverted = api.convertIntervalNotation(notationInput, 'cents', {
+          format,
+          centsSuffix: false,
+        });
+
+        decimal = decimalConverted.approxValue;
+        cents = centsConverted.approxValue;
+        if (decimal === undefined || cents === undefined) {
+          throw new Error('Notation conversion did not produce approximate outputs.');
+        }
+
+        fitTarget = api.parseNotation(notationInput.value, notationInput.notation).value;
+        expressionOutput = notationInput;
+        exactResult = {
+          exactlyEvaluable: false,
+          note: 'Universal notation input is approximate unless explicitly fit back to a fraction.',
+        };
+      }
+
+      const nearestEd = api.fitNearestEdStep(fitTarget, {
         divisions: parseRequiredBigInt(fitDivisionsEl.value, 'Nearest-ED divisions'),
         period: parseFractionStrict(fitPeriodEl.value),
         format,
@@ -553,11 +623,12 @@ function wirePhase4Lab() {
       });
 
       print(outEl, {
-        expression: expr,
+        expression: expressionOutput,
         exact: exactResult,
         universal: {
           decimalRatio: decimal,
           cents,
+          centsText: `${cents.value}c`,
         },
         approximation: {
           nearestEd,
@@ -569,6 +640,91 @@ function wirePhase4Lab() {
           decimalVsEdFit: compareToEdFit,
           decimalVsRationalFit: compareToRationalFit,
         },
+      });
+    } catch (error) {
+      outEl.textContent = `Error: ${error instanceof Error ? error.message : String(error)}`;
+    }
+  });
+}
+
+function wireNotationBridge() {
+  const fromEl = document.getElementById('bridgeFrom');
+  const toEl = document.getElementById('bridgeTo');
+  const inputEl = document.getElementById('bridgeInput');
+  const precisionKindEl = document.getElementById('bridgePrecisionKind');
+  const precisionValueEl = document.getElementById('bridgePrecisionValue');
+  const roundingEl = document.getElementById('bridgeRounding');
+  const maxDenEl = document.getElementById('bridgeMaxDen');
+  const maxNumEl = document.getElementById('bridgeMaxNum');
+  const centsSuffixEl = document.getElementById('bridgeCentsSuffix');
+  const outEl = document.getElementById('bridgeOut');
+  const buttonEl = document.getElementById('bridgeBtn');
+
+  buttonEl.addEventListener('click', () => {
+    try {
+      const input = inputEl.value;
+      const fromRaw = fromEl.value;
+      const target = toEl.value;
+      let sourceNotation = fromRaw;
+      let parsed;
+
+      if (fromRaw === 'auto') {
+        parsed = api.parseNotationAuto(input);
+        sourceNotation = parsed.notation;
+      } else {
+        parsed = api.parseNotation(input, sourceNotation);
+      }
+
+      const precisionKind = precisionKindEl.value;
+      const precisionValue = parseRequiredInteger(
+        precisionValueEl.value,
+        'Precision value',
+        precisionKind === 'fixed' ? 0 : 1,
+      );
+      const format =
+        precisionKind === 'fixed'
+          ? {
+              precision: { kind: 'fixed', decimals: precisionValue },
+              rounding: roundingEl.value,
+            }
+          : {
+              precision: { kind: 'sig', digits: precisionValue },
+              rounding: roundingEl.value,
+            };
+
+      const conversionInput = {
+        notation: sourceNotation,
+        value: input,
+      };
+
+      const options = {
+        format,
+        centsSuffix: centsSuffixEl.value === 'true',
+      };
+      const maxDenominatorRaw = maxDenEl.value.trim();
+      if (maxDenominatorRaw.length > 0) {
+        const rationalFit = {
+          maxDenominator: parseRequiredBigInt(maxDenominatorRaw, 'Fit maxDenominator'),
+        };
+        const maxNumerator = parseOptionalBigInt(maxNumEl.value);
+        if (maxNumerator !== undefined) {
+          rationalFit.maxNumerator = maxNumerator;
+        }
+        options.rationalFit = rationalFit;
+      }
+
+      const converted = api.convertIntervalNotation(conversionInput, target, options);
+      const formatted = api.formatNotation(conversionInput, target, options);
+      const formattedDetailed = api.formatNotationDetailed(conversionInput, target, options);
+
+      print(outEl, {
+        sourceNotation,
+        parsed,
+        target,
+        options,
+        converted,
+        formatted,
+        formattedDetailed,
       });
     } catch (error) {
       outEl.textContent = `Error: ${error instanceof Error ? error.message : String(error)}`;
@@ -740,6 +896,7 @@ wireSubgroupCheck();
 wireGenerator();
 wireSymbolicPlayground();
 wirePhase4Lab();
+wireNotationBridge();
 wireCapabilitySnapshot();
 wirePhase5Lab();
 bootstrap();
