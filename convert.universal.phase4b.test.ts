@@ -55,4 +55,15 @@ describe('convert/universal phase 4B evaluation', () => {
       }),
     ).toThrow();
   });
+
+  it('renders large fixed outputs as plain decimals (no scientific notation)', () => {
+    const huge = BigRational.from(10n ** 21n, 1n);
+    const out = evaluateToDecimalRatio(huge, {
+      precision: { kind: 'fixed', decimals: 2 },
+      rounding: 'halfEven',
+    });
+
+    expect(out.value.includes('e')).toBe(false);
+    expect(out.value).toBe('1000000000000000000000.00');
+  });
 });

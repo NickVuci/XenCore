@@ -29,6 +29,12 @@ export function compareApproxRatios(
   right: ApproxRatio,
   options: ApproxCompareOptions,
 ): ApproxComparisonResult {
+  if (left.meta.source !== right.meta.source) {
+    throw new InvariantViolationError(
+      'Approximate comparison requires matching source units (for example cents vs cents).',
+    );
+  }
+
   const leftValue = parseStrictDecimal(left.value, 'Left ApproxRatio value');
   const rightValue = parseStrictDecimal(right.value, 'Right ApproxRatio value');
   const tolerance = parseStrictDecimal(

@@ -21,6 +21,64 @@ function normalizeNegativeZero(input: string): string {
   return /^-0(?:\.0+)?$/.test(input) ? input.slice(1) : input;
 }
 
+function stripLeadingZeros(input: string): string {
+  const normalized = input.replace(/^0+(?=\d)/, '');
+  return normalized.length === 0 ? '0' : normalized;
+}
+
+function toPlainNumberString(input: number): string {
+  if (!Number.isFinite(input)) {
+    throw new InvariantViolationError('Plain-number formatting requires a finite value.');
+  }
+
+  const normalizedZero = Object.is(input, -0) ? 0 : input;
+  const raw = normalizedZero.toString();
+  if (!/[eE]/.test(raw)) {
+    return raw;
+  }
+
+  const exponentMatch = raw.match(/^([+-]?)(\d+)(?:\.(\d+))?[eE]([+-]?\d+)$/);
+  if (exponentMatch === null) {
+    throw new InvariantViolationError('Could not parse exponential number notation.');
+  }
+
+  const sign = exponentMatch[1] ?? '';
+  const integerPart = exponentMatch[2] ?? '0';
+  const fractionalPart = exponentMatch[3] ?? '';
+  const exponentPart = exponentMatch[4];
+  if (exponentPart === undefined) {
+    throw new InvariantViolationError('Missing exponent in exponential number notation.');
+  }
+
+  const exponent = Number(exponentPart);
+  const digits = `${integerPart}${fractionalPart}`;
+  const decimalIndex = integerPart.length;
+  const shiftedIndex = decimalIndex + exponent;
+
+  if (shiftedIndex <= 0) {
+    const zeros = '0'.repeat(-shiftedIndex);
+    return `${sign}0.${zeros}${stripLeadingZeros(digits)}`;
+  }
+
+  if (shiftedIndex >= digits.length) {
+    const zeros = '0'.repeat(shiftedIndex - digits.length);
+    return `${sign}${stripLeadingZeros(digits)}${zeros}`;
+  }
+
+  const whole = stripLeadingZeros(digits.slice(0, shiftedIndex));
+  const fraction = digits.slice(shiftedIndex);
+  return `${sign}${whole}.${fraction}`;
+}
+
+function toPlainIntegerString(input: number): string {
+  const asPlain = toPlainNumberString(input);
+  const [whole] = asPlain.split('.');
+  if (whole === undefined || whole.length === 0) {
+    return '0';
+  }
+  return whole === '-0' ? '0' : whole;
+}
+
 function parseIntegerField(value: number, min: number, label: string): void {
   if (!Number.isInteger(value) || value < min) {
     throw new InvariantViolationError(`${label} must be an integer >= ${min.toString()}.`);
@@ -60,8 +118,18 @@ function formatFixed(value: number, decimals: number, rounding: RoundingMode): s
   }
 
   const roundedInteger = roundToIntegerWithMode(value * scale, rounding);
-  const rounded = roundedInteger / scale;
-  return normalizeNegativeZero(rounded.toFixed(decimals));
+  const sign = roundedInteger < 0 ? '-' : '';
+  const absoluteDigits = toPlainIntegerString(absNumber(roundedInteger));
+
+  if (decimals === 0) {
+    return normalizeNegativeZero(`${sign}${absoluteDigits}`);
+  }
+
+  const padded = absoluteDigits.padStart(decimals + 1, '0');
+  const splitIndex = padded.length - decimals;
+  const whole = padded.slice(0, splitIndex);
+  const fraction = padded.slice(splitIndex);
+  return normalizeNegativeZero(`${sign}${whole}.${fraction}`);
 }
 
 function formatSignificant(value: number, digits: number, rounding: RoundingMode): string {
@@ -83,7 +151,7 @@ function formatSignificant(value: number, digits: number, rounding: RoundingMode
 
   const roundedInteger = roundToIntegerWithMode(value / coarseScale, rounding);
   const rounded = roundedInteger * coarseScale;
-  return normalizeNegativeZero(rounded.toFixed(0));
+  return normalizeNegativeZero(toPlainIntegerString(rounded));
 }
 
 export function validateUniversalFormatOptions(options: UniversalFormatOptions): void {

@@ -68,6 +68,25 @@ describe('convert/approx phase 4C tools', () => {
     expect(relative.withinTolerance).toBe(true);
   });
 
+  it('rejects comparisons across mismatched source units', () => {
+    const decimal: ApproxRatio = {
+      kind: 'ApproxRatio',
+      value: '2.0',
+      meta: { source: 'decimalRatio' },
+    };
+    const cents: ApproxRatio = {
+      kind: 'ApproxRatio',
+      value: '1200',
+      meta: { source: 'cents' },
+    };
+
+    expect(() =>
+      compareApproxRatios(decimal, cents, {
+        tolerance: { kind: 'abs', value: '0.1' },
+      }),
+    ).toThrow();
+  });
+
   it('rejects invalid approximation constraints', () => {
     const target: ApproxRatio = {
       kind: 'ApproxRatio',
