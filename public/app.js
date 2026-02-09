@@ -95,6 +95,19 @@ function parseFractionStrict(raw) {
   return api.parseFraction(raw);
 }
 
+function parseFractionList(raw, label) {
+  const pieces = raw
+    .split(',')
+    .map((piece) => piece.trim())
+    .filter((piece) => piece.length > 0);
+
+  if (pieces.length < 1) {
+    throw new Error(`${label} must contain at least one fraction.`);
+  }
+
+  return pieces.map((piece) => parseFractionStrict(piece));
+}
+
 function describeMonzo(monzo) {
   return {
     basisPrimes: monzo.basis.primes.map((p) => p.toString()),
@@ -111,6 +124,34 @@ function setReady(ready) {
   for (const btn of guardedButtons) {
     btn.disabled = !ready;
   }
+}
+
+function describeScale(scale) {
+  const period = scale.periodClass.period;
+  const representative = scale.periodClass.representative;
+  const members = scale.members.map((member) => {
+    const key = api.intervalExprStructuralKey(member);
+    let exactRatio = null;
+    try {
+      exactRatio = api.evaluateIntervalExprExactly(member).toFractionString();
+    } catch (error) {
+      exactRatio = `non-exact: ${error instanceof Error ? error.message : String(error)}`;
+    }
+    return {
+      key,
+      exactRatio,
+    };
+  });
+
+  return {
+    periodClass: {
+      periodKey: api.intervalExprStructuralKey(period),
+      representativeKey: api.intervalExprStructuralKey(representative),
+      shift: scale.periodClass.shift.toString(),
+    },
+    memberCount: members.length,
+    members,
+  };
 }
 
 async function bootstrap() {
@@ -535,9 +576,170 @@ function wirePhase4Lab() {
   });
 }
 
+function wireCapabilitySnapshot() {
+  const outEl = document.getElementById('capabilitiesOut');
+  const buttonEl = document.getElementById('capabilitiesBtn');
+
+  buttonEl.addEventListener('click', () => {
+    try {
+      const ratio = api.parseFraction('45/32');
+      const monzo = api.toMonzoAutoBasis(ratio);
+      const monzoRoundTrip = api.fromMonzoInBasis(monzo.monzo);
+
+      const expr = api.makeMulExpr([
+        api.makeRationalExpr(api.parseFraction('3/2')),
+        api.makePowExpr(api.makeRationalExpr(api.parseFraction('5/4')), -1n),
+      ]);
+      const canonicalExpr = api.canonicalizeIntervalExpr(expr);
+      const evaluatedExpr = api.evaluateIntervalExprExactly(canonicalExpr);
+
+      const universalFormat = {
+        precision: { kind: 'fixed', decimals: 6 },
+        rounding: 'halfEven',
+      };
+      const universalDecimal = api.evaluateToDecimalRatio(canonicalExpr, universalFormat);
+      const universalCents = api.evaluateToCents(canonicalExpr, universalFormat);
+
+      const nearestEd = api.fitNearestEdStep(canonicalExpr, {
+        divisions: 12n,
+        period: api.parseFraction('2/1'),
+        format: universalFormat,
+      });
+
+      const phase5Scale = api.buildScaleFromGenerator({
+        generator: api.makeRationalExpr(api.parseFraction('3/2')),
+        period: api.makeRationalExpr(api.parseFraction('2/1')),
+        count: 7n,
+        includeUnison: true,
+        order: 'structural',
+      });
+
+      print(outEl, {
+        phaseStatus: 'Implemented through Phase 5 (exact generator/scale construction included)',
+        exactDomain: {
+          parsedRatio: ratio.toFractionString(),
+          jiClassification: api.classifyJiInterval(ratio),
+          monzoAutoBasis: describeMonzo(monzo.monzo),
+          monzoRoundTrip: monzoRoundTrip.toFractionString(),
+        },
+        symbolicDomain: {
+          structuralKey: api.intervalExprStructuralKey(canonicalExpr),
+          structuralHash: api.stableHashIntervalExpr(canonicalExpr),
+          exactEvaluation: evaluatedExpr.toFractionString(),
+        },
+        universalAndApprox: {
+          decimalRatio: universalDecimal,
+          cents: universalCents,
+          nearestEdFit: nearestEd,
+        },
+        phase5Scales: describeScale(phase5Scale),
+      });
+    } catch (error) {
+      outEl.textContent = `Error: ${error instanceof Error ? error.message : String(error)}`;
+    }
+  });
+}
+
+function wirePhase5Lab() {
+  const generatorEl = document.getElementById('p5Generator');
+  const periodEl = document.getElementById('p5Period');
+  const countEl = document.getElementById('p5Count');
+  const includeUnisonEl = document.getElementById('p5IncludeUnison');
+  const orderEl = document.getElementById('p5Order');
+  const intervalsEl = document.getElementById('p5Intervals');
+
+  const fromGeneratorBtn = document.getElementById('p5FromGeneratorBtn');
+  const fromIntervalsBtn = document.getElementById('p5FromIntervalsBtn');
+  const outEl = document.getElementById('p5Out');
+
+  function readCommonOptions() {
+    const generator = api.makeRationalExpr(parseFractionStrict(generatorEl.value));
+    const period = api.makeRationalExpr(parseFractionStrict(periodEl.value));
+    const count = parseRequiredBigInt(countEl.value, 'Generator count');
+    const includeUnison = includeUnisonEl.value === 'true';
+    const order = orderEl.value;
+
+    return {
+      generator,
+      period,
+      count,
+      includeUnison,
+      order,
+    };
+  }
+
+  fromGeneratorBtn.addEventListener('click', () => {
+    try {
+      const options = readCommonOptions();
+      const scale = api.buildScaleFromGenerator({
+        generator: options.generator,
+        period: options.period,
+        count: options.count,
+        includeUnison: options.includeUnison,
+        order: options.order,
+      });
+      const stack = api.buildGeneratorStack({
+        generator: options.generator,
+        period: options.period,
+        count: options.count,
+        includeUnison: options.includeUnison,
+        order: options.order,
+      });
+
+      print(outEl, {
+        source: 'buildScaleFromGenerator',
+        input: {
+          generator: generatorEl.value.trim(),
+          period: periodEl.value.trim(),
+          count: options.count,
+          includeUnison: options.includeUnison,
+          order: options.order,
+        },
+        stackMembers: stack.members.map((member) => ({
+          key: api.intervalExprStructuralKey(member),
+          exactRatio: api.evaluateIntervalExprExactly(member).toFractionString(),
+        })),
+        scale: describeScale(scale),
+      });
+    } catch (error) {
+      outEl.textContent = `Error: ${error instanceof Error ? error.message : String(error)}`;
+    }
+  });
+
+  fromIntervalsBtn.addEventListener('click', () => {
+    try {
+      const options = readCommonOptions();
+      const intervalRatios = parseFractionList(intervalsEl.value, 'Intervals list');
+      const intervalExprs = intervalRatios.map((ratio) => api.makeRationalExpr(ratio));
+
+      const scale = api.buildScaleFromIntervals({
+        period: options.period,
+        intervals: intervalExprs,
+        includeUnison: options.includeUnison,
+        order: options.order,
+      });
+
+      print(outEl, {
+        source: 'buildScaleFromIntervals',
+        input: {
+          period: periodEl.value.trim(),
+          intervals: intervalRatios.map((ratio) => ratio.toFractionString()),
+          includeUnison: options.includeUnison,
+          order: options.order,
+        },
+        scale: describeScale(scale),
+      });
+    } catch (error) {
+      outEl.textContent = `Error: ${error instanceof Error ? error.message : String(error)}`;
+    }
+  });
+}
+
 wireInspector();
 wireSubgroupCheck();
 wireGenerator();
 wireSymbolicPlayground();
 wirePhase4Lab();
+wireCapabilitySnapshot();
+wirePhase5Lab();
 bootstrap();

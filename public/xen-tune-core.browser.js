@@ -567,6 +567,54 @@ function assertFinitePositive(value, label) {
 function normalizeNegativeZero(input) {
   return /^-0(?:\.0+)?$/.test(input) ? input.slice(1) : input;
 }
+function stripLeadingZeros(input) {
+  const normalized = input.replace(/^0+(?=\d)/, "");
+  return normalized.length === 0 ? "0" : normalized;
+}
+function toPlainNumberString(input) {
+  if (!Number.isFinite(input)) {
+    throw new InvariantViolationError("Plain-number formatting requires a finite value.");
+  }
+  const normalizedZero = Object.is(input, -0) ? 0 : input;
+  const raw = normalizedZero.toString();
+  if (!/[eE]/.test(raw)) {
+    return raw;
+  }
+  const exponentMatch = raw.match(/^([+-]?)(\d+)(?:\.(\d+))?[eE]([+-]?\d+)$/);
+  if (exponentMatch === null) {
+    throw new InvariantViolationError("Could not parse exponential number notation.");
+  }
+  const sign = exponentMatch[1] ?? "";
+  const integerPart = exponentMatch[2] ?? "0";
+  const fractionalPart = exponentMatch[3] ?? "";
+  const exponentPart = exponentMatch[4];
+  if (exponentPart === void 0) {
+    throw new InvariantViolationError("Missing exponent in exponential number notation.");
+  }
+  const exponent = Number(exponentPart);
+  const digits = `${integerPart}${fractionalPart}`;
+  const decimalIndex = integerPart.length;
+  const shiftedIndex = decimalIndex + exponent;
+  if (shiftedIndex <= 0) {
+    const zeros = "0".repeat(-shiftedIndex);
+    return `${sign}0.${zeros}${stripLeadingZeros(digits)}`;
+  }
+  if (shiftedIndex >= digits.length) {
+    const zeros = "0".repeat(shiftedIndex - digits.length);
+    return `${sign}${stripLeadingZeros(digits)}${zeros}`;
+  }
+  const whole = stripLeadingZeros(digits.slice(0, shiftedIndex));
+  const fraction = digits.slice(shiftedIndex);
+  return `${sign}${whole}.${fraction}`;
+}
+function toPlainIntegerString(input) {
+  const asPlain = toPlainNumberString(input);
+  const [whole] = asPlain.split(".");
+  if (whole === void 0 || whole.length === 0) {
+    return "0";
+  }
+  return whole === "-0" ? "0" : whole;
+}
 function parseIntegerField(value, min, label) {
   if (!Number.isInteger(value) || value < min) {
     throw new InvariantViolationError(`${label} must be an integer >= ${min.toString()}.`);
@@ -602,8 +650,16 @@ function formatFixed(value, decimals, rounding) {
     throw new InvariantViolationError("Precision scale overflow during fixed rounding.");
   }
   const roundedInteger = roundToIntegerWithMode(value * scale, rounding);
-  const rounded = roundedInteger / scale;
-  return normalizeNegativeZero(rounded.toFixed(decimals));
+  const sign = roundedInteger < 0 ? "-" : "";
+  const absoluteDigits = toPlainIntegerString(absNumber(roundedInteger));
+  if (decimals === 0) {
+    return normalizeNegativeZero(`${sign}${absoluteDigits}`);
+  }
+  const padded = absoluteDigits.padStart(decimals + 1, "0");
+  const splitIndex = padded.length - decimals;
+  const whole = padded.slice(0, splitIndex);
+  const fraction = padded.slice(splitIndex);
+  return normalizeNegativeZero(`${sign}${whole}.${fraction}`);
 }
 function formatSignificant(value, digits, rounding) {
   if (value === 0) {
@@ -620,7 +676,7 @@ function formatSignificant(value, digits, rounding) {
   }
   const roundedInteger = roundToIntegerWithMode(value / coarseScale, rounding);
   const rounded = roundedInteger * coarseScale;
-  return normalizeNegativeZero(rounded.toFixed(0));
+  return normalizeNegativeZero(toPlainIntegerString(rounded));
 }
 function validateUniversalFormatOptions(options) {
   if (options.precision.kind === "fixed") {
@@ -1298,6 +1354,11 @@ function parseStrictDecimal2(value, label) {
   return parsed;
 }
 function compareApproxRatios(left, right, options) {
+  if (left.meta.source !== right.meta.source) {
+    throw new InvariantViolationError(
+      "Approximate comparison requires matching source units (for example cents vs cents)."
+    );
+  }
   const leftValue = parseStrictDecimal2(left.value, "Left ApproxRatio value");
   const rightValue = parseStrictDecimal2(right.value, "Right ApproxRatio value");
   const tolerance = parseStrictDecimal2(
@@ -1615,6 +1676,31 @@ function createSymbolicPeriodClass(period, representative, shift = 0n) {
 function canonicalizeSymbolicPeriodClass(input) {
   return createSymbolicPeriodClass(input.period, input.representative, input.shift);
 }
+function reduceExactIntervalExprToPeriodClass(expr, period) {
+  const canonicalPeriod = canonicalizeIntervalExpr(period);
+  const periodRatio = evaluateIntervalExprExactly(canonicalPeriod);
+  if (periodRatio.cmp(BigRational.from(1n, 1n)) <= 0) {
+    throw new InvariantViolationError(
+      "Period reduction requires a period strictly greater than 1/1."
+    );
+  }
+  const exprRatio = evaluateIntervalExprExactly(canonicalizeIntervalExpr(expr));
+  let representativeRatio = exprRatio;
+  let shift = 0n;
+  while (representativeRatio.cmp(periodRatio) >= 0) {
+    representativeRatio = representativeRatio.div(periodRatio);
+    shift += 1n;
+  }
+  while (representativeRatio.cmp(BigRational.from(1n, 1n)) < 0) {
+    representativeRatio = representativeRatio.mul(periodRatio);
+    shift -= 1n;
+  }
+  return createSymbolicPeriodClass(
+    canonicalPeriod,
+    makeRationalExpr(representativeRatio),
+    shift
+  );
+}
 
 // src/period/ordering.ts
 function compareLexicographic2(a, b) {
@@ -1654,10 +1740,159 @@ function compareSymbolicPeriodClass(a, b) {
   }
   return compareBigInt(left.shift, right.shift);
 }
+
+// src/generators/iterate.ts
+function iterateGenerator(request) {
+  if (request.steps < 1n) {
+    throw new InvariantViolationError(
+      "Generator iteration requires steps >= 1."
+    );
+  }
+  const generator = canonicalizeIntervalExpr(request.generator);
+  const start = canonicalizeIntervalExpr(request.start);
+  evaluateIntervalExprExactly(generator);
+  evaluateIntervalExprExactly(start);
+  const states = [];
+  for (let step = 0n; step < request.steps; step += 1n) {
+    const value = step === 0n ? start : canonicalizeIntervalExpr(
+      makeMulExpr([start, makePowExpr(generator, step)])
+    );
+    states.push({
+      step,
+      value
+    });
+  }
+  return states;
+}
+
+// src/generators/stack.ts
+function compareRepresentativeNumeric(a, b) {
+  const left = evaluateIntervalExprExactly(a);
+  const right = evaluateIntervalExprExactly(b);
+  const ratioOrder = left.cmp(right);
+  if (ratioOrder !== 0) {
+    return ratioOrder;
+  }
+  return compareIntervalExprStructural(a, b);
+}
+function buildGeneratorStack(input) {
+  if (input.count < 1n) {
+    throw new InvariantViolationError("Generator stack requires count >= 1.");
+  }
+  const includeUnison = input.includeUnison ?? true;
+  const order = input.order ?? "structural";
+  const iteration = iterateGenerator({
+    generator: input.generator,
+    start: makeRationalExpr(BigRational.from(1n, 1n)),
+    steps: input.count
+  });
+  const periodClass = reduceExactIntervalExprToPeriodClass(
+    makeRationalExpr(BigRational.from(1n, 1n)),
+    input.period
+  );
+  const dedup = /* @__PURE__ */ new Map();
+  for (const state of iteration) {
+    if (!includeUnison && state.step === 0n) {
+      continue;
+    }
+    const reduced = reduceExactIntervalExprToPeriodClass(state.value, input.period);
+    const key = intervalExprStructuralKey(reduced.representative);
+    if (!dedup.has(key)) {
+      dedup.set(key, reduced.representative);
+    }
+  }
+  const members = [...dedup.values()];
+  if (members.length < 1) {
+    throw new InvariantViolationError(
+      "Generator stack produced no members after filtering."
+    );
+  }
+  members.sort((left, right) => {
+    if (order === "numeric") {
+      return compareRepresentativeNumeric(left, right);
+    }
+    return compareIntervalExprStructural(left, right);
+  });
+  return {
+    periodClass,
+    members
+  };
+}
+
+// src/scales/build/fromGenerator.ts
+function buildScaleFromGenerator(input) {
+  const stackInput = {
+    generator: input.generator,
+    period: input.period,
+    count: input.count,
+    ...input.includeUnison !== void 0 ? { includeUnison: input.includeUnison } : {},
+    ...input.order !== void 0 ? { order: input.order } : {}
+  };
+  const stack = buildGeneratorStack({
+    ...stackInput
+  });
+  return {
+    periodClass: stack.periodClass,
+    members: stack.members
+  };
+}
+
+// src/scales/build/fromIntervals.ts
+function compareRepresentativeNumeric2(a, b) {
+  const left = evaluateIntervalExprExactly(a);
+  const right = evaluateIntervalExprExactly(b);
+  const ratioOrder = left.cmp(right);
+  if (ratioOrder !== 0) {
+    return ratioOrder;
+  }
+  return compareIntervalExprStructural(a, b);
+}
+function buildScaleFromIntervals(input) {
+  const includeUnison = input.includeUnison ?? true;
+  const order = input.order ?? "structural";
+  const dedup = /* @__PURE__ */ new Map();
+  const periodClass = reduceExactIntervalExprToPeriodClass(
+    makeRationalExpr(BigRational.from(1n, 1n)),
+    input.period
+  );
+  if (includeUnison) {
+    const unison = reduceExactIntervalExprToPeriodClass(
+      makeRationalExpr(BigRational.from(1n, 1n)),
+      input.period
+    );
+    dedup.set(intervalExprStructuralKey(unison.representative), unison.representative);
+  }
+  for (const interval of input.intervals) {
+    const reduced = reduceExactIntervalExprToPeriodClass(interval, input.period);
+    const key = intervalExprStructuralKey(reduced.representative);
+    if (!dedup.has(key)) {
+      dedup.set(key, reduced.representative);
+    }
+  }
+  const members = [...dedup.values()];
+  if (members.length < 1) {
+    throw new InvariantViolationError(
+      "Scale construction from intervals produced no members."
+    );
+  }
+  members.sort((left, right) => {
+    if (order === "numeric") {
+      return compareRepresentativeNumeric2(left, right);
+    }
+    return compareIntervalExprStructural(left, right);
+  });
+  return {
+    periodClass,
+    members
+  };
+}
 export {
   InvariantViolationError,
   NonExactOperationError,
   applyPeriodShift,
+  buildGeneratorStack,
+  buildScaleFromGenerator,
+  buildScaleFromIntervals,
   canonicalizeExactIntervalSet,
   canonicalizeIntervalExpr,
   canonicalizeJiIntervalSet,
@@ -1697,6 +1932,7 @@ export {
   isIntervalExpr,
   isIntervalExprExactlyEvaluable,
   isPrimeBigInt,
+  iterateGenerator,
   jiIntervalStructuralKey,
   makeEdStepExpr,
   makeMulExpr,
@@ -1710,6 +1946,7 @@ export {
   primeLimitOfBigRational,
   primesUpTo,
   ratioToApproxNumber,
+  reduceExactIntervalExprToPeriodClass,
   stableHashIntervalExpr,
   stableHashMonzoShape,
   stableHashString,

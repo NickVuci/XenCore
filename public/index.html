@@ -3,7 +3,7 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>xen-tune-core playground</title>
+    <title>xen-tune-core capability explorer</title>
     <style>
       :root {
         --bg-1: #f7f4ea;
@@ -83,6 +83,10 @@
         color: var(--accent);
       }
 
+      .card-wide {
+        grid-column: 1 / -1;
+      }
+
       .hint {
         margin: 0 0 12px;
         font-size: 0.88rem;
@@ -141,17 +145,38 @@
       code {
         font-family: Consolas, "Courier New", monospace;
       }
+
+      ul {
+        margin: 8px 0 0;
+        padding-left: 18px;
+      }
     </style>
   </head>
   <body>
     <main class="page">
-      <h1>xen-tune-core quick playground</h1>
+      <h1>xen-tune-core capability explorer</h1>
       <p class="lead">
         Build the browser bundle first with <code>npm run build:web</code>, then open this page from a local server.
       </p>
       <div id="loadStatus" class="status">Loading library from <code>./xen-tune-core.browser.js</code>...</div>
 
       <div class="grid">
+        <section class="card card-wide">
+          <h2>What This Library Can Do Today (Phases 1-5)</h2>
+          <p class="hint">
+            This snapshot runs a quick smoke test across exact math, symbolic intervals, conversion/evaluation, and new Phase 5 scale construction.
+          </p>
+          <ul>
+            <li>Exact BigInt rational arithmetic, strict ratio parsing, and canonical forms</li>
+            <li>Prime basis, monzo conversion, JI classification, and deterministic interval-set generation</li>
+            <li>Symbolic interval expressions with structural equality/hash and period-class ordering</li>
+            <li>Explicit exact/universal/approx conversion APIs with precision and tolerance controls</li>
+            <li>Phase 5 generator stacking and canonical scale construction under period reduction</li>
+          </ul>
+          <button data-requires-lib id="capabilitiesBtn">Run capability snapshot</button>
+          <pre id="capabilitiesOut">No result yet.</pre>
+        </section>
+
         <section class="card">
           <h2>1) Interval inspector</h2>
           <p class="hint">Parses notation and shows exact classification when possible.</p>
@@ -349,6 +374,52 @@
 
           <button data-requires-lib id="phase4Btn">Run Phase 4 conversions</button>
           <pre id="phase4Out">No result yet.</pre>
+        </section>
+
+        <section class="card">
+          <h2>6) Phase 5 scale builder lab</h2>
+          <p class="hint">
+            Builds canonical scales from generator or explicit intervals with structural vs numeric ordering.
+          </p>
+
+          <label for="p5Generator">Generator ratio (fraction)</label>
+          <input id="p5Generator" value="3/2" />
+
+          <label for="p5Period">Period ratio (fraction, must be &gt; 1/1)</label>
+          <input id="p5Period" value="2/1" />
+
+          <div class="row">
+            <div>
+              <label for="p5Count">Generator count</label>
+              <input id="p5Count" value="7" />
+            </div>
+            <div>
+              <label for="p5IncludeUnison">Include unison</label>
+              <select id="p5IncludeUnison">
+                <option value="true">true</option>
+                <option value="false">false</option>
+              </select>
+            </div>
+          </div>
+
+          <label for="p5Order">Ordering mode</label>
+          <select id="p5Order">
+            <option value="structural">structural</option>
+            <option value="numeric">numeric</option>
+          </select>
+
+          <label for="p5Intervals">Intervals list (comma-separated fractions)</label>
+          <input id="p5Intervals" value="1/1, 3/2, 9/4, 27/8, 81/16" />
+
+          <div class="row">
+            <div>
+              <button data-requires-lib id="p5FromGeneratorBtn">Build from generator</button>
+            </div>
+            <div>
+              <button data-requires-lib id="p5FromIntervalsBtn">Build from intervals</button>
+            </div>
+          </div>
+          <pre id="p5Out">No result yet.</pre>
         </section>
       </div>
     </main>
