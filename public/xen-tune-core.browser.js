@@ -732,18 +732,18 @@ function formatApproxNumber(value, options) {
 }
 
 // src/basis/primes.ts
-function isPrimeBigInt(n) {
-  if (n < 2n) {
+function isPrimeBigInt(n2) {
+  if (n2 < 2n) {
     return false;
   }
-  if (n === 2n) {
+  if (n2 === 2n) {
     return true;
   }
-  if (n % 2n === 0n) {
+  if (n2 % 2n === 0n) {
     return false;
   }
-  for (let divisor = 3n; divisor * divisor <= n; divisor += 2n) {
-    if (n % divisor === 0n) {
+  for (let divisor = 3n; divisor * divisor <= n2; divisor += 2n) {
+    if (n2 % divisor === 0n) {
       return false;
     }
   }
@@ -761,11 +761,11 @@ function primesUpTo(limit) {
   }
   return primes;
 }
-function nextPrimeAfter(n) {
-  if (n < 1n) {
+function nextPrimeAfter(n2) {
+  if (n2 < 1n) {
     return 2n;
   }
-  let candidate = n + 1n;
+  let candidate = n2 + 1n;
   if (candidate % 2n === 0n) {
     if (candidate === 2n) {
       return 2n;
@@ -847,20 +847,20 @@ function extendPrimeBasis(basis, extraPrimes) {
 }
 
 // src/basis/factor.ts
-function factorInteger(n) {
-  if (n <= 0n) {
+function factorInteger(n2) {
+  if (n2 <= 0n) {
     throw new InvariantViolationError(
       "Factorization input must be a strictly positive integer."
     );
   }
-  if (n === 1n) {
+  if (n2 === 1n) {
     return {
       input: 1n,
       factors: []
     };
   }
   const factors = [];
-  let remainder = n;
+  let remainder = n2;
   let exponentOfTwo = 0n;
   while (remainder % 2n === 0n) {
     exponentOfTwo += 1n;
@@ -883,7 +883,7 @@ function factorInteger(n) {
     factors.push({ prime: remainder, exponent: 1n });
   }
   return {
-    input: n,
+    input: n2,
     factors
   };
 }
@@ -925,22 +925,22 @@ function toSparseMonzo(monzo) {
 function fromSparseMonzo(basis, entries) {
   createPrimeBasis(basis.primes);
   const exponents = new Array(basis.primes.length).fill(0n);
-  for (const entry of entries) {
-    if (!hasPrimeInBasis(basis, entry.prime)) {
+  for (const entry2 of entries) {
+    if (!hasPrimeInBasis(basis, entry2.prime)) {
       throw new InvariantViolationError(
-        `Sparse monzo contains prime outside basis: ${entry.prime.toString()}.`
+        `Sparse monzo contains prime outside basis: ${entry2.prime.toString()}.`
       );
     }
-    const index = indexOfPrimeInBasis(basis, entry.prime);
+    const index = indexOfPrimeInBasis(basis, entry2.prime);
     if (index < 0) {
       throw new InvariantViolationError("Sparse monzo basis lookup failed.");
     }
     if (exponents[index] !== 0n) {
       throw new InvariantViolationError(
-        `Sparse monzo contains duplicate prime entry: ${entry.prime.toString()}.`
+        `Sparse monzo contains duplicate prime entry: ${entry2.prime.toString()}.`
       );
     }
-    exponents[index] = entry.exponent;
+    exponents[index] = entry2.exponent;
   }
   return createMonzo(basis, exponents);
 }
@@ -949,8 +949,8 @@ function hashMonzo(monzo) {
 }
 
 // src/convert/exact/rational.ts
-function factorExponentMap(n) {
-  const factorization = factorInteger(n);
+function factorExponentMap(n2) {
+  const factorization = factorInteger(n2);
   const map = /* @__PURE__ */ new Map();
   for (const factor of factorization.factors) {
     map.set(factor.prime, factor.exponent);
@@ -1663,6 +1663,41 @@ function formatNotationDetailed(input, target, options) {
   return convertIntervalNotation(input, target, options);
 }
 
+// src/notations/monzo.ts
+var join = (values) => values.map((value) => value.toString()).join(" ");
+function formatMonzo(monzo) {
+  return `[${join(monzo.exponents)}\u27E9`;
+}
+function formatVal(val) {
+  return `\u27E8${join(val.entries)}]`;
+}
+function formatMapping(mapping) {
+  return `[${mapping.rows.map((row) => `\u27E8${join(row)}]`).join(" ")}}`;
+}
+function parseEntries(text, open, close, kind, basis) {
+  const trimmed = text.trim();
+  if (!open.test(trimmed) || !close.test(trimmed)) {
+    throw new InvariantViolationError(`Not a ${kind}: "${text}".`);
+  }
+  const inner = trimmed.replace(open, "").replace(close, "").trim();
+  const tokens = inner.length === 0 ? [] : inner.split(/[\s,]+/);
+  if (tokens.some((token) => !/^[+-]?\d+$/.test(token))) {
+    throw new InvariantViolationError(`A ${kind} holds whole numbers only: "${text}".`);
+  }
+  if (tokens.length !== basis.primes.length) {
+    throw new InvariantViolationError(
+      `A ${kind} on this basis needs ${basis.primes.length} entries; got ${tokens.length}.`
+    );
+  }
+  return tokens.map((token) => BigInt(token));
+}
+function parseMonzo(text, basis) {
+  return { basis, exponents: parseEntries(text, /^\[/, /[⟩>]$/, "monzo", basis) };
+}
+function parseVal(text, basis) {
+  return { basis, entries: parseEntries(text, /^[⟨<]/, /\]$/, "val", basis) };
+}
+
 // src/complexity/exact.ts
 function exactComplexityOfMonzo(monzo) {
   if (monzo.basis.primes.length !== monzo.exponents.length) {
@@ -1714,11 +1749,11 @@ function exactComplexityOfBigRational(ratio) {
 }
 
 // src/ji/classify.ts
-function removeFactorsOfTwo(n) {
-  while (n % 2n === 0n) {
-    n /= 2n;
+function removeFactorsOfTwo(n2) {
+  while (n2 % 2n === 0n) {
+    n2 /= 2n;
   }
-  return n;
+  return n2;
 }
 function oddLimitOfBigRational(x) {
   if (x.num <= 0n) {
@@ -2089,26 +2124,880 @@ function buildScaleFromIntervals(input) {
     members
   };
 }
+
+// src/scales/pattern/stepPattern.ts
+function compareBigRationalAscending(a, b) {
+  const order = a.cmp(b);
+  if (order !== 0) {
+    return order;
+  }
+  const left = a.toFractionString();
+  const right = b.toFractionString();
+  if (left < right) {
+    return -1;
+  }
+  if (left > right) {
+    return 1;
+  }
+  return 0;
+}
+function compareBigRationalDescending(a, b) {
+  const order = b.cmp(a);
+  if (order !== 0) {
+    return order;
+  }
+  const left = a.toFractionString();
+  const right = b.toFractionString();
+  if (left < right) {
+    return -1;
+  }
+  if (left > right) {
+    return 1;
+  }
+  return 0;
+}
+function normalizeScaleMembersExact(scale) {
+  if (scale.members.length < 1) {
+    throw new InvariantViolationError("Scale step-pattern analysis requires at least one member.");
+  }
+  const dedup = /* @__PURE__ */ new Map();
+  for (const member of scale.members) {
+    const ratio = evaluateIntervalExprExactly(member);
+    dedup.set(ratio.toFractionString(), ratio);
+  }
+  const members = [...dedup.values()];
+  if (members.length < 1) {
+    throw new InvariantViolationError("Scale step-pattern analysis produced no exact members.");
+  }
+  members.sort((left, right) => compareBigRationalAscending(left, right));
+  return members;
+}
+function buildExactScaleStepPattern(scale) {
+  const period = evaluateIntervalExprExactly(scale.periodClass.period);
+  if (period.cmp(BigRational.from(1n, 1n)) <= 0) {
+    throw new InvariantViolationError(
+      "Scale step-pattern analysis requires a period strictly greater than 1/1."
+    );
+  }
+  const membersAscending = normalizeScaleMembersExact(scale);
+  const cyclicSteps = [];
+  for (let index = 0; index < membersAscending.length; index += 1) {
+    const left = membersAscending[index];
+    if (left === void 0) {
+      throw new InvariantViolationError("Scale step-pattern analysis encountered an undefined member.");
+    }
+    let stepSize;
+    if (index + 1 < membersAscending.length) {
+      const right = membersAscending[index + 1];
+      if (right === void 0) {
+        throw new InvariantViolationError(
+          "Scale step-pattern analysis encountered an undefined adjacent member."
+        );
+      }
+      stepSize = right.div(left);
+    } else {
+      stepSize = period.div(left);
+    }
+    cyclicSteps.push({
+      index: BigInt(index),
+      size: stepSize
+    });
+  }
+  const distinct = /* @__PURE__ */ new Map();
+  for (const step of cyclicSteps) {
+    distinct.set(step.size.toFractionString(), step.size);
+  }
+  const distinctStepSizesDesc = [...distinct.values()].sort(
+    (left, right) => compareBigRationalDescending(left, right)
+  );
+  return {
+    period,
+    membersAscending,
+    cyclicSteps,
+    distinctStepSizesDesc
+  };
+}
+function countStepSizes(pattern) {
+  const counts = /* @__PURE__ */ new Map();
+  for (const stepSize of pattern.distinctStepSizesDesc) {
+    counts.set(stepSize.toFractionString(), 0n);
+  }
+  for (const step of pattern.cyclicSteps) {
+    const key = step.size.toFractionString();
+    const current = counts.get(key) ?? 0n;
+    counts.set(key, current + 1n);
+  }
+  return counts;
+}
+function formatCanonicalMv2Notation(largeCount, smallCount) {
+  if (largeCount < 0n || smallCount < 0n) {
+    throw new InvariantViolationError("MV2 notation counts must be >= 0.");
+  }
+  if (largeCount === 0n && smallCount === 0n) {
+    throw new InvariantViolationError(
+      "MV2 notation requires at least one non-zero step count."
+    );
+  }
+  return `${largeCount.toString()}L ${smallCount.toString()}s`;
+}
+
+// src/scales/pattern/canonicalize.ts
+function parseNotationToken(token) {
+  const match = /^([+-]?\d+)([a-zA-Z])$/.exec(token);
+  if (match === null) {
+    throw new InvariantViolationError(
+      "MV2 notation token must be an integer count followed by L or s."
+    );
+  }
+  const countRaw = match[1];
+  const labelRaw = match[2];
+  if (countRaw === void 0 || labelRaw === void 0) {
+    throw new InvariantViolationError("MV2 notation token parse failed.");
+  }
+  let count;
+  try {
+    count = BigInt(countRaw);
+  } catch {
+    throw new InvariantViolationError("MV2 notation count must be an integer.");
+  }
+  const lowered = labelRaw.toLowerCase();
+  if (lowered !== "l" && lowered !== "s") {
+    throw new InvariantViolationError("MV2 notation supports only L and s labels.");
+  }
+  return {
+    label: lowered,
+    count
+  };
+}
+function canonicalizeMv2StepCounts(input) {
+  if (input.largeCount < 0n || input.smallCount < 0n) {
+    throw new InvariantViolationError("MV2 step counts must be >= 0.");
+  }
+  if (input.largeCount === 0n && input.smallCount === 0n) {
+    throw new InvariantViolationError("MV2 step counts cannot both be zero.");
+  }
+  return {
+    largeCount: input.largeCount,
+    smallCount: input.smallCount
+  };
+}
+function canonicalizeMv2NotationString(input) {
+  const tokens = input.trim().split(/\s+/).filter((token) => token.length > 0);
+  if (tokens.length !== 2) {
+    throw new InvariantViolationError("MV2 notation must contain exactly two tokens.");
+  }
+  let largeCount = null;
+  let smallCount = null;
+  for (const token of tokens) {
+    const parsed = parseNotationToken(token);
+    if (parsed.label === "l") {
+      if (largeCount !== null) {
+        throw new InvariantViolationError("MV2 notation must include exactly one L token.");
+      }
+      largeCount = parsed.count;
+    } else {
+      if (smallCount !== null) {
+        throw new InvariantViolationError("MV2 notation must include exactly one s token.");
+      }
+      smallCount = parsed.count;
+    }
+  }
+  if (largeCount === null || smallCount === null) {
+    throw new InvariantViolationError("MV2 notation must include both L and s tokens.");
+  }
+  const canonical = canonicalizeMv2StepCounts({
+    largeCount,
+    smallCount
+  });
+  return formatCanonicalMv2Notation(canonical.largeCount, canonical.smallCount);
+}
+
+// src/scales/pattern/parse.ts
+function parseMv2Notation(input) {
+  const canonical = canonicalizeMv2NotationString(input);
+  const match = /^(\d+)L (\d+)s$/.exec(canonical);
+  if (match === null) {
+    throw new InvariantViolationError("Canonical MV2 notation parse failed.");
+  }
+  const largeRaw = match[1];
+  const smallRaw = match[2];
+  if (largeRaw === void 0 || smallRaw === void 0) {
+    throw new InvariantViolationError("Canonical MV2 notation parse captured undefined groups.");
+  }
+  return {
+    largeCount: BigInt(largeRaw),
+    smallCount: BigInt(smallRaw),
+    canonical
+  };
+}
+
+// src/scales/analyze/mv2.ts
+function requireStepCount(counts, step, label) {
+  const count = counts.get(step.toFractionString());
+  if (count === void 0) {
+    throw new InvariantViolationError(`MV2 analysis failed to resolve ${label} step count.`);
+  }
+  return count;
+}
+function analyzeMv2(scale) {
+  const pattern = buildExactScaleStepPattern(scale);
+  const counts = countStepSizes(pattern);
+  const classCount = counts.size;
+  if (classCount < 1) {
+    throw new InvariantViolationError("MV2 analysis requires at least one step class.");
+  }
+  const stepCount = BigInt(pattern.cyclicSteps.length);
+  if (classCount === 1) {
+    const largeStep = pattern.distinctStepSizesDesc[0];
+    if (largeStep === void 0) {
+      throw new InvariantViolationError("MV2 analysis failed to resolve the degenerate step class.");
+    }
+    const largeCount = requireStepCount(counts, largeStep, "large");
+    return {
+      isMv2: true,
+      isMos: true,
+      distinctStepClassCount: classCount,
+      stepCount,
+      isDegenerateEqualStep: true,
+      notation: formatCanonicalMv2Notation(largeCount, 0n),
+      largeStep,
+      smallStep: null,
+      largeCount,
+      smallCount: 0n
+    };
+  }
+  if (classCount === 2) {
+    const largeStep = pattern.distinctStepSizesDesc[0];
+    const smallStep = pattern.distinctStepSizesDesc[1];
+    if (largeStep === void 0 || smallStep === void 0) {
+      throw new InvariantViolationError("MV2 analysis failed to resolve both step classes.");
+    }
+    const largeCount = requireStepCount(counts, largeStep, "large");
+    const smallCount = requireStepCount(counts, smallStep, "small");
+    return {
+      isMv2: true,
+      isMos: true,
+      distinctStepClassCount: classCount,
+      stepCount,
+      isDegenerateEqualStep: false,
+      notation: formatCanonicalMv2Notation(largeCount, smallCount),
+      largeStep,
+      smallStep,
+      largeCount,
+      smallCount
+    };
+  }
+  return {
+    isMv2: false,
+    isMos: false,
+    distinctStepClassCount: classCount,
+    stepCount,
+    isDegenerateEqualStep: false,
+    notation: null,
+    largeStep: null,
+    smallStep: null,
+    largeCount: null,
+    smallCount: null
+  };
+}
+function isMv2(scale) {
+  return analyzeMv2(scale).isMv2;
+}
+
+// src/scales/analyze/mv3.ts
+function analyzeMv3(scale) {
+  const pattern = buildExactScaleStepPattern(scale);
+  const counts = countStepSizes(pattern);
+  const classCount = counts.size;
+  const stepCount = BigInt(pattern.cyclicSteps.length);
+  if (classCount !== 3) {
+    return {
+      isMv3: false,
+      distinctStepClassCount: classCount,
+      stepCount,
+      classes: []
+    };
+  }
+  const labels = ["L", "m", "s"];
+  const classes = [];
+  for (let index = 0; index < labels.length; index += 1) {
+    const label = labels[index];
+    if (label === void 0) {
+      throw new InvariantViolationError("MV3 analysis failed to resolve an MV3 label.");
+    }
+    const size = pattern.distinctStepSizesDesc[index];
+    if (size === void 0) {
+      throw new InvariantViolationError("MV3 analysis failed to resolve all three step classes.");
+    }
+    const count = counts.get(size.toFractionString());
+    if (count === void 0) {
+      throw new InvariantViolationError("MV3 analysis failed to resolve a step-class count.");
+    }
+    classes.push({
+      label,
+      size,
+      count
+    });
+  }
+  return {
+    isMv3: true,
+    distinctStepClassCount: classCount,
+    stepCount,
+    classes
+  };
+}
+function isMv3(scale) {
+  return analyzeMv3(scale).isMv3;
+}
+
+// src/scales/analyze/constantStructure.ts
+function compareBigRationalAscending2(a, b) {
+  const order = a.cmp(b);
+  if (order !== 0) {
+    return order;
+  }
+  const left = a.toFractionString();
+  const right = b.toFractionString();
+  if (left < right) {
+    return -1;
+  }
+  if (left > right) {
+    return 1;
+  }
+  return 0;
+}
+function analyzeConstantStructure(scale) {
+  const pattern = buildExactScaleStepPattern(scale);
+  const period = pattern.period;
+  const members = pattern.membersAscending;
+  const cardinality = BigInt(members.length);
+  const byDistance = [];
+  for (let genericDistance = 1; genericDistance < members.length; genericDistance += 1) {
+    const specific = /* @__PURE__ */ new Map();
+    for (let start = 0; start < members.length; start += 1) {
+      const startValue = members[start];
+      if (startValue === void 0) {
+        throw new InvariantViolationError(
+          "Constant-structure analysis encountered an undefined scale member."
+        );
+      }
+      const rawEndIndex = start + genericDistance;
+      let interval;
+      if (rawEndIndex < members.length) {
+        const endValue = members[rawEndIndex];
+        if (endValue === void 0) {
+          throw new InvariantViolationError(
+            "Constant-structure analysis encountered an undefined target member."
+          );
+        }
+        interval = endValue.div(startValue);
+      } else {
+        const wrappedIndex = rawEndIndex % members.length;
+        const wrappedValue = members[wrappedIndex];
+        if (wrappedValue === void 0) {
+          throw new InvariantViolationError(
+            "Constant-structure analysis encountered an undefined wrapped member."
+          );
+        }
+        interval = wrappedValue.mul(period).div(startValue);
+      }
+      specific.set(interval.toFractionString(), interval);
+    }
+    const specificIntervalsAsc = [...specific.values()].sort(
+      (left, right) => compareBigRationalAscending2(left, right)
+    );
+    byDistance.push({
+      genericDistance: BigInt(genericDistance),
+      distinctSpecificIntervalCount: specific.size,
+      specificIntervalsAsc
+    });
+  }
+  const isConstantStructure2 = byDistance.every(
+    (summary) => summary.distinctSpecificIntervalCount === 1
+  );
+  return {
+    isConstantStructure: isConstantStructure2,
+    cardinality,
+    byDistance
+  };
+}
+function isConstantStructure(scale) {
+  return analyzeConstantStructure(scale).isConstantStructure;
+}
+
+// src/temperament/linalg.ts
+function floorDiv(a, b) {
+  const q = a / b;
+  return a % b !== 0n && a < 0n !== b < 0n ? q - 1n : q;
+}
+function absBig(value) {
+  return value < 0n ? -value : value;
+}
+function at(matrix, row, col) {
+  const value = matrix[row]?.[col];
+  if (value === void 0) {
+    throw new InvariantViolationError("Matrix access out of range.");
+  }
+  return value;
+}
+function assertRectangular(matrix, columnCount) {
+  const width = columnCount ?? matrix[0]?.length ?? 0;
+  for (const row of matrix) {
+    if (row.length !== width) {
+      throw new InvariantViolationError("Matrix rows must all have the same length.");
+    }
+  }
+  return width;
+}
+function subtractMultiple(target, source, factor) {
+  if (factor === 0n) {
+    return;
+  }
+  for (let i = 0; i < target.length; i += 1) {
+    target[i] = (target[i] ?? 0n) - factor * (source[i] ?? 0n);
+  }
+}
+function hermiteNormalForm(matrix) {
+  const width = assertRectangular(matrix);
+  const rows = matrix.map((row) => [...row]);
+  let pivotRow = 0;
+  for (let col = 0; col < width && pivotRow < rows.length; col += 1) {
+    for (; ; ) {
+      let best = -1;
+      for (let i = pivotRow; i < rows.length; i += 1) {
+        const value = at(rows, i, col);
+        if (value !== 0n && (best < 0 || absBig(value) < absBig(at(rows, best, col)))) {
+          best = i;
+        }
+      }
+      if (best < 0) {
+        break;
+      }
+      const swap = rows[pivotRow];
+      rows[pivotRow] = rows[best];
+      rows[best] = swap;
+      const pivot2 = at(rows, pivotRow, col);
+      let clear = true;
+      for (let i = pivotRow + 1; i < rows.length; i += 1) {
+        subtractMultiple(rows[i], rows[pivotRow], at(rows, i, col) / pivot2);
+        if (at(rows, i, col) !== 0n) {
+          clear = false;
+        }
+      }
+      if (clear) {
+        break;
+      }
+    }
+    if (pivotRow >= rows.length || at(rows, pivotRow, col) === 0n) {
+      continue;
+    }
+    if (at(rows, pivotRow, col) < 0n) {
+      rows[pivotRow] = rows[pivotRow].map((value) => -value);
+    }
+    const pivot = at(rows, pivotRow, col);
+    for (let i = 0; i < pivotRow; i += 1) {
+      subtractMultiple(rows[i], rows[pivotRow], floorDiv(at(rows, i, col), pivot));
+    }
+    pivotRow += 1;
+  }
+  return rows.filter((row) => row.some((value) => value !== 0n));
+}
+function matrixRank(matrix) {
+  return hermiteNormalForm(matrix).length;
+}
+function integerNullspace(matrix, columnCount) {
+  if (!Number.isInteger(columnCount) || columnCount < 1) {
+    throw new InvariantViolationError("Nullspace column count must be a positive integer.");
+  }
+  assertRectangular(matrix, columnCount);
+  const height = matrix.length;
+  const augmented = [];
+  for (let j = 0; j < columnCount; j += 1) {
+    const left = matrix.map((row) => row[j] ?? 0n);
+    const right = Array.from({ length: columnCount }, (_, k) => k === j ? 1n : 0n);
+    augmented.push([...left, ...right]);
+  }
+  const reduced = hermiteNormalForm(augmented);
+  const kernel = reduced.filter((row) => row.slice(0, height).every((value) => value === 0n)).map((row) => row.slice(height));
+  return hermiteNormalForm(kernel);
+}
+function dotInteger(a, b) {
+  if (a.length !== b.length) {
+    throw new InvariantViolationError("Vectors must have the same length.");
+  }
+  return a.reduce((sum, value, i) => sum + value * (b[i] ?? 0n), 0n);
+}
+
+// src/temperament/mapping.ts
+function sameBasis(a, b) {
+  return a.primes.length === b.primes.length && a.primes.every((prime, i) => prime === b.primes[i]);
+}
+function assertSameBasis(a, b) {
+  if (!sameBasis(a, b)) {
+    throw new InvariantViolationError("Prime bases must match.");
+  }
+}
+function createVal(basis, entries) {
+  if (entries.length !== basis.primes.length) {
+    throw new InvariantViolationError("Val length must match basis length.");
+  }
+  if (entries.every((value) => value === 0n)) {
+    throw new InvariantViolationError("A val must not be all zeros.");
+  }
+  return { basis: createPrimeBasis(basis.primes), entries: [...entries] };
+}
+function createMapping(basis, rows) {
+  if (rows.length === 0) {
+    throw new InvariantViolationError("A mapping needs at least one row.");
+  }
+  for (const row of rows) {
+    if (row.length !== basis.primes.length) {
+      throw new InvariantViolationError("Mapping rows must match basis length.");
+    }
+  }
+  if (matrixRank(rows) !== rows.length) {
+    throw new InvariantViolationError("Mapping rows must be linearly independent.");
+  }
+  return { basis: createPrimeBasis(basis.primes), rows: rows.map((row) => [...row]) };
+}
+function pow(base, exponent) {
+  let result = 1n;
+  let b = base;
+  let e = exponent;
+  while (e > 0n) {
+    if (e & 1n) result *= b;
+    b *= b;
+    e >>= 1n;
+  }
+  return result;
+}
+function comparePowerToEquave(prime, twoN, equave, k) {
+  const a = equave.num;
+  const b = equave.den;
+  const left = k >= 0n ? pow(prime, twoN) * pow(b, k) : pow(prime, twoN) * pow(a, -k);
+  const right = k >= 0n ? pow(a, k) : pow(b, -k);
+  return left === right ? 0 : left > right ? 1 : -1;
+}
+function patentVal(divisions, basis, equave = BigRational.from(2n)) {
+  if (divisions < 1n) {
+    throw new InvariantViolationError("Divisions must be a positive integer.");
+  }
+  if (equave.cmp(BigRational.fromInt(1)) <= 0) {
+    throw new InvariantViolationError("The equave must be greater than 1/1.");
+  }
+  const twoN = 2n * divisions;
+  const logEquave = Math.log(Number(equave.num)) - Math.log(Number(equave.den));
+  const entries = basis.primes.map((prime) => {
+    let k = BigInt(Math.round(Number(divisions) * Math.log(Number(prime)) / logEquave));
+    while (comparePowerToEquave(prime, twoN, equave, 2n * k - 1n) < 0) k -= 1n;
+    while (comparePowerToEquave(prime, twoN, equave, 2n * k + 1n) >= 0) k += 1n;
+    return k;
+  });
+  return createVal(basis, entries);
+}
+function mapMonzo(mapping, monzo) {
+  assertSameBasis(mapping.basis, monzo.basis);
+  return mapping.rows.map((row) => dotInteger(row, monzo.exponents));
+}
+function valTempersOut(val, monzo) {
+  assertSameBasis(val.basis, monzo.basis);
+  return dotInteger(val.entries, monzo.exponents) === 0n;
+}
+function tempersOut(mapping, monzo) {
+  return mapMonzo(mapping, monzo).every((value) => value === 0n);
+}
+function mappingRank(mapping) {
+  return mapping.rows.length;
+}
+function canonicalRows(basis, rows) {
+  const width = basis.primes.length;
+  const commas = integerNullspace(rows, width);
+  const canonical = integerNullspace(commas, width);
+  if (canonical.length === 0) {
+    throw new InvariantViolationError("The mapping tempers out every interval.");
+  }
+  return canonical;
+}
+function canonicalMapping(mapping) {
+  return { basis: mapping.basis, rows: canonicalRows(mapping.basis, mapping.rows) };
+}
+function mappingsEquivalent(a, b) {
+  if (!sameBasis(a.basis, b.basis)) {
+    return false;
+  }
+  const left = canonicalRows(a.basis, a.rows);
+  const right = canonicalRows(b.basis, b.rows);
+  return left.length === right.length && left.every((row, i) => row.every((value, j) => value === right[i]?.[j]));
+}
+function joinVals(vals) {
+  const first = vals[0];
+  if (first === void 0) {
+    throw new InvariantViolationError("Join needs at least one val.");
+  }
+  for (const val of vals) {
+    assertSameBasis(first.basis, val.basis);
+  }
+  return { basis: first.basis, rows: canonicalRows(first.basis, vals.map((val) => val.entries)) };
+}
+function supportingEdos(mapping, maxDivisions, equave = BigRational.from(2n)) {
+  const commas = integerNullspace(mapping.rows, mapping.basis.primes.length);
+  const result = [];
+  for (let n2 = 1n; n2 <= maxDivisions; n2 += 1n) {
+    const val = patentVal(n2, mapping.basis, equave);
+    if (commas.every((comma) => dotInteger(val.entries, comma) === 0n)) {
+      result.push(n2);
+    }
+  }
+  return result;
+}
+
+// src/temperament/commas.ts
+function sameBasis2(a, b) {
+  return a.primes.length === b.primes.length && a.primes.every((prime, i) => prime === b.primes[i]);
+}
+function commaBasis(mapping) {
+  const one = BigRational.fromInt(1);
+  return integerNullspace(mapping.rows, mapping.basis.primes.length).map((vector) => {
+    const monzo = createMonzo(mapping.basis, vector);
+    return fromMonzoInBasis(monzo).cmp(one) < 0 ? createMonzo(mapping.basis, vector.map((value) => -value)) : monzo;
+  });
+}
+function mappingFromCommas(basis, commas) {
+  for (const comma of commas) {
+    if (!sameBasis2(basis, comma.basis)) {
+      throw new InvariantViolationError("Every comma must use the same prime basis as the mapping.");
+    }
+  }
+  const rows = integerNullspace(
+    commas.map((comma) => comma.exponents),
+    basis.primes.length
+  );
+  if (rows.length === 0) {
+    throw new InvariantViolationError("These commas temper out every interval.");
+  }
+  return { basis, rows };
+}
+
+// src/temperament/catalog.ts
+var n = (values) => values.map((value) => BigInt(value));
+function entry(key, name, basis, rows, commas, source) {
+  return { key, name, basis: n(basis), mapping: rows.map(n), commas: [...commas], source, core: CORE_KEYS.has(key) };
+}
+var CORE_KEYS = /* @__PURE__ */ new Set(["magic", "magic7", "mavila", "meantone", "miracle7", "orwell", "pajara7", "porcupine", "porcupine7", "septimal", "superpyth"]);
+var TEMPERAMENT_CATALOG = [
+  entry("meantone", "Meantone", [2, 3, 5], [[1, 1, 0], [0, 1, 4]], ["81/80"], "https://en.xen.wiki/w/Meantone_family#Meantone"),
+  entry("dreamtone", "Dreamtone", [2, 3, 5, 11, 13], [[1, 1, 0, 4, 10], [0, 1, 4, -1, -11]], ["33/32", "55/54", "975/968"], "https://en.xen.wiki/w/Meantone_family#Dreamtone"),
+  entry("septimal", "Septimal meantone", [2, 3, 5, 7], [[1, 1, 0, -3], [0, 1, 4, 10]], ["81/80", "126/125"], "https://en.xen.wiki/w/Meantone_family#Septimal_meantone"),
+  entry("porcupine", "Porcupine (5-limit)", [2, 3, 5], [[1, 2, 3], [0, -3, -5]], ["250/243"], "https://en.xen.wiki/w/22edo#Porcupine_temperament"),
+  entry("magic", "Magic (5-limit)", [2, 3, 5], [[1, 0, 2], [0, 5, 1]], ["3125/3072"], "https://en.xen.wiki/w/5-limit#Magic"),
+  entry("hanson", "Hanson (5-limit)", [2, 3, 5], [[1, 0, 1], [0, 6, 5]], ["15625/15552"], "https://en.xen.wiki/w/5-limit#Kleismic"),
+  entry("porcupine11", "Porcupine (11-limit)", [2, 3, 5, 7, 11], [[1, 2, 3, 2, 4], [0, -3, -5, 6, -4]], ["55/54", "64/63", "100/99"], "https://en.xen.wiki/w/Porcupine_family#11-limit"),
+  entry("porcupine7", "Porcupine (7-limit)", [2, 3, 5, 7], [[1, 2, 3, 2], [0, -3, -5, 6]], ["64/63", "250/243"], "https://en.xen.wiki/w/Porcupine_family#Septimal_porcupine"),
+  entry("porkypine", "Porkypine (2.3.5.11)", [2, 3, 5, 11], [[1, 2, 3, 4], [0, -3, -5, -4]], ["55/54", "100/99"], "https://en.xen.wiki/w/Porcupine_family#2.3.5.11_subgroup_(porkypine)"),
+  entry("porcupinefowl", "Porcupinefowl (13-limit)", [2, 3, 5, 7, 11, 13], [[1, 2, 3, 2, 4, 4], [0, -3, -5, 6, -4, -2]], ["40/39", "55/54", "64/63", "66/65"], "https://en.xen.wiki/w/Porcupine_family#Porcupinefowl"),
+  entry("porcupinefish", "Porcupinefish (13-limit)", [2, 3, 5, 7, 11, 13], [[1, 2, 3, 2, 4, 6], [0, -3, -5, 6, -4, -17]], ["55/54", "64/63", "91/90", "100/99"], "https://en.xen.wiki/w/Porcupine_family#Porcupinefish"),
+  entry("magic7", "Magic (7-limit)", [2, 3, 5, 7], [[1, 0, 2, -1], [0, 5, 1, 12]], ["225/224", "245/243"], "https://en.xen.wiki/w/Magic_family#Septimal_magic"),
+  entry("magic11", "Magic (11-limit)", [2, 3, 5, 7, 11], [[1, 0, 2, -1, 6], [0, 5, 1, 12, -8]], ["100/99", "225/224", "245/243"], "https://en.xen.wiki/w/Magic_family#11-limit"),
+  entry("miracle7", "Miracle (7-limit)", [2, 3, 5, 7], [[1, 1, 3, 3], [0, 6, -7, -2]], ["225/224", "1029/1024"], "https://en.xen.wiki/w/Miracle"),
+  entry("miracle11", "Miracle (11-limit)", [2, 3, 5, 7, 11], [[1, 1, 3, 3, 2], [0, 6, -7, -2, 15]], ["225/224", "243/242", "385/384"], "https://en.xen.wiki/w/Miracle"),
+  entry("pajara7", "Pajara (7-limit)", [2, 3, 5, 7], [[2, 3, 5, 6], [0, 1, -2, -2]], ["50/49", "64/63"], "https://en.xen.wiki/w/Pajara"),
+  entry("pajara11", "Pajara (11-limit)", [2, 3, 5, 7, 11], [[2, 3, 5, 6, 8], [0, 1, -2, -2, -6]], ["50/49", "64/63", "99/98"], "https://en.xen.wiki/w/Pajara"),
+  entry("diaschismic", "Diaschismic (5-limit)", [2, 3, 5], [[2, 3, 5], [0, 1, -2]], ["2048/2025"], "https://en.xen.wiki/w/Diaschismic_family#Diaschismic"),
+  entry("schismic", "Schismic (5-limit)", [2, 3, 5], [[1, 1, 7], [0, 1, -8]], ["32805/32768"], "https://en.xen.wiki/w/5-limit#Schismic"),
+  entry("garibaldi", "Garibaldi (7-limit)", [2, 3, 5, 7], [[1, 1, 7, 11], [0, 1, -8, -14]], ["32805/32768", "225/224"], "https://en.xen.wiki/w/5-limit#Schismic"),
+  entry("meanpop", "Meanpop (11-limit)", [2, 3, 5, 7, 11], [[1, 1, 0, -3, 11], [0, 1, 4, 10, -13]], ["81/80", "126/125", "385/384"], "https://en.xen.wiki/w/Meantone_family#Meanpop"),
+  entry("huygens", "Huygens (11-limit)", [2, 3, 5, 7, 11], [[1, 1, 0, -3, -7], [0, 1, 4, 10, 18]], ["81/80", "99/98", "126/125"], "https://en.xen.wiki/w/Meantone_family#Huygens"),
+  entry("mohajira", "Mohajira (11-limit)", [2, 3, 5, 7, 11], [[1, 1, 0, 6, 2], [0, 2, 8, -11, 5]], ["81/80", "121/120", "176/175"], "https://en.xen.wiki/w/Mohajira"),
+  entry("rastmic", "Rastmic (2.3.11)", [2, 3, 11], [[1, 1, 2], [0, 2, 5]], ["243/242"], "https://en.xen.wiki/w/Rastmic_clan#Rastmic"),
+  entry("mavila", "Mavila (5-limit)", [2, 3, 5], [[1, 1, 4], [0, 1, -3]], ["135/128"], "https://en.xen.wiki/w/Mavila"),
+  entry("superpyth", "Superpyth (7-limit)", [2, 3, 5, 7], [[1, 1, -3, 4], [0, 1, 9, -2]], ["64/63", "245/243"], "https://en.xen.wiki/w/Superpyth"),
+  entry("archy", "Archy (2.3.7)", [2, 3, 7], [[1, 1, 4], [0, 1, -2]], ["64/63"], "https://en.xen.wiki/w/Archytas_clan#Archy"),
+  entry("augmented", "Augmented (5-limit)", [2, 3, 5], [[3, 4, 7], [0, 1, 0]], ["128/125"], "https://en.xen.wiki/w/Augmented_family#Augmented"),
+  entry("augene", "Augene (7-limit)", [2, 3, 5, 7], [[3, 4, 7, 10], [0, 1, 0, -2]], ["64/63", "126/125"], "https://en.xen.wiki/w/Augene"),
+  entry("diminished", "Diminished (5-limit)", [2, 3, 5], [[4, 6, 9], [0, 1, 1]], ["648/625"], "https://en.xen.wiki/w/Diminished_family"),
+  entry("diminished7", "Diminished (7-limit)", [2, 3, 5, 7], [[4, 6, 9, 11], [0, 1, 1, 1]], ["36/35", "50/49"], "https://en.xen.wiki/w/Diminished_family#Septimal_diminished"),
+  entry("blackwood", "Blackwood (5-limit)", [2, 3, 5], [[5, 8, 11], [0, 0, 1]], ["256/243"], "https://en.xen.wiki/w/Blackwood"),
+  entry("injera", "Injera (7-limit)", [2, 3, 5, 7], [[2, 3, 4, 5], [0, 1, 4, 4]], ["50/49", "81/80"], "https://en.xen.wiki/w/Injera"),
+  entry("hedgehog", "Hedgehog (7-limit)", [2, 3, 5, 7], [[2, 1, 1, 2], [0, 3, 5, 5]], ["50/49", "245/243"], "https://en.xen.wiki/w/Hedgehog"),
+  entry("catakleismic", "Catakleismic (7-limit)", [2, 3, 5, 7], [[1, 0, 1, -3], [0, 6, 5, 22]], ["225/224", "4375/4374"], "https://en.xen.wiki/w/Kleismic_family#Catakleismic"),
+  entry("orwell", "Orwell (7-limit)", [2, 3, 5, 7], [[1, 0, 3, 1], [0, 7, -3, 8]], ["225/224", "1728/1715"], "https://en.xen.wiki/w/Orwell"),
+  entry("orwell11", "Orwell (11-limit)", [2, 3, 5, 7, 11], [[1, 0, 3, 1, 3], [0, 7, -3, 8, 2]], ["99/98", "121/120", "176/175"], "https://en.xen.wiki/w/Orwell"),
+  entry("sensi", "Sensi (7-limit)", [2, 3, 5, 7], [[1, -1, -1, -2], [0, 7, 9, 13]], ["126/125", "245/243"], "https://en.xen.wiki/w/Sensipent_family#Sensi"),
+  entry("negri", "Negri (7-limit)", [2, 3, 5, 7], [[1, 2, 2, 3], [0, -4, 3, -2]], ["49/48", "225/224"], "https://en.xen.wiki/w/Negri"),
+  entry("semaphore", "Semaphore (2.3.7)", [2, 3, 7], [[1, 2, 3], [0, -2, -1]], ["49/48"], "https://en.xen.wiki/w/Semaphore"),
+  entry("slendric", "Slendric (2.3.7)", [2, 3, 7], [[1, 1, 3], [0, 3, -1]], ["1029/1024"], "https://en.xen.wiki/w/Slendric"),
+  entry("valentine", "Valentine (7-limit)", [2, 3, 5, 7], [[1, 1, 2, 3], [0, 9, 5, -3]], ["126/125", "1029/1024"], "https://en.xen.wiki/w/Valentine"),
+  entry("myna", "Myna (7-limit)", [2, 3, 5, 7], [[1, -1, 0, 1], [0, 10, 9, 7]], ["126/125", "1728/1715"], "https://en.xen.wiki/w/Myna"),
+  entry("wurschmidt", "W\xFCrschmidt (5-limit)", [2, 3, 5], [[1, -1, 2], [0, 8, 1]], ["393216/390625"], "https://en.xen.wiki/w/W\xFCrschmidt_family"),
+  entry("hemiwurschmidt", "Hemiw\xFCrschmidt (7-limit)", [2, 3, 5, 7], [[1, -1, 2, 2], [0, 16, 2, 5]], ["2401/2400", "3136/3125"], "https://en.xen.wiki/w/W\xFCrschmidt_family#Hemiw\xFCrschmidt"),
+  entry("ennealimmal", "Ennealimmal (7-limit)", [2, 3, 5, 7], [[9, 13, 19, 24], [0, 2, 3, 2]], ["2401/2400", "4375/4374"], "https://en.xen.wiki/w/Ennealimmal"),
+  entry("compton", "Compton (7-limit)", [2, 3, 5, 7], [[12, 19, 27, 32], [0, 0, 1, 2]], ["225/224", "250047/250000"], "https://en.xen.wiki/w/Compton_family")
+];
+function findCatalogTemperament(key) {
+  return TEMPERAMENT_CATALOG.find((temperament) => temperament.key === key);
+}
+
+// src/temperament/approx/tuning.ts
+function justPrimeCents(basis) {
+  return basis.primes.map((prime) => 1200 * Math.log2(Number(prime)));
+}
+function rowsAsNumbers(mapping) {
+  return mapping.rows.map((row) => row.map((value) => Number(value)));
+}
+function assertTuningFits(mapping, tuning) {
+  if (tuning.generatorsCents.length !== mapping.rows.length) {
+    throw new InvariantViolationError("A tuning needs one generator size per mapping row.");
+  }
+}
+function tuningMapCents(mapping, tuning) {
+  assertTuningFits(mapping, tuning);
+  const rows = rowsAsNumbers(mapping);
+  return mapping.basis.primes.map(
+    (_, i) => rows.reduce((sum, row, a) => sum + (tuning.generatorsCents[a] ?? 0) * (row[i] ?? 0), 0)
+  );
+}
+function primeErrorsCents(mapping, tuning) {
+  const just = justPrimeCents(mapping.basis);
+  return tuningMapCents(mapping, tuning).map((cents, i) => cents - (just[i] ?? 0));
+}
+function temperedMonzoCents(mapping, tuning, monzo) {
+  assertTuningFits(mapping, tuning);
+  return mapMonzo(mapping, monzo).reduce(
+    (sum, count, a) => sum + Number(count) * (tuning.generatorsCents[a] ?? 0),
+    0
+  );
+}
+function solveLinear(matrix, rhs) {
+  const n2 = rhs.length;
+  const m = matrix.map((row, i) => [...row, rhs[i] ?? 0]);
+  for (let col = 0; col < n2; col += 1) {
+    let pivot = col;
+    for (let r = col + 1; r < n2; r += 1) {
+      if (Math.abs(m[r][col]) > Math.abs(m[pivot][col])) pivot = r;
+    }
+    if (!(Math.abs(m[pivot][col]) > 1e-12)) {
+      throw new InvariantViolationError("This mapping does not determine a unique tuning.");
+    }
+    [m[col], m[pivot]] = [m[pivot], m[col]];
+    for (let r = 0; r < n2; r += 1) {
+      if (r === col) continue;
+      const factor = m[r][col] / m[col][col];
+      for (let c = col; c <= n2; c += 1) m[r][c] -= factor * m[col][c];
+    }
+  }
+  return m.map((row, i) => row[n2] / row[i]);
+}
+function solveTuning(mapping, problem) {
+  const rows = rowsAsNumbers(mapping);
+  const just = justPrimeCents(mapping.basis);
+  const d = just.length;
+  const r = rows.length;
+  const weighted = rows.map((row) => row.map((value, i) => value * (problem.weights[i] ?? 0)));
+  const target = just.map((value, i) => value * (problem.weights[i] ?? 0));
+  const inner = (x, y) => {
+    let total = 0;
+    for (let i = 0; i < d; i += 1) {
+      for (let k = 0; k < d; k += 1) total += (x[i] ?? 0) * (problem.metric[i]?.[k] ?? 0) * (y[k] ?? 0);
+    }
+    return total;
+  };
+  const gram = weighted.map((a) => weighted.map((b) => inner(a, b)));
+  const rhs = weighted.map((a) => inner(a, target));
+  if (!problem.pureReference) {
+    return { generatorsCents: solveLinear(gram, rhs) };
+  }
+  const constraint = rows.map((row) => row[0] ?? 0);
+  const system = gram.map((row, a) => [...row, constraint[a] ?? 0]);
+  system.push([...constraint, 0]);
+  const solution = solveLinear(system, [...rhs, just[0] ?? 0]);
+  return { generatorsCents: solution.slice(0, r) };
+}
+function weilMetric(size) {
+  return Array.from(
+    { length: size },
+    (_, i) => Array.from({ length: size }, (_2, k) => (i === k ? 1 : 0) - 1 / (size + 1))
+  );
+}
+function weilWeights(basis) {
+  return basis.primes.map((prime) => 1 / Math.log2(Number(prime)));
+}
+function weilEuclideanTuning(mapping) {
+  const d = mapping.basis.primes.length;
+  return solveTuning(mapping, { weights: weilWeights(mapping.basis), metric: weilMetric(d), pureReference: false });
+}
+function constrainedWeilEuclideanTuning(mapping) {
+  const d = mapping.basis.primes.length;
+  return solveTuning(mapping, { weights: weilWeights(mapping.basis), metric: weilMetric(d), pureReference: true });
+}
+function primeLeastSquaresTuning(mapping) {
+  const d = mapping.basis.primes.length;
+  const weights = mapping.basis.primes.map((_, i) => i === 0 ? 0 : 1);
+  const identity = Array.from({ length: d }, (_, i) => Array.from({ length: d }, (_2, k) => i === k ? 1 : 0));
+  return solveTuning(mapping, { weights, metric: identity, pureReference: true });
+}
+function minGeneratorForm(mapping, tuning) {
+  assertTuningFits(mapping, tuning);
+  const [periodRow, generatorRow] = mapping.rows;
+  if (mapping.rows.length !== 2 || periodRow === void 0 || generatorRow === void 0) {
+    throw new InvariantViolationError("Min-generator form applies to rank-2 mappings only.");
+  }
+  if (generatorRow[0] !== 0n) {
+    throw new InvariantViolationError("Put the mapping in period-generator form first (canonicalMapping).");
+  }
+  const period = tuning.generatorsCents[0] ?? Number.NaN;
+  let generator = tuning.generatorsCents[1] ?? Number.NaN;
+  if (!(period > 0) || !Number.isFinite(generator)) {
+    throw new InvariantViolationError("The tuning must give a positive period and a finite generator.");
+  }
+  let first = [...periodRow];
+  let second = [...generatorRow];
+  const shift = Math.floor(generator / period);
+  generator -= shift * period;
+  first = first.map((value, i) => value + BigInt(shift) * (second[i] ?? 0n));
+  if (generator > period / 2) {
+    generator = period - generator;
+    first = first.map((value, i) => value + (second[i] ?? 0n));
+    second = second.map((value) => -value);
+  }
+  return {
+    mapping: { basis: mapping.basis, rows: [first, second] },
+    tuning: { generatorsCents: [period, generator] }
+  };
+}
 export {
   InvariantViolationError,
   NonExactOperationError,
+  TEMPERAMENT_CATALOG,
+  analyzeConstantStructure,
+  analyzeMv2,
+  analyzeMv3,
   applyPeriodShift,
+  buildExactScaleStepPattern,
   buildGeneratorStack,
   buildScaleFromGenerator,
   buildScaleFromIntervals,
+  canonicalMapping,
   canonicalizeExactIntervalSet,
   canonicalizeIntervalExpr,
   canonicalizeJiIntervalSet,
+  canonicalizeMv2NotationString,
+  canonicalizeMv2StepCounts,
   canonicalizeSymbolicPeriodClass,
   classifyJiInterval,
   classifyJiIntervalInSubgroup,
+  commaBasis,
   compareApproxRatios,
   compareIntervalExprStructural,
   compareSymbolicPeriodClass,
+  constrainedWeilEuclideanTuning,
   convertIntervalNotation,
+  countStepSizes,
+  createMapping,
   createMonzo,
   createPrimeBasis,
   createSymbolicPeriodClass,
+  createVal,
+  dotInteger,
   edStepToRationalExact,
   equalIntervalExpr,
   evaluateIntervalExprApproximately,
@@ -2120,37 +3009,61 @@ export {
   exactComplexityOfMonzo,
   extendPrimeBasis,
   factorInteger,
+  findCatalogTemperament,
   fitNearestEdStep,
   fitRationalApproximation,
   formatApproxNumber,
+  formatCanonicalMv2Notation,
+  formatMapping,
+  formatMonzo,
   formatNotation,
   formatNotationDetailed,
+  formatVal,
   fromMonzoInBasis,
   fromSparseMonzo,
   generateJiIntervals,
   hasPrimeInBasis,
   hashMonzo,
+  hermiteNormalForm,
   indexOfPrimeInBasis,
+  integerNullspace,
   intervalExprStructuralKey,
   intervalStructuralKey,
+  isConstantStructure,
   isEdStepExactlyConvertible,
   isInPrimeSubgroup,
   isIntervalExpr,
   isIntervalExprExactlyEvaluable,
+  isMv2,
+  isMv3,
   isPrimeBigInt,
   iterateGenerator,
   jiIntervalStructuralKey,
+  joinVals,
+  justPrimeCents,
   makeEdStepExpr,
   makeMulExpr,
   makePowExpr,
   makeRationalExpr,
+  mapMonzo,
+  mappingFromCommas,
+  mappingRank,
+  mappingsEquivalent,
+  matrixRank,
+  minGeneratorForm,
   nextPrimeAfter,
   oddLimitOfBigRational,
   parseCents,
   parseDecimalRatio,
   parseFraction,
+  parseMonzo,
+  parseMv2Notation,
   parseNotation,
   parseNotationAuto,
+  parseVal,
+  patentVal,
+  primeErrorsCents,
+  primeLeastSquaresTuning,
   primeLimitOfBigRational,
   primesUpTo,
   ratioToApproxNumber,
@@ -2158,9 +3071,15 @@ export {
   stableHashIntervalExpr,
   stableHashMonzoShape,
   stableHashString,
+  supportingEdos,
+  temperedMonzoCents,
+  tempersOut,
   toMonzoAutoBasis,
   toMonzoInBasis,
   toMonzoWithExtendedBasis,
   toSparseMonzo,
-  validateUniversalFormatOptions
+  tuningMapCents,
+  valTempersOut,
+  validateUniversalFormatOptions,
+  weilEuclideanTuning
 };

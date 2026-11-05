@@ -67,6 +67,19 @@ describe('architecture guards', () => {
     }
   });
 
+  it('keeps the exact temperament layer free of approximate tuning code', () => {
+    const temperamentDir = path.join(srcDir, 'temperament');
+    const files = readAllTsFiles(temperamentDir).filter(
+      (file) => !file.split(path.sep).includes('approx'),
+    );
+    for (const file of files) {
+      const content = fs.readFileSync(file, 'utf8');
+      for (const spec of getImports(content)) {
+        expect(/\/approx(\/|$)/.test(`/${spec}`) || /\/eval(\/|$)/.test(`/${spec}`)).toBe(false);
+      }
+    }
+  });
+
   it('prevents eval imports in convert/exact', () => {
     const exactDir = path.join(srcDir, 'convert', 'exact');
     const files = readAllTsFiles(exactDir);

@@ -265,7 +265,10 @@
 
 ### Status
 
-- `Planned`
+- `In progress` (2026-11-05)
+  - 8A done: exact temperament layer — `temperament/linalg` (Hermite normal form, integer nullspace), `temperament/mapping` (vals, exact patent vals for any rational equave, mapping, canonical form, ET joins, supporting EDOs), `temperament/commas` (comma basis, mapping from commas), `temperament/catalog` (47 temperaments ported from Temperament Lab), and monzo/val/mapping notation in `notations/monzo`.
+  - 8B done: `temperament/approx/tuning` — WE, CWE and prime least-squares tunings, tuning maps, prime errors, rank-2 min-generator form. Kept apart from the exact layer; `architecture.test.ts` enforces it.
+  - Pending: export (`.scl`, `.kbm`, `.tun`, MTS).
 
 ### Objective
 
