@@ -1,3 +1,4 @@
+export * from './core/bigRational';
 export * from './core/errors';
 export * from './core/hash';
 export * from './core/equality';
