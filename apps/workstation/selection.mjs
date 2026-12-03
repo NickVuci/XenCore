@@ -56,7 +56,7 @@ export function groupShift(bounds,anchor,deltaSeconds,deltaCents,reference,verti
       cents=snapped-anchor;
     }
   }
-  return {deltaSeconds:Math.max(-bounds.start,deltaSeconds),deltaCents:cents};
+  return {deltaSeconds:Math.max(-bounds.start,deltaSeconds)||0,deltaCents:cents||0};
 }
 export function previewGroup(events,shift){
   const result=new Map();
