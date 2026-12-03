@@ -538,6 +538,7 @@ $('file').addEventListener('change',async()=>{
   const file=$('file').files?.[0];$('file').value='';
   if(!file)return;
   const request=++loadingRevision;
+  status('Loading project…');
   try{
     if(file.size>MAX_FILE_BYTES)throw new RangeError('Project file exceeds 32 MiB.');
     const next=decodeWorkingCopy(await file.text());

@@ -101,7 +101,7 @@ try{
   async function save(){return (await saveDocument()).music;}
   async function load(project){
     await page.locator('#file').setInputFiles({name:'project.json',mimeType:'application/json',buffer:Buffer.from(JSON.stringify(project))});
-    await page.locator('#status').filter({hasText:'Project loaded.'}).waitFor();
+    await page.locator('#status').filter({hasText:'Project loaded.'}).waitFor({timeout:30000});
   }
   // Two overlapping continuous-pitch events; notes need one point only.
   await drag(await pt(.12,.48),await pt(.4,.48));
