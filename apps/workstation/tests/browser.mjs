@@ -517,24 +517,59 @@ try{
   await touch.goto(url);
   await touch.locator('#status').filter({hasText:'Ready.'}).waitFor();
   assert.ok(await touch.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
-  const tb=await touch.locator('#canvas').boundingBox();
-  const tp=(t,p)=>({x:tb.x+(82+t*902)*tb.width/1000,y:tb.y+(28+p*390)*tb.height/440});
+  // Toolbars wrap and selection/history text changes their height on narrow
+  // screens. Never reuse viewport coordinates across independent gestures.
+  const canvas=touch.locator('#canvas');
+  const freshBox=async()=>{
+    await canvas.scrollIntoViewIfNeeded();
+    const b=await canvas.boundingBox();
+    assert.ok(b&&b.width>0&&b.height>0,'touch canvas must be visible');
+    return b;
+  };
+  const toPoint=(b,t,p)=>({x:b.x+(82+t*902)*b.width/1000,y:b.y+(28+p*390)*b.height/440});
+  const pointsFor=async pairs=>{const b=await freshBox();return pairs.map(([t,p])=>toPoint(b,t,p));};
+  const initialBox=await freshBox();
+  const eventCenter=async locator=>{
+    const b=await freshBox();
+    const d=await locator.getAttribute('d');
+    const [ax,ay,bx,by]=d.match(/-?\d+(?:\.\d+)?(?:e[+-]?\d+)?/gi).map(Number);
+    return {x:b.x+(ax+bx)/2*b.width/1000,y:b.y+(ay+by)/2*b.height/440};
+  };
+  const inspectPoint=pos=>touch.evaluate(({x,y})=>{
+    const el=document.elementFromPoint(x,y);
+    const canvas=document.querySelector('#canvas'),r=canvas.getBoundingClientRect();
+    return {x,y,canvas:{x:r.x,y:r.y,width:r.width,height:r.height},
+      target:el?.tagName??null,hit:el?.closest('[data-hit-id]')?.getAttribute('data-hit-id')??null,
+      inCanvas:!!el&&canvas.contains(el),scrollY:scrollY};
+  },pos);
   const client=await touch.context().newCDPSession(touch);
   async function stroke(points,cancel=false){
     await client.send('Input.dispatchTouchEvent',{type:'touchStart',touchPoints:[points[0]]});
     for(const v of points.slice(1))await client.send('Input.dispatchTouchEvent',{type:'touchMove',touchPoints:[v]});
     await client.send('Input.dispatchTouchEvent',{type:cancel?'touchCancel':'touchEnd',touchPoints:[]});
   }
-  await stroke([tp(.1,.4),tp(.2,.4),tp(.4,.4)]);
+  await stroke(await pointsFor([[.1,.4],[.2,.4],[.4,.4]]));
   await touch.locator('[data-tool=curve]').tap();
-  await stroke([tp(.2,.6),tp(.3,.3),tp(.5,.5)]);
+  await stroke(await pointsFor([[.2,.6],[.3,.3],[.5,.5]]));
   assert.equal(await touch.locator('#events .event:not(.draft)').count(),2);
-  await stroke([tp(.5,.3),tp(.7,.2)],true);
+  await stroke(await pointsFor([[.5,.3],[.7,.2]]),true);
   assert.equal(await touch.locator('#events .event:not(.draft)').count(),2);
   assert.equal(await touch.locator('.draft').count(),0);
   await touch.locator('[data-tool=select]').tap();
-  const pos=tp(.18,.4);await touch.touchscreen.tap(pos.x,pos.y);
+  const notePath=touch.locator('#events .event:not(.draft)').first();
+  const noteId=await notePath.getAttribute('data-event-id');
+  const geometryBefore=await touch.locator('#events .event:not(.draft)').evaluateAll(es=>es.map(e=>[e.dataset.eventId,e.getAttribute('d')]));
+  // Record the previous failed test's original coordinate against the live DOM.
+  const stale=await inspectPoint(toPoint(initialBox,.18,.4));
+  const pos=await eventCenter(notePath),fresh=await inspectPoint(pos);
+  console.log('Touch coordinate diagnostic: '+JSON.stringify({initialBox,stale,fresh,expected:noteId}));
+  assert.ok(fresh.inCanvas,'fresh touch target must be on canvas');
+  assert.equal(fresh.hit,noteId,'fresh touch target must be the actual note hit path');
+  await touch.touchscreen.tap(pos.x,pos.y);
+  assert.deepEqual(await touch.locator('.event.selected').evaluateAll(es=>es.map(e=>e.dataset.eventId)),[noteId]);
   assert.equal(await touch.locator('#delete').isEnabled(),true);
+  assert.deepEqual(await touch.locator('#events .event:not(.draft)').evaluateAll(es=>es.map(e=>[e.dataset.eventId,e.getAttribute('d')])),geometryBefore);
+  console.log('PASS touch single-event selection with current canvas geometry and unchanged event paths.');
   await touch.locator('#delete').tap();
   assert.equal(await touch.locator('#events .event:not(.draft)').count(),1);
   await touch.locator('#play').tap();
@@ -542,8 +577,7 @@ try{
   await touch.locator('#stop').tap();
   await touch.locator('#pitch-lock').check();
   await touch.locator('[data-tool=note]').tap();
-  await touch.locator('#canvas').scrollIntoViewIfNeeded();
-  const tb2=await touch.locator('#canvas').boundingBox();
+  const tb2=await freshBox();
   const guideY=Number(await touch.locator('[data-period-index="0"]').getAttribute('y1'));
   const touchPoint=t=>({x:tb2.x+(82+t*902)*tb2.width/1000,y:tb2.y+(guideY-8)*tb2.height/440});
   await stroke([touchPoint(.5),touchPoint(.6),touchPoint(.7)]);
@@ -556,25 +590,23 @@ try{
   assert.equal(await touch.locator('#inspector').isHidden(),true);
   await touch.locator('#delete').tap();assert.equal(await touch.locator('#events .event:not(.draft)').count(),0);
   await touch.locator('#undo').tap();assert.equal(await touch.locator('#events .event:not(.draft)').count(),2);
-  await touch.locator('#canvas').scrollIntoViewIfNeeded();
-  const mb=await touch.locator('#canvas').boundingBox(),mp=(t,p)=>({x:mb.x+(82+t*902)*mb.width/1000,y:mb.y+(28+p*390)*mb.height/440});
-  await stroke([mp(.95,.98),mp(.03,.03)]);
+  await stroke(await pointsFor([[.95,.98],[.03,.03]]));
   assert.equal(await touch.locator('.event.selected').count(),2);
   await touch.locator('#add-selection').check();
-  await touch.locator('#canvas').scrollIntoViewIfNeeded();
-  const addBox=await touch.locator('#canvas').boundingBox();
-  const path=await touch.locator('.event.selected').first().getAttribute('d');
-  const [mx,my,nx,ny]=path.match(/-?\d+(?:\.\d+)?(?:e[+-]?\d+)?/gi).map(Number);
-  await touch.touchscreen.tap(addBox.x+(mx+nx)/2*addBox.width/1000,addBox.y+(my+ny)/2*addBox.height/440);
+  const removeTarget=touch.locator('.event.selected').first();
+  const removeId=await removeTarget.getAttribute('data-event-id'),removePos=await eventCenter(removeTarget);
+  const toggleTarget=await inspectPoint(removePos);
+  assert.equal(toggleTarget.hit,removeId,'additive tap must hit selected event');
+  await touch.touchscreen.tap(removePos.x,removePos.y);
+  assert.equal(await touch.locator('.event.selected').evaluateAll((es,id)=>es.some(e=>e.dataset.eventId===id),removeId),false);
   assert.equal(await touch.locator('.event.selected').count(),1);
   await touch.locator('#add-selection').uncheck();
   console.log('PASS touch select all, group delete/undo, marquee and additive selection.');
   await touch.locator('[data-tool=pan]').tap();
-  await touch.locator('#canvas').scrollIntoViewIfNeeded();
-  const pb=await touch.locator('#canvas').boundingBox();
-  const pp=(x,y)=>({x:pb.x+pb.width*x,y:pb.y+pb.height*y});
   const panBefore=await touch.locator('#view').textContent();
-  await stroke([pp(.65,.45),pp(.45,.55)]);
+  await stroke(await pointsFor([[.65,.45],[.45,.55]]));
+  const pb=await freshBox();
+  const pp=(x,y)=>({x:pb.x+pb.width*x,y:pb.y+pb.height*y});
   assert.notEqual(await touch.locator('#view').textContent(),panBefore);
   const pinchBefore=await touch.locator('#view').textContent();
   await client.send('Input.dispatchTouchEvent',{type:'touchStart',touchPoints:[{...pp(.4,.4),id:1},{...pp(.6,.6),id:2}]});
