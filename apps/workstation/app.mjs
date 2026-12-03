@@ -1,12 +1,14 @@
 import {hzToPitch,pitchToHz} from '../../public/xen-tune-core.browser.js';
 import {createXenAudioEngine} from '../../packages/xen-audio/index.mjs';
 import {createXenTransport} from '../../packages/xen-transport/index.mjs';
-import {createProject,createNote,createEvent,addEvent,moveEvent,resizeEvent,removeEvent,
-  projectDuration,toAudioEvents,MAX_POINTS} from '../../packages/xen-music/index.mjs';
+import {createProject,createNote,createEvent,addEvent,replaceEvent,shiftedEvent,stretchedEvent,removeEvent,
+  findEvent,projectDuration,toAudioEvents,MAX_POINTS} from '../../packages/xen-music/index.mjs';
 
 import {DEFAULT_REFERENCE,validateReference,parsePeriod,displayPeriod,snapPitch,visibleGuides,retuneEvent}
   from './reference.mjs';
 import {serializeWorkstation,deserializeWorkstation} from './project-file.mjs';
+import {createDocumentHistory,normalizeDocument} from './document.mjs';
+import {createRecovery,RECOVERY_KEY} from './recovery.mjs';
 
 const $=id=>document.getElementById(id);
 const svg=$('canvas'),grid=$('grid'),events=$('events'),cursor=$('cursor');
@@ -18,11 +20,44 @@ let reference={...DEFAULT_REFERENCE};
 let view={start:0,span:8,low:hzToPitch(110),range:3600};
 let position=0,frame=0;
 let loadingRevision=0, durationCache=0, pendingPaint=0;
-const MAX_FILE_BYTES=32*1024*1024, MAX_PROJECT_POINTS=250000;
-function assignProject(next){
-  if(next.events.reduce((sum,event)=>sum+event.pitchCurve.length,0)>MAX_PROJECT_POINTS)
-    throw new RangeError('Project exceeds 250,000 pitch points.');
-  durationCache=projectDuration(next);project=next;
+const MAX_FILE_BYTES=32*1024*1024;
+const history=createDocumentHistory({music:project,reference});
+let recovery;
+function protectUnload(e){e.preventDefault();e.returnValue='';}
+function updateDocumentUI(){
+  const h=history.snapshot();
+  $('undo').disabled=!h.canUndo;$('redo').disabled=!h.canRedo;
+  $('document-state').textContent=h.dirty?'Unsaved changes':'No changes since export/load';
+  window.removeEventListener('beforeunload',protectUnload);
+  if(h.dirty)window.addEventListener('beforeunload',protectUnload);
+}
+function applyHistory({sync=true}={}){
+  const h=history.snapshot();
+  project=h.value.music;reference=h.value.reference;durationCache=projectDuration(project);
+  if(selected&&!findEvent(project,selected))selected=null;
+  if(sync)syncReference();
+  updateDocumentUI();
+  recovery?.queue(h.value,h.dirty);
+}
+function assignProject(next,label='Edit'){
+  if(history.commit(doc=>({...doc,music:next}),label))applyHistory({sync:false});
+}
+function changeHistory(direction){
+  abortGesture();stopPlayback();
+  if(history[direction]()){applyHistory();render();status(direction==='undo'?'Undo.':'Redo.');}
+}
+function decodeWorkingCopy(json){
+  if(typeof json!=='string'||json.length>MAX_FILE_BYTES)throw new RangeError('Project exceeds recovery size limit.');
+  const doc=normalizeDocument(deserializeWorkstation(json));
+  toAudioEvents(doc.music);
+  return doc;
+}
+function replaceWorkingCopy(next,{dirty=false}={}){
+  abortGesture();stopPlayback(true);audio.stopAll();selected=null;
+  history.replace(next,{dirty});applyHistory();fitView();
+}
+function allowReplacement(){
+  return !history.snapshot().dirty||window.confirm('Replace the current unsaved project? Export it first if you want to keep it.');
 }
 const audio=createXenAudioEngine({onError:e=>status('Audio: '+e.message,true)});
 const transport=createXenTransport({audio,groupId:'transport',onChange:transportChanged,
@@ -62,7 +97,9 @@ function syncReference(includeDraft=true){
 }
 function changeReference(next,includeDraft=true){
   const validated=validateReference(next);
-  abortGesture();reference=validated;syncReference(includeDraft);drawGrid();drawEvents();
+  abortGesture();
+  if(history.commit(doc=>({...doc,reference:validated}),'Pitch reference'))applyHistory({sync:false});
+  syncReference(includeDraft);drawGrid();drawEvents();
   status('Reference updated; existing pitches unchanged.');
 }
 function drawGrid(){
@@ -105,8 +142,9 @@ function eventPath(e){
 function drawEvents(){
   if(pendingPaint){cancelAnimationFrame(pendingPaint);pendingPaint=0;}
   const fragment=document.createDocumentFragment();
-  const display=gesture?.previewProject??project;
-  for(const e of display.events){
+  const preview=gesture?.previewEvent;
+  for(const stored of project.events){
+    const e=preview?.id===stored.id?preview:stored;
     if(e.start+e.duration<view.start||e.start>view.start+view.span)continue;
     const path=eventPath(e),active=e.id===selected;
     fragment.append(node('path',{d:path,class:'event'+(active?' selected':''),'data-event-id':e.id}));
@@ -115,7 +153,7 @@ function drawEvents(){
     }
   }
   if(tool==='select'&&selected){
-    const e=display.events.find(v=>v.id===selected);
+    const e=preview?.id===selected?preview:findEvent(project,selected);
     if(e){
       const px=x(e.start+e.duration),py=y(e.pitchCurve.at(-1).pitch);
       // Keep the end grip a constant size in CSS pixels, even on narrow screens.
@@ -127,7 +165,7 @@ function drawEvents(){
   events.replaceChildren(fragment);
   $('delete').disabled=!selected;
   $('retune').disabled=!selected;
-  $('selection').textContent=selected?'Selected: '+(display.events.findIndex(e=>e.id===selected)+1):'No selection';
+  $('selection').textContent=selected?'Selected: '+(project.events.findIndex(e=>e.id===selected)+1):'No selection';
 }
 function queueEvents(){if(!pendingPaint)pendingPaint=requestAnimationFrame(()=>{pendingPaint=0;drawEvents();});}
 function drawCursor(){
@@ -226,13 +264,13 @@ function updateGesture(e){
         if(snapped===null)throw new RangeError('No guide can accommodate this contour.');
         deltaCents=snapped-anchor;
       }else if(reference.snapEnabled)deltaCents=0;
-      g.previewProject=moveEvent(project,g.id,{deltaSeconds:Math.max(-g.original.start,t-g.startTime),deltaCents});
+      g.previewEvent=shiftedEvent(g.original,{deltaSeconds:Math.max(-g.original.start,t-g.startTime),deltaCents});
       retune(g,g.original.pitchCurve[0].pitch+deltaCents);
     }else if(g.tool==='resize'){
-      g.previewProject=e.clientX===g.clientX?null:resizeEvent(project,g.id,Math.max(MIN_DURATION,g.original.duration+t-g.startTime));
+      g.previewEvent=e.clientX===g.clientX?null:stretchedEvent(g.original,Math.max(MIN_DURATION,g.original.duration+t-g.startTime));
     }
     g.error=null;queueEvents();
-  }catch(err){g.error=err;g.previewProject=null;status(err.message,true);queueEvents();}
+  }catch(err){g.error=err;g.previewEvent=null;status(err.message,true);queueEvents();}
 }
 svg.addEventListener('pointerdown',e=>{
   if(gesture||e.button!==0)return;
@@ -247,7 +285,7 @@ svg.addEventListener('pointerdown',e=>{
     const hit=resize??e.target.closest('[data-hit-id]')?.dataset.hitId;
     selected=hit??null;
     if(!hit){drawEvents();return;}
-    const original=project.events.find(v=>v.id===hit);
+    const original=findEvent(project,hit);
     gesture={pointer:e.pointerId,tool:resize?'resize':'move',id:hit,original,startTime:t,startPitch:pitch,clientY:e.clientY,clientX:e.clientX};
     if(!resize)beginAudition(gesture,original.pitchCurve[0].pitch);
   }else{
@@ -268,8 +306,8 @@ svg.addEventListener('pointerup',e=>{
   const g=gesture;gesture=null;g.voice?.release();
   try{
     if(g.error)throw g.error;
-    if(g.draft){assignProject(addEvent(project,g.draft));selected=g.id;status('Event added.');}
-    else if(g.previewProject){assignProject(g.previewProject);status(g.tool==='move'?'Event moved.':'Event resized.');}
+    if(g.draft){assignProject(addEvent(project,g.draft),'Draw event');selected=g.id;status('Event added.');}
+    else if(g.previewEvent){assignProject(replaceEvent(project,g.id,g.previewEvent),g.tool);status(g.tool==='move'?'Event moved.':'Event resized.');}
   }catch(err){status(err.message,true);}
   if(svg.hasPointerCapture(e.pointerId))svg.releasePointerCapture(e.pointerId);
   render();
@@ -287,16 +325,22 @@ function setTool(next){
 function deleteSelected(){
   if(!selected)return;
   abortGesture();stopPlayback();
-  assignProject(removeEvent(project,selected));selected=null;status('Event deleted.');render();
+  assignProject(removeEvent(project,selected),'Delete event');selected=null;status('Event deleted.');render();
 }
 for(const b of document.querySelectorAll('[data-tool]'))b.addEventListener('click',()=>setTool(b.dataset.tool));
 $('delete').addEventListener('click',deleteSelected);
+$('undo').addEventListener('click',()=>changeHistory('undo'));
+$('redo').addEventListener('click',()=>changeHistory('redo'));
 $('play').addEventListener('click',()=>{abortGesture();void play();});
 $('stop').addEventListener('click',()=>{abortGesture();stopPlayback(true);audio.stopAll();status('Stopped.');});
 $('seek').addEventListener('input',()=>seek(Number($('seek').value)));
 $('audition').addEventListener('change',()=>{if(!$('audition').checked){gesture?.voice?.release();if(gesture)gesture.voice=null;audio.cancelGroup('draw');}});
 document.addEventListener('keydown',e=>{
-  if(e.target.matches('input,button,textarea,select'))return;
+  if(e.target.matches('input,textarea,select,[contenteditable=true]'))return;
+  if((e.ctrlKey||e.metaKey)&&!e.altKey&&['z','y'].includes(e.key.toLowerCase())){
+    e.preventDefault();changeHistory(e.shiftKey||e.key.toLowerCase()==='y'?'redo':'undo');return;
+  }
+  if(e.target.matches('button'))return;
   if(e.key==='Delete'||e.key==='Backspace'){e.preventDefault();deleteSelected();}
   if(e.key==='Escape'){abortGesture();selected=null;drawEvents();}
 });
@@ -350,14 +394,16 @@ $('pitch-lock').addEventListener('change',()=>changeReference({...reference,snap
 $('retune').addEventListener('click',()=>{
   if(!selected)return;
   abortGesture();stopPlayback();
-  try{assignProject(retuneEvent(project,selected,reference));render();status('Selected event retuned to period guides.');}
+  try{assignProject(retuneEvent(project,selected,reference),'Retune event');render();status('Selected event retuned to period guides.');}
   catch(err){status('Retune: '+err.message,true);}
 });
 $('save').addEventListener('click',()=>{
   abortGesture();
   const blob=new Blob([serializeWorkstation(project,reference)],{type:'application/json'});
   const url=URL.createObjectURL(blob),a=document.createElement('a');
-  a.href=url;a.download='xen-workstation.json';a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);status('Project saved.');
+  a.href=url;a.download='xen-workstation.json';a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);
+  history.markExported();updateDocumentUI();const h=history.snapshot();recovery?.queue(h.value,h.dirty);recovery?.flush();
+  status('Project export requested.');
 });
 $('load').addEventListener('click',()=>{$('file').click();});
 $('file').addEventListener('change',async()=>{
@@ -366,27 +412,51 @@ $('file').addEventListener('change',async()=>{
   const request=++loadingRevision;
   try{
     if(file.size>MAX_FILE_BYTES)throw new RangeError('Project file exceeds 32 MiB.');
-    const next=deserializeWorkstation(await file.text());
-    if(next.music.events.reduce((sum,event)=>sum+event.pitchCurve.length,0)>MAX_PROJECT_POINTS)
-      throw new RangeError('Project exceeds 250,000 pitch points.');
+    const next=decodeWorkingCopy(await file.text());
     if(request!==loadingRevision)return;
-    // Validate against the workstation's audible view before replacing current work.
-    toAudioEvents(next.music);
-    abortGesture();stopPlayback(true);audio.stopAll();assignProject(next.music);reference=next.reference;selected=null;syncReference();previousUnit=$('period-unit').value;fitView();
-    status('Project loaded.');
+    if(!allowReplacement()){status('Load cancelled; current project unchanged.');return;}
+    replaceWorkingCopy(next);recovery?.flush();status('Project loaded.');
   }catch(e){if(request===loadingRevision)status('Load: '+e.message,true);}
 });
 window.addEventListener('blur',abortGesture);
 window.addEventListener('pagehide',e=>{
-  abortGesture();stopPlayback();audio.stopAll();
+  recovery?.flush();abortGesture();stopPlayback();audio.stopAll();
   if(!e.persisted){transport.dispose();void audio.dispose().catch(()=>{});}
 });
 document.addEventListener('visibilitychange',()=>{
   if(document.hidden){
+    recovery?.flush();
     const active=['playing','starting'].includes(transport.snapshot().state);
     abortGesture();if(active)stopPlayback();audio.stopAll();
     if(active)status('Playback paused while hidden.');
   }
 });
 new ResizeObserver(()=>{drawGrid();drawEvents();}).observe(svg);
-syncReference();render();
+syncReference();render();updateDocumentUI();
+let storage;
+try{storage=window.localStorage;}catch{}
+recovery=createRecovery({storage,encode:doc=>serializeWorkstation(doc.music,doc.reference),
+  decode:decodeWorkingCopy,onStatus:info=>{
+    $('recovery-status').textContent=info.message;$('recovery-status').dataset.state=info.state;
+  }});
+function recoveryControls(){
+  $('restore-recovery').hidden=$('discard-recovery').hidden=!recovery.hasPending();
+}
+recoveryControls();
+$('restore-recovery').addEventListener('click',()=>{
+  try{
+    const saved=recovery.read();if(!saved||!allowReplacement())return;
+    if(!recovery.resolve())return;
+    loadingRevision++;replaceWorkingCopy(saved.value,{dirty:saved.dirty});
+    recoveryControls();recovery.flush();status('Working copy restored.');
+  }catch(err){status('Recovery: '+err.message,true);}
+});
+$('discard-recovery').addEventListener('click',()=>{
+  try{
+    if(!window.confirm('Discard the previous local recovery copy?'))return;
+    if(recovery.discard()){
+      recoveryControls();const h=history.snapshot();recovery.queue(h.value,h.dirty);recovery.flush();
+    }
+  }catch(err){status('Recovery: '+err.message,true);}
+});
+window.addEventListener('storage',e=>{if(e.key===RECOVERY_KEY||e.key===null)recovery.externalChange();});

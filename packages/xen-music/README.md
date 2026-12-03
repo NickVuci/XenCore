@@ -54,7 +54,7 @@ Import from `packages/xen-music/index.mjs` (or `model.mjs` for model-only use).
 | serializeProject(project) / deserializeProject(json) | Validated versioned JSON |
 | toAudioEvents(project,{audioStartSeconds?,fromSeconds?}) | Convert remaining project pass into audio-clock events |
 
-All edit functions return a detached project without mutating the input. Unknown
+Canonical events, points, arrays and projects are deeply frozen. Untrusted input is validated and detached once; canonical values are reused. Edits share unchanged events and copy the outer array only on commit. Direct mutation of canonical objects is no longer supported; use editing functions. No-op replacements return the original project. Unknown
 ids, duplicate ids, negative starts, nonpositive durations, invalid values and
 non-increasing offsets are errors, not silent corrections. IDs are supplied by
 the caller. Event order is retained in JSON; audio output sorts by onset then id.
@@ -104,3 +104,7 @@ seeked glides, overlapping fixed tones and silence after release.
 
 Not included: UI, drawing tools, selection/undo history, transport loop/lookahead,
 scale snapping, tuning metadata, waveform effects, MIDI, or consumer migration.
+
+## B.01.8b editing
+
+`shiftedEvent` and `stretchedEvent` transform one event for drag previews; commit with `replaceEvent`. `findEvent` searches by ID. `projectDuration` and `projectPointCount` use cached canonical metadata. `createEditHistory` accepts a validation/normalization callback for immutable document snapshots and groups each commit as one undoable transaction. See `history.mjs`. No project schema change.

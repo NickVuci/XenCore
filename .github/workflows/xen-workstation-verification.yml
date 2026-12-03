@@ -25,7 +25,7 @@ jobs:
       - run: npm --prefix packages/xen-music test
       - run: npm --prefix packages/xen-audio test
       - run: npm --prefix packages/xen-transport test
-      - run: node --test apps/workstation/tests/reference.test.mjs
+      - run: node --test apps/workstation/tests/reference.test.mjs apps/workstation/tests/recovery.test.mjs
       - run: npm ci
       - run: node apps/workstation/scripts/build-release.mjs
       - name: Install browser test tooling

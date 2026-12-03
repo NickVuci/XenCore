@@ -4,6 +4,8 @@ import {pitchToHz, interpolatePitch, transpose} from '../../public/xen-tune-core
 export const PROJECT_FORMAT = 'xen-music-v1';
 export const MAX_POINTS = 16384;
 export const MAX_EVENTS = 16384;
+// Only objects constructed by this module are trusted.
+const trustedEvents=new WeakSet(), projectMeta=new WeakMap();
 
 /** @typedef {{offsetSeconds:number,pitch:number}} PitchPoint */
 /** @typedef {{id:string,start:number,duration:number,amplitude:number,pitchCurve:PitchPoint[]}} MusicalEvent */
@@ -37,6 +39,7 @@ function validPitch(pitch) {
 
 /** Validate and detach one event. No quantization or display rounding. */
 export function createEvent(input) {
+  if(trustedEvents.has(input))return input;
   object(input,['id','start','duration','amplitude','pitchCurve'],'Event');
   const id = idValue(input.id), start = nonnegative(input.start,'Start');
   const duration = finite(input.duration,'Duration');
@@ -53,9 +56,10 @@ export function createEvent(input) {
     if ((i===0 && offsetSeconds!==0) || offsetSeconds<=previous || offsetSeconds>duration)
       throw new RangeError('Curve offsets must start at zero, strictly increase, and not exceed duration.');
     previous = offsetSeconds;
-    return {offsetSeconds,pitch:validPitch(point.pitch)};
+    return Object.freeze({offsetSeconds,pitch:validPitch(point.pitch)});
   });
-  return {id,start,duration,amplitude,pitchCurve};
+  const event=Object.freeze({id,start,duration,amplitude,pitchCurve:Object.freeze(pitchCurve)});
+  trustedEvents.add(event);return event;
 }
 
 /** Constant pitch is a one-point curve held for the entire event. */
@@ -74,10 +78,18 @@ export function createProject(events=[]) {
     ids.add(result.id);
     return result;
   });
-  return {format:PROJECT_FORMAT,events:normalized};
+  return canonicalProject(normalized);
 }
 
+function canonicalProject(events){
+  const p=Object.freeze({format:PROJECT_FORMAT,events:Object.freeze(events)});
+  let duration=0,points=0;
+  for(const e of events){duration=Math.max(duration,e.start+e.duration);points+=e.pitchCurve.length;}
+  projectMeta.set(p,{duration,points});
+  return p;
+}
 export function validateProject(project) {
+  if(projectMeta.has(project))return project;
   object(project,['format','events'],'Project');
   if (project.format!==PROJECT_FORMAT) throw new Error('Unsupported musical project format.');
   if (!Array.isArray(project.events)) throw new TypeError('Project events must be an array.');
@@ -118,47 +130,63 @@ function locate(project,id) {
   if(i===-1) throw new Error('Unknown event id: '+id);
   return i;
 }
+export function findEvent(project,id){
+  const p=validateProject(project);idValue(id);
+  return p.events.find(e=>e.id===id)??null;
+}
 export function addEvent(project,event) {
-  const p=validateProject(project);
-  return createProject([...p.events,event]);
+  const p=validateProject(project),e=createEvent(event);
+  if(p.events.length>=MAX_EVENTS)throw new RangeError('Project requires an array of at most 16384 events.');
+  if(findEvent(p,e.id))throw new Error('Duplicate event id: '+e.id);
+  return canonicalProject([...p.events,e]);
+}
+function equalEvent(a,b){
+  return a===b||(a.id===b.id&&a.start===b.start&&a.duration===b.duration&&a.amplitude===b.amplitude&&
+    a.pitchCurve.length===b.pitchCurve.length&&a.pitchCurve.every((p,i)=>
+      p.pitch===b.pitchCurve[i].pitch&&p.offsetSeconds===b.pitchCurve[i].offsetSeconds));
 }
 export function replaceEvent(project,id,replacement) {
   const p=validateProject(project),i=locate(p,id),e=createEvent(replacement);
   if(e.id!==id) throw new Error('Replacement must retain event id.');
-  p.events[i]=e;
-  return p;
+  if(equalEvent(p.events[i],e))return p;
+  const events=p.events.slice();events[i]=e;return canonicalProject(events);
 }
 export function removeEvent(project,id) {
-  const p=validateProject(project),i=locate(p,id);
-  p.events.splice(i,1);
-  return p;
+  const p=validateProject(project),i=locate(p,id),events=p.events.slice();
+  events.splice(i,1);return canonicalProject(events);
 }
-
-/** Shift one event in time and/or pitch, preserving duration and contour. */
-export function moveEvent(project,id,{deltaSeconds=0,deltaCents=0}={}) {
-  const p=validateProject(project),i=locate(p,id),e=p.events[i];
+/** Preview one event without creating or scanning a project. */
+export function shiftedEvent(event,{deltaSeconds=0,deltaCents=0}={}) {
+  const e=createEvent(event);
   finite(deltaSeconds,'Time shift');finite(deltaCents,'Pitch shift');
-  p.events[i]=createEvent({...e,start:e.start+deltaSeconds,
+  if(deltaSeconds===0&&deltaCents===0)return e;
+  return createEvent({...e,start:e.start+deltaSeconds,
     pitchCurve:e.pitchCurve.map(point=>({...point,pitch:transpose(point.pitch,deltaCents)}))});
-  return p;
 }
-
-/** Stretch/compress the contour in time, preserving pitch values and start. */
-export function resizeEvent(project,id,duration) {
-  const p=validateProject(project),i=locate(p,id),e=p.events[i];
-  finite(duration,'New duration');
-  p.events[i]=createEvent({...e,duration,pitchCurve:e.pitchCurve.map(point=>({
+export function stretchedEvent(event,duration) {
+  const e=createEvent(event);finite(duration,'New duration');
+  if(duration===e.duration)return e;
+  return createEvent({...e,duration,pitchCurve:e.pitchCurve.map(point=>({
     offsetSeconds:point.offsetSeconds===e.duration?duration:(point.offsetSeconds/e.duration)*duration,
     pitch:point.pitch}))});
-  return p;
+}
+export function moveEvent(project,id,options) {
+  const p=validateProject(project),i=locate(p,id);
+  return replaceEvent(p,id,shiftedEvent(p.events[i],options));
+}
+export function resizeEvent(project,id,duration) {
+  const p=validateProject(project),i=locate(p,id);
+  return replaceEvent(p,id,stretchedEvent(p.events[i],duration));
 }
 export function setAmplitude(project,id,amplitude) {
   const p=validateProject(project),i=locate(p,id);
-  p.events[i]=createEvent({...p.events[i],amplitude});
-  return p;
+  return replaceEvent(p,id,createEvent({...p.events[i],amplitude}));
 }
 export function projectDuration(project) {
-  return validateProject(project).events.reduce((max,e)=>Math.max(max,e.start+e.duration),0);
+  return projectMeta.get(validateProject(project)).duration;
+}
+export function projectPointCount(project) {
+  return projectMeta.get(validateProject(project)).points;
 }
 
 /** JSON version is explicit. Reject unknown fields rather than discard them. */

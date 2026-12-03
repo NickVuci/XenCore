@@ -40,14 +40,17 @@ test('polyphony, including coincident unisons, is unrestricted',()=>{
   assert.equal(projectDuration(createProject()),0);
   assert.throws(()=>createProject([note(),note()]),/Duplicate/);
 });
-test('input and editing results are deeply detached',()=>{
-  const original=curve(),p=createProject([original]);
+test('untrusted input is detached and canonical values are immutable and shared',()=>{
+  const original=JSON.parse(JSON.stringify(curve())),p=createProject([original]);
   original.pitchCurve[0].pitch=0;
   const q=addEvent(p,note());
-  q.events[0].pitchCurve[0].pitch=1;
-  assert.notEqual(p.events[0].pitchCurve[0].pitch,1);
+  assert.throws(()=>{q.events[0].pitchCurve[0].pitch=1;},TypeError);
+  assert.throws(()=>q.events.push(note('x')),TypeError);
+  assert.equal(q.events[0],p.events[0]);
   assert.notEqual(p.events[0].pitchCurve[0].pitch,0);
   assert.equal(p.events.length,1);
+  assert.equal(validateProject(p),p);
+  assert.throws(()=>validateProject(Object.freeze({format:PROJECT_FORMAT,events:[{bad:true}]})));
 });
 test('add, replace, remove, amplitude change are immutable and preserve identity',()=>{
   const p=createProject([note()]),q=addEvent(p,note('b'));

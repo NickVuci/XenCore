@@ -15,6 +15,8 @@
       <label class="seek">Position <input id="seek" type="range" min="0" max="8" step="any" value="0"></label>
       <output id="position" for="seek">0.00 s</output>
       <span class="spacer"></span>
+      <button id="undo" type="button" disabled title="Ctrl/Command+Z">Undo</button>
+      <button id="redo" type="button" disabled title="Ctrl/Command+Shift+Z">Redo</button>
       <button id="save" type="button">Save</button>
       <button id="load" type="button">Load</button>
       <input id="file" type="file" accept=".json,application/json" hidden>
@@ -60,6 +62,12 @@
       <span id="view" class="subtle"></span>
     </section>
     <p id="hint" class="hint">Drag a horizontal note at any pitch. Select to move or stretch an event.</p>
+    <section class="toolbar document-status" aria-label="Document and recovery">
+      <span id="document-state" class="subtle">No changes since export/load</span>
+      <span id="recovery-status" class="subtle" role="status">No recovery copy yet.</span>
+      <button id="restore-recovery" type="button" hidden>Restore working copy</button>
+      <button id="discard-recovery" type="button" hidden>Discard recovery</button>
+    </section>
     <p id="status" role="status" aria-live="polite">Loading workstation…</p>
   </main>
   <noscript><p>JavaScript is required to run the workstation.</p></noscript>

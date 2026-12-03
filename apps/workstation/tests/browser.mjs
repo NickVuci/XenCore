@@ -52,6 +52,8 @@ try{
   assert.match(await filePage.locator('#status').textContent(),/local file rather than through HTTP/);
   await filePage.close();
   const page=await browser.newPage({viewport:{width:1100,height:850},acceptDownloads:true});
+  let rejectNextConfirm=false;
+  page.on('dialog',async d=>{if(d.type()==='confirm'&&rejectNextConfirm){rejectNextConfirm=false;await d.dismiss();}else await d.accept();});
   const errors=[];
   page.on('pageerror',e=>errors.push(e.message));
   await page.addInitScript(()=>{
@@ -339,6 +341,38 @@ try{
   console.log('Performance smoke (500 events / 5000 points): load '+loadMs+' ms; 12 view updates '+navMs+' ms.');
   await load(fixture);
   assert.deepEqual(errors,[]);
+  // Undo/redo and recovery exercise actual UI and persisted project envelopes.
+  await load(fixture);
+  await page.locator('[data-tool=note]').click();
+  await page.locator('#audition').uncheck();
+  await drag(await pt(.15,.35),await pt(.28,.35));
+  assert.equal(await paths.count(),3);
+  assert.match(await page.locator('#document-state').textContent(),/Unsaved/);
+  await page.locator('#undo').click();assert.equal(await paths.count(),2);
+  assert.match(await page.locator('#document-state').textContent(),/No changes/);
+  await page.locator('#redo').click();assert.equal(await paths.count(),3);
+  // Reject replacing unsaved work, including file imports from the OS picker.
+  rejectNextConfirm=true;
+  await page.locator('#file').setInputFiles({name:'other.json',mimeType:'application/json',buffer:Buffer.from(JSON.stringify(original))});
+  await page.locator('#status').filter({hasText:'Load cancelled'}).waitFor();
+  assert.equal(await paths.count(),3);
+  await page.locator('#recovery-status[data-state=saved]').waitFor();
+  await page.reload();
+  await page.locator('#restore-recovery').waitFor();
+  await page.locator('#restore-recovery').click();
+  await page.locator('#status').filter({hasText:'Working copy restored.'}).waitFor();
+  assert.equal(await paths.count(),3);
+  assert.match(await page.locator('#document-state').textContent(),/Unsaved/);
+  assert.equal(await page.locator('#undo').isDisabled(),true);
+  await saveDocument();
+  assert.match(await page.locator('#document-state').textContent(),/No changes/);
+  await page.reload();
+  await page.locator('#discard-recovery').waitFor();
+  await page.locator('#discard-recovery').click();
+  assert.equal(await paths.count(),0);
+  assert.equal(await page.locator('#restore-recovery').isHidden(),true);
+  assert.deepEqual(errors,[]);
+  console.log('PASS undo/redo, dirty indicator, cancelled replacement, recovery reload, export baseline and explicit discard.');
   // Touch-only browser: actual touch events, no mouse emulation.
   const touch=await browser.newPage({viewport:{width:390,height:844},isMobile:true,hasTouch:true,deviceScaleFactor:2,acceptDownloads:true});
   const touchErrors=[];touch.on('pageerror',e=>touchErrors.push(e.message));

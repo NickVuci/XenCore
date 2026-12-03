@@ -125,3 +125,9 @@ clock. The scheduler pauses on missed notes, voice-capacity errors or context
 interruptions. Resume explicitly using Play. Backgrounding the page pauses it.
 Normal note attack/release and project file format are unchanged. Run transport
 tests with `npm --prefix packages/xen-transport test`.
+
+## B.01.8b editing and recovery
+
+Undo/Redo buttons and Ctrl/Command+Z, Ctrl/Command+Shift+Z or Ctrl+Y operate on committed drawing, movement, resize, deletion, retune and reference changes. Each gesture is one transaction; cancelled/no-op gestures are not edits. History retains 64 prior states; unchanged events are shared and immutable. Loading/restoring resets history. A dirty indicator tracks the last export request or loaded document, and unsaved replacement requires confirmation after validating the new file. Browsers may display a generic close/reload warning only after user interaction.
+
+A single local working copy per browser origin is written 400 ms after the latest transaction, on export/load, and best-effort on page hide. On restart, explicitly Restore working copy or Discard recovery; until then the old slot is protected. Recovery stores music, reference and dirty state, not undo history. Recovery is not a backup: private browsing, file:// storage policies, quota, abrupt crashes and other tabs may prevent saving. The status reports storage failure or conflict. Export JSON files for durable backups; a browser download request does not confirm the file was written. The file schemas are unchanged. No new musical features.
