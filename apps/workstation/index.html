@@ -1,0 +1,57 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Xen Workstation — Freeform</title>
+  <link rel="stylesheet" href="./style.css">
+</head>
+<body>
+  <main>
+    <header><h1>Xen Workstation</h1><span class="subtle">Freeform pitch &amp; time</span></header>
+    <section class="toolbar" aria-label="Transport">
+      <button id="play" type="button">Play</button>
+      <button id="stop" type="button">Stop</button>
+      <label class="seek">Position <input id="seek" type="range" min="0" max="8" step="any" value="0"></label>
+      <output id="position" for="seek">0.00 s</output>
+      <span class="spacer"></span>
+      <button id="save" type="button">Save</button>
+      <button id="load" type="button">Load</button>
+      <input id="file" type="file" accept=".json,application/json" hidden>
+    </section>
+    <section class="toolbar" aria-label="Editing">
+      <div class="buttons" role="group" aria-label="Drawing tool">
+        <button type="button" data-tool="note" aria-pressed="true">Note</button>
+        <button type="button" data-tool="curve" aria-pressed="false">Curve</button>
+        <button type="button" data-tool="select" aria-pressed="false">Select</button>
+      </div>
+      <button id="delete" type="button" disabled>Delete</button>
+      <label><input id="audition" type="checkbox" checked> Audition</label>
+      <span id="selection" class="subtle">No selection</span>
+    </section>
+    <section class="editor" aria-label="Pitch and time editor">
+      <svg id="canvas" viewBox="0 0 1000 440" preserveAspectRatio="none" role="application" tabindex="0" aria-label="Continuous pitch-time canvas">
+        <defs><clipPath id="plot-clip"><rect x="82" y="28" width="902" height="390"/></clipPath></defs>
+        <g id="grid"></g>
+        <g id="events" clip-path="url(#plot-clip)"></g>
+        <g id="cursor" pointer-events="none"></g>
+      </svg>
+    </section>
+    <section class="toolbar navigation" aria-label="View navigation">
+      <div class="buttons" role="group" aria-label="Time navigation">
+        <span>Time</span><button id="time-left" aria-label="Scroll time left">←</button><button id="time-right" aria-label="Scroll time right">→</button>
+        <button id="time-in" aria-label="Zoom time in">+</button><button id="time-out" aria-label="Zoom time out">−</button>
+      </div>
+      <div class="buttons" role="group" aria-label="Pitch navigation">
+        <span>Pitch</span><button id="pitch-down" aria-label="Scroll pitch down">↓</button><button id="pitch-up" aria-label="Scroll pitch up">↑</button>
+        <button id="pitch-in" aria-label="Zoom pitch in">+</button><button id="pitch-out" aria-label="Zoom pitch out">−</button>
+      </div>
+      <button id="fit">Fit view</button>
+      <span id="view" class="subtle"></span>
+    </section>
+    <p id="hint" class="hint">Drag a horizontal note at any pitch. Select to move or stretch an event.</p>
+    <p id="status" role="status" aria-live="polite">Ready.</p>
+  </main>
+  <script type="module" src="./app.mjs"></script>
+</body>
+</html>

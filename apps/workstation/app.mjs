@@ -1,0 +1,309 @@
+import {hzToPitch,pitchToHz} from '../../public/xen-tune-core.browser.js';
+import {createXenAudioEngine} from '../../packages/xen-audio/index.mjs';
+import {createProject,createNote,createEvent,addEvent,moveEvent,resizeEvent,removeEvent,
+  serializeProject,deserializeProject,projectDuration,toAudioEvents,MAX_POINTS} from '../../packages/xen-music/index.mjs';
+
+const $=id=>document.getElementById(id);
+const svg=$('canvas'),grid=$('grid'),events=$('events'),cursor=$('cursor');
+const plot={left:82,top:28,right:984,bottom:418,width:902,height:390};
+const minPitch=hzToPitch(15),maxPitch=hzToPitch(16000);
+const MIN_DURATION=.025;
+let project=createProject(), selected=null, tool='note', gesture=null;
+let view={start:0,span:8,low:hzToPitch(110),range:3600};
+let position=0,playing=false,starting=false,playRevision=0,anchor=0,from=0,end=0,frame=0;
+let loadingRevision=0;
+const audio=createXenAudioEngine({onError:e=>status('Audio: '+e.message,true)});
+const clamp=(x,a,b)=>Math.max(a,Math.min(b,x));
+const ns='http://www.w3.org/2000/svg';
+function node(tag,attrs={},text){
+  const n=document.createElementNS(ns,tag);
+  for(const [k,v] of Object.entries(attrs))n.setAttribute(k,String(v));
+  if(text!==undefined)n.textContent=text;
+  return n;
+}
+function status(message,error=false){$('status').textContent=message;$('status').dataset.error=String(error);}
+function x(t){return plot.left+(t-view.start)/view.span*plot.width;}
+function y(p){return plot.bottom-(p-view.low)/view.range*plot.height;}
+function timeAt(px){return view.start+(clamp(px,plot.left,plot.right)-plot.left)/plot.width*view.span;}
+function pitchAtY(py){return clamp(view.low+(plot.bottom-clamp(py,plot.top,plot.bottom))/plot.height*view.range,minPitch,maxPitch);}
+function hz(p){return p===minPitch?15:p===maxPitch?16000:pitchToHz(p);}
+function fmt(n){return Number(n.toPrecision(5)).toString();}
+function point(e){
+  const r=svg.getBoundingClientRect();
+  return {x:(e.clientX-r.left)*1000/r.width,y:(e.clientY-r.top)*440/r.height};
+}
+function timeStep(span){
+  const raw=span/8,b=10**Math.floor(Math.log10(raw)),n=raw/b;
+  return b*(n<=1?1:n<=2?2:n<=5?5:10);
+}
+function drawGrid(){
+  grid.replaceChildren();
+  const step=timeStep(view.span),first=Math.ceil(view.start/step);
+  for(let i=0;i<24;i++){
+    const t=(first+i)*step;if(t>view.start+view.span+1e-10)break;
+    grid.append(node('line',{x1:x(t),x2:x(t),y1:plot.top,y2:plot.bottom,class:'grid-line'}),
+      node('text',{x:x(t),y:18,'text-anchor':'middle',class:'tick-label'},fmt(t)+' s'));
+  }
+  // Numeric Hz reference labels, not a scale, period or snapping grid.
+  for(let i=0;i<=6;i++){
+    const p=view.low+view.range*i/6,py=y(p);
+    grid.append(node('line',{x1:plot.left,x2:plot.right,y1:py,y2:py,class:'grid-line'}),
+      node('text',{x:plot.left-7,y:py+4,'text-anchor':'end',class:'tick-label'},fmt(hz(p))));
+  }
+  grid.append(node('path',{d:'M82 28V418H984',fill:'none',class:'axis'}),
+    node('text',{x:8,y:18,class:'tick-label'},'Hz'));
+  $('view').textContent=fmt(view.start)+'–'+fmt(view.start+view.span)+' s · '+fmt(hz(view.low))+'–'+fmt(hz(view.low+view.range))+' Hz';
+}
+function eventPath(e){
+  const points=e.pitchCurve;
+  const coords=points.map(p=>[x(e.start+p.offsetSeconds),y(p.pitch)]);
+  const last=points.at(-1);
+  if(last.offsetSeconds<e.duration)coords.push([x(e.start+e.duration),y(last.pitch)]);
+  return coords.map(([a,b],i)=>(i?'L':'M')+a+' '+b).join(' ');
+}
+function drawEvents(){
+  events.replaceChildren();
+  const display=gesture?.previewProject??project;
+  for(const e of display.events){
+    if(e.start+e.duration<view.start||e.start>view.start+view.span)continue;
+    const path=eventPath(e),active=e.id===selected;
+    events.append(node('path',{d:path,class:'event'+(active?' selected':''),'data-event-id':e.id}));
+    if(tool==='select'){
+      events.append(node('path',{d:path,class:'event-hit','data-hit-id':e.id}));
+    }
+  }
+  if(tool==='select'&&selected){
+    const e=display.events.find(v=>v.id===selected);
+    if(e){
+      const px=x(e.start+e.duration),py=y(e.pitchCurve.at(-1).pitch);
+      // Keep the end grip a constant size in CSS pixels, even on narrow screens.
+      const bounds=svg.getBoundingClientRect(),w=14*1000/bounds.width,h=22*440/bounds.height;
+      events.append(node('rect',{x:px-w/2,y:py-h/2,width:w,height:h,rx:2,class:'handle','data-resize-id':e.id}));
+    }
+  }
+  if(gesture?.draft)events.append(node('path',{d:eventPath(gesture.draft),class:'event draft'}));
+  $('delete').disabled=!selected;
+  $('selection').textContent=selected?'Selected: '+(display.events.findIndex(e=>e.id===selected)+1):'No selection';
+}
+function drawCursor(){
+  cursor.replaceChildren();
+  if(position>=view.start&&position<=view.start+view.span){
+    const px=x(position);
+    cursor.append(node('line',{x1:px,x2:px,y1:plot.top,y2:plot.bottom,class:'playhead'}),
+      node('path',{d:'M'+(px-5)+' 23H'+(px+5)+'L'+px+' 29Z',fill:'var(--cursor)'}));
+  }
+  $('position').textContent=position.toFixed(2)+' s';
+  $('seek').max=String(Math.max(8,view.start+view.span,projectDuration(project),position));
+  $('seek').value=String(position);
+}
+function render(){drawGrid();drawEvents();drawCursor();}
+function currentPosition(){
+  return playing?clamp(from+Math.max(0,(audio.currentTime()??anchor)-anchor),from,end):position;
+}
+function stopPlayback(reset=false){
+  position=reset?0:currentPosition();
+  playRevision++;playing=false;starting=false;
+  cancelAnimationFrame(frame);audio.cancelGroup('transport');
+  $('play').textContent='Play';drawCursor();
+}
+function frameTick(){
+  if(!playing)return;
+  position=currentPosition();drawCursor();
+  if(position>=end){
+    playing=false;$('play').textContent='Play';status('Playback finished.');
+    return; // let the engine's natural release tails finish
+  }
+  frame=requestAnimationFrame(frameTick);
+}
+async function play(){
+  if(playing||starting){stopPlayback();status('Paused.');return;}
+  const duration=projectDuration(project);
+  if(!duration){status('Draw a note or curve first.');return;}
+  if(position>=duration)position=0;
+  const request=++playRevision;starting=true;$('play').textContent='Pause';
+  try{
+    await audio.prepare();
+    if(request!==playRevision)return;
+    from=position;end=duration;anchor=audio.currentTime()+.05;
+    const schedule=toAudioEvents(project,{audioStartSeconds:anchor,fromSeconds:from});
+    audio.cancelGroup('transport');
+    audio.scheduleFrequencyVoices(schedule,{groupId:'transport',revision:audio.groupRevision('transport')});
+    starting=false;playing=true;status('Playing.');frameTick();
+  }catch(e){
+    if(request!==playRevision)return;
+    stopPlayback();status('Playback: '+e.message,true);
+  }
+}
+function seek(t){
+  const resume=playing||starting;
+  stopPlayback();position=Math.max(0,t);drawCursor();
+  if(resume)void play();else status('Position set.');
+}
+function abortGesture(){
+  if(!gesture)return;
+  const g=gesture;gesture=null;g.voice?.release();
+  if(svg.hasPointerCapture(g.pointer))svg.releasePointerCapture(g.pointer);
+  drawEvents();
+}
+function beginAudition(g,p){
+  if(!$('audition').checked)return;
+  try{g.voice=audio.startVoiceHz(hz(p),{groupId:'draw',gain:.10});}
+  catch(e){status('Audition: '+e.message,true);}
+}
+function retune(g,p){
+  if(!g.voice)return;
+  try{g.voice.retuneHz(hz(p));}catch(e){status('Audition: '+e.message,true);}
+}
+function freshId(){
+  let id;
+  do{id=globalThis.crypto?.randomUUID?.()??'event-'+Date.now()+'-'+Math.random().toString(36).slice(2);}
+  while(project.events.some(e=>e.id===id));
+  return id;
+}
+function createDraft(g){
+  if(g.tool==='note'){
+    return createNote({id:g.id,start:Math.min(g.startTime,g.lastTime),
+      duration:Math.max(MIN_DURATION,Math.abs(g.lastTime-g.startTime)),pitch:g.startPitch});
+  }
+  const last=g.points.at(-1);
+  return createEvent({id:g.id,start:g.startTime,duration:Math.max(MIN_DURATION,last.offsetSeconds),
+    amplitude:.14,pitchCurve:g.points});
+}
+function updateGesture(e){
+  const g=gesture;if(!g||e.pointerId!==g.pointer)return;
+  const p=point(e),t=timeAt(p.x),pitch=pitchAtY(p.y);
+  try{
+    if(g.tool==='note'){g.lastTime=t;g.draft=createDraft(g);}
+    else if(g.tool==='curve'){
+      const offset=t-g.startTime,last=g.points.at(-1);
+      if(offset>last.offsetSeconds&&g.points.length<MAX_POINTS){
+        g.points.push({offsetSeconds:offset,pitch});retune(g,pitch);
+      }
+      g.draft=createDraft(g);
+    }else if(g.tool==='move'){
+      const low=Math.min(...g.original.pitchCurve.map(p=>p.pitch)),high=Math.max(...g.original.pitchCurve.map(p=>p.pitch));
+      const deltaCents=clamp(pitch-g.startPitch,minPitch-low,maxPitch-high);
+      g.previewProject=moveEvent(project,g.id,{deltaSeconds:Math.max(-g.original.start,t-g.startTime),deltaCents});
+      retune(g,g.original.pitchCurve[0].pitch+deltaCents);
+    }else if(g.tool==='resize'){
+      g.previewProject=resizeEvent(project,g.id,Math.max(MIN_DURATION,g.original.duration+t-g.startTime));
+    }
+    drawEvents();
+  }catch(err){status(err.message,true);}
+}
+svg.addEventListener('pointerdown',e=>{
+  if(gesture||e.button!==0)return;
+  const p=point(e);
+  if(p.x<plot.left||p.x>plot.right||p.y>plot.bottom)return;
+  e.preventDefault();svg.focus({preventScroll:true});
+  if(p.y<plot.top){seek(timeAt(p.x));return;}
+  stopPlayback();
+  const t=timeAt(p.x),pitch=pitchAtY(p.y);
+  if(tool==='select'){
+    const resize=e.target.closest('[data-resize-id]')?.dataset.resizeId;
+    const hit=resize??e.target.closest('[data-hit-id]')?.dataset.hitId;
+    selected=hit??null;
+    if(!hit){drawEvents();return;}
+    const original=project.events.find(v=>v.id===hit);
+    gesture={pointer:e.pointerId,tool:resize?'resize':'move',id:hit,original,startTime:t,startPitch:pitch};
+    if(!resize)beginAudition(gesture,original.pitchCurve[0].pitch);
+  }else{
+    selected=null;
+    gesture={pointer:e.pointerId,tool,id:freshId(),startTime:t,lastTime:t,startPitch:pitch,
+      points:[{offsetSeconds:0,pitch}]};
+    gesture.draft=createDraft(gesture);
+    beginAudition(gesture,pitch);
+  }
+  svg.setPointerCapture(e.pointerId);drawEvents();
+});
+svg.addEventListener('pointermove',updateGesture);
+svg.addEventListener('pointerup',e=>{
+  if(!gesture||gesture.pointer!==e.pointerId)return;
+  updateGesture(e);
+  const g=gesture;gesture=null;g.voice?.release();
+  try{
+    if(g.draft){project=addEvent(project,g.draft);selected=g.id;status('Event added.');}
+    else if(g.previewProject){project=g.previewProject;status(g.tool==='move'?'Event moved.':'Event resized.');}
+  }catch(err){status(err.message,true);}
+  if(svg.hasPointerCapture(e.pointerId))svg.releasePointerCapture(e.pointerId);
+  render();
+});
+svg.addEventListener('pointercancel',e=>{if(gesture?.pointer===e.pointerId)abortGesture();});
+svg.addEventListener('lostpointercapture',e=>{if(gesture?.pointer===e.pointerId)abortGesture();});
+function setTool(next){
+  abortGesture();tool=next;svg.classList.toggle('select',tool==='select');
+  for(const button of document.querySelectorAll('[data-tool]'))button.setAttribute('aria-pressed',String(button.dataset.tool===tool));
+  $('hint').textContent=tool==='note'?'Drag a horizontal note at any pitch.':
+    tool==='curve'?'Draw from left to right; pitch can move freely up and down.':
+    'Drag a line to move it; drag its right-end grip to stretch or compress it.';
+  drawEvents();
+}
+function deleteSelected(){
+  if(!selected)return;
+  abortGesture();stopPlayback();
+  project=removeEvent(project,selected);selected=null;status('Event deleted.');render();
+}
+for(const b of document.querySelectorAll('[data-tool]'))b.addEventListener('click',()=>setTool(b.dataset.tool));
+$('delete').addEventListener('click',deleteSelected);
+$('play').addEventListener('click',()=>{abortGesture();void play();});
+$('stop').addEventListener('click',()=>{abortGesture();stopPlayback(true);audio.stopAll();status('Stopped.');});
+$('seek').addEventListener('input',()=>seek(Number($('seek').value)));
+$('audition').addEventListener('change',()=>{if(!$('audition').checked){gesture?.voice?.release();if(gesture)gesture.voice=null;audio.cancelGroup('draw');}});
+document.addEventListener('keydown',e=>{
+  if(e.target.matches('input,button,textarea'))return;
+  if(e.key==='Delete'||e.key==='Backspace'){e.preventDefault();deleteSelected();}
+  if(e.key==='Escape'){abortGesture();selected=null;drawEvents();}
+});
+function setView(next){
+  abortGesture();
+  const maxSpan=Math.max(120,projectDuration(project)*1.1,view.span);
+  const span=clamp(next.span,.25,maxSpan);
+  const range=clamp(next.range,120,maxPitch-minPitch);
+  view={start:Math.max(0,next.start),span,low:clamp(next.low,minPitch,maxPitch-range),range};
+  render();
+}
+function timePan(f){setView({...view,start:view.start+view.span*f});}
+function pitchPan(f){setView({...view,low:view.low+view.range*f});}
+function timeZoom(f){const span=clamp(view.span*f,.25,Math.max(120,projectDuration(project)*1.1));setView({...view,span,start:view.start+(view.span-span)/2});}
+function pitchZoom(f){const range=clamp(view.range*f,120,maxPitch-minPitch);setView({...view,range,low:view.low+(view.range-range)/2});}
+for(const [id,fn] of Object.entries({'time-left':()=>timePan(-.4),'time-right':()=>timePan(.4),'time-in':()=>timeZoom(.65),'time-out':()=>timeZoom(1/.65),'pitch-down':()=>pitchPan(-.35),'pitch-up':()=>pitchPan(.35),'pitch-in':()=>pitchZoom(.65),'pitch-out':()=>pitchZoom(1/.65)}))$(id).addEventListener('click',fn);
+svg.addEventListener('wheel',e=>{
+  e.preventDefault();
+  if(e.ctrlKey||e.metaKey)timeZoom(e.deltaY>0?1.12:1/1.12);
+  else if(e.shiftKey||Math.abs(e.deltaX)>Math.abs(e.deltaY))timePan((e.deltaX||e.deltaY)>0?.15:-.15);
+  else pitchPan(e.deltaY>0?-.12:.12);
+},{passive:false});
+function fitView(){
+  let low=hzToPitch(110),high=hzToPitch(880);
+  if(project.events.length){
+    low=Infinity;high=-Infinity;
+    for(const e of project.events)for(const p of e.pitchCurve){low=Math.min(low,p.pitch);high=Math.max(high,p.pitch);}
+    low=Math.max(minPitch,low-300);high=Math.min(maxPitch,high+300);
+  }
+  setView({start:0,span:Math.max(8,projectDuration(project)*1.1),low,range:Math.max(600,high-low)});
+}
+$('fit').addEventListener('click',fitView);
+$('save').addEventListener('click',()=>{
+  abortGesture();
+  const blob=new Blob([serializeProject(project)],{type:'application/json'});
+  const url=URL.createObjectURL(blob),a=document.createElement('a');
+  a.href=url;a.download='xen-workstation.json';a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);status('Project saved.');
+});
+$('load').addEventListener('click',()=>{$('file').click();});
+$('file').addEventListener('change',async()=>{
+  const file=$('file').files?.[0];$('file').value='';
+  if(!file)return;
+  const request=++loadingRevision;
+  try{
+    const next=deserializeProject(await file.text());
+    if(request!==loadingRevision)return;
+    // Validate against the workstation's audible view before replacing current work.
+    toAudioEvents(next);
+    abortGesture();stopPlayback(true);audio.stopAll();project=next;selected=null;fitView();
+    status('Project loaded.');
+  }catch(e){if(request===loadingRevision)status('Load: '+e.message,true);}
+});
+window.addEventListener('blur',abortGesture);
+window.addEventListener('pagehide',()=>{abortGesture();audio.stopAll();});
+new ResizeObserver(drawEvents).observe(svg);
+render();
