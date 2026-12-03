@@ -50,8 +50,30 @@
       <span id="view" class="subtle"></span>
     </section>
     <p id="hint" class="hint">Drag a horizontal note at any pitch. Select to move or stretch an event.</p>
-    <p id="status" role="status" aria-live="polite">Ready.</p>
+    <p id="status" role="status" aria-live="polite">Loading workstation…</p>
   </main>
-  <script type="module" src="./app.mjs"></script>
+  <noscript><p>JavaScript is required to run the workstation.</p></noscript>
+  <script>
+    // A classic bootstrap can report module-loading failures, including failures
+    // before app.mjs executes. Never claim readiness until initialization succeeds.
+    (function () {
+      var status = document.getElementById('status');
+      function fail(error) {
+        status.dataset.error = 'true';
+        status.textContent = 'Startup failed: ' + error + '. Serve the full repository using python apps/workstation/serve.py and open the printed URL. See the browser console for details.';
+      }
+      if (location.protocol === 'file:') {
+        fail('This page was opened as a local file rather than through HTTP');
+        return;
+      }
+      import('./app.mjs').then(function () {
+        status.dataset.error = 'false';
+        status.textContent = 'Ready.';
+      }).catch(function (error) {
+        console.error('Xen Workstation startup:', error);
+        fail(error.message || String(error));
+      });
+    }());
+  </script>
 </body>
 </html>

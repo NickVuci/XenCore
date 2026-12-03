@@ -1,25 +1,56 @@
 import assert from 'node:assert/strict';
-import {createServer} from 'node:http';
+import {spawn} from 'node:child_process';
+import {once} from 'node:events';
 import {readFile} from 'node:fs/promises';
-import {resolve,extname,sep} from 'node:path';
+import {resolve} from 'node:path';
 import {fileURLToPath,pathToFileURL} from 'node:url';
 const root=fileURLToPath(new URL('../../../',import.meta.url));
 const playwright=process.env.PLAYWRIGHT_MODULE?await import(pathToFileURL(process.env.PLAYWRIGHT_MODULE).href):await import('playwright');
-const server=createServer(async(req,res)=>{
-  try{
-    const p=resolve(root,'.'+decodeURIComponent(new URL(req.url,'http://localhost').pathname));
-    if(!p.startsWith(root.endsWith(sep)?root:root+sep))throw Error('outside root');
-    const types={'.html':'text/html','.css':'text/css','.mjs':'text/javascript','.js':'text/javascript'};
-    res.writeHead(200,{'Content-Type':types[extname(p)]??'application/octet-stream'});
-    res.end(await readFile(p));
-  }catch{res.writeHead(404);res.end();}
+// Exercise the same launcher users run, from a non-root working directory.
+const server=spawn(process.env.PYTHON??'python3',[resolve(root,'apps/workstation/serve.py'),'--port','0'],{
+  cwd:resolve(root,'apps/workstation'),stdio:['ignore','pipe','inherit']
 });
-await new Promise(r=>server.listen(0,'127.0.0.1',r));
-const url='http://127.0.0.1:'+server.address().port+'/apps/workstation/index.html';
+let url;
+try {
+  url=await new Promise((resolveUrl,reject)=>{
+    let data='';
+    const timeout=setTimeout(()=>reject(Error('Local server did not start')),10000);
+    const finish=(fn,value)=>{clearTimeout(timeout);fn(value);};
+    server.stdout.on('data',chunk=>{
+      data+=chunk.toString();
+      if(data.includes('\n'))finish(resolveUrl,data.trim());
+    });
+    server.once('error',e=>finish(reject,e));
+    server.once('exit',code=>finish(reject,Error('Local server exited: '+code)));
+  });
+}catch(e){server.kill();throw e;}
 let browser;
 const close=(actual,expected,tol)=>assert.ok(Math.abs(actual-expected)<tol,actual+' != '+expected);
 try{
   browser=await playwright.chromium.launch({headless:true,args:['--autoplay-policy=no-user-gesture-required']});
+  // The actual launcher's URL resolves all shared engine modules and provides MIME types.
+  for(const path of ['apps/workstation/app.mjs','public/xen-tune-core.browser.js',
+    'packages/xen-audio/index.mjs','packages/xen-music/index.mjs']){
+    const response=await fetch(new URL('/'+path,url));
+    assert.equal(response.status,200,path);
+    assert.match(response.headers.get('content-type'),/javascript/i,path);
+    assert.equal(response.headers.get('cache-control'),'no-store');
+    await response.arrayBuffer();
+  }
+  const failure=await browser.newPage();
+  // Model a misconfigured host (dependency missing or blocked by browser).
+  await failure.route('**/packages/xen-music/index.mjs',route=>route.fulfill({
+    status:404,contentType:'text/plain',body:'Missing dependency'
+  }));
+  await failure.goto(url);
+  await failure.locator('#status[data-error=true]').waitFor();
+  assert.match(await failure.locator('#status').textContent(),/Startup failed:.*serve.py/i);
+  await failure.close();
+  const filePage=await browser.newPage();
+  await filePage.goto(pathToFileURL(resolve(root,'apps/workstation/index.html')).href);
+  await filePage.locator('#status[data-error=true]').waitFor();
+  assert.match(await filePage.locator('#status').textContent(),/local file rather than through HTTP/);
+  await filePage.close();
   const page=await browser.newPage({viewport:{width:1100,height:850},acceptDownloads:true});
   const errors=[];
   page.on('pageerror',e=>errors.push(e.message));
@@ -162,4 +193,7 @@ try{
   await touch.locator('#stop').tap();
   assert.deepEqual(touchErrors,[]);
   console.log('PASS: browser drawing, polyphony, curve audition, move, resize, delete, pan/zoom, save/load, invalid import, playback, seek, pause/stop, touch drawing/selection and cancellation.');
-}finally{if(browser)await browser.close();await new Promise(r=>server.close(r));}
+}finally{
+  if(browser)await browser.close();
+  if(server.exitCode===null&&server.signalCode===null){const exited=once(server,'exit');server.kill();await exited;}
+}

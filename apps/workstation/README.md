@@ -8,11 +8,24 @@ packages. No build step or new runtime dependencies.
 From the repository root:
 
 ```sh
-python -m http.server 8000
+python apps/workstation/serve.py
 ```
 
-Open http://localhost:8000/apps/workstation/ in a browser. Serve the entire
-repository, not only the app directory, so shared ES modules are accessible.
+Open the printed URL (normally http://127.0.0.1:8000/apps/workstation/).
+The launcher serves the repository root regardless of the working directory,
+sets JavaScript MIME types explicitly, and disables caching during development.
+If port 8000 is occupied use `python apps/workstation/serve.py --port 8001`.
+On Windows, use `py` instead of `python` if necessary.
+
+### Troubleshooting startup
+
+The status must change from Loading workstation to Ready. If the whole interface
+is inert, check the startup error shown below the canvas and the browser
+developer console (F12, Console). Do not open index.html directly as a file,
+or serve only apps/workstation. The shared engines live under public/ and
+packages/. After updating branches, reload the page and stop any previous
+server using the same port. A generic server is also acceptable if it serves the
+whole repository and uses JavaScript MIME types for .js and .mjs files.
 
 ## Controls
 
@@ -56,7 +69,7 @@ Single-pointer drawing is supported; multitouch gestures are not implemented.
 ## Tests
 
 The GitHub Actions workstation workflow runs the browser interaction suite in
-Chromium using Playwright, plus the model and audio regression suites. Tests
+Chromium using Playwright, plus the model and audio regression suites. It launches the actual Python development server, tests correct module MIME types and visible startup errors, then exercises the editor. Tests
 cover mouse and touch drawing, audition, editing, viewport navigation, file
 round trips, malformed imports, scheduled playback and seek/cancel behavior.
 Audio calls are instrumented in the browser tests while using actual Web Audio.
