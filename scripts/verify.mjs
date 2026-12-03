@@ -21,7 +21,7 @@ if(mode!=='--browser'){
   npm('--prefix','packages/xen-audio','test');
   npm('--prefix','packages/xen-transport','test');
   node('--test','apps/workstation/tests/reference.test.mjs','apps/workstation/tests/recovery.test.mjs',
-    'apps/workstation/tests/precision.test.mjs','apps/workstation/tests/packages.test.mjs','apps/workstation/tests/selection.test.mjs','apps/workstation/tests/viewport.test.mjs');
+    'apps/workstation/tests/precision.test.mjs','apps/workstation/tests/packages.test.mjs','apps/workstation/tests/selection.test.mjs','apps/workstation/tests/viewport.test.mjs','apps/workstation/tests/navigator.test.mjs');
 }
 if(mode!=='--unit'){
   node('apps/workstation/tests/native-audio-probe.mjs');

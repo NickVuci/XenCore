@@ -86,9 +86,9 @@ try{
   await page.goto(url);
   await page.locator('#status').filter({hasText:'Ready.'}).waitFor();
   const paths=page.locator('#events .event:not(.draft)');
-  const box=()=>page.locator('#canvas').boundingBox();
+  const box=async()=>{const b=await page.locator('#canvas').boundingBox(),p=await page.locator('#plot-clip rect').evaluate(el=>({left:Number(el.getAttribute('x')),width:Number(el.getAttribute('width'))}));return {...b,plotLeft:p.left,plotWidth:p.width};};
   async function pt(t,p){
-    const b=await box();return {x:b.x+(82+t*902)*b.width/1000,y:b.y+(28+p*390)*b.height/440};
+    const b=await box();return {x:b.x+(b.plotLeft+t*b.plotWidth)*b.width/1000,y:b.y+(28+p*390)*b.height/440};
   }
   async function drag(a,b,steps=8){
     await page.mouse.move(a.x,a.y);await page.mouse.down();
@@ -132,7 +132,7 @@ try{
   close(moved.duration,p.events[0].duration,.0001);
   close(moved.pitchCurve[0].pitch-p.events[0].pitchCurve[0].pitch,216,12);
   const handle=page.locator('[data-resize-id]');
-  const h=await handle.boundingBox(),delta=(await box()).width*902/1000*.10;
+  const h=await handle.boundingBox(),delta=(await box()).width*(await box()).plotWidth/1000*.10;
   await drag({x:h.x+h.width/2,y:h.y+h.height/2},{x:h.x+h.width/2+delta,y:h.y+h.height/2});
   const resized=(await save()).events[0];close(resized.duration-moved.duration,.8,.04);
   assert.equal(resized.pitchCurve[0].pitch,moved.pitchCurve[0].pitch);
@@ -187,7 +187,7 @@ try{
   await page.locator('#playback-status').filter({hasText:'Playing.'}).waitFor();
   await page.waitForFunction(()=>__trace.filter(x=>x.method==='start').length>=2);
   // Moving the ruler while playing cancels old events and schedules the remaining project.
-  const r=await box();await page.mouse.click(r.x+(82+902*1.6/8)*r.width/1000,r.y+12*r.height/440);
+  const r=await box();await page.mouse.click(r.x+(r.plotLeft+r.plotWidth*1.6/8)*r.width/1000,r.y+12*r.height/440);
   await page.waitForFunction(()=>__trace.filter(x=>x.method==='start').length>=4);
   const starts=await page.evaluate(()=>__trace.filter(x=>x.method==='start'));
   assert.ok(starts.slice(-2).some(x=>x.hz>400&&x.hz<450),'seek starts within original glide');
@@ -207,7 +207,7 @@ try{
   await page.locator('#playback-status').filter({hasText:'Playing.'}).waitFor();
   await page.waitForFunction(()=>__trace.filter(x=>x.method==='start').length===1);
   assert.ok(await page.evaluate(()=>!__trace.some(x=>x.method==='start'&&Math.abs(x.hz-777)<.01)));
-  await page.locator('#seek').evaluate(el=>{el.value='10.25';el.dispatchEvent(new Event('input',{bubbles:true}));});
+  await page.locator('#seek').evaluate(el=>{el.value='10.25';el.dispatchEvent(new Event('change',{bubbles:true}));});
   await page.waitForFunction(()=>__trace.some(x=>x.method==='start'&&Math.abs(x.hz-777)<.01));
   await page.locator('#stop').click();
   await load(fixture);
@@ -239,7 +239,7 @@ try{
   async function guidePoint(index,t,delta=0){
     const b=await box(),g=page.locator('[data-period-index="'+index+'"]');
     const y=Number(await g.getAttribute('y1'))+delta;
-    return {x:b.x+(82+t*902)*b.width/1000,y:b.y+y*b.height/440};
+    return {x:b.x+(b.plotLeft+t*b.plotWidth)*b.width/1000,y:b.y+y*b.height/440};
   }
   await drag(await guidePoint(1,.5,9),await guidePoint(1,.65,9));
   let locked=await save();close(2**(locked.events.at(-1).pitchCurve[0].pitch/1200),330,1e-7);
@@ -274,10 +274,10 @@ try{
   const b2=await box(),unlockedPoint=await guidePoint(0,.75,11);
   await page.mouse.click(unlockedPoint.x,unlockedPoint.y);
   assert.deepEqual(await save(),unrestricted);
-  await drag(unlockedPoint,{x:unlockedPoint.x+b2.width*902/1000*.025,y:unlockedPoint.y});
+  await drag(unlockedPoint,{x:unlockedPoint.x+b2.width*b2.plotWidth/1000*.025,y:unlockedPoint.y});
   const horizontal=await save();
   assert.equal(horizontal.events.at(-1).pitchCurve[0].pitch,unrestricted.events.at(-1).pitchCurve[0].pitch);
-  const m2={x:unlockedPoint.x+b2.width*902/1000*.025,y:unlockedPoint.y};
+  const m2={x:unlockedPoint.x+b2.width*b2.plotWidth/1000*.025,y:unlockedPoint.y};
   await drag(m2,{x:m2.x,y:m2.y-20});
   const movedLocked=await save();
   const movedK=(movedLocked.events.at(-1).pitchCurve[0].pitch-1200*Math.log2(432))/1200;
@@ -322,7 +322,7 @@ try{
   await load(fixture);
   await page.locator('#play').click();
   await page.locator('#playback-status').filter({hasText:'Playing.'}).waitFor();
-  await page.locator('#seek').evaluate(el=>{el.value='3.2';el.dispatchEvent(new Event('input',{bubbles:true}));});
+  await page.locator('#seek').evaluate(el=>{el.value='3.2';el.dispatchEvent(new Event('change',{bubbles:true}));});
   assert.equal(await page.locator('#play').textContent(),'Play');
   assert.equal(await page.locator('#position').textContent(),'3.20 s');
   // A performance smoke test with 500 events / 5,000 pitch points. Measure
@@ -373,6 +373,7 @@ try{
   assert.equal(await paths.count(),3);
   await page.locator('#recovery-status[data-state=saved]').waitFor();
   await page.reload();
+  await page.locator('#recovery-menu summary').click();
   await page.locator('#restore-recovery').waitFor();
   await page.locator('#restore-recovery').click();
   await page.locator('#status').filter({hasText:'Working copy restored.'}).waitFor();
@@ -382,6 +383,7 @@ try{
   await saveDocument();
   assert.match(await page.locator('#document-state').textContent(),/No changes/);
   await page.reload();
+  await page.locator('#recovery-menu summary').click();
   await page.locator('#discard-recovery').waitFor();
   await page.locator('#discard-recovery').click();
   assert.equal(await paths.count(),0);
@@ -437,7 +439,7 @@ try{
   // Follow is opt-in; seeking into a distant region while playing brings it into view.
   await load(distant);for(let i=0;i<5;i++)await page.locator('#time-in').click();
   await page.locator('#follow-playhead').check();
-  await page.locator('#seek').evaluate(el=>{el.value='10.25';el.dispatchEvent(new Event('input',{bubbles:true}));});
+  await page.locator('#seek').evaluate(el=>{el.value='10.25';el.dispatchEvent(new Event('change',{bubbles:true}));});
   await page.locator('#play').click();await page.locator('#playback-status').filter({hasText:'Playing.'}).waitFor();
   await page.waitForFunction(()=>document.querySelector('#cursor .playhead')!==null);
   await page.locator('#stop').click();await page.locator('#follow-playhead').uncheck();
@@ -524,7 +526,6 @@ try{
     assert.ok(layout.grouped&&layout.timeAbove&&layout.pitchLeft&&!layout.overflow);
     assert.ok(layout.canvasHeight>=300);console.log('Desktop layout diagnostic: '+JSON.stringify(layout));
     assert.equal(await page.locator('#fit-selection').isDisabled(),true);
-    await page.locator('#viewport-details summary').click();
     const fillRanges=async (a,b,c,d)=>{
       for(const [id,value] of [['view-start',a],['view-end',b],['view-low',c],['view-high',d]])await page.locator('#'+id).fill(String(value));
     };
@@ -556,13 +557,13 @@ try{
     await page.waitForFunction(v=>Number(document.querySelector('#view-start').value)>v,oldTime);
     close(await input('view-low'),oldPitch,1e-8);
     oldTime=await input('view-start');oldPitch=await input('view-low');r=await box();
-    await page.mouse.move(r.x+30*r.width/1000,r.y+r.height*.5);await page.mouse.wheel(0,-120);
+    await page.mouse.move(r.x+r.plotLeft*r.width/2000,r.y+r.height*.5);await page.mouse.wheel(0,-120);
     await page.waitForFunction(v=>Number(document.querySelector('#view-low').value)>v,oldPitch);
     close(await input('view-start'),oldTime,1e-8);
     await page.locator('#fit').click();
     // Ruler seeks in Pan mode as well; drag preview and cancel restore position.
     await page.locator('[data-tool=pan]').click();await page.locator('#canvas').scrollIntoViewIfNeeded();
-    const ruler=async f=>{const r=await box();return {x:r.x+(82+902*f)*r.width/1000,y:r.y+12*r.height/440};};
+    const ruler=async f=>{const r=await box();return {x:r.x+(r.plotLeft+r.plotWidth*f)*r.width/1000,y:r.y+12*r.height/440};};
     let a=await ruler(.1),z=await ruler(.3);
     await page.mouse.move(a.x,a.y);await page.mouse.down();await page.mouse.move(z.x,z.y,{steps:5});
     close(Number.parseFloat(await page.locator('#position').textContent()),(await input('view-end'))*.3,.04);
@@ -575,9 +576,58 @@ try{
     await page.locator('#play').click();await page.locator('#playback-status').filter({hasText:'Playing.'}).waitFor();
     assert.equal(await page.locator('#edit-action').textContent(),'No editing actions');
     await page.locator('#stop').click();assert.deepEqual(await save(),distant);
-    await page.locator('#viewport-details summary').click();
     assert.deepEqual(errors,[]);
     console.log('PASS document grouping, exact viewport validation, fit selection/all, axis wheels, ruler scrub/cancel and independent status.');
+  }
+  // B.01.9c/d: persistent properties and independent viewport navigation.
+  {
+    await load(distant);await page.locator('#stop').click();
+    const read=async id=>Number(await page.locator('#'+id).inputValue());
+    const before=await saveDocument();
+    for(const [id,v] of [['view-start',2],['view-end',6],['view-low',110],['view-high',880]])await page.locator('#'+id).fill(String(v));
+    await page.locator('#apply-view').click();
+    const geometry=await page.evaluate(()=>{
+      const c=document.querySelector('#canvas').getBoundingClientRect(),clip=document.querySelector('#plot-clip rect');
+      return {gutter:Number(clip.getAttribute('x'))*c.width/1000,canvasWidth:c.width,canvasHeight:c.height,overflow:document.documentElement.scrollWidth>innerWidth,
+        panel:document.querySelector('#properties').open,
+        reference:!!document.querySelector('#properties #reference-form'),retune:!!document.querySelector('#inspector #retune'),
+        recovery:!document.querySelector('#recovery-menu').open};
+    });
+    assert.ok(!geometry.overflow&&geometry.panel&&geometry.reference&&geometry.retune&&geometry.recovery);
+    close(geometry.gutter,56,1);
+    const timeStart=await read('view-start'),span=await read('view-end')-timeStart,low=await read('view-low');
+    const thumb=page.locator('#time-navigator .navigator-body');
+    await thumb.scrollIntoViewIfNeeded();
+    const r=await thumb.boundingBox(),track=await page.locator('#time-navigator').boundingBox();
+    const a={x:r.x+r.width/2,y:r.y+r.height/2};
+    await drag(a,{x:a.x+track.width*.1,y:a.y});
+    assert.ok(await read('view-start')>timeStart);
+    close(await read('view-end')-await read('view-start'),span,1e-7);close(await read('view-low'),low,1e-7);
+    const right=page.locator('#time-navigator [data-nav-part=high]');await right.scrollIntoViewIfNeeded();
+    const e=await right.boundingBox();await drag({x:e.x+e.width/2,y:e.y+e.height/2},{x:e.x+e.width/2+track.width*.05,y:e.y+e.height/2});
+    assert.ok(await read('view-end')-await read('view-start')>span);
+    const pitchLow=await read('view-low'),ratio=await read('view-high')/pitchLow,oldTime=await read('view-start');
+    await page.locator('#pitch-navigator .navigator-body').focus();await page.keyboard.press('ArrowUp');
+    assert.ok(await read('view-low')>pitchLow);close(await read('view-high')/await read('view-low'),ratio,1e-7);
+    close(await read('view-start'),oldTime,1e-8);
+    const previousLow=await read('view-low');
+    await page.locator('#fit-time').click();assert.equal(await read('view-start'),0);close(await read('view-low'),previousLow,1e-7);
+    const beforeTime=await read('view-end');await page.locator('#fit-pitch').click();close(await read('view-end'),beforeTime,1e-7);
+    await page.locator('#seek').fill('20');await page.locator('#seek').press('Tab');
+    await page.locator('#center-playhead').click();
+    const start=await read('view-start'),end=await read('view-end');close((start+end)/2,20,1e-7);
+    await page.locator('#return-start').click();assert.equal(await page.locator('#position').textContent(),'0.00 s');
+    await page.locator('#reset-camera').click();close(await read('view-start'),0,1e-8);close(await read('view-end'),8,1e-8);
+    await page.locator('#fit').click();
+    await page.locator('#select-all').click();assert.match(await page.locator('#selection-summary').textContent(),/2 events/);
+    assert.equal(await page.locator('#inspector').isHidden(),true);
+    const prior=await box();await page.locator('#properties summary').click();
+    await page.waitForFunction(w=>document.querySelector('#canvas').getBoundingClientRect().width>w,prior.width);
+    await page.locator('#properties summary').click();
+    await page.locator('#canvas').focus();await page.keyboard.press('Escape');
+    assert.deepEqual(await saveDocument(),before);
+    assert.equal(await page.locator('#undo').isDisabled(),true);
+    console.log('PASS viewport navigator pan/resize/keyboard, independent fitting, locate/reset, contextual properties and project integrity: '+JSON.stringify(geometry));
   }
   // Touch-only browser: actual touch events, no mouse emulation.
   const touch=await browser.newPage({viewport:{width:390,height:844},isMobile:true,hasTouch:true,deviceScaleFactor:2,acceptDownloads:true});
@@ -592,9 +642,10 @@ try{
     await canvas.scrollIntoViewIfNeeded();
     const b=await canvas.boundingBox();
     assert.ok(b&&b.width>0&&b.height>0,'touch canvas must be visible');
-    return b;
+    const p=await touch.locator('#plot-clip rect').evaluate(el=>({left:Number(el.getAttribute('x')),width:Number(el.getAttribute('width'))}));
+    return {...b,plotLeft:p.left,plotWidth:p.width};
   };
-  const toPoint=(b,t,p)=>({x:b.x+(82+t*902)*b.width/1000,y:b.y+(28+p*390)*b.height/440});
+  const toPoint=(b,t,p)=>({x:b.x+(b.plotLeft+t*b.plotWidth)*b.width/1000,y:b.y+(28+p*390)*b.height/440});
   const pointsFor=async pairs=>{const b=await freshBox();return pairs.map(([t,p])=>toPoint(b,t,p));};
   const initialBox=await freshBox();
   const eventCenter=async locator=>{
@@ -647,7 +698,7 @@ try{
   await touch.locator('[data-tool=note]').tap();
   const tb2=await freshBox();
   const guideY=Number(await touch.locator('[data-period-index="0"]').getAttribute('y1'));
-  const touchPoint=t=>({x:tb2.x+(82+t*902)*tb2.width/1000,y:tb2.y+(guideY-8)*tb2.height/440});
+  const touchPoint=t=>({x:tb2.x+(tb2.plotLeft+t*tb2.plotWidth)*tb2.width/1000,y:tb2.y+(guideY-8)*tb2.height/440});
   await stroke([touchPoint(.5),touchPoint(.6),touchPoint(.7)]);
   const download=touch.waitForEvent('download');await touch.locator('#save').tap();
   const td=await download,touchFile=JSON.parse(await readFile(await td.path(),'utf8'));
@@ -693,14 +744,13 @@ try{
   assert.notEqual(await touch.locator('#view').textContent(),axisBefore);
   const pitchBefore=await touch.locator('#view').textContent();await touch.locator('#pitch-up').tap();
   assert.notEqual(await touch.locator('#view').textContent(),pitchBefore);
-  await touch.locator('#fit').tap();await touch.locator('#viewport-details summary').tap();
+  await touch.locator('#fit').tap();
   for(const [id,value] of [['view-start',0],['view-end',8],['view-low',110],['view-high',880]])await touch.locator('#'+id).fill(String(value));
   await touch.locator('#apply-view').tap();
   assert.match(await touch.locator('#view').textContent(),/0–8 s/);
   assert.ok(await touch.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
-  await touch.locator('#viewport-details summary').tap();
   await touch.locator('[data-tool=pan]').tap();
-  const rulerBox=await freshBox(),rp=f=>({x:rulerBox.x+(82+902*f)*rulerBox.width/1000,y:rulerBox.y+12*rulerBox.height/440});
+  const rulerBox=await freshBox(),rp=f=>({x:rulerBox.x+(rulerBox.plotLeft+rulerBox.plotWidth*f)*rulerBox.width/1000,y:rulerBox.y+12*rulerBox.height/440});
   await stroke([rp(.1),rp(.2),rp(.25)]);
   close(Number.parseFloat(await touch.locator('#position').textContent()),2,.05);
   await touch.locator('#stop').tap();
@@ -709,6 +759,17 @@ try{
   assert.deepEqual(navFile,touchFile);
   assert.deepEqual(touchErrors,[]);
   console.log('PASS touch axis controls, exact range, timeline scrub and unchanged project: '+JSON.stringify(touchLayout));
+  await touch.locator('#time-in').tap();
+  const touchStart=Number(await touch.locator('#view-start').inputValue());
+  const touchSpan=Number(await touch.locator('#view-end').inputValue())-touchStart;
+  const timeNav=touch.locator('#time-navigator'),body=timeNav.locator('.navigator-body');
+  await timeNav.scrollIntoViewIfNeeded();
+  const nbox=await body.boundingBox(),ntrack=await timeNav.boundingBox();
+  await stroke([{x:nbox.x+nbox.width/2,y:nbox.y+nbox.height/2},{x:nbox.x+nbox.width/2+ntrack.width*.1,y:nbox.y+nbox.height/2}]);
+  assert.ok(Number(await touch.locator('#view-start').inputValue())>touchStart);
+  close(Number(await touch.locator('#view-end').inputValue())-Number(await touch.locator('#view-start').inputValue()),touchSpan,1e-7);
+  assert.ok(await touch.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
+  console.log('PASS touch viewport navigator drag and no horizontal overflow.');
   console.log('PASS touch pan and pinch navigation.');
   console.log('PASS: browser drawing, polyphony, curve audition, move, resize, delete, pan/zoom, save/load, invalid import, playback, seek, pause/stop, touch drawing/selection and cancellation.');
 }finally{

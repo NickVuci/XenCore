@@ -9,111 +9,121 @@
 <body>
   <main>
     <header><h1>Xen Workstation</h1><span class="subtle">Freeform pitch &amp; time · v0.1.0</span></header>
-    <section class="toolbar document-controls" aria-label="Document management">
-      <div class="buttons document-buttons">
-      <button id="undo" type="button" disabled title="Ctrl/Command+Z">Undo</button>
-      <button id="redo" type="button" disabled title="Ctrl/Command+Shift+Z">Redo</button>
-      <span id="edit-action" class="subtle" aria-live="polite">No editing actions</span>
-      <button id="save" type="button">Save</button>
-      <button id="load" type="button">Load</button>
-      <input id="file" type="file" accept=".json,application/json" hidden>
-      </div>
-      <div class="document-status">
-      <span id="document-state" class="subtle">No changes since export/load</span>
-      <span id="recovery-status" class="subtle" role="status">No recovery copy yet.</span>
-      <button id="restore-recovery" type="button" hidden>Restore working copy</button>
-      <button id="discard-recovery" type="button" hidden>Discard recovery</button>
-      </div>
-    </section>
-    <section class="toolbar transport" aria-label="Transport">
-      <button id="play" type="button" title="Space: play/pause">Play</button>
-      <button id="stop" type="button" title="Home: stop and return to beginning">Stop</button>
-      <output id="position" for="seek">0.00 s</output>
-      <label class="volume-label">Volume <input id="master-volume" aria-label="Master volume" type="range" min="0" max="1" step=".01" value="1"><output id="volume-value">100%</output></label>
-      <label><input id="follow-playhead" type="checkbox"> Follow</label>
-      <span id="playback-status" class="subtle" role="status">Stopped.</span>
-    </section>
-    <section class="toolbar" aria-label="Editing">
-      <div class="buttons" role="group" aria-label="Drawing tool">
-        <button type="button" data-tool="note" aria-pressed="true">Note</button>
-        <button type="button" data-tool="curve" aria-pressed="false">Curve</button>
-        <button type="button" data-tool="select" aria-pressed="false" title="V">Select</button>
-        <button type="button" data-tool="pan" aria-pressed="false" title="H">Pan</button>
-      </div>
-      <button id="delete" type="button" disabled title="Delete selected events">Delete</button>
-      <button id="select-all" type="button" disabled title="Ctrl/Command+A">Select all</button>
-      <label title="Add or remove events; extend rectangle selection"><input id="add-selection" type="checkbox" disabled> Add</label>
-      <label><input id="audition" type="checkbox" checked> Audition</label>
-      <span id="selection" class="subtle">No selection</span>
-      <button id="cycle-selection" type="button" hidden>Next overlap</button>
-    </section>
-    <form id="reference-form" class="toolbar reference" aria-label="Pitch reference">
-      <label>Root (Hz) <input id="root-hz" type="number" min="15" max="16000" step="any" value="220" required></label>
-      <label>Period <input id="period-value" type="text" value="2" required spellcheck="false"></label>
-      <select id="period-unit" aria-label="Period unit"><option value="ratio">Ratio</option><option value="cents">Cents</option></select>
-      <button id="apply-reference" type="submit">Apply</button>
-      <label><input id="show-guides" type="checkbox" checked> Guides</label>
-      <label><input id="pitch-lock" type="checkbox"> Lock pitch</label>
-      <button id="retune" type="button" disabled>Retune selected</button>
-      <span id="guide-info" class="subtle" aria-live="polite"></span>
-    </form>
-    <section class="editor" aria-label="Pitch and time editor">
-      <div class="canvas-layout">
-        <div class="time-axis-controls">
-      <div class="buttons axis-buttons" role="group" aria-label="Time navigation">
-        <span>Time</span><button id="time-left" aria-label="Scroll time left">←</button><button id="time-right" aria-label="Scroll time right">→</button>
-        <button id="time-in" aria-label="Zoom time in">+</button><button id="time-out" aria-label="Zoom time out">−</button>
-      </div>
-          <span id="time-range" class="subtle"></span>
-          <button id="fit" title="F: fit all events">Fit all</button>
-          <button id="fit-selection" disabled>Fit selection</button>
+    <div class="toolbar primary-strip">
+      <section class="document-controls" aria-label="Document management">
+        <div class="buttons document-buttons">
+          <button id="save" type="button">Save</button><button id="load" type="button">Load</button>
+          <input id="file" type="file" accept=".json,application/json" hidden>
+          <button id="undo" type="button" disabled title="Ctrl/Command+Z">Undo</button><button id="redo" type="button" disabled title="Ctrl/Command+Shift+Z">Redo</button>
+          <span id="document-state" class="subtle">No changes since export/load</span>
+          <details id="recovery-menu"><summary>Recovery <span id="recovery-indicator"></span></summary>
+            <div class="recovery-panel"><p id="recovery-message"></p>
+              <button id="restore-recovery" type="button" hidden>Restore working copy</button><button id="discard-recovery" type="button" hidden>Discard recovery</button>
+            </div>
+          </details>
+          <span id="recovery-status" class="sr-only" role="status">No recovery copy yet.</span>
         </div>
-        <div class="pitch-axis-controls">
-      <div class="buttons axis-buttons" role="group" aria-label="Pitch navigation">
-        <span class="axis-caption">Hz</span><button id="pitch-up" aria-label="Scroll pitch up">↑</button>
-        <button id="pitch-in" aria-label="Zoom pitch in">+</button><button id="pitch-out" aria-label="Zoom pitch out">−</button><button id="pitch-down" aria-label="Scroll pitch down">↓</button>
+        <span id="edit-action" class="subtle sr-only" aria-live="polite">No editing actions</span>
+      </section>
+      <section class="transport" aria-label="Transport">
+        <button id="return-start" title="Home: stop and return to beginning" aria-label="Return to beginning">|◀</button>
+        <button id="play" type="button" title="Space: play/pause">Play</button><button id="stop" type="button" title="Home: stop and return to beginning">Stop</button>
+        <label class="position-field"><input id="seek" type="number" min="0" step="any" value="0" aria-label="Playback position in seconds">s</label>
+        <output id="position" for="seek" class="sr-only">0.00 s</output>
+        <button id="center-playhead" title="Center time view on playhead">Locate</button>
+        <label class="volume-label">Volume <input id="master-volume" aria-label="Master volume" type="range" min="0" max="1" step=".01" value="1"><output id="volume-value">100%</output></label>
+        <label><input id="follow-playhead" type="checkbox"> Follow</label>
+      </section>
+    </div>
+    <section class="toolbar editing-strip" aria-label="Editing">
+      <div class="buttons tool-modes" role="group" aria-label="Drawing tool">
+        <span class="group-label">Tool</span>
+        <button type="button" data-tool="note" aria-pressed="true" title="N">Note</button><button type="button" data-tool="curve" aria-pressed="false" title="C">Curve</button><button type="button" data-tool="select" aria-pressed="false" title="V">Select</button><button type="button" data-tool="pan" aria-pressed="false" title="H">Pan</button>
       </div>
-        </div>
+      <div class="buttons selection-actions" role="group" aria-label="Selection actions">
+        <button id="select-all" type="button" disabled title="Ctrl/Command+A">Select all</button><button id="delete" type="button" disabled>Delete</button><button id="cycle-selection" type="button" hidden>Next overlap</button>
+        <span id="selection" class="subtle">No selection</span>
+      </div>
+      <div class="buttons tool-options" role="group" aria-label="Tool options"><label id="add-option" hidden><input id="add-selection" type="checkbox" disabled> Add</label><label><input id="audition" type="checkbox" checked> Audition</label></div>
+      <p id="hint" class="hint">Drag a horizontal note at any pitch.</p>
+    </section>
+    <div class="workspace">
+      <section class="editor" aria-label="Pitch and time editor">
+        <form id="viewport-form" aria-label="Exact viewport ranges"></form>
+        <div class="canvas-layout">
+          <div class="fit-controls" role="group" aria-label="Fit and reset view">
+            <button id="fit" title="F: fit all">Fit all</button><button id="fit-selection" disabled>Fit selection</button><button id="reset-view" type="button" title="Restore current range fields">Reset fields</button><button id="reset-camera" type="button">Reset view</button>
+          </div>
+          <div class="time-axis-controls">
+            <label class="axis-bound">Start (s)<input id="view-start" form="viewport-form" type="number" step="any" required min="0"></label>
+            <div class="buttons axis-buttons" role="group" aria-label="Time navigation">
+              <button id="time-left" aria-label="Scroll time left">←</button><button id="time-out" aria-label="Zoom time out">−</button><button id="time-in" aria-label="Zoom time in">+</button><button id="time-right" aria-label="Scroll time right">→</button><button id="fit-time">Fit time</button>
+            </div>
+            <label class="axis-bound">End (s)<input id="view-end" form="viewport-form" type="number" step="any" required min="0"></label>
+          </div>
+          <div class="pitch-axis-controls">
+            <label class="axis-bound">High Hz<input id="view-high" form="viewport-form" type="number" step="any" required min="15" max="16000"></label>
+            <button id="pitch-up" aria-label="Scroll pitch up">↑</button>
+            <div class="pitch-nav-row"><div id="pitch-navigator" class="viewport-navigator vertical" aria-label="Pitch viewport navigator" data-axis="pitch">
+ <div class="navigator-window"><span class="navigator-body" data-nav-part="body" tabindex="0" role="slider" aria-label="Visible pitch low"></span>
+  <span class="navigator-grip start" data-nav-part="high" tabindex="0" role="slider" aria-label="Resize high pitch"></span>
+  <span class="navigator-grip end" data-nav-part="low" tabindex="0" role="slider" aria-label="Resize low pitch"></span>
+ </div><span class="navigator-marker" aria-hidden="true"></span></div><div class="buttons pitch-buttons"><button id="pitch-in" aria-label="Zoom pitch in">+</button><button id="pitch-out" aria-label="Zoom pitch out">−</button><button id="fit-pitch">Fit pitch</button></div></div>
+            <button id="pitch-down" aria-label="Scroll pitch down">↓</button>
+            <label class="axis-bound">Low Hz<input id="view-low" form="viewport-form" type="number" step="any" required min="15" max="16000"></label>
+          </div>
       <svg id="canvas" viewBox="0 0 1000 440" preserveAspectRatio="none" role="application" tabindex="0" aria-label="Continuous pitch-time canvas">
         <defs><clipPath id="plot-clip"><rect x="82" y="28" width="902" height="390"/></clipPath></defs>
         <g id="grid"></g>
         <g id="events" clip-path="url(#plot-clip)"></g>
         <g id="cursor" pointer-events="none"></g>
       </svg>
-        <div class="timeline-overview">
-          <label class="seek">Overview <input id="seek" aria-label="Full timeline position" type="range" min="0" max="8" step="any" value="0"></label>
+          <div class="viewport-apply"><button id="apply-view" type="submit" form="viewport-form">Apply range</button></div>
+          <div class="timeline-overview"><span class="axis-caption">Visible time window</span><div id="time-navigator" class="viewport-navigator horizontal" aria-label="Time viewport navigator" data-axis="time">
+ <div class="navigator-window"><span class="navigator-body" data-nav-part="body" tabindex="0" role="slider" aria-label="Visible time start"></span>
+  <span class="navigator-grip start" data-nav-part="low" tabindex="0" role="slider" aria-label="Resize time start"></span>
+  <span class="navigator-grip end" data-nav-part="high" tabindex="0" role="slider" aria-label="Resize time end"></span>
+ </div><span class="navigator-marker" aria-hidden="true"></span></div><span id="time-range" class="sr-only"></span></div>
         </div>
-      </div>
-      <div class="canvas-footer">
-        <div id="pointer-readout" class="subtle readout" aria-label="Pointer coordinates">Move or draw on the canvas for pitch and time.</div>
-        <span id="view" class="subtle"></span>
-        <details id="viewport-details">
-          <summary>Exact view range</summary>
-          <form id="viewport-form" aria-label="Exact viewport ranges">
-            <div class="range-pair"><span>Time (s)</span>
-              <label>From <input id="view-start" type="number" min="0" step="any" required></label>
-              <label>To <input id="view-end" type="number" min="0" step="any" required></label></div>
-            <div class="range-pair"><span>Pitch (Hz)</span>
-              <label>Low <input id="view-low" type="number" min="15" max="16000" step="any" required></label>
-              <label>High <input id="view-high" type="number" min="15" max="16000" step="any" required></label></div>
-            <button id="apply-view" type="submit">Apply view</button><button id="reset-view" type="button">Reset fields</button>
-          </form>
-        </details>
-      </div>
-    </section>
-    <form id="inspector" class="toolbar inspector" aria-label="Selected event inspector" hidden>
+      </section>
+      <details id="properties" class="properties" open>
+        <summary>Properties</summary>
+        <div class="property-body">
+          <section class="property-section" aria-label="Pitch reference settings"><h2>Pitch reference</h2>
+    <form id="reference-form" class="reference" aria-label="Pitch reference">
+      <label>Root (Hz) <input id="root-hz" type="number" min="15" max="16000" step="any" value="220" required></label>
+      <label>Period <input id="period-value" type="text" value="2" required spellcheck="false"></label>
+      <select id="period-unit" aria-label="Period unit"><option value="ratio">Ratio</option><option value="cents">Cents</option></select>
+      <button id="apply-reference" type="submit">Apply</button>
+      <label><input id="show-guides" type="checkbox" checked> Guides</label>
+      <label><input id="pitch-lock" type="checkbox"> Lock pitch</label>
+      <span id="guide-info" class="subtle" aria-live="polite"></span>
+    </form>
+
+          </section>
+          <section class="property-section" aria-label="Selection properties"><h2 id="properties-heading">Selection</h2>
+            <p id="selection-summary" class="subtle">No events selected.</p>
+    <form id="inspector" class="inspector" aria-label="Selected event inspector" hidden>
       <strong id="inspector-title">Selected event</strong>
       <label>Start (s)<input id="event-start" type="number" min="0" step="any" required></label>
       <label>Duration (s)<input id="event-duration" type="number" min="0" step="any" required></label>
       <label>First pitch (Hz)<input id="event-hz" type="number" min="15" max="16000" step="any" required></label>
       <label>Gain<input id="event-gain" type="number" min="0" max="1" step="any" required></label>
       <button id="apply-event" type="submit">Apply edit</button><button id="reset-event" type="button">Reset fields</button>
+      <button id="retune" type="button" disabled>Retune selected</button>
       <span id="event-relative" class="subtle"></span>
     </form>
-
-    <p id="hint" class="hint">Drag a horizontal note at any pitch. Select to move or stretch an event.</p>
-
-    <p id="status" role="status" aria-live="polite">Loading workstation…</p>
+          </section>
+        </div>
+      </details>
+    </div>
+    <footer class="status-bar" aria-label="Workstation status">
+      <span id="pointer-readout" class="subtle readout" aria-label="Pointer coordinates">Move or draw on the canvas for pitch and time.</span>
+      <span id="view" class="sr-only"></span>
+      <span id="action-status" class="subtle">No editing actions</span>
+      <span id="playback-status" class="subtle" role="status">Stopped.</span>
+      <p id="status" role="status" aria-live="polite">Loading workstation…</p>
+    </footer>
   </main>
   <noscript><p>JavaScript is required to run the workstation.</p></noscript>
   <script>
