@@ -1,9 +1,13 @@
-# Xen Workstation — B.01.6
+# Xen Workstation — v0.1.0 (B.01.7)
 
 Minimal browser editor using the existing Xen Math, Xen Music and Xen Audio
 packages. No build step or new runtime dependencies.
 
-## Run
+## Run the portable release
+
+Download the `xen-workstation-v0.1.0` artifact from a successful workstation CI run, extract it, and open `index.html` directly. The generated release embeds the shared engine code and CSS, and requires no server or internet connection. For a local build, run `npm ci` and `node apps/workstation/scripts/build-release.mjs` at repository root; open `dist/workstation/index.html`.
+
+## Run from source
 
 From the repository root:
 
@@ -83,8 +87,7 @@ musical event data. No MIDI, scale templates or rhythmic quantization.
 The view follows the donor's audible range 15–16000 Hz; imported projects outside
 that range are rejected explicitly for this editor (the mathematical data model
 itself can store them). The audio engine also checks device Nyquist limits.
-Minimum UI event duration is 25 ms, not a rhythmic grid. Full data validation is
-performed on edits; very large projects may require future performance work.
+Minimum UI event duration is 25 ms, not a rhythmic grid. Full data validation is performed on edits; viewport rendering is batched and playback duration is cached. The workstation rejects imports above 32 MiB or projects above 250,000 pitch points. Very large projects may require further performance work.
 Single-pointer drawing is supported; multitouch gestures are not implemented.
 
 ## Tests
@@ -104,7 +107,7 @@ Run locally from repository root with Playwright installed separately:
 PLAYWRIGHT_MODULE=/absolute/path/to/playwright/index.mjs node apps/workstation/tests/browser.mjs
 ```
 
-No deployment or integration with other applications is part of B.01.5.
+No public deployment or migration of other applications is included.
 Root/period settings and locking are included in B.01.6; scale templates and
 other theoretical features remain outside this milestone.
 

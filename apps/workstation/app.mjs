@@ -16,7 +16,13 @@ let project=createProject(), selected=null, tool='note', gesture=null;
 let reference={...DEFAULT_REFERENCE};
 let view={start:0,span:8,low:hzToPitch(110),range:3600};
 let position=0,playing=false,starting=false,playRevision=0,anchor=0,from=0,end=0,frame=0;
-let loadingRevision=0;
+let loadingRevision=0, durationCache=0, pendingPaint=0;
+const MAX_FILE_BYTES=32*1024*1024, MAX_PROJECT_POINTS=250000;
+function assignProject(next){
+  if(next.events.reduce((sum,event)=>sum+event.pitchCurve.length,0)>MAX_PROJECT_POINTS)
+    throw new RangeError('Project exceeds 250,000 pitch points.');
+  durationCache=projectDuration(next);project=next;
+}
 const audio=createXenAudioEngine({onError:e=>status('Audio: '+e.message,true)});
 const clamp=(x,a,b)=>Math.max(a,Math.min(b,x));
 const ns='http://www.w3.org/2000/svg';
@@ -41,18 +47,19 @@ function timeStep(span){
   const raw=span/8,b=10**Math.floor(Math.log10(raw)),n=raw/b;
   return b*(n<=1?1:n<=2?2:n<=5?5:10);
 }
-function syncReference(){
-  $('root-hz').value=String(reference.rootHz);
+function syncReference(includeDraft=true){
+  if(includeDraft)$('root-hz').value=String(reference.rootHz);
   // Display cents if the ratio cannot be expressed as a finite number.
   let unit=$('period-unit').value;
   try{displayPeriod(reference.periodCents,unit);}catch{unit='cents';$('period-unit').value=unit;}
-  $('period-value').value=displayPeriod(reference.periodCents,unit);
+  if(includeDraft)$('period-value').value=displayPeriod(reference.periodCents,unit);
+  previousUnit=unit;
   $('show-guides').checked=reference.showGuides;
   $('pitch-lock').checked=reference.snapEnabled;
 }
-function changeReference(next){
+function changeReference(next,includeDraft=true){
   const validated=validateReference(next);
-  abortGesture();reference=validated;syncReference();drawGrid();drawEvents();
+  abortGesture();reference=validated;syncReference(includeDraft);drawGrid();drawEvents();
   status('Reference updated; existing pitches unchanged.');
 }
 function drawGrid(){
@@ -93,14 +100,15 @@ function eventPath(e){
   return coords.map(([a,b],i)=>(i?'L':'M')+a+' '+b).join(' ');
 }
 function drawEvents(){
-  events.replaceChildren();
+  if(pendingPaint){cancelAnimationFrame(pendingPaint);pendingPaint=0;}
+  const fragment=document.createDocumentFragment();
   const display=gesture?.previewProject??project;
   for(const e of display.events){
     if(e.start+e.duration<view.start||e.start>view.start+view.span)continue;
     const path=eventPath(e),active=e.id===selected;
-    events.append(node('path',{d:path,class:'event'+(active?' selected':''),'data-event-id':e.id}));
+    fragment.append(node('path',{d:path,class:'event'+(active?' selected':''),'data-event-id':e.id}));
     if(tool==='select'){
-      events.append(node('path',{d:path,class:'event-hit','data-hit-id':e.id}));
+      fragment.append(node('path',{d:path,class:'event-hit','data-hit-id':e.id}));
     }
   }
   if(tool==='select'&&selected){
@@ -109,14 +117,16 @@ function drawEvents(){
       const px=x(e.start+e.duration),py=y(e.pitchCurve.at(-1).pitch);
       // Keep the end grip a constant size in CSS pixels, even on narrow screens.
       const bounds=svg.getBoundingClientRect(),w=14*1000/bounds.width,h=22*440/bounds.height;
-      events.append(node('rect',{x:px-w/2,y:py-h/2,width:w,height:h,rx:2,class:'handle','data-resize-id':e.id}));
+      fragment.append(node('rect',{x:px-w/2,y:py-h/2,width:w,height:h,rx:2,class:'handle','data-resize-id':e.id}));
     }
   }
-  if(gesture?.draft)events.append(node('path',{d:eventPath(gesture.draft),class:'event draft'}));
+  if(gesture?.draft)fragment.append(node('path',{d:eventPath(gesture.draft),class:'event draft'}));
+  events.replaceChildren(fragment);
   $('delete').disabled=!selected;
   $('retune').disabled=!selected;
   $('selection').textContent=selected?'Selected: '+(display.events.findIndex(e=>e.id===selected)+1):'No selection';
 }
+function queueEvents(){if(!pendingPaint)pendingPaint=requestAnimationFrame(()=>{pendingPaint=0;drawEvents();});}
 function drawCursor(){
   cursor.replaceChildren();
   if(position>=view.start&&position<=view.start+view.span){
@@ -125,7 +135,7 @@ function drawCursor(){
       node('path',{d:'M'+(px-5)+' 23H'+(px+5)+'L'+px+' 29Z',fill:'var(--cursor)'}));
   }
   $('position').textContent=position.toFixed(2)+' s';
-  $('seek').max=String(Math.max(8,view.start+view.span,projectDuration(project),position));
+  $('seek').max=String(Math.max(8,view.start+view.span,durationCache,position));
   $('seek').value=String(position);
 }
 function render(){drawGrid();drawEvents();drawCursor();}
@@ -149,7 +159,7 @@ function frameTick(){
 }
 async function play(){
   if(playing||starting){stopPlayback();status('Paused.');return;}
-  const duration=projectDuration(project);
+  const duration=durationCache;
   if(!duration){status('Draw a note or curve first.');return;}
   if(position>=duration)position=0;
   const request=++playRevision;starting=true;$('play').textContent='Pause';
@@ -169,7 +179,7 @@ async function play(){
 function seek(t){
   const resume=playing||starting;
   stopPlayback();position=Math.max(0,t);drawCursor();
-  if(resume)void play();else status('Position set.');
+  if(resume&&position<durationCache)void play();else status('Position set.');
 }
 function abortGesture(){
   if(!gesture)return;
@@ -227,10 +237,10 @@ function updateGesture(e){
       g.previewProject=moveEvent(project,g.id,{deltaSeconds:Math.max(-g.original.start,t-g.startTime),deltaCents});
       retune(g,g.original.pitchCurve[0].pitch+deltaCents);
     }else if(g.tool==='resize'){
-      g.previewProject=resizeEvent(project,g.id,Math.max(MIN_DURATION,g.original.duration+t-g.startTime));
+      g.previewProject=e.clientX===g.clientX?null:resizeEvent(project,g.id,Math.max(MIN_DURATION,g.original.duration+t-g.startTime));
     }
-    drawEvents();
-  }catch(err){status(err.message,true);}
+    g.error=null;queueEvents();
+  }catch(err){g.error=err;g.previewProject=null;status(err.message,true);queueEvents();}
 }
 svg.addEventListener('pointerdown',e=>{
   if(gesture||e.button!==0)return;
@@ -246,7 +256,7 @@ svg.addEventListener('pointerdown',e=>{
     selected=hit??null;
     if(!hit){drawEvents();return;}
     const original=project.events.find(v=>v.id===hit);
-    gesture={pointer:e.pointerId,tool:resize?'resize':'move',id:hit,original,startTime:t,startPitch:pitch,clientY:e.clientY};
+    gesture={pointer:e.pointerId,tool:resize?'resize':'move',id:hit,original,startTime:t,startPitch:pitch,clientY:e.clientY,clientX:e.clientX};
     if(!resize)beginAudition(gesture,original.pitchCurve[0].pitch);
   }else{
     selected=null;
@@ -265,8 +275,9 @@ svg.addEventListener('pointerup',e=>{
   updateGesture(e);
   const g=gesture;gesture=null;g.voice?.release();
   try{
-    if(g.draft){project=addEvent(project,g.draft);selected=g.id;status('Event added.');}
-    else if(g.previewProject){project=g.previewProject;status(g.tool==='move'?'Event moved.':'Event resized.');}
+    if(g.error)throw g.error;
+    if(g.draft){assignProject(addEvent(project,g.draft));selected=g.id;status('Event added.');}
+    else if(g.previewProject){assignProject(g.previewProject);status(g.tool==='move'?'Event moved.':'Event resized.');}
   }catch(err){status(err.message,true);}
   if(svg.hasPointerCapture(e.pointerId))svg.releasePointerCapture(e.pointerId);
   render();
@@ -284,7 +295,7 @@ function setTool(next){
 function deleteSelected(){
   if(!selected)return;
   abortGesture();stopPlayback();
-  project=removeEvent(project,selected);selected=null;status('Event deleted.');render();
+  assignProject(removeEvent(project,selected));selected=null;status('Event deleted.');render();
 }
 for(const b of document.querySelectorAll('[data-tool]'))b.addEventListener('click',()=>setTool(b.dataset.tool));
 $('delete').addEventListener('click',deleteSelected);
@@ -299,7 +310,7 @@ document.addEventListener('keydown',e=>{
 });
 function setView(next){
   abortGesture();
-  const maxSpan=Math.max(120,projectDuration(project)*1.1,view.span);
+  const maxSpan=Math.max(120,Math.min(Number.MAX_VALUE,durationCache*1.1),view.span);
   const span=clamp(next.span,.25,maxSpan);
   const range=clamp(next.range,120,maxPitch-minPitch);
   view={start:Math.max(0,next.start),span,low:clamp(next.low,minPitch,maxPitch-range),range};
@@ -307,7 +318,7 @@ function setView(next){
 }
 function timePan(f){setView({...view,start:view.start+view.span*f});}
 function pitchPan(f){setView({...view,low:view.low+view.range*f});}
-function timeZoom(f){const span=clamp(view.span*f,.25,Math.max(120,projectDuration(project)*1.1));setView({...view,span,start:view.start+(view.span-span)/2});}
+function timeZoom(f){const span=clamp(view.span*f,.25,Math.max(120,durationCache*1.1));setView({...view,span,start:view.start+(view.span-span)/2});}
 function pitchZoom(f){const range=clamp(view.range*f,120,maxPitch-minPitch);setView({...view,range,low:view.low+(view.range-range)/2});}
 for(const [id,fn] of Object.entries({'time-left':()=>timePan(-.4),'time-right':()=>timePan(.4),'time-in':()=>timeZoom(.65),'time-out':()=>timeZoom(1/.65),'pitch-down':()=>pitchPan(-.35),'pitch-up':()=>pitchPan(.35),'pitch-in':()=>pitchZoom(.65),'pitch-out':()=>pitchZoom(1/.65)}))$(id).addEventListener('click',fn);
 svg.addEventListener('wheel',e=>{
@@ -323,7 +334,7 @@ function fitView(){
     for(const e of project.events)for(const p of e.pitchCurve){low=Math.min(low,p.pitch);high=Math.max(high,p.pitch);}
     low=Math.max(minPitch,low-300);high=Math.min(maxPitch,high+300);
   }
-  setView({start:0,span:Math.max(8,projectDuration(project)*1.1),low,range:Math.max(600,high-low)});
+  setView({start:0,span:Math.max(8,durationCache*1.1),low,range:Math.max(600,high-low)});
 }
 $('fit').addEventListener('click',fitView);
 $('reference-form').addEventListener('submit',e=>{
@@ -333,13 +344,21 @@ $('reference-form').addEventListener('submit',e=>{
     changeReference({...reference,rootHz,periodCents});
   }catch(err){status('Reference: '+err.message,true);}
 });
-$('period-unit').addEventListener('change',()=>syncReference());
-$('show-guides').addEventListener('change',()=>changeReference({...reference,showGuides:$('show-guides').checked}));
-$('pitch-lock').addEventListener('change',()=>changeReference({...reference,snapEnabled:$('pitch-lock').checked}));
+let previousUnit=$('period-unit').value;
+$('period-unit').addEventListener('change',()=>{
+  const nextUnit=$('period-unit').value;
+  try{
+    const cents=parsePeriod($('period-value').value,previousUnit);
+    $('period-value').value=displayPeriod(cents,nextUnit);
+    previousUnit=nextUnit;
+  }catch(err){$('period-unit').value=previousUnit;status('Period: '+err.message,true);}
+});
+$('show-guides').addEventListener('change',()=>changeReference({...reference,showGuides:$('show-guides').checked},false));
+$('pitch-lock').addEventListener('change',()=>changeReference({...reference,snapEnabled:$('pitch-lock').checked},false));
 $('retune').addEventListener('click',()=>{
   if(!selected)return;
   abortGesture();stopPlayback();
-  try{project=retuneEvent(project,selected,reference);render();status('Selected event retuned to period guides.');}
+  try{assignProject(retuneEvent(project,selected,reference));render();status('Selected event retuned to period guides.');}
   catch(err){status('Retune: '+err.message,true);}
 });
 $('save').addEventListener('click',()=>{
@@ -354,15 +373,18 @@ $('file').addEventListener('change',async()=>{
   if(!file)return;
   const request=++loadingRevision;
   try{
+    if(file.size>MAX_FILE_BYTES)throw new RangeError('Project file exceeds 32 MiB.');
     const next=deserializeWorkstation(await file.text());
+    if(next.music.events.reduce((sum,event)=>sum+event.pitchCurve.length,0)>MAX_PROJECT_POINTS)
+      throw new RangeError('Project exceeds 250,000 pitch points.');
     if(request!==loadingRevision)return;
     // Validate against the workstation's audible view before replacing current work.
     toAudioEvents(next.music);
-    abortGesture();stopPlayback(true);audio.stopAll();project=next.music;reference=next.reference;selected=null;syncReference();fitView();
+    abortGesture();stopPlayback(true);audio.stopAll();assignProject(next.music);reference=next.reference;selected=null;syncReference();previousUnit=$('period-unit').value;fitView();
     status('Project loaded.');
   }catch(e){if(request===loadingRevision)status('Load: '+e.message,true);}
 });
 window.addEventListener('blur',abortGesture);
-window.addEventListener('pagehide',()=>{abortGesture();audio.stopAll();});
+window.addEventListener('pagehide',()=>{abortGesture();stopPlayback();audio.stopAll();});
 new ResizeObserver(()=>{drawGrid();drawEvents();}).observe(svg);
 syncReference();render();

@@ -259,6 +259,39 @@ try{
   assert.deepEqual(legacy.reference,{rootHz:220,periodCents:1200,showGuides:true,snapEnabled:false});
   assert.deepEqual(errors,[]);
   console.log('PASS: arbitrary period guides, locking, free drawing, non-destructive reference changes, locked movement, retune, dense guides and versioned reference persistence.');
+  // Release regressions: switching display unit must preserve an unapplied edit.
+  await page.locator('#period-unit').selectOption('ratio');
+  await page.locator('#period-value').fill('3/2');
+  await page.locator('#root-hz').fill('432');
+  await page.locator('#show-guides').uncheck();
+  assert.equal(await page.locator('#root-hz').inputValue(),'432');
+  assert.equal(await page.locator('#period-value').inputValue(),'3/2');
+  await page.locator('#period-unit').selectOption('cents');
+  close(Number(await page.locator('#period-value').inputValue()),1200*Math.log2(1.5),1e-8);
+  await page.locator('#apply-reference').click();
+  close((await saveDocument()).reference.periodCents,1200*Math.log2(1.5),1e-8);
+  await load(fixture);
+  await page.locator('#play').click();
+  await page.locator('#status').filter({hasText:'Playing.'}).waitFor();
+  await page.locator('#seek').evaluate(el=>{el.value='3.2';el.dispatchEvent(new Event('input',{bubbles:true}));});
+  assert.equal(await page.locator('#play').textContent(),'Play');
+  assert.equal(await page.locator('#position').textContent(),'3.20 s');
+  // A performance smoke test with 500 events / 5,000 pitch points. Measure
+  // full load + fit and 12 view updates, not an audio hardware benchmark.
+  const large={format:'xen-music-v1',events:Array.from({length:500},(_,i)=>({
+    id:'stress-'+i,start:(i%50)*.12,duration:.3,amplitude:.02,
+    pitchCurve:Array.from({length:10},(_,j)=>({offsetSeconds:j*.03,pitch:1200*Math.log2(160+(i%12)*25+j)}))
+  }))};
+  let then=Date.now();await load(large);const loadMs=Date.now()-then;
+  assert.equal(await paths.count(),500);
+  then=Date.now();
+  for(let i=0;i<6;i++){await page.locator('#time-in').click();await page.locator('#time-out').click();}
+  const navMs=Date.now()-then;
+  assert.deepEqual(await save(),large);
+  assert.ok(loadMs<15000&&navMs<20000,'performance smoke budget exceeded');
+  console.log('Performance smoke (500 events / 5000 points): load '+loadMs+' ms; 12 view updates '+navMs+' ms.');
+  await load(fixture);
+  assert.deepEqual(errors,[]);
   // Touch-only browser: actual touch events, no mouse emulation.
   const touch=await browser.newPage({viewport:{width:390,height:844},isMobile:true,hasTouch:true,deviceScaleFactor:2,acceptDownloads:true});
   const touchErrors=[];touch.on('pageerror',e=>touchErrors.push(e.message));

@@ -25,9 +25,23 @@ jobs:
       - run: npm --prefix packages/xen-music test
       - run: npm --prefix packages/xen-audio test
       - run: node --test apps/workstation/tests/reference.test.mjs
+      - run: npm ci
+      - run: node apps/workstation/scripts/build-release.mjs
       - name: Install browser test tooling
         run: |
           npm install --prefix "$RUNNER_TEMP/xen-workstation-browser" --no-package-lock playwright@1.51.1
-          "$RUNNER_TEMP/xen-workstation-browser/node_modules/.bin/playwright" install --with-deps chromium
+          "$RUNNER_TEMP/xen-workstation-browser/node_modules/.bin/playwright" install --with-deps chromium firefox webkit
       - name: Browser interaction and audio integration
         run: PLAYWRIGHT_MODULE="$RUNNER_TEMP/xen-workstation-browser/node_modules/playwright/index.mjs" node apps/workstation/tests/browser.mjs
+      - name: Portable offline cross-browser smoke
+        run: PLAYWRIGHT_MODULE="$RUNNER_TEMP/xen-workstation-browser/node_modules/playwright/index.mjs" node apps/workstation/tests/portable.mjs
+      - name: Native audio PCM regression
+        run: PLAYWRIGHT_MODULE="$RUNNER_TEMP/xen-workstation-browser/node_modules/playwright/index.mjs" npm --prefix packages/xen-audio run test:render
+      - name: Native model-to-PCM regression
+        working-directory: packages/xen-music
+        run: PLAYWRIGHT_MODULE="$RUNNER_TEMP/xen-workstation-browser/node_modules/playwright/index.mjs" node tests/render.mjs
+      - uses: actions/upload-artifact@v4
+        with:
+          name: xen-workstation-v0.1.0
+          path: dist/workstation/
+          if-no-files-found: error

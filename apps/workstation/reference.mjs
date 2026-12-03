@@ -41,7 +41,11 @@ export function parsePeriod(text,unit){
   return ratioToCents(ratio);
 }
 export function displayPeriod(cents,unit){
-  return unit==='cents'?String(cents):String(centsToRatio(cents));
+  if(unit==='cents')return String(cents);
+  if(unit!=='ratio')throw new RangeError('Unknown period unit.');
+  const ratio=centsToRatio(cents);
+  if(ratio<=1)throw new RangeError('Period is too small to display as a ratio.');
+  return String(ratio);
 }
 // Find the closest available guide constrained to an audible interval.
 // If the interval contains no guide, return null instead of silently clamping
@@ -59,6 +63,8 @@ export function snapPitch(pitch,reference,min=MIN_PITCH,max=MAX_PITCH){
 }
 export function visibleGuides(reference,min,max,limit=128){
   const r=validateReference(reference),root=hzToPitch(r.rootHz);
+  if(!Number.isFinite(min)||!Number.isFinite(max)||min>max||!Number.isInteger(limit)||limit<1||limit>4096)
+    throw new RangeError('Invalid guide viewport or limit.');
   if(!r.showGuides)return {guides:[],dense:false};
   if((max-min)/r.periodCents+1>limit){
     return {guides:root>=min&&root<=max?[{index:0,pitch:root}]:[],dense:true};

@@ -1,0 +1,41 @@
+import assert from 'node:assert/strict';
+import {readFile} from 'node:fs/promises';
+import {pathToFileURL,fileURLToPath} from 'node:url';
+const playwright=process.env.PLAYWRIGHT_MODULE?await import(pathToFileURL(process.env.PLAYWRIGHT_MODULE).href):await import('playwright');
+const url=new URL('../../../dist/workstation/index.html',import.meta.url).href;
+const engines=['chromium','firefox','webkit'];
+let failed=0;
+for(const name of engines){
+  let browser;
+  try{
+    browser=await playwright[name].launch({headless:true,...(name==='chromium'?{args:['--autoplay-policy=no-user-gesture-required']}: {})});
+    const page=await browser.newPage({viewport:{width:1100,height:850},acceptDownloads:true,offline:true});
+    const errors=[],network=[];
+    page.on('pageerror',e=>errors.push(e.message));
+    page.on('request',r=>{if(/^https?:/.test(r.url()))network.push(r.url());});
+    await page.goto(url);
+    await page.locator('#status').filter({hasText:'Ready.'}).waitFor({timeout:10000});
+    assert.ok(await page.locator('#grid line').count()>0);
+    const box=await page.locator('#canvas').boundingBox();
+    const point=(t,p)=>({x:box.x+(82+t*902)*box.width/1000,y:box.y+(28+p*390)*box.height/440});
+    const a=point(.1,.5),b=point(.4,.5);
+    await page.mouse.move(a.x,a.y);await page.mouse.down();
+    await page.mouse.move(b.x,b.y,{steps:10});await page.mouse.up();
+    assert.equal(await page.locator('#events .event:not(.draft)').count(),1);
+    await page.locator('#play').click();
+    await page.locator('#status').filter({hasText:'Playing.'}).waitFor({timeout:10000});
+    await page.waitForFunction(()=>Number.parseFloat(document.querySelector('#position').textContent)>.05,{},{timeout:10000});
+    await page.locator('#stop').click();
+    assert.equal(await page.locator('#position').textContent(),'0.00 s');
+    const download=page.waitForEvent('download');await page.locator('#save').click();
+    const d=await download,raw=await readFile(await d.path(),'utf8'),data=JSON.parse(raw);
+    assert.equal(data.format,'xen-workstation-v1');
+    assert.equal(data.music.events.length,1);
+    await page.locator('#file').setInputFiles({name:'project.json',mimeType:'application/json',buffer:Buffer.from(raw)});
+    await page.locator('#status').filter({hasText:'Project loaded.'}).waitFor();
+    assert.deepEqual(errors,[]);assert.deepEqual(network,[]);
+    console.log('PASS portable offline file startup, draw, audio clock, stop, save/load: '+name);
+  }catch(error){failed++;console.error('FAIL '+name,error);}
+  finally{if(browser)await browser.close();}
+}
+assert.equal(failed,0,'portable browser failures');
