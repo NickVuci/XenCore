@@ -373,6 +373,61 @@ try{
   assert.equal(await page.locator('#restore-recovery').isHidden(),true);
   assert.deepEqual(errors,[]);
   console.log('PASS undo/redo, dirty indicator, cancelled replacement, recovery reload, export baseline and explicit discard.');
+  // Precision editing and incremental rendering: identical overlapping notes.
+  const precisionProject={format:'xen-music-v1',events:[
+    {id:'one',start:1,duration:2,amplitude:.14,pitchCurve:[{offsetSeconds:0,pitch:1200*Math.log2(330)}]},
+    {id:'two',start:1,duration:2,amplitude:.14,pitchCurve:[{offsetSeconds:0,pitch:1200*Math.log2(330)}]},
+    {id:'third',start:4,duration:1,amplitude:.14,pitchCurve:[{offsetSeconds:0,pitch:1200*Math.log2(440)}]}]};
+  await load(precisionProject);await page.locator('[data-tool=select]').click();
+  const overlap=page.locator('[data-event-id="one"]');
+  let d=await overlap.getAttribute('d');
+  const [ax,ay,bx,by]=d.match(/-?\d+(?:\.\d+)?(?:e[+-]?\d+)?/gi).map(Number);
+  const cr=await box(),mid={x:cr.x+(ax+bx)/2*cr.width/1000,y:cr.y+(ay+by)/2*cr.height/440};
+  await page.mouse.click(mid.x,mid.y);
+  assert.equal(await page.locator('#cycle-selection').isVisible(),true);
+  const first=await page.locator('.event.selected').getAttribute('data-event-id');
+  await page.locator('#cycle-selection').click();
+  const second=await page.locator('.event.selected').getAttribute('data-event-id');
+  assert.notEqual(first,second);
+  await page.locator('#event-hz').fill('317.25');await page.locator('#event-start').fill('1.125');
+  await page.locator('#event-duration').fill('2.25');await page.locator('#event-gain').fill('.2');
+  await page.locator('#apply-event').click();await page.locator('#status').filter({hasText:'Event updated.'}).waitFor();
+  const changed=(await save()).events.find(e=>e.id===second);
+  close(2**(changed.pitchCurve[0].pitch/1200),317.25,1e-7);
+  assert.equal(changed.start,1.125);assert.equal(changed.duration,2.25);assert.equal(changed.amplitude,.2);
+  await page.locator('#undo').click();assert.deepEqual(await save(),precisionProject);
+  await page.locator('#redo').click();
+  const unaffected=await page.locator('[data-event-id="third"]').elementHandle();
+  const grip=await page.locator('[data-left-resize-id]').boundingBox();
+  await drag({x:grip.x+grip.width/2,y:grip.y+grip.height/2},
+    {x:grip.x+grip.width/2-20,y:grip.y+grip.height/2});
+  const afterLeft=(await save()).events.find(e=>e.id===second);
+  assert.ok(afterLeft.start<changed.start);close(afterLeft.start+afterLeft.duration,changed.start+changed.duration,1e-8);
+  assert.ok(await unaffected.evaluate(el=>el===document.querySelector('[data-event-id="third"]')));
+  await page.locator('#canvas').focus();await page.keyboard.press('h');
+  assert.equal(await page.locator('[data-tool=pan]').getAttribute('aria-pressed'),'true');
+  const beforePan=await page.locator('#view').textContent();
+  await drag(await pt(.65,.5),await pt(.4,.55));
+  assert.notEqual(await page.locator('#view').textContent(),beforePan);
+  // Cursor-anchored zoom keeps displayed time under a stationary pointer.
+  const anchorPoint=await pt(.4,.5);await page.mouse.move(anchorPoint.x,anchorPoint.y);
+  const read=()=>page.locator('#pointer-readout').textContent();
+  const timeBefore=Number.parseFloat(await read());
+  await page.keyboard.down('Control');await page.mouse.wheel(0,-120);await page.keyboard.up('Control');
+  await page.mouse.move(anchorPoint.x+1,anchorPoint.y);await page.mouse.move(anchorPoint.x,anchorPoint.y);
+  const timeAfter=Number.parseFloat(await read());close(timeAfter,timeBefore,.02);
+  await page.locator('#master-volume').fill('0.35');
+  assert.equal(await page.locator('#volume-value').textContent(),'35%');
+  assert.deepEqual((await save()).events.find(e=>e.id===second),afterLeft);
+  // Follow is opt-in; seeking into a distant region while playing brings it into view.
+  await load(distant);for(let i=0;i<5;i++)await page.locator('#time-in').click();
+  await page.locator('#follow-playhead').check();
+  await page.locator('#seek').evaluate(el=>{el.value='10.25';el.dispatchEvent(new Event('input',{bubbles:true}));});
+  await page.locator('#play').click();await page.locator('#status').filter({hasText:'Playing.'}).waitFor();
+  await page.waitForFunction(()=>document.querySelector('#cursor .playhead')!==null);
+  await page.locator('#stop').click();await page.locator('#follow-playhead').uncheck();
+  assert.deepEqual(errors,[]);
+  console.log('PASS precision inspector, overlap cycling, left resize, retained SVG nodes, pan, anchored zoom, master volume and follow.');
   // Touch-only browser: actual touch events, no mouse emulation.
   const touch=await browser.newPage({viewport:{width:390,height:844},isMobile:true,hasTouch:true,deviceScaleFactor:2,acceptDownloads:true});
   const touchErrors=[];touch.on('pageerror',e=>touchErrors.push(e.message));
@@ -412,7 +467,20 @@ try{
   const download=touch.waitForEvent('download');await touch.locator('#save').tap();
   const td=await download,touchFile=JSON.parse(await readFile(await td.path(),'utf8'));
   close(2**(touchFile.music.events.at(-1).pitchCurve[0].pitch/1200),220,1e-7);
+  await touch.locator('[data-tool=pan]').tap();
+  await touch.locator('#canvas').scrollIntoViewIfNeeded();
+  const pb=await touch.locator('#canvas').boundingBox();
+  const pp=(x,y)=>({x:pb.x+pb.width*x,y:pb.y+pb.height*y});
+  const panBefore=await touch.locator('#view').textContent();
+  await stroke([pp(.65,.45),pp(.45,.55)]);
+  assert.notEqual(await touch.locator('#view').textContent(),panBefore);
+  const pinchBefore=await touch.locator('#view').textContent();
+  await client.send('Input.dispatchTouchEvent',{type:'touchStart',touchPoints:[{...pp(.4,.4),id:1},{...pp(.6,.6),id:2}]});
+  await client.send('Input.dispatchTouchEvent',{type:'touchMove',touchPoints:[{...pp(.25,.25),id:1},{...pp(.75,.75),id:2}]});
+  await client.send('Input.dispatchTouchEvent',{type:'touchEnd',touchPoints:[]});
+  assert.notEqual(await touch.locator('#view').textContent(),pinchBefore);
   assert.deepEqual(touchErrors,[]);
+  console.log('PASS touch pan and pinch navigation.');
   console.log('PASS: browser drawing, polyphony, curve audition, move, resize, delete, pan/zoom, save/load, invalid import, playback, seek, pause/stop, touch drawing/selection and cancellation.');
 }finally{
   if(browser)await browser.close();

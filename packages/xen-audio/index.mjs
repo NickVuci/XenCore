@@ -58,7 +58,7 @@ export function createAudioEngine({
   let context,
     output,
     revision = 0,
-    clockRevision = 0, protector, stateListener, disposed = false, disposal;
+    clockRevision = 0, protector, master, masterVolume = 1, stateListener, disposed = false, disposal;
   let resumePromise = null;
   const voices = new Set();
   const pendingHeld = new Set();
@@ -94,8 +94,8 @@ export function createAudioEngine({
   function detachContext() {
     if (stateListener) context?.removeEventListener?.('statechange', stateListener);
     stateListener = null;
-    for (const n of [output, protector]) { try { n?.disconnect?.(); } catch {} }
-    output = protector = null;
+    for (const n of [output, protector, master]) { try { n?.disconnect?.(); } catch {} }
+    output = protector = master = null;
   }
   function dispose() {
     if (disposal) return disposal;
@@ -125,7 +125,10 @@ export function createAudioEngine({
       input.gain.value = 0.25;
       protector.curve = outputCurve;
       input.connect(protector);
-      protector.connect(context.destination);
+      master = context.createGain();
+      master.gain.value = masterVolume;
+      protector.connect(master);
+      master.connect(context.destination);
       output = input;
       const watched = context;
       let wasRunning = watched.state === 'running';
@@ -549,7 +552,18 @@ export function createAudioEngine({
     return tokens;
   }
 
+  function setMasterVolume(value) {
+    if (!Number.isFinite(value) || value < 0 || value > 1) throw new RangeError('Master volume must be within [0, 1].');
+    if (disposed) throw Error('Audio engine is disposed.');
+    masterVolume = value;
+    if (master && context?.state !== 'closed') {
+      if (context.state === 'running') master.gain.setTargetAtTime(value, context.currentTime, 0.008);
+      else master.gain.value = value;
+    }
+  }
   return {
+    setMasterVolume,
+    getMasterVolume: () => masterVolume,
     stop,
     stopAll: stop,
     dispose,

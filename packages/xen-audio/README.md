@@ -81,3 +81,5 @@ configurable from 1 to 4096; scheduled Hz batches preflight capacity and reject
 rather than silently steal voices. Allocated voices include scheduled and fading
 voices until cleanup. Failed Hz scheduling rolls back created graphs. The default
 synthesis envelopes, gains, waves and frequency policy are unchanged.
+
+Master volume: setMasterVolume(value) / getMasterVolume() use a separate post-protection gain in [0,1], default 1. Changes are smoothed with an 8 ms time constant and do not modify voice amplitudes or project data.

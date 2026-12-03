@@ -14,6 +14,8 @@
       <button id="stop" type="button">Stop</button>
       <label class="seek">Position <input id="seek" type="range" min="0" max="8" step="any" value="0"></label>
       <output id="position" for="seek">0.00 s</output>
+      <label class="volume-label">Volume <input id="master-volume" aria-label="Master volume" type="range" min="0" max="1" step=".01" value="1"><output id="volume-value">100%</output></label>
+      <label><input id="follow-playhead" type="checkbox"> Follow</label>
       <span class="spacer"></span>
       <button id="undo" type="button" disabled title="Ctrl/Command+Z">Undo</button>
       <button id="redo" type="button" disabled title="Ctrl/Command+Shift+Z">Redo</button>
@@ -25,11 +27,13 @@
       <div class="buttons" role="group" aria-label="Drawing tool">
         <button type="button" data-tool="note" aria-pressed="true">Note</button>
         <button type="button" data-tool="curve" aria-pressed="false">Curve</button>
-        <button type="button" data-tool="select" aria-pressed="false">Select</button>
+        <button type="button" data-tool="select" aria-pressed="false" title="V">Select</button>
+        <button type="button" data-tool="pan" aria-pressed="false" title="H">Pan</button>
       </div>
       <button id="delete" type="button" disabled>Delete</button>
       <label><input id="audition" type="checkbox" checked> Audition</label>
       <span id="selection" class="subtle">No selection</span>
+      <button id="cycle-selection" type="button" hidden>Next overlap</button>
     </section>
     <form id="reference-form" class="toolbar reference" aria-label="Pitch reference">
       <label>Root (Hz) <input id="root-hz" type="number" min="15" max="16000" step="any" value="220" required></label>
@@ -49,6 +53,16 @@
         <g id="cursor" pointer-events="none"></g>
       </svg>
     </section>
+    <div id="pointer-readout" class="subtle readout" aria-label="Pointer coordinates">Move or draw on the canvas for pitch and time.</div>
+    <form id="inspector" class="toolbar inspector" aria-label="Selected event inspector" hidden>
+      <strong id="inspector-title">Selected event</strong>
+      <label>Start (s)<input id="event-start" type="number" min="0" step="any" required></label>
+      <label>Duration (s)<input id="event-duration" type="number" min="0" step="any" required></label>
+      <label>First pitch (Hz)<input id="event-hz" type="number" min="15" max="16000" step="any" required></label>
+      <label>Gain<input id="event-gain" type="number" min="0" max="1" step="any" required></label>
+      <button id="apply-event" type="submit">Apply edit</button><button id="reset-event" type="button">Reset fields</button>
+      <span id="event-relative" class="subtle"></span>
+    </form>
     <section class="toolbar navigation" aria-label="View navigation">
       <div class="buttons" role="group" aria-label="Time navigation">
         <span>Time</span><button id="time-left" aria-label="Scroll time left">←</button><button id="time-right" aria-label="Scroll time right">→</button>

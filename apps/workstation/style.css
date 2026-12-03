@@ -7,3 +7,5 @@
 select:focus-visible{outline:2px solid var(--accent);outline-offset:2px}.toolbar label{min-height:36px}#canvas:focus-visible{outline-offset:-2px}@media(max-width:600px){.toolbar label{min-height:42px}}
 
 .document-status{font-size:12px}#recovery-status[data-state=error],#recovery-status[data-state=conflict],#recovery-status[data-state=unavailable]{color:var(--cursor)}[hidden]{display:none!important}
+
+.volume-label input{width:90px;accent-color:var(--accent)}#volume-value{min-width:36px}.readout{font-variant-numeric:tabular-nums;min-height:1.5em;padding:0 4px}.inspector input{width:110px;min-width:0;padding:6px;border:1px solid var(--border);border-radius:4px;background:var(--panel);color:var(--text);font:inherit}.inspector strong{font-size:13px}.inspector #event-relative{flex-basis:100%}#canvas.pan{cursor:grab}#canvas.pan:active{cursor:grabbing}.handle{touch-action:none}#cycle-selection{font-size:12px}@media(max-width:600px){.inspector input{width:95px;min-height:36px}.inspector label{display:grid;gap:2px;align-content:center}.volume-label input{width:80px}.tick-label{font-size:18px}.guide-label{font-size:18px}}
