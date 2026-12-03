@@ -11,6 +11,7 @@ import {createDocumentHistory,normalizeDocument} from './document.mjs';
 import {createRecovery,RECOVERY_KEY} from './recovery.mjs';
 import {resizeFromLeft,numericalEdit,anchoredView,segmentDistance} from './precision.mjs';
 import {selectionRect,marqueeIds,groupBounds,groupShift,previewGroup} from './selection.mjs';
+import {viewportFromRanges,viewportRanges,fitEvents} from './viewport.mjs';
 
 const $=id=>document.getElementById(id);
 const svg=$('canvas'),grid=$('grid'),events=$('events'),cursor=$('cursor');
@@ -25,6 +26,7 @@ function eventCount(n){return n===1?'event':n+' events';}
 let reference={...DEFAULT_REFERENCE};
 let view={start:0,span:8,low:hzToPitch(110),range:3600};
 let position=0,frame=0;
+let viewportDraft=false,viewportKey='';
 const rendered=new Map(), pitchBounds=new WeakMap(), panPointers=new Map();
 let panBase=null, overlapIds=[], inspectorEvent=null, inspectorReference=null;
 let handles,draftLayer;
@@ -71,7 +73,7 @@ function decodeWorkingCopy(json){
 }
 function replaceWorkingCopy(next,{dirty=false}={}){
   abortGesture();stopPlayback(true);audio.stopAll();setSelection([]);overlapIds=[];
-  history.replace(next,{dirty});applyHistory();fitView();
+  history.replace(next,{dirty});applyHistory();viewportDraft=false;fitView();syncViewportFields(true);
 }
 function allowReplacement(){
   return !history.snapshot().dirty||window.confirm('Replace the current unsaved project? Export it first if you want to keep it.');
@@ -89,6 +91,7 @@ function node(tag,attrs={},text){
   return n;
 }
 function status(message,error=false){$('status').textContent=message;$('status').dataset.error=String(error);}
+function playbackStatus(message,error=false){$('playback-status').textContent=message;$('playback-status').dataset.error=String(error);if(error)status(message,true);}
 function x(t){return plot.left+(t-view.start)/view.span*plot.width;}
 function y(p){return plot.bottom-(p-view.low)/view.range*plot.height;}
 function timeAt(px){return view.start+(clamp(px,plot.left,plot.right)-plot.left)/plot.width*view.span;}
@@ -148,7 +151,10 @@ function drawGrid(){
     reference.snapEnabled?'Pitch lock on · curve points snap; interpolation remains continuous.':'';
   grid.append(node('path',{d:'M82 28V418H984',fill:'none',class:'axis'}),
     node('text',{x:8,y:18,class:'tick-label'},'Hz'));
+  grid.append(node('rect',{x:plot.left,y:0,width:plot.width,height:plot.top,class:'ruler-surface','aria-hidden':'true'}),node('rect',{x:0,y:plot.top,width:plot.left,height:plot.height,class:'pitch-surface','aria-hidden':'true'}));
   $('view').textContent=fmt(view.start)+'–'+fmt(view.start+view.span)+' s · '+fmt(hz(view.low))+'–'+fmt(hz(view.low+view.range))+' Hz';
+  $('time-range').textContent=fmt(view.start)+'–'+fmt(view.start+view.span)+' s';
+  syncViewportFields();
 }
 function eventPath(e){
   const points=e.pitchCurve;
@@ -227,7 +233,7 @@ function drawEvents(){
       height:y(r.low)-y(r.high),class:'marquee','pointer-events':'none'}));
   }
   $('delete').disabled=selectedIds.size===0;$('retune').disabled=!selected;
-  $('select-all').disabled=!project.events.length;
+  $('select-all').disabled=!project.events.length;$('fit-selection').disabled=!selectedIds.size;
   $('selection').textContent=selectedIds.size===0?'No selection':selectedIds.size===1?
     '1 event selected':selectedIds.size+' events selected';
   // Overlap cycling is for individual events, not a group operation.
@@ -278,13 +284,16 @@ function transportChanged(info){
   const active=info.state==='playing'||info.state==='starting';
   $('play').textContent=active?'Pause':'Play';
   cancelAnimationFrame(frame);drawCursor();
-  if(info.reason==='starting')status('Preparing audio…');
-  else if(info.reason==='playing'){status('Playing.');frameTick();}
-  else if(info.reason==='finished')status('Playback finished.');
-  else if(info.reason==='empty')status('Draw a note or curve first.');
-  else if(info.reason==='interrupted')status('Audio interrupted. Press Play to resume.',true);
-  else if(info.reason==='cancelled')status('Audio cancelled. Press Play to resume.',true);
-  else if(info.error)status('Playback: '+info.error.message,true);
+  if(info.reason==='starting')playbackStatus('Preparing audio…');
+  else if(info.reason==='playing'){playbackStatus('Playing.');frameTick();}
+  else if(info.reason==='finished')playbackStatus('Playback finished.');
+  else if(info.reason==='empty')playbackStatus('Draw a note or curve first.');
+  else if(info.reason==='interrupted')playbackStatus('Audio interrupted. Press Play to resume.',true);
+  else if(info.reason==='cancelled')playbackStatus('Audio cancelled. Press Play to resume.',true);
+  else if(info.error)playbackStatus('Playback: '+info.error.message,true);
+  else if(info.reason==='paused')playbackStatus('Paused.');
+  else if(info.reason==='stopped')playbackStatus('Stopped.');
+  else if(info.reason==='seek')playbackStatus('Position set.');
 }
 function stopPlayback(reset=false){
   if(reset)transport.stop();else transport.pause();
@@ -299,19 +308,20 @@ function frameTick(){
 }
 async function play(){
   const state=transport.snapshot().state;
-  if(state==='playing'||state==='starting'){stopPlayback();status('Paused.');return;}
-  if(!durationCache){status('Draw a note or curve first.');return;}
+  if(state==='playing'||state==='starting'){stopPlayback();playbackStatus('Paused.');return;}
+  if(!durationCache){playbackStatus('Draw a note or curve first.');return;}
   await transport.play(project);
 }
 function seek(t){
   const resume=['playing','starting'].includes(transport.snapshot().state);
   void transport.seek(Math.max(0,t),project);
-  if(!resume||t>=durationCache)status('Position set.');
+  if(!resume||t>=durationCache)playbackStatus('Position set.');
 }
 function abortGesture(){
   if(!gesture)return;
   const g=gesture;gesture=null;g.voice?.release();
   if(g.selectionBefore){setSelection(g.selectionBefore);overlapIds=g.overlapBefore;}
+  if(g.tool==='seek'){void transport.seek(g.origin,project);playbackStatus('Seek cancelled.');}
   if(svg.hasPointerCapture(g.pointer))svg.releasePointerCapture(g.pointer);
   drawEvents();
 }
@@ -342,6 +352,7 @@ function createDraft(g){
 function updateGesture(e){
   const g=gesture;if(!g||e.pointerId!==g.pointer)return;
   const p=point(e),t=timeAt(p.x),rawPitch=pitchAtY(p.y);
+  if(g.tool==='seek'){g.target=t;position=t;drawCursor();return;}
   try{
     const pitch=g.tool==='curve'&&reference.snapEnabled?snapPitch(rawPitch,reference):rawPitch;
     if(g.tool==='note'){g.lastTime=t;g.draft=createDraft(g);}
@@ -375,12 +386,19 @@ function updateGesture(e){
 }
 svg.addEventListener('pointerdown',e=>{
   if(e.button!==0)return;
-  if(tool==='pan'){beginPan(e);return;}
   if(gesture)return;
   const p=point(e);
+  if(p.x>=plot.left&&p.x<=plot.right&&p.y>=0&&p.y<plot.top&&!panPointers.size){
+    e.preventDefault();svg.focus({preventScroll:true});
+    const snapshot=transport.snapshot(),resume=['playing','starting'].includes(snapshot.state);
+    if(resume)stopPlayback();
+    gesture={pointer:e.pointerId,tool:'seek',origin:snapshot.position,target:timeAt(p.x),resume};
+    svg.setPointerCapture(e.pointerId);position=gesture.target;drawCursor();playbackStatus('Seeking…');return;
+  }
+  if(tool==='pan'){beginPan(e);return;}
   if(p.x<plot.left||p.x>plot.right||p.y>plot.bottom)return;
   e.preventDefault();svg.focus({preventScroll:true});
-  if(p.y<plot.top){seek(timeAt(p.x));return;}
+  if(p.y<plot.top)return;
   stopPlayback();
   const t=timeAt(p.x),pitch=pitchAtY(p.y);
   if(tool==='select'){
@@ -421,6 +439,12 @@ svg.addEventListener('pointerup',e=>{
   if(!gesture||gesture.pointer!==e.pointerId)return;
   updateGesture(e);
   const g=gesture;gesture=null;g.voice?.release();
+  if(g.tool==='seek'){
+    if(svg.hasPointerCapture(e.pointerId))svg.releasePointerCapture(e.pointerId);
+    void transport.seek(g.target,project);
+    if(g.resume&&g.target<durationCache)void transport.play(project);
+    return;
+  }
   try{
     if(g.error)throw g.error;
     if(g.draft){assignProject(addEvent(project,g.draft),'Draw event');setSelection([g.id]);status('Event added.');}
@@ -458,9 +482,9 @@ $('select-all').addEventListener('click',selectAll);
 $('undo').addEventListener('click',()=>changeHistory('undo'));
 $('redo').addEventListener('click',()=>changeHistory('redo'));
 $('play').addEventListener('click',()=>{abortGesture();void play();});
-function stopAndReset(){abortGesture();clearPan();stopPlayback(true);audio.stopAll();status('Stopped.');}
+function stopAndReset(){abortGesture();clearPan();stopPlayback(true);audio.stopAll();playbackStatus('Stopped.');}
 $('stop').addEventListener('click',stopAndReset);
-$('seek').addEventListener('input',()=>seek(Number($('seek').value)));
+$('seek').addEventListener('input',()=>{const t=Number($('seek').value);abortGesture();seek(t);});
 $('audition').addEventListener('change',()=>{if(!$('audition').checked){gesture?.voice?.release();if(gesture)gesture.voice=null;audio.cancelGroup('draw');}});
 document.addEventListener('keydown',e=>{
   if(e.defaultPrevented||e.isComposing||e.target.closest?.('input,textarea,select,[contenteditable]:not([contenteditable=false])'))return;
@@ -484,17 +508,19 @@ document.addEventListener('keydown',e=>{
     else if(e.key==='ArrowDown'){e.preventDefault();pitchPan(-.2);}
   }
 });
-function setView(next,{navigation=false}={}){
+function setView(next,{navigation=false,explicit=false}={}){
   if(!navigation){abortGesture();clearPan();}
-  const maxSpan=Math.max(120,Math.min(Number.MAX_VALUE,durationCache*1.1),view.span);
+  const maxSpan=Math.max(120,Math.min(Number.MAX_VALUE,durationCache*1.1),view.span,explicit?next.span:0);
   const span=clamp(next.span,.25,maxSpan);
   const range=clamp(next.range,120,maxPitch-minPitch);
-  view={start:Math.max(0,next.start),span,low:clamp(next.low,minPitch,maxPitch-range),range};
+  const start=clamp(next.start,0,Number.MAX_VALUE-span);
+  if(![start,span,next.low,range].every(Number.isFinite)||!Number.isFinite(start+span)||start+span<=start){status('View: numerical limits exceeded.',true);return;}
+  view={start,span,low:clamp(next.low,minPitch,maxPitch-range),range};
   render();
 }
 function timePan(f){setView({...view,start:view.start+view.span*f});}
 function pitchPan(f){setView({...view,low:view.low+view.range*f});}
-function timeZoom(f,at=.5){const span=clamp(view.span*f,.25,Math.max(120,durationCache*1.1));setView(anchoredView(view,{span,timeFraction:at}));}
+function timeZoom(f,at=.5){const span=clamp(view.span*f,.25,Math.max(120,Math.min(Number.MAX_VALUE,durationCache*1.1),view.span));setView(anchoredView(view,{span,timeFraction:at}));}
 function pitchZoom(f,at=.5){const range=clamp(view.range*f,120,maxPitch-minPitch);setView(anchoredView(view,{range,pitchFraction:at}));}
 function fraction(p){return {t:clamp((p.x-plot.left)/plot.width,0,1),p:clamp((plot.bottom-p.y)/plot.height,0,1)};}
 function panMetrics(){
@@ -510,7 +536,7 @@ function movePan(e){
   panPointers.set(e.pointerId,point(e));if(!panBase)return;
   const m=panMetrics(),a=fraction(panBase),b=fraction(m),v=panBase.view;
   const scale=panPointers.size===2&&panBase.distance>0?panBase.distance/Math.max(1,m.distance):1;
-  const span=clamp(v.span*scale,.25,Math.max(120,durationCache*1.1,v.span));
+  const span=clamp(v.span*scale,.25,Math.max(120,Math.min(Number.MAX_VALUE,durationCache*1.1),v.span));
   const range=clamp(v.range*scale,120,maxPitch-minPitch);
   setView(anchoredView(v,{timeFraction:a.t,pitchFraction:a.p,span,range,nextTimeFraction:b.t,nextPitchFraction:b.p}),{navigation:true});
 }
@@ -519,22 +545,35 @@ function clearPan(){const ids=[...panPointers.keys()];panPointers.clear();panBas
 for(const [id,fn] of Object.entries({'time-left':()=>timePan(-.4),'time-right':()=>timePan(.4),'time-in':()=>timeZoom(.65),'time-out':()=>timeZoom(1/.65),'pitch-down':()=>pitchPan(-.35),'pitch-up':()=>pitchPan(.35),'pitch-in':()=>pitchZoom(.65),'pitch-out':()=>pitchZoom(1/.65)}))$(id).addEventListener('click',fn);
 svg.addEventListener('wheel',e=>{
   e.preventDefault();
-  const f=fraction(point(e));
+  const p=point(e),f=fraction(p),zoom=e.ctrlKey||e.metaKey,delta=e.deltaY||e.deltaX;
+  if(!delta)return;
+  if(p.x>=plot.left&&p.x<=plot.right&&p.y<plot.top){if(zoom)timeZoom(delta>0?1.12:1/1.12,f.t);else timePan(delta>0?.15:-.15);return;}
+  if(p.x<plot.left&&p.y>=plot.top&&p.y<=plot.bottom){if(zoom)pitchZoom(delta>0?1.12:1/1.12,f.p);else pitchPan(delta>0?-.12:.12);return;}
   if((e.ctrlKey||e.metaKey)&&e.shiftKey)pitchZoom(e.deltaY>0?1.12:1/1.12,f.p);
   else if(e.ctrlKey||e.metaKey)timeZoom(e.deltaY>0?1.12:1/1.12,f.t);
   else if(e.shiftKey||Math.abs(e.deltaX)>Math.abs(e.deltaY))timePan((e.deltaX||e.deltaY)>0?.15:-.15);
   else pitchPan(e.deltaY>0?-.12:.12);
 },{passive:false});
-function fitView(){
-  let low=hzToPitch(110),high=hzToPitch(880);
-  if(project.events.length){
-    low=Infinity;high=-Infinity;
-    for(const e of project.events)for(const p of e.pitchCurve){low=Math.min(low,p.pitch);high=Math.max(high,p.pitch);}
-    low=Math.max(minPitch,low-300);high=Math.min(maxPitch,high+300);
-  }
-  setView({start:0,span:Math.max(8,durationCache*1.1),low,range:Math.max(600,high-low)});
-}
+function fitView(){setView(fitEvents(project.events,{all:true}));}
+function fitSelection(){abortGesture();const selectedEvents=project.events.filter(e=>selectedIds.has(e.id));if(selectedEvents.length)setView(fitEvents(selectedEvents));}
 $('fit').addEventListener('click',fitView);
+$('fit-selection').addEventListener('click',fitSelection);
+function syncViewportFields(force=false){
+  const key=[view.start,view.span,view.low,view.range].join('/');
+  if(!force&&(viewportDraft||key===viewportKey))return;
+  const r=viewportRanges(view);
+  for(const [id,value] of [['view-start',r.start],['view-end',r.end],['view-low',r.lowHz],['view-high',r.highHz]])$(id).value=String(value);
+  viewportDraft=false;viewportKey=key;
+}
+$('viewport-form').addEventListener('input',()=>{viewportDraft=true;});
+$('reset-view').addEventListener('click',()=>syncViewportFields(true));
+$('viewport-form').addEventListener('submit',e=>{
+  e.preventDefault();
+  try{
+    const next=viewportFromRanges({start:$('view-start').valueAsNumber,end:$('view-end').valueAsNumber,lowHz:$('view-low').valueAsNumber,highHz:$('view-high').valueAsNumber});
+    setView(next,{explicit:true});syncViewportFields(true);status('View range updated.');
+  }catch(error){status('View: '+error.message,true);}
+});
 $('cycle-selection').addEventListener('click',()=>{
   abortGesture();if(overlapIds.length<2)return;
   setSelection([overlapIds[(overlapIds.indexOf(selected)+1)%overlapIds.length]]);drawEvents();
@@ -608,7 +647,7 @@ document.addEventListener('visibilitychange',()=>{
     recovery?.flush();
     const active=['playing','starting'].includes(transport.snapshot().state);
     abortGesture();clearPan();if(active)stopPlayback();audio.stopAll();
-    if(active)status('Playback paused while hidden.');
+    if(active)playbackStatus('Playback paused while hidden.');
   }
 });
 new ResizeObserver(()=>{drawGrid();drawEvents();}).observe(svg);

@@ -39,6 +39,10 @@ for(const name of engines){
     await page.mouse.move(a.x,a.y);await page.mouse.down();
     await page.mouse.move(b.x,b.y,{steps:10});await page.mouse.up();
     assert.equal(await page.locator('#events .event:not(.draft)').count(),1);
+    await page.locator('#viewport-details summary').click();
+    for(const [id,value] of [['view-start',0],['view-end',8],['view-low',110],['view-high',880]])await page.locator('#'+id).fill(String(value));
+    await page.locator('#apply-view').click();assert.match(await page.locator('#view').textContent(),/0–8 s/);
+    await page.locator('#viewport-details summary').click();
     await page.locator('#play').click();
     const sample=()=>page.evaluate(()=>window.__xenAudioContexts.map(ctx=>{
       let timestamp;try{timestamp=ctx.getOutputTimestamp?.()}catch(e){timestamp={error:String(e)}}
@@ -47,7 +51,7 @@ for(const name of engines){
         position:document.querySelector('#position').textContent};
     }));
     console.log('Portable clock initial '+name+' '+JSON.stringify(await sample()));
-    await page.locator('#status').filter({hasText:'Playing.'}).waitFor({timeout:10000});
+    await page.locator('#playback-status').filter({hasText:'Playing.'}).waitFor({timeout:10000});
     await page.waitForFunction(()=>Number.parseFloat(document.querySelector('#position').textContent)>.05,{},{timeout:10000});
     const clock=await sample();
     console.log('Portable clock advancing '+name+' '+JSON.stringify(clock));
