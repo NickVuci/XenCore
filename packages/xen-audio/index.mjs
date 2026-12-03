@@ -2,8 +2,8 @@
 // B.01.3: shared Hz-first voices and scheduled logarithmic pitch trajectories.
 // One context and one voice lifecycle for all app playback.
 // The caller owns UI selection/highlighting; this module owns sound only.
-const MIN_FREQUENCY = 15;
-const MAX_FREQUENCY = 16000;
+export const MIN_FREQUENCY = 15;
+export const MAX_FREQUENCY = 16000;
 export const frequencyFor = (cents, tonic = 220) => tonic * 2 ** (cents / 1200);
 export const isAudibleFrequency = frequency =>
   Number.isFinite(frequency) && frequency >= MIN_FREQUENCY && frequency <= MAX_FREQUENCY;
@@ -110,7 +110,7 @@ export function createAudioEngine({
     disposal = Promise.resolve().then(() => old && old.state !== 'closed' && old.close?.());
     return disposal;
   }
-  async function ready() {
+  async function ready({retryResume=false} = {}) {
     if (disposed) throw Error('Audio engine is disposed.');
     if (!context || context.state === 'closed') {
       if (context) {
@@ -146,8 +146,10 @@ export function createAudioEngine({
     }
     const target = context;
     if (target.state !== 'running') {
-      if (!resumePromise) {
-        const pending = Promise.resolve(target.resume());
+      if (!resumePromise || retryResume) {
+        const previous = resumePromise;
+        const resumed = Promise.resolve(target.resume());
+        const pending = previous ? Promise.race([previous,resumed]) : resumed;
         resumePromise = pending;
         pending.then(() => { if (resumePromise === pending) resumePromise = null; },
           () => { if (resumePromise === pending) resumePromise = null; });
@@ -314,7 +316,7 @@ export function createAudioEngine({
   }
 
   // Resolves once the context is running. Call from a user gesture before scheduling.
-  const prepare = () => ready();
+  const prepare = (options) => ready(options);
 
   /**
    * Schedules timed voices for a group. Each voice is {voiceId, cents, onsetAudioSeconds,

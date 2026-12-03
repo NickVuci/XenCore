@@ -1,0 +1,33 @@
+// Single release verification entry point. No hidden installs or remote services.
+import {spawnSync} from 'node:child_process';
+import {fileURLToPath} from 'node:url';
+import {resolve} from 'node:path';
+const root=fileURLToPath(new URL('../',import.meta.url));
+const args=process.argv.slice(2);
+if(args.length>1||args.some(a=>!['--unit','--browser'].includes(a)))throw Error('Usage: npm run verify [-- --unit|--browser]');
+const mode=args[0]??'all';
+function run(cmd,argv,cwd=root){
+  console.log('\n> '+cmd+' '+argv.join(' '));
+  const result=spawnSync(cmd,argv,{cwd,stdio:'inherit',shell:process.platform==='win32'&&cmd==='npm'});
+  if(result.error)throw result.error;
+  if(result.status!==0)process.exit(result.status??1);
+}
+const npm=(...args)=>run('npm',args);
+const node=(...args)=>run(process.execPath,args);
+if(mode!=='--browser'){
+  npm('run','typecheck');npm('run','build');npm('test');
+  npm('run','build:web');npm('test');
+  npm('--prefix','packages/xen-music','test');
+  npm('--prefix','packages/xen-audio','test');
+  npm('--prefix','packages/xen-transport','test');
+  node('--test','apps/workstation/tests/reference.test.mjs','apps/workstation/tests/recovery.test.mjs',
+    'apps/workstation/tests/precision.test.mjs','apps/workstation/tests/packages.test.mjs');
+}
+if(mode!=='--unit'){
+  npm('run','release:workstation');
+  node('apps/workstation/tests/browser.mjs');
+  run(process.execPath,['tests/render.mjs'],resolve(root,'packages/xen-audio'));
+  run(process.execPath,['tests/render.mjs'],resolve(root,'packages/xen-music'));
+  node('apps/workstation/tests/portable.mjs');
+}
+console.log('Verification passed: '+mode);

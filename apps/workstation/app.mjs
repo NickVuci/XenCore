@@ -1,5 +1,5 @@
-import {hzToPitch,pitchToHz} from '../../public/xen-tune-core.browser.js';
-import {createXenAudioEngine} from '../../packages/xen-audio/index.mjs';
+import {hzToPitch,pitchToHz} from '../../packages/xen-math/index.mjs';
+import {createXenAudioEngine,MIN_FREQUENCY,MAX_FREQUENCY} from '../../packages/xen-audio/index.mjs';
 import {createXenTransport} from '../../packages/xen-transport/index.mjs';
 import {createProject,createNote,createEvent,addEvent,replaceEvent,shiftedEvent,stretchedEvent,removeEvent,
   findEvent,projectDuration,toAudioEvents,MAX_POINTS} from '../../packages/xen-music/index.mjs';
@@ -14,7 +14,7 @@ import {resizeFromLeft,numericalEdit,anchoredView,segmentDistance} from './preci
 const $=id=>document.getElementById(id);
 const svg=$('canvas'),grid=$('grid'),events=$('events'),cursor=$('cursor');
 const plot={left:82,top:28,right:984,bottom:418,width:902,height:390};
-const minPitch=hzToPitch(15),maxPitch=hzToPitch(16000);
+const minPitch=hzToPitch(MIN_FREQUENCY),maxPitch=hzToPitch(MAX_FREQUENCY);
 const MIN_DURATION=.025;
 let project=createProject(), selected=null, tool='note', gesture=null;
 let reference={...DEFAULT_REFERENCE};
@@ -80,7 +80,7 @@ function x(t){return plot.left+(t-view.start)/view.span*plot.width;}
 function y(p){return plot.bottom-(p-view.low)/view.range*plot.height;}
 function timeAt(px){return view.start+(clamp(px,plot.left,plot.right)-plot.left)/plot.width*view.span;}
 function pitchAtY(py){return clamp(view.low+(plot.bottom-clamp(py,plot.top,plot.bottom))/plot.height*view.range,minPitch,maxPitch);}
-function hz(p){return p===minPitch?15:p===maxPitch?16000:pitchToHz(p);}
+function hz(p){return p===minPitch?MIN_FREQUENCY:p===maxPitch?MAX_FREQUENCY:pitchToHz(p);}
 function fmt(n){return Number(n.toPrecision(5)).toString();}
 function point(e){
   const r=svg.getBoundingClientRect();
@@ -255,7 +255,8 @@ function transportChanged(info){
   const active=info.state==='playing'||info.state==='starting';
   $('play').textContent=active?'Pause':'Play';
   cancelAnimationFrame(frame);drawCursor();
-  if(info.reason==='playing'){status('Playing.');frameTick();}
+  if(info.reason==='starting')status('Preparing audio…');
+  else if(info.reason==='playing'){status('Playing.');frameTick();}
   else if(info.reason==='finished')status('Playback finished.');
   else if(info.reason==='empty')status('Draw a note or curve first.');
   else if(info.reason==='interrupted')status('Audio interrupted. Press Play to resume.',true);

@@ -87,7 +87,7 @@ export function createXenTransport({
     // Resume directly from a user gesture, before heavy conversion.
     const request=revision;state='starting';notify('starting');
     try{
-      await audio.prepare();
+      await audio.prepare({retryResume:true});
       if(request!==revision)return false;
       const all=toAudioEvents(project);
       end=all.reduce((max,e)=>Math.max(max,e.releaseAudioSeconds),0);

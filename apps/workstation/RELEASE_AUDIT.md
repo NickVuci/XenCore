@@ -49,3 +49,26 @@ offset is added. The playhead holds during suspension and does not regress on ji
 The unit tests and Chromium synthetic 250 ms lag regression verify timing logic,
 not physical speaker/headphone latency. Physical output and display timing remain
 unmeasured, especially wireless hardware.
+
+## B.01.8d stabilization release gate
+
+Supersedes the old B.01.7 limitations where B.01.8a–c implemented bounded
+transport, immutable edits, history, recovery, navigation, incremental rendering
+and output gain. Shared package entry points and a unified verification command
+are documented in docs/WORKSTATION_ARCHITECTURE.md. The release includes a
+5000-event/50000-point integrated load and viewport-culling benchmark in addition
+to the prior 500-event smoke and backend/transport tests. These are CI workloads,
+not a guaranteed maximum interactive capacity.
+
+Prior Firefox failure: Playing state timeout, insufficient diagnostics to prove
+cause. Explicit play retries a pending AudioContext resume from the user gesture;
+new smoke logs the status and browser warnings on failure. Prior WebKit failure:
+local file navigation error under offline emulation. The portable smoke now blocks
+HTTP(S) at request interception instead, and still requires actual file:// startup,
+no network requests, drawing, real-time audio clock, stop and save/load in all
+three engines. No browser failure is waived. The release gate is the completed
+workflow and successful artifact upload, not the existence of this audit.
+
+Physical-device latency, mobile usability, browser file-origin storage policies,
+large-composition real-time limits and exact symbolic pitch metadata remain outside
+the verified baseline. No default-branch merge or public deployment.

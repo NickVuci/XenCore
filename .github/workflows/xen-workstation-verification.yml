@@ -6,6 +6,9 @@ on:
       - 'packages/**'
       - 'public/xen-tune-core.browser.js'
       - 'src/**'
+      - 'test/**'
+      - 'scripts/verify.mjs'
+      - 'package*.json'
       - '.github/workflows/xen-workstation-verification.yml'
   pull_request:
     paths:
@@ -13,7 +16,11 @@ on:
       - 'packages/**'
       - 'public/xen-tune-core.browser.js'
       - 'src/**'
+      - 'test/**'
+      - 'scripts/verify.mjs'
+      - 'package*.json'
       - '.github/workflows/xen-workstation-verification.yml'
+  workflow_dispatch:
 jobs:
   verify:
     runs-on: ubuntu-24.04
@@ -22,25 +29,16 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: '22'
-      - run: npm --prefix packages/xen-music test
-      - run: npm --prefix packages/xen-audio test
-      - run: npm --prefix packages/xen-transport test
-      - run: node --test apps/workstation/tests/reference.test.mjs apps/workstation/tests/recovery.test.mjs apps/workstation/tests/precision.test.mjs
+          cache: npm
       - run: npm ci
-      - run: node apps/workstation/scripts/build-release.mjs
+      - name: Unified unit and build verification
+        run: npm run verify -- --unit
       - name: Install browser test tooling
         run: |
           npm install --prefix "$RUNNER_TEMP/xen-workstation-browser" --no-package-lock playwright@1.51.1
           "$RUNNER_TEMP/xen-workstation-browser/node_modules/.bin/playwright" install --with-deps chromium firefox webkit
-      - name: Browser interaction and audio integration
-        run: PLAYWRIGHT_MODULE="$RUNNER_TEMP/xen-workstation-browser/node_modules/playwright/index.mjs" node apps/workstation/tests/browser.mjs
-      - name: Native audio PCM regression
-        run: PLAYWRIGHT_MODULE="$RUNNER_TEMP/xen-workstation-browser/node_modules/playwright/index.mjs" npm --prefix packages/xen-audio run test:render
-      - name: Native model-to-PCM regression
-        working-directory: packages/xen-music
-        run: PLAYWRIGHT_MODULE="$RUNNER_TEMP/xen-workstation-browser/node_modules/playwright/index.mjs" node tests/render.mjs
-      - name: Portable offline cross-browser smoke
-        run: PLAYWRIGHT_MODULE="$RUNNER_TEMP/xen-workstation-browser/node_modules/playwright/index.mjs" node apps/workstation/tests/portable.mjs
+      - name: Unified browser and release verification
+        run: PLAYWRIGHT_MODULE="$RUNNER_TEMP/xen-workstation-browser/node_modules/playwright/index.mjs" npm run verify -- --browser
       - uses: actions/upload-artifact@v4
         with:
           name: xen-workstation-v0.1.0

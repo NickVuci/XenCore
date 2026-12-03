@@ -66,3 +66,17 @@ test('failed node creation is rolled back and does not consume capacity',async()
   assert.equal(f.audio.getStatus().activeVoices,0);
   assert.ok(f.oscillators[0].disconnected);
 });
+
+test('explicit Play retries a pending resume rather than waiting indefinitely on audition',async()=>{
+  const f=fixture({state:'suspended'});
+  const held=f.audio.startVoiceHz(220);
+  assert.equal(f.requests(),1);
+  held.release();
+  const playback=f.audio.prepare({retryResume:true});
+  assert.equal(f.requests(),2);
+  f.resume();await playback;
+  await new Promise(r=>setImmediate(r));
+  assert.equal(f.audio.getStatus().state,'running');
+  assert.equal(f.audio.getStatus().activeVoices,0);
+  await f.audio.dispose();
+});

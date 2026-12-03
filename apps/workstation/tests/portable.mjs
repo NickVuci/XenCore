@@ -6,12 +6,16 @@ const url=new URL('../../../dist/workstation/index.html',import.meta.url).href;
 const engines=['chromium','firefox','webkit'];
 let failed=0;
 for(const name of engines){
-  let browser;
+  let browser,page;
   try{
     browser=await playwright[name].launch({headless:true,...(name==='chromium'?{args:['--autoplay-policy=no-user-gesture-required']}: {})});
-    const page=await browser.newPage({viewport:{width:1100,height:850},acceptDownloads:true,offline:true});
+    page=await browser.newPage({viewport:{width:1100,height:850},acceptDownloads:true});
+    // Block external HTTP requests rather than offline-emulating file navigation
+    // (WebKit's offline emulation can itself reject local file loads).
+    await page.route(/^https?:/i,route=>route.abort());
     const errors=[],network=[];
     page.on('pageerror',e=>errors.push(e.message));
+    page.on('console',m=>{if(m.type()==='error'||m.type()==='warning')console.log(name+' console: '+m.text());});
     page.on('request',r=>{if(/^https?:/.test(r.url()))network.push(r.url());});
     await page.goto(url);
     await page.locator('#status').filter({hasText:'Ready.'}).waitFor({timeout:10000});
@@ -35,7 +39,7 @@ for(const name of engines){
     await page.locator('#status').filter({hasText:'Project loaded.'}).waitFor();
     assert.deepEqual(errors,[]);assert.deepEqual(network,[]);
     console.log('PASS portable offline file startup, draw, audio clock, stop, save/load: '+name);
-  }catch(error){failed++;console.error('FAIL '+name,error);}
+  }catch(error){failed++;console.error('FAIL '+name,error);if(page)console.error('Status:',await page.locator('#status').textContent({timeout:2000}).catch(()=>'<unavailable>'));}
   finally{if(browser)await browser.close();}
 }
 assert.equal(failed,0,'portable browser failures');

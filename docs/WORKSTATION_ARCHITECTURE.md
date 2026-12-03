@@ -1,0 +1,16 @@
+# Xen shared architecture — B.01.8d
+
+| Package | Public entry | Responsibility |
+|---|---|---|
+| Xen Math | packages/xen-math/index.mjs | Exact interval expressions and numerical pitch conversions; reexports generated core |
+| Xen Music | packages/xen-music/index.mjs | Immutable musical projects, edit history, audio event adapter |
+| Xen Audio | packages/xen-audio/index.mjs | Hz voices, envelopes, frequency capabilities, output clock and lifecycle |
+| Xen Transport | packages/xen-transport/index.mjs | Bounded scheduling, seeking, transport state and audible position |
+
+Dependency direction: Music model -> Math; Music audio adapter -> Math and Audio frequency predicate; Transport -> Music plus injected Audio; Workstation -> all four. No DOM dependency in shared libraries. The legacy root TypeScript package and public browser bundle are preserved. Packages remain private and source-relative ES modules to support no-build local hosting; no npm publication or monorepo migration. Existing JSON schema is unchanged. Exact symbolic identity metadata is postponed; no project schema extension.
+
+The large-rational evaluator now rounds overflow-prone rational conversions using integer arithmetic rather than overflowing each operand separately. Ordinary finite operands retain legacy rounding. Nonrepresentable positive values still throw. The checked-in bundle is updated and CI tests both checked-in and regenerated versions.
+
+Dependency cleanup: 131 unnecessary top-level runtime declarations removed; esbuild explicitly pinned to the version already present in the lockfile as development tooling. No wholesale version upgrades. Existing transitive development tooling remains. This is not a security audit.
+
+Verification: npm run verify (with installed browser tooling); --unit and --browser split the same procedure for CI. Portable artifact publication requires all tests to pass. Browser engines are Playwright builds, not physical Safari or mobile-device certification. See release audit and workflow results for actual evidence.

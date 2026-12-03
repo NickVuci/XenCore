@@ -341,6 +341,21 @@ try{
   console.log('Performance smoke (500 events / 5000 points): load '+loadMs+' ms; 12 view updates '+navMs+' ms.');
   await load(fixture);
   assert.deepEqual(errors,[]);
+  // Integrated large-project smoke: 5,000 events and 50,000 points.
+  const big={format:'xen-music-v1',events:Array.from({length:5000},(_,i)=>({
+    id:'big-'+i,start:i*.1,duration:.12,amplitude:.02,
+    pitchCurve:Array.from({length:10},(_,j)=>({offsetSeconds:j*.01,pitch:1200*Math.log2(220+(i%12)*20+j)}))
+  }))};
+  then=Date.now();await load(big);const bigLoad=Date.now()-then;
+  assert.equal(await paths.count(),5000);
+  then=Date.now();
+  for(let i=0;i<4;i++)await page.locator('#time-in').click();
+  const bigNav=Date.now()-then,visible=await paths.count();
+  assert.ok(visible>0&&visible<2000,'viewport must cull distant events');
+  assert.deepEqual(await save(),big);
+  assert.ok(bigLoad<30000&&bigNav<30000,'large project smoke budget exceeded');
+  console.log('Integrated benchmark (5000 events / 50000 points): load '+bigLoad+' ms; 4 zooms '+bigNav+' ms; visible '+visible+'.');
+  await load(fixture);
   // Undo/redo and recovery exercise actual UI and persisted project envelopes.
   await load(fixture);
   await page.locator('[data-tool=note]').click();

@@ -1,5 +1,6 @@
 import {createEvent,stretchedEvent,shiftedEvent} from '../../packages/xen-music/index.mjs';
-import {hzToPitch,pitchToHz} from '../../public/xen-tune-core.browser.js';
+import {hzToPitch,pitchToHz} from '../../packages/xen-math/index.mjs';
+import {MIN_FREQUENCY,MAX_FREQUENCY} from '../../packages/xen-audio/index.mjs';
 import {MIN_PITCH,MAX_PITCH} from './reference.mjs';
 export function resizeFromLeft(event,start,minDuration=.025){
   if(!Number.isFinite(start)||!Number.isFinite(minDuration)||minDuration<=0)throw new RangeError('Invalid resize.');
@@ -11,10 +12,10 @@ export function resizeFromLeft(event,start,minDuration=.025){
 }
 export function numericalEdit(event,{start,duration,frequencyHz,gain}){
   if(!Number.isFinite(start)||!Number.isFinite(duration)||!Number.isFinite(gain)||
-     !Number.isFinite(frequencyHz)||frequencyHz<15||frequencyHz>16000)
+     !Number.isFinite(frequencyHz)||frequencyHz<MIN_FREQUENCY||frequencyHz>MAX_FREQUENCY)
     throw new RangeError('Enter finite event values and a frequency within 15–16000 Hz.');
   const old=event.pitchCurve[0].pitch;
-  const originalHz=old===MIN_PITCH?15:old===MAX_PITCH?16000:pitchToHz(old);
+  const originalHz=old===MIN_PITCH?MIN_FREQUENCY:old===MAX_PITCH?MAX_FREQUENCY:pitchToHz(old);
   const delta=frequencyHz===originalHz?0:hzToPitch(frequencyHz)-old;
   const scaled=stretchedEvent(event,duration);
   const shifted=shiftedEvent(scaled,{deltaCents:delta});

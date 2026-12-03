@@ -1,15 +1,16 @@
 // Optional pitch references. No mutation of the musical event model.
 import {hzToPitch,ratioToCents,centsToRatio,nearestPeriodPitch,periodPitch,periodGuidesInRange}
-  from '../../public/xen-tune-core.browser.js';
+  from '../../packages/xen-math/index.mjs';
 import {createEvent,replaceEvent,validateProject} from '../../packages/xen-music/index.mjs';
-export const MIN_PITCH=hzToPitch(15),MAX_PITCH=hzToPitch(16000);
+import {MIN_FREQUENCY,MAX_FREQUENCY} from '../../packages/xen-audio/index.mjs';
+export const MIN_PITCH=hzToPitch(MIN_FREQUENCY),MAX_PITCH=hzToPitch(MAX_FREQUENCY);
 export const DEFAULT_REFERENCE=Object.freeze({rootHz:220,periodCents:1200,showGuides:true,snapEnabled:false});
 const keys=['rootHz','periodCents','showGuides','snapEnabled'];
 export function validateReference(input){
   if(!input||typeof input!=='object'||Array.isArray(input)||Object.keys(input).length!==keys.length||
       keys.some(k=>!Object.hasOwn(input,k)))throw new TypeError('Invalid pitch reference settings.');
   const {rootHz,periodCents,showGuides,snapEnabled}=input;
-  if(!Number.isFinite(rootHz)||rootHz<15||rootHz>16000)
+  if(!Number.isFinite(rootHz)||rootHz<MIN_FREQUENCY||rootHz>MAX_FREQUENCY)
     throw new RangeError('Root must be within 15–16000 Hz.');
   if(!Number.isFinite(periodCents)||periodCents<=0)
     throw new RangeError('Period must be positive.');

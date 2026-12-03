@@ -1,11 +1,11 @@
 // Boundary adapter: mathematical pitch -> direct Hz audio events. No live audio state.
-import {hzToPitch,pitchToHz} from '../../public/xen-tune-core.browser.js';
-import {isAudibleFrequency} from '../xen-audio/index.mjs';
+import {hzToPitch,pitchToHz} from '../xen-math/index.mjs';
+import {isAudibleFrequency,MIN_FREQUENCY,MAX_FREQUENCY} from '../xen-audio/index.mjs';
 import {validateProject,slicePitchCurve} from './model.mjs';
 
 function asHz(pitch) {
   // Preserve the exact audio bounds through the logarithmic round trip.
-  const hz=pitch===hzToPitch(15)?15:pitch===hzToPitch(16000)?16000:pitchToHz(pitch);
+  const hz=pitch===hzToPitch(MIN_FREQUENCY)?MIN_FREQUENCY:pitch===hzToPitch(MAX_FREQUENCY)?MAX_FREQUENCY:pitchToHz(pitch);
   if(!isAudibleFrequency(hz)) throw new RangeError('Event pitch is outside Xen Audio frequency bounds (15–16000 Hz).');
   return hz;
 }

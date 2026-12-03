@@ -1,5 +1,5 @@
 // B.01.4: pure, tuning-independent musical events. No browser or audio state.
-import {pitchToHz, interpolatePitch, transpose} from '../../public/xen-tune-core.browser.js';
+import {pitchToHz, interpolatePitch, transpose} from '../xen-math/index.mjs';
 
 export const PROJECT_FORMAT = 'xen-music-v1';
 export const MAX_POINTS = 16384;

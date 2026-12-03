@@ -646,7 +646,26 @@ function validateUniversalFormatOptions(options) {
 function ratioToApproxNumber(value) {
   const numerator = Number(value.num);
   const denominator = Number(value.den);
-  const numeric = numerator / denominator;
+  if (Number.isFinite(numerator) && Number.isFinite(denominator)) {
+    const numeric2 = numerator / denominator;
+    assertFinitePositive(numeric2, "Ratio value");
+    return numeric2;
+  }
+  const n = value.num, d = value.den;
+  if (n <= 0n) throw new InvariantViolationError("Ratio value must be positive.");
+  let exponent = n.toString(2).length - d.toString(2).length;
+  if (exponent > 1024 || exponent < -1075)
+    throw new InvariantViolationError("Ratio value is outside numerical range.");
+  if (exponent >= 0 ? n < d << BigInt(exponent) : n << BigInt(-exponent) < d) exponent--;
+  if (exponent > 1023 || exponent < -1075)
+    throw new InvariantViolationError("Ratio value is outside numerical range.");
+  const shift = Math.max(-971, Math.min(1074, 52 - exponent));
+  const scaledN = shift >= 0 ? n << BigInt(shift) : n;
+  const scaledD = shift < 0 ? d << BigInt(-shift) : d;
+  let q = scaledN / scaledD;
+  const twiceRemainder = 2n * (scaledN % scaledD);
+  if (twiceRemainder > scaledD || twiceRemainder === scaledD && q % 2n !== 0n) q++;
+  const numeric = Number(q) * 2 ** -shift;
   assertFinitePositive(numeric, "Ratio value");
   return numeric;
 }
