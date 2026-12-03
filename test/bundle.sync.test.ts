@@ -26,3 +26,20 @@ describe('browser bundle', () => {
     expect(bundle.ratioToApproxNumber(fifth)).toBe(1.5);
   });
 });
+
+
+describe('continuous pitch browser parity', () => {
+  it('matches numerical period operations and arbitrary pitch conversions', async () => {
+    const bundle = (await import(pathToFileURL(bundlePath).href)) as typeof source;
+    const root = source.hzToPitch(220);
+    const period = source.ratioToCents(3 / 2);
+    expect(bundle.hzToPitch(437.123456)).toBe(source.hzToPitch(437.123456));
+    expect(bundle.nearestPeriodPitch(root + 500, root, period)).toEqual(
+      source.nearestPeriodPitch(root + 500, root, period),
+    );
+    expect(bundle.periodGuidesInRange(root - 2000, root + 2000, root, period)).toEqual(
+      source.periodGuidesInRange(root - 2000, root + 2000, root, period),
+    );
+    expect(bundle.pitchToHz(root)).toBe(source.pitchToHz(root));
+  });
+});

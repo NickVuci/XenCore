@@ -62,3 +62,5 @@ export * from './export/scl';
 export * from './export/kbm';
 export * from './export/tun';
 export * from './export/mts';
+
+export * from './convert/continuousPitch';

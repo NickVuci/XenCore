@@ -1,6 +1,6 @@
 # xen-tune-core
 
-Phase 0 scaffold for a TypeScript library. This repository contains architecture stubs, docs, and guardrails.
+TypeScript library for exact and numerical xenharmonic interval, tuning and scale mathematics.
 
 ## Scripts
 
@@ -17,3 +17,7 @@ Phase 0 scaffold for a TypeScript library. This repository contains architecture
    - `python -m http.server 8000`
 3. Open:
    - `http://localhost:8000/public/index.html`
+
+## Workstation continuous pitch
+
+See [B.01.2 — Continuous pitch foundation](docs/CONTINUOUS_PITCH.md) for the numerical pitch, period-guide and snapping API.
