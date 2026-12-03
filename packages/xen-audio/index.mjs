@@ -50,12 +50,16 @@ export function createAudioEngine({
   getSettings = () => ({tonic: 220, wave: 'triangle'}),
   createContext = () =>
     new (globalThis.AudioContext || globalThis.webkitAudioContext)({latencyHint: 'interactive'}),
-  onError = () => {}
+  onError = () => {},
+  maxVoices = 512
 } = {}) {
+  if (!Number.isSafeInteger(maxVoices) || maxVoices < 1 || maxVoices > 4096)
+    throw new RangeError('maxVoices must be an integer in [1, 4096].');
   let context,
     output,
     revision = 0,
-    clockRevision = 0;
+    clockRevision = 0, protector, stateListener, disposed = false, disposal;
+  let resumePromise = null;
   const voices = new Set();
   const pendingHeld = new Set();
   // Voice groups ('live', 'preview', 'transport', ...) let one source cancel its own
@@ -71,20 +75,84 @@ export function createAudioEngine({
     return g;
   };
 
+  function destroyVoice(voice) {
+    if (voice.ended) return;
+    voice.ended = true;
+    voices.delete(voice);
+    voice.oscillator.onended = null;
+    try { voice.oscillator.stop(); } catch {}
+    for (const n of [voice.oscillator, voice.gain, voice.gate]) {
+      try { n.disconnect(); } catch {}
+    }
+  }
+  function invalidateVoices() {
+    revision++;
+    for (const pending of pendingHeld) pending.cancel();
+    for (const g of groups.values()) g.revision++;
+    for (const voice of voices) destroyVoice(voice);
+  }
+  function detachContext() {
+    if (stateListener) context?.removeEventListener?.('statechange', stateListener);
+    stateListener = null;
+    for (const n of [output, protector]) { try { n?.disconnect?.(); } catch {} }
+    output = protector = null;
+  }
+  function dispose() {
+    if (disposal) return disposal;
+    disposed = true;
+    // Invalidate pending resume work and release every node before closing.
+    invalidateVoices();
+    detachContext();
+    const old = context;
+    context = undefined;
+    clockRevision++;
+    resumePromise = null;
+    disposal = Promise.resolve().then(() => old && old.state !== 'closed' && old.close?.());
+    return disposal;
+  }
   async function ready() {
+    if (disposed) throw Error('Audio engine is disposed.');
     if (!context || context.state === 'closed') {
+      if (context) {
+        for (const voice of voices) destroyVoice(voice);
+        detachContext();
+        resumePromise = null;
+      }
       context = createContext();
       clockRevision++;
-      const input = context.createGain(),
-        protector = context.createWaveShaper();
+      const input = context.createGain();
+      protector = context.createWaveShaper();
       input.gain.value = 0.25;
       protector.curve = outputCurve;
       input.connect(protector);
       protector.connect(context.destination);
       output = input;
+      const watched = context;
+      let wasRunning = watched.state === 'running';
+      stateListener = () => {
+        if (watched !== context || disposed) return;
+        if (watched.state === 'running') wasRunning = true;
+        else if (wasRunning || watched.state === 'closed') {
+          wasRunning = false;
+          clockRevision++;
+          // A suspended graph must not unexpectedly sound after a later resume.
+          invalidateVoices();
+        }
+      };
+      watched.addEventListener?.('statechange', stateListener);
     }
-    if (context.state !== 'running') await context.resume();
-    return context;
+    const target = context;
+    if (target.state !== 'running') {
+      if (!resumePromise) {
+        const pending = Promise.resolve(target.resume());
+        resumePromise = pending;
+        pending.then(() => { if (resumePromise === pending) resumePromise = null; },
+          () => { if (resumePromise === pending) resumePromise = null; });
+      }
+      await resumePromise;
+    }
+    if (disposed || target !== context) throw Error('Audio context changed during preparation.');
+    return target;
   }
 
   function createVoice(
@@ -103,9 +171,13 @@ export function createAudioEngine({
   function createVoiceHz(frequency, wave, at, volume, attack, duration,
     group = 'live', voiceRevision = 0, curve = null, sustain = false) {
     if (!isAudibleFrequency(frequency)) return null;
-    const oscillator = context.createOscillator(),
-      gain = context.createGain(),
-      gate = context.createGain();
+    if (disposed || !context) throw Error('Audio engine is unavailable.');
+    if (voices.size >= maxVoices) throw new RangeError('Audio voice capacity exceeded (' + maxVoices + ').');
+    let oscillator, gain, gate, voice;
+    try {
+    oscillator = context.createOscillator();
+    gain = context.createGain();
+    gate = context.createGain();
     oscillator.type = wave;
     oscillator.frequency.value = frequency;
     if (curve) {
@@ -125,7 +197,7 @@ export function createAudioEngine({
     oscillator.connect(gain);
     gain.connect(gate);
     gate.connect(output);
-    const voice = {
+    voice = {
       oscillator,
       gain,
       gate,
@@ -147,6 +219,14 @@ export function createAudioEngine({
     // Natural endings and interrupted notes use the same independent fade.
     if (duration !== undefined) fadeVoice(voice, at + duration);
     return voice;
+    } catch (error) {
+      if (voice) destroyVoice(voice);
+      else {
+        try { oscillator?.stop(); } catch {}
+        for (const n of [oscillator, gain, gate]) { try { n?.disconnect(); } catch {} }
+      }
+      throw error;
+    }
   }
 
   function fadeVoice(voice, at) {
@@ -165,6 +245,7 @@ export function createAudioEngine({
   // Ends one voice now: a future note never starts, a sounding one fades out.
   function silence(voice) {
     if (voice.ended) return;
+    if (!context || context.state !== 'running') { destroyVoice(voice); return; }
     if (voice.startedAt > context.currentTime) {
       if (voice.releaseAt !== null && voice.releaseAt <= context.currentTime) return;
       // Future sequence notes never start; their gain is still zero.
@@ -271,7 +352,8 @@ export function createAudioEngine({
   function getClockSnapshot() {
     const perf = () => globalThis.performance?.now?.() ?? Date.now();
     if (!context) return {audioSeconds: null, performanceMs: perf(), state: 'none', clockRevision};
-    const ts = context.getOutputTimestamp?.();
+    let ts;
+    try { ts = context.getOutputTimestamp?.(); } catch {}
     const anchored =
       ts &&
       Number.isFinite(ts.contextTime) &&
@@ -315,7 +397,7 @@ export function createAudioEngine({
         });
     const release = () => {
       cancelled = true;
-      if (voice) fadeVoice(voice, Math.max(context.currentTime, voice.startedAt + 0.06));
+      if (voice && !voice.ended && context) fadeVoice(voice, Math.max(context.currentTime, voice.startedAt + 0.06));
     };
     // Glide a held voice to a new pitch without restarting it; a short time constant avoids clicks.
     release.retune = next => {
@@ -351,6 +433,7 @@ export function createAudioEngine({
 
   /** A continuous held Hz voice. The handle can be cancelled before context resume. */
   function startVoiceHz(hz, options = {}) {
+    if (disposed) throw Error('Audio engine is disposed.');
     let target = checkHz(hz), voice, cancelled = false;
     const {wave, gain} = directSettings(options);
     const group = checkGroup(options.groupId ?? 'live');
@@ -443,14 +526,25 @@ export function createAudioEngine({
     if (wanted !== undefined && wanted !== g.revision) return [];
     if (!Array.isArray(list)) throw new TypeError('Expected an array of events.');
     const events = Array.from(list, normalizeFrequencyEvent);
-    const now = context.currentTime, tokens = [];
-    for (const event of events) {
-      if (event.release <= now) continue;
-      const at = Math.max(event.onset, now);
-      const {hz, points} = remainingCurve(event.curve, at - event.onset);
-      const voice = createVoiceHz(hz, event.wave, at, event.gain, LIVE_ATTACK,
-        event.release - at, groupId, g.revision, points, true);
-      if (voice) tokens.push({voiceId: event.voiceId, cancel: () => silence(voice)});
+    const now = context.currentTime, tokens = [], created = [];
+    if (events.filter(e => e.release > now).length + voices.size > maxVoices)
+      throw new RangeError('Audio voice capacity exceeded (' + maxVoices + ').');
+    try {
+      for (const event of events) {
+        const clock = context.currentTime;
+        if (event.release <= clock) continue;
+        const at = Math.max(event.onset, clock);
+        const {hz, points} = remainingCurve(event.curve, at - event.onset);
+        const voice = createVoiceHz(hz, event.wave, at, event.gain, LIVE_ATTACK,
+          event.release - at, groupId, g.revision, points, true);
+        if (voice) {
+          created.push(voice);
+          tokens.push({voiceId: event.voiceId, cancel: () => silence(voice)});
+        }
+      }
+    } catch (error) {
+      for (const voice of created) destroyVoice(voice);
+      throw error;
     }
     return tokens;
   }
@@ -458,6 +552,9 @@ export function createAudioEngine({
   return {
     stop,
     stopAll: stop,
+    dispose,
+    getStatus: () => ({state: disposed ? 'disposed' : context?.state ?? 'none',
+      clockRevision, activeVoices: voices.size, maxVoices}),
     currentTime: () => context?.currentTime ?? null,
     audibleTime: () => audibleContextTime(context, globalThis.performance?.now?.() ?? NaN),
     startVoiceHz,

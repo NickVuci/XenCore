@@ -193,6 +193,22 @@ try{
   assert.equal(await page.locator('#play').textContent(),'Play');
   await page.locator('#play').click();await page.locator('#status').filter({hasText:'Playing.'}).waitFor();
   await page.locator('#play').click();await page.locator('#status').filter({hasText:'Paused.'}).waitFor();
+  // Real browser integration: a distant future note must not allocate a node
+  // before it enters the rolling window; pause/repeated seek invalidates old work.
+  await page.locator('#stop').click();
+  const distant={format:'xen-music-v1',events:[
+    {id:'near',start:0,duration:2,amplitude:.12,pitchCurve:[{offsetSeconds:0,pitch:1200*Math.log2(330)}]},
+    {id:'far',start:10,duration:1,amplitude:.12,pitchCurve:[{offsetSeconds:0,pitch:1200*Math.log2(777)}]}]};
+  await load(distant);
+  await page.evaluate(()=>{__trace.length=0;});
+  await page.locator('#play').click();
+  await page.locator('#status').filter({hasText:'Playing.'}).waitFor();
+  await page.waitForFunction(()=>__trace.filter(x=>x.method==='start').length===1);
+  assert.ok(await page.evaluate(()=>!__trace.some(x=>x.method==='start'&&Math.abs(x.hz-777)<.01)));
+  await page.locator('#seek').evaluate(el=>{el.value='10.25';el.dispatchEvent(new Event('input',{bubbles:true}));});
+  await page.waitForFunction(()=>__trace.some(x=>x.method==='start'&&Math.abs(x.hz-777)<.01));
+  await page.locator('#stop').click();
+  await load(fixture);
   // Reference settings are optional and never implicitly retune the composition.
   await page.locator('#stop').click();
   const original=await save();

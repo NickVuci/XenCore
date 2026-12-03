@@ -79,8 +79,8 @@ whole repository and uses JavaScript MIME types for .js and .mjs files.
 SVG pitch-time viewport, absolute logarithmic cents (Hz labels), continuous
 seconds. The existing math library handles pitch conversions, Xen Music handles
 event edits and serialization, and its adapter supplies Xen Audio's scheduled
-voices. The app owns only view, gestures, selection and a minimal audio-clock
-transport. It schedules one remaining project pass; no looping or lookahead.
+voices. Xen Transport owns playback state, audible position, cancellation and bounded
+lookahead scheduling. The app owns view, gestures and selection. No looping.
 Root/period references use Xen Math period functions and remain separate from
 musical event data. No MIDI, scale templates or rhythmic quantization.
 
@@ -116,3 +116,12 @@ The reference and file-format unit tests run with
 checks ratio/cents input, visible guides, locked/unlocked drawing, non-destructive
 settings changes, locked movement, explicit retuning, dense guides and legacy/
 new project round trips.
+
+## B.01.8a transport
+
+Playback uses a 250 ms rolling horizon, a 25 ms pump and a 50 ms initial lead.
+The engine schedules against the processing clock; the cursor follows the audible
+clock. The scheduler pauses on missed notes, voice-capacity errors or context
+interruptions. Resume explicitly using Play. Backgrounding the page pauses it.
+Normal note attack/release and project file format are unchanged. Run transport
+tests with `npm --prefix packages/xen-transport test`.

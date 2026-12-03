@@ -69,3 +69,15 @@ The donor application is untouched. This package is a candidate shared library;
 consumer migration, real-device listening/latency measurements, transport and
 canvas are separate milestones. Browser/device audio output may differ from
 offline rendering. No new production dependency or audio effects added.
+
+## B.01.8a lifecycle
+
+`getStatus()` reports context state, clock revision, allocated voice count and
+capacity. `dispose()` permanently invalidates pending work, disconnects graphs
+and closes the context; repeated calls return the same promise. Resume requests
+share one promise; a running context that becomes suspended/interrupted/closed
+invalidates groups and disconnects all voices. `maxVoices` defaults to 512,
+configurable from 1 to 4096; scheduled Hz batches preflight capacity and reject
+rather than silently steal voices. Allocated voices include scheduled and fading
+voices until cleanup. Failed Hz scheduling rolls back created graphs. The default
+synthesis envelopes, gains, waves and frequency policy are unchanged.

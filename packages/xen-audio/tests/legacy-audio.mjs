@@ -100,7 +100,7 @@ function fixture({pending = false, fallback = false} = {}) {
     context,
     contexts: () => contexts,
     settings: next => (settings = next),
-    resume: () => waiters.splice(0).forEach(resolve => resolve())
+    resume: () => { context.state = 'running'; waiters.splice(0).forEach(resolve => resolve()); }
   };
 }
 const curves = o => o.envelope.target.gain.events.filter(e => e[0] === 'setValueCurveAtTime');
@@ -215,6 +215,7 @@ assert.deepEqual(
   pending.oscillators.map(o => o.frequency.value),
   [440]
 );
+pending.context.state = 'suspended';
 pending.engine.startVoice(100);
 pending.engine.stop();
 pending.resume();

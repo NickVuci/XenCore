@@ -1,5 +1,6 @@
 import {hzToPitch,pitchToHz} from '../../public/xen-tune-core.browser.js';
 import {createXenAudioEngine} from '../../packages/xen-audio/index.mjs';
+import {createXenTransport} from '../../packages/xen-transport/index.mjs';
 import {createProject,createNote,createEvent,addEvent,moveEvent,resizeEvent,removeEvent,
   projectDuration,toAudioEvents,MAX_POINTS} from '../../packages/xen-music/index.mjs';
 
@@ -15,7 +16,7 @@ const MIN_DURATION=.025;
 let project=createProject(), selected=null, tool='note', gesture=null;
 let reference={...DEFAULT_REFERENCE};
 let view={start:0,span:8,low:hzToPitch(110),range:3600};
-let position=0,playing=false,starting=false,playRevision=0,anchor=0,from=0,end=0,frame=0;
+let position=0,frame=0;
 let loadingRevision=0, durationCache=0, pendingPaint=0;
 const MAX_FILE_BYTES=32*1024*1024, MAX_PROJECT_POINTS=250000;
 function assignProject(next){
@@ -24,6 +25,8 @@ function assignProject(next){
   durationCache=projectDuration(next);project=next;
 }
 const audio=createXenAudioEngine({onError:e=>status('Audio: '+e.message,true)});
+const transport=createXenTransport({audio,groupId:'transport',onChange:transportChanged,
+  onNotice:()=>status('Playback timing warning: late note resumed at its current pitch.',true)});
 const clamp=(x,a,b)=>Math.max(a,Math.min(b,x));
 const ns='http://www.w3.org/2000/svg';
 function node(tag,attrs={},text){
@@ -139,52 +142,36 @@ function drawCursor(){
   $('seek').value=String(position);
 }
 function render(){drawGrid();drawEvents();drawCursor();}
-function currentPosition(){
-  if(!playing)return position;
-  const audible=audio.audibleTime();
-  if(audible===null)return position;
-  // Hold at the start until scheduled samples reach the output. Do not jump
-  // backwards on timestamp jitter or a change of output-latency estimate.
-  return Math.max(position,clamp(from+Math.max(0,audible-anchor),from,end));
+function transportChanged(info){
+  position=info.position;
+  const active=info.state==='playing'||info.state==='starting';
+  $('play').textContent=active?'Pause':'Play';
+  cancelAnimationFrame(frame);drawCursor();
+  if(info.reason==='playing'){status('Playing.');frameTick();}
+  else if(info.reason==='finished')status('Playback finished.');
+  else if(info.reason==='empty')status('Draw a note or curve first.');
+  else if(info.reason==='interrupted')status('Audio interrupted. Press Play to resume.',true);
+  else if(info.reason==='cancelled')status('Audio cancelled. Press Play to resume.',true);
+  else if(info.error)status('Playback: '+info.error.message,true);
 }
 function stopPlayback(reset=false){
-  position=reset?0:currentPosition();
-  playRevision++;playing=false;starting=false;
-  cancelAnimationFrame(frame);audio.cancelGroup('transport');
-  $('play').textContent='Play';drawCursor();
+  if(reset)transport.stop();else transport.pause();
 }
 function frameTick(){
-  if(!playing)return;
-  position=currentPosition();drawCursor();
-  if(position>=end){
-    playing=false;$('play').textContent='Play';status('Playback finished.');
-    return; // let the engine's natural release tails finish
-  }
+  if(transport.snapshot().state!=='playing')return;
+  position=transport.currentPosition();drawCursor();
   frame=requestAnimationFrame(frameTick);
 }
 async function play(){
-  if(playing||starting){stopPlayback();status('Paused.');return;}
-  const duration=durationCache;
-  if(!duration){status('Draw a note or curve first.');return;}
-  if(position>=duration)position=0;
-  const request=++playRevision;starting=true;$('play').textContent='Pause';
-  try{
-    await audio.prepare();
-    if(request!==playRevision)return;
-    from=position;end=duration;anchor=audio.currentTime()+.05;
-    const schedule=toAudioEvents(project,{audioStartSeconds:anchor,fromSeconds:from});
-    audio.cancelGroup('transport');
-    audio.scheduleFrequencyVoices(schedule,{groupId:'transport',revision:audio.groupRevision('transport')});
-    starting=false;playing=true;status('Playing.');frameTick();
-  }catch(e){
-    if(request!==playRevision)return;
-    stopPlayback();status('Playback: '+e.message,true);
-  }
+  const state=transport.snapshot().state;
+  if(state==='playing'||state==='starting'){stopPlayback();status('Paused.');return;}
+  if(!durationCache){status('Draw a note or curve first.');return;}
+  await transport.play(project);
 }
 function seek(t){
-  const resume=playing||starting;
-  stopPlayback();position=Math.max(0,t);drawCursor();
-  if(resume&&position<durationCache)void play();else status('Position set.');
+  const resume=['playing','starting'].includes(transport.snapshot().state);
+  void transport.seek(Math.max(0,t),project);
+  if(!resume||t>=durationCache)status('Position set.');
 }
 function abortGesture(){
   if(!gesture)return;
@@ -390,6 +377,16 @@ $('file').addEventListener('change',async()=>{
   }catch(e){if(request===loadingRevision)status('Load: '+e.message,true);}
 });
 window.addEventListener('blur',abortGesture);
-window.addEventListener('pagehide',()=>{abortGesture();stopPlayback();audio.stopAll();});
+window.addEventListener('pagehide',e=>{
+  abortGesture();stopPlayback();audio.stopAll();
+  if(!e.persisted){transport.dispose();void audio.dispose().catch(()=>{});}
+});
+document.addEventListener('visibilitychange',()=>{
+  if(document.hidden){
+    const active=['playing','starting'].includes(transport.snapshot().state);
+    abortGesture();if(active)stopPlayback();audio.stopAll();
+    if(active)status('Playback paused while hidden.');
+  }
+});
 new ResizeObserver(()=>{drawGrid();drawEvents();}).observe(svg);
 syncReference();render();
