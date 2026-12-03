@@ -29,6 +29,16 @@
       <label><input id="audition" type="checkbox" checked> Audition</label>
       <span id="selection" class="subtle">No selection</span>
     </section>
+    <form id="reference-form" class="toolbar reference" aria-label="Pitch reference">
+      <label>Root (Hz) <input id="root-hz" type="number" min="15" max="16000" step="any" value="220" required></label>
+      <label>Period <input id="period-value" type="text" value="2" required spellcheck="false"></label>
+      <select id="period-unit" aria-label="Period unit"><option value="ratio">Ratio</option><option value="cents">Cents</option></select>
+      <button id="apply-reference" type="submit">Apply</button>
+      <label><input id="show-guides" type="checkbox" checked> Guides</label>
+      <label><input id="pitch-lock" type="checkbox"> Lock pitch</label>
+      <button id="retune" type="button" disabled>Retune selected</button>
+      <span id="guide-info" class="subtle" aria-live="polite"></span>
+    </form>
     <section class="editor" aria-label="Pitch and time editor">
       <svg id="canvas" viewBox="0 0 1000 440" preserveAspectRatio="none" role="application" tabindex="0" aria-label="Continuous pitch-time canvas">
         <defs><clipPath id="plot-clip"><rect x="82" y="28" width="902" height="390"/></clipPath></defs>

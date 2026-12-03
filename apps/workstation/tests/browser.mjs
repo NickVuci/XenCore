@@ -85,10 +85,11 @@ try{
     await page.mouse.move(a.x,a.y);await page.mouse.down();
     await page.mouse.move(b.x,b.y,{steps});await page.mouse.up();
   }
-  async function save(){
+  async function saveDocument(){
     const p=page.waitForEvent('download');await page.locator('#save').click();
     const d=await p;return JSON.parse(await readFile(await d.path(),'utf8'));
   }
+  async function save(){return (await saveDocument()).music;}
   async function load(project){
     await page.locator('#file').setInputFiles({name:'project.json',mimeType:'application/json',buffer:Buffer.from(JSON.stringify(project))});
     await page.locator('#status').filter({hasText:'Project loaded.'}).waitFor();
@@ -161,7 +162,103 @@ try{
   assert.equal(await page.locator('#play').textContent(),'Play');
   await page.locator('#play').click();await page.locator('#status').filter({hasText:'Playing.'}).waitFor();
   await page.locator('#play').click();await page.locator('#status').filter({hasText:'Paused.'}).waitFor();
+  // Reference settings are optional and never implicitly retune the composition.
+  await page.locator('#stop').click();
+  const original=await save();
+  async function apply(root,period,unit='ratio'){
+    await page.locator('#period-unit').selectOption(unit);
+    await page.locator('#root-hz').fill(String(root));
+    await page.locator('#period-value').fill(String(period));
+    await page.locator('#apply-reference').click();
+    await page.locator('#status').filter({hasText:'Reference updated'}).waitFor();
+  }
+  const rootGuide=page.locator('[data-period-index="0"]');
+  await apply(220,'3/2');
+  assert.equal(await rootGuide.count(),1);
+  for(const i of [0,1,2]){
+    const guide=page.locator('[data-period-index="'+i+'"]');
+    assert.equal(await guide.count(),1);
+    close(2**(Number(await guide.getAttribute('data-pitch'))/1200),220*1.5**i,1e-7);
+  }
+  assert.deepEqual(await save(),original);
+  await page.locator('#pitch-lock').check();
+  await page.locator('#show-guides').uncheck();
+  assert.equal(await page.locator('.period-guide').count(),0);
+  assert.deepEqual(await save(),original);
+  await page.locator('#show-guides').check();
+  await page.locator('[data-tool=note]').click();
+  async function guidePoint(index,t,delta=0){
+    const b=await box(),g=page.locator('[data-period-index="'+index+'"]');
+    const y=Number(await g.getAttribute('y1'))+delta;
+    return {x:b.x+(82+t*902)*b.width/1000,y:b.y+y*b.height/440};
+  }
+  await drag(await guidePoint(1,.5,9),await guidePoint(1,.65,9));
+  let locked=await save();close(2**(locked.events.at(-1).pitchCurve[0].pitch/1200),330,1e-7);
+  // Locked curves quantize knots, while leaving interpolation continuous.
+  await page.locator('[data-tool=curve]').click();
+  await drag(await guidePoint(0,.55,-8),await guidePoint(2,.8,7),12);
+  const lockedCurve=(await save()).events.at(-1);
+  for(const p of lockedCurve.pitchCurve){
+    const k=(p.pitch-1200*Math.log2(220))/(1200*Math.log2(1.5));
+    close(k,Math.round(k),1e-9);
+  }
+  // Changing settings leaves every event unchanged, including locked events.
+  const beforeChange=await save();
+  await apply(432,1200,'cents');assert.deepEqual(await save(),beforeChange);
+  // Explicit retune uses the current reference, not the one at drawing time.
+  await page.locator('#retune').click();
+  const retuned=await save();
+  assert.deepEqual(retuned.events.slice(0,-1),beforeChange.events.slice(0,-1));
+  for(const p of retuned.events.at(-1).pitchCurve){
+    const k=(p.pitch-1200*Math.log2(432))/1200;close(k,Math.round(k),1e-9);
+  }
+  // Unlocked drawing remains continuous with visible guides.
+  await page.locator('#pitch-lock').uncheck();
+  await page.locator('[data-tool=note]').click();
+  await drag(await guidePoint(0,.7,11),await guidePoint(0,.85,11));
+  let unrestricted=await save();
+  const k=(unrestricted.events.at(-1).pitchCurve[0].pitch-1200*Math.log2(432))/1200;
+  assert.ok(Math.abs(k-Math.round(k))>.01,'unlocked pitch is not quantized');
+  await page.locator('#pitch-lock').check();
+  // Locked horizontal move/selection must not retune a pre-existing off-grid note.
+  await page.locator('[data-tool=select]').click();
+  const b2=await box(),unlockedPoint=await guidePoint(0,.75,11);
+  await page.mouse.click(unlockedPoint.x,unlockedPoint.y);
+  assert.deepEqual(await save(),unrestricted);
+  await drag(unlockedPoint,{x:unlockedPoint.x+b2.width*902/1000*.025,y:unlockedPoint.y});
+  const horizontal=await save();
+  assert.equal(horizontal.events.at(-1).pitchCurve[0].pitch,unrestricted.events.at(-1).pitchCurve[0].pitch);
+  const m2={x:unlockedPoint.x+b2.width*902/1000*.025,y:unlockedPoint.y};
+  await drag(m2,{x:m2.x,y:m2.y-20});
+  const movedLocked=await save();
+  const movedK=(movedLocked.events.at(-1).pitchCurve[0].pitch-1200*Math.log2(432))/1200;
+  close(movedK,Math.round(movedK),1e-9);
+  // Dense display remains bounded and snap remains independent.
+  await apply(432,'.01','cents');
+  assert.match(await page.locator('#guide-info').textContent(),/Dense/);
+  assert.ok(await page.locator('.period-guide').count()<=1);
+  await apply(432,'3','ratio');
+  const envelope=await saveDocument();
+  assert.equal(envelope.format,'xen-workstation-v1');
+  assert.equal(envelope.reference.rootHz,432);assert.equal(envelope.reference.snapEnabled,true);
+  close(envelope.reference.periodCents,1200*Math.log2(3),1e-9);
+  await apply(220,1200,'cents');
+  await load(envelope);assert.deepEqual(await saveDocument(),envelope);
+  // Invalid settings and invalid envelope do not replace the committed reference.
+  await page.locator('#period-value').fill('0');
+  await page.locator('#apply-reference').click();
+  await page.locator('#status[data-error=true]').waitFor();
+  assert.deepEqual(await saveDocument(),envelope);
+  await page.locator('#file').setInputFiles({name:'bad-ref.json',mimeType:'application/json',
+    buffer:Buffer.from(JSON.stringify({...envelope,reference:{...envelope.reference,rootHz:0}}))});
+  await page.locator('#status[data-error=true]').waitFor();
+  assert.deepEqual(await saveDocument(),envelope);
+  await load(original);
+  const legacy=await saveDocument();
+  assert.deepEqual(legacy.music,original);
+  assert.deepEqual(legacy.reference,{rootHz:220,periodCents:1200,showGuides:true,snapEnabled:false});
   assert.deepEqual(errors,[]);
+  console.log('PASS: arbitrary period guides, locking, free drawing, non-destructive reference changes, locked movement, retune, dense guides and versioned reference persistence.');
   // Touch-only browser: actual touch events, no mouse emulation.
   const touch=await browser.newPage({viewport:{width:390,height:844},isMobile:true,hasTouch:true,deviceScaleFactor:2,acceptDownloads:true});
   const touchErrors=[];touch.on('pageerror',e=>touchErrors.push(e.message));
@@ -191,6 +288,16 @@ try{
   await touch.locator('#play').tap();
   await touch.locator('#status').filter({hasText:'Playing.'}).waitFor();
   await touch.locator('#stop').tap();
+  await touch.locator('#pitch-lock').check();
+  await touch.locator('[data-tool=note]').tap();
+  await touch.locator('#canvas').scrollIntoViewIfNeeded();
+  const tb2=await touch.locator('#canvas').boundingBox();
+  const guideY=Number(await touch.locator('[data-period-index="0"]').getAttribute('y1'));
+  const touchPoint=t=>({x:tb2.x+(82+t*902)*tb2.width/1000,y:tb2.y+(guideY-8)*tb2.height/440});
+  await stroke([touchPoint(.5),touchPoint(.6),touchPoint(.7)]);
+  const download=touch.waitForEvent('download');await touch.locator('#save').tap();
+  const td=await download,touchFile=JSON.parse(await readFile(await td.path(),'utf8'));
+  close(2**(touchFile.music.events.at(-1).pitchCurve[0].pitch/1200),220,1e-7);
   assert.deepEqual(touchErrors,[]);
   console.log('PASS: browser drawing, polyphony, curve audition, move, resize, delete, pan/zoom, save/load, invalid import, playback, seek, pause/stop, touch drawing/selection and cancellation.');
 }finally{

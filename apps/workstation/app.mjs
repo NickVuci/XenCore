@@ -1,7 +1,11 @@
 import {hzToPitch,pitchToHz} from '../../public/xen-tune-core.browser.js';
 import {createXenAudioEngine} from '../../packages/xen-audio/index.mjs';
 import {createProject,createNote,createEvent,addEvent,moveEvent,resizeEvent,removeEvent,
-  serializeProject,deserializeProject,projectDuration,toAudioEvents,MAX_POINTS} from '../../packages/xen-music/index.mjs';
+  projectDuration,toAudioEvents,MAX_POINTS} from '../../packages/xen-music/index.mjs';
+
+import {DEFAULT_REFERENCE,validateReference,parsePeriod,displayPeriod,snapPitch,visibleGuides,retuneEvent}
+  from './reference.mjs';
+import {serializeWorkstation,deserializeWorkstation} from './project-file.mjs';
 
 const $=id=>document.getElementById(id);
 const svg=$('canvas'),grid=$('grid'),events=$('events'),cursor=$('cursor');
@@ -9,6 +13,7 @@ const plot={left:82,top:28,right:984,bottom:418,width:902,height:390};
 const minPitch=hzToPitch(15),maxPitch=hzToPitch(16000);
 const MIN_DURATION=.025;
 let project=createProject(), selected=null, tool='note', gesture=null;
+let reference={...DEFAULT_REFERENCE};
 let view={start:0,span:8,low:hzToPitch(110),range:3600};
 let position=0,playing=false,starting=false,playRevision=0,anchor=0,from=0,end=0,frame=0;
 let loadingRevision=0;
@@ -36,6 +41,20 @@ function timeStep(span){
   const raw=span/8,b=10**Math.floor(Math.log10(raw)),n=raw/b;
   return b*(n<=1?1:n<=2?2:n<=5?5:10);
 }
+function syncReference(){
+  $('root-hz').value=String(reference.rootHz);
+  // Display cents if the ratio cannot be expressed as a finite number.
+  let unit=$('period-unit').value;
+  try{displayPeriod(reference.periodCents,unit);}catch{unit='cents';$('period-unit').value=unit;}
+  $('period-value').value=displayPeriod(reference.periodCents,unit);
+  $('show-guides').checked=reference.showGuides;
+  $('pitch-lock').checked=reference.snapEnabled;
+}
+function changeReference(next){
+  const validated=validateReference(next);
+  abortGesture();reference=validated;syncReference();drawGrid();drawEvents();
+  status('Reference updated; existing pitches unchanged.');
+}
 function drawGrid(){
   grid.replaceChildren();
   const step=timeStep(view.span),first=Math.ceil(view.start/step);
@@ -44,12 +63,24 @@ function drawGrid(){
     grid.append(node('line',{x1:x(t),x2:x(t),y1:plot.top,y2:plot.bottom,class:'grid-line'}),
       node('text',{x:x(t),y:18,'text-anchor':'middle',class:'tick-label'},fmt(t)+' s'));
   }
-  // Numeric Hz reference labels, not a scale, period or snapping grid.
+  // Numeric Hz axis labels are independent of optional guides.
   for(let i=0;i<=6;i++){
     const p=view.low+view.range*i/6,py=y(p);
     grid.append(node('line',{x1:plot.left,x2:plot.right,y1:py,y2:py,class:'grid-line'}),
       node('text',{x:plot.left-7,y:py+4,'text-anchor':'end',class:'tick-label'},fmt(hz(p))));
   }
+  const {guides,dense}=visibleGuides(reference,view.low,view.low+view.range);
+  for(const g of guides){
+    const py=y(g.pitch),isRoot=g.index===0;
+    grid.append(node('line',{x1:plot.left,x2:plot.right,y1:py,y2:py,
+      class:'period-guide'+(isRoot?' root-guide':''),'data-period-index':g.index,'data-pitch':g.pitch}));
+    // Label only when spacing permits. All guides remain present for hit-free reference.
+    if(isRoot||reference.periodCents/view.range*svg.getBoundingClientRect().height*390/440>=18)
+      grid.append(node('text',{x:plot.right-5,y:clamp(py-4,plot.top+12,plot.bottom-4),
+        'text-anchor':'end',class:'guide-label'},(isRoot?'Root':'P '+g.index)+' · '+fmt(hz(g.pitch))+' Hz'));
+  }
+  $('guide-info').textContent=dense?'Dense period guides hidden; locking still uses all repetitions.':
+    reference.snapEnabled?'Pitch lock on · curve points snap; interpolation remains continuous.':'';
   grid.append(node('path',{d:'M82 28V418H984',fill:'none',class:'axis'}),
     node('text',{x:8,y:18,class:'tick-label'},'Hz'));
   $('view').textContent=fmt(view.start)+'–'+fmt(view.start+view.span)+' s · '+fmt(hz(view.low))+'–'+fmt(hz(view.low+view.range))+' Hz';
@@ -83,6 +114,7 @@ function drawEvents(){
   }
   if(gesture?.draft)events.append(node('path',{d:eventPath(gesture.draft),class:'event draft'}));
   $('delete').disabled=!selected;
+  $('retune').disabled=!selected;
   $('selection').textContent=selected?'Selected: '+(display.events.findIndex(e=>e.id===selected)+1):'No selection';
 }
 function drawCursor(){
@@ -171,8 +203,9 @@ function createDraft(g){
 }
 function updateGesture(e){
   const g=gesture;if(!g||e.pointerId!==g.pointer)return;
-  const p=point(e),t=timeAt(p.x),pitch=pitchAtY(p.y);
+  const p=point(e),t=timeAt(p.x),rawPitch=pitchAtY(p.y);
   try{
+    const pitch=g.tool==='curve'&&reference.snapEnabled?snapPitch(rawPitch,reference):rawPitch;
     if(g.tool==='note'){g.lastTime=t;g.draft=createDraft(g);}
     else if(g.tool==='curve'){
       const offset=t-g.startTime,last=g.points.at(-1);
@@ -182,7 +215,15 @@ function updateGesture(e){
       g.draft=createDraft(g);
     }else if(g.tool==='move'){
       const low=Math.min(...g.original.pitchCurve.map(p=>p.pitch)),high=Math.max(...g.original.pitchCurve.map(p=>p.pitch));
-      const deltaCents=clamp(pitch-g.startPitch,minPitch-low,maxPitch-high);
+      let deltaCents=clamp(rawPitch-g.startPitch,minPitch-low,maxPitch-high);
+      // A horizontal move or a selection click must not retune the event.
+      const verticalPixels=Math.abs(e.clientY-g.clientY);
+      if(reference.snapEnabled&&verticalPixels>=2){
+        const anchor=g.original.pitchCurve[0].pitch;
+        const snapped=snapPitch(anchor+deltaCents,reference,anchor+minPitch-low,anchor+maxPitch-high);
+        if(snapped===null)throw new RangeError('No guide can accommodate this contour.');
+        deltaCents=snapped-anchor;
+      }else if(reference.snapEnabled)deltaCents=0;
       g.previewProject=moveEvent(project,g.id,{deltaSeconds:Math.max(-g.original.start,t-g.startTime),deltaCents});
       retune(g,g.original.pitchCurve[0].pitch+deltaCents);
     }else if(g.tool==='resize'){
@@ -205,14 +246,16 @@ svg.addEventListener('pointerdown',e=>{
     selected=hit??null;
     if(!hit){drawEvents();return;}
     const original=project.events.find(v=>v.id===hit);
-    gesture={pointer:e.pointerId,tool:resize?'resize':'move',id:hit,original,startTime:t,startPitch:pitch};
+    gesture={pointer:e.pointerId,tool:resize?'resize':'move',id:hit,original,startTime:t,startPitch:pitch,clientY:e.clientY};
     if(!resize)beginAudition(gesture,original.pitchCurve[0].pitch);
   }else{
     selected=null;
-    gesture={pointer:e.pointerId,tool,id:freshId(),startTime:t,lastTime:t,startPitch:pitch,
-      points:[{offsetSeconds:0,pitch}]};
+    const drawn=reference.snapEnabled?snapPitch(pitch,reference):pitch;
+    if(drawn===null){status('No audible pitch guide is available.',true);drawEvents();return;}
+    gesture={pointer:e.pointerId,tool,id:freshId(),startTime:t,lastTime:t,startPitch:drawn,
+      points:[{offsetSeconds:0,pitch:drawn}]};
     gesture.draft=createDraft(gesture);
-    beginAudition(gesture,pitch);
+    beginAudition(gesture,drawn);
   }
   svg.setPointerCapture(e.pointerId);drawEvents();
 });
@@ -250,7 +293,7 @@ $('stop').addEventListener('click',()=>{abortGesture();stopPlayback(true);audio.
 $('seek').addEventListener('input',()=>seek(Number($('seek').value)));
 $('audition').addEventListener('change',()=>{if(!$('audition').checked){gesture?.voice?.release();if(gesture)gesture.voice=null;audio.cancelGroup('draw');}});
 document.addEventListener('keydown',e=>{
-  if(e.target.matches('input,button,textarea'))return;
+  if(e.target.matches('input,button,textarea,select'))return;
   if(e.key==='Delete'||e.key==='Backspace'){e.preventDefault();deleteSelected();}
   if(e.key==='Escape'){abortGesture();selected=null;drawEvents();}
 });
@@ -283,9 +326,25 @@ function fitView(){
   setView({start:0,span:Math.max(8,projectDuration(project)*1.1),low,range:Math.max(600,high-low)});
 }
 $('fit').addEventListener('click',fitView);
+$('reference-form').addEventListener('submit',e=>{
+  e.preventDefault();
+  try{
+    const rootHz=Number($('root-hz').value),periodCents=parsePeriod($('period-value').value,$('period-unit').value);
+    changeReference({...reference,rootHz,periodCents});
+  }catch(err){status('Reference: '+err.message,true);}
+});
+$('period-unit').addEventListener('change',()=>syncReference());
+$('show-guides').addEventListener('change',()=>changeReference({...reference,showGuides:$('show-guides').checked}));
+$('pitch-lock').addEventListener('change',()=>changeReference({...reference,snapEnabled:$('pitch-lock').checked}));
+$('retune').addEventListener('click',()=>{
+  if(!selected)return;
+  abortGesture();stopPlayback();
+  try{project=retuneEvent(project,selected,reference);render();status('Selected event retuned to period guides.');}
+  catch(err){status('Retune: '+err.message,true);}
+});
 $('save').addEventListener('click',()=>{
   abortGesture();
-  const blob=new Blob([serializeProject(project)],{type:'application/json'});
+  const blob=new Blob([serializeWorkstation(project,reference)],{type:'application/json'});
   const url=URL.createObjectURL(blob),a=document.createElement('a');
   a.href=url;a.download='xen-workstation.json';a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);status('Project saved.');
 });
@@ -295,15 +354,15 @@ $('file').addEventListener('change',async()=>{
   if(!file)return;
   const request=++loadingRevision;
   try{
-    const next=deserializeProject(await file.text());
+    const next=deserializeWorkstation(await file.text());
     if(request!==loadingRevision)return;
     // Validate against the workstation's audible view before replacing current work.
-    toAudioEvents(next);
-    abortGesture();stopPlayback(true);audio.stopAll();project=next;selected=null;fitView();
+    toAudioEvents(next.music);
+    abortGesture();stopPlayback(true);audio.stopAll();project=next.music;reference=next.reference;selected=null;syncReference();fitView();
     status('Project loaded.');
   }catch(e){if(request===loadingRevision)status('Load: '+e.message,true);}
 });
 window.addEventListener('blur',abortGesture);
 window.addEventListener('pagehide',()=>{abortGesture();audio.stopAll();});
-new ResizeObserver(drawEvents).observe(svg);
-render();
+new ResizeObserver(()=>{drawGrid();drawEvents();}).observe(svg);
+syncReference();render();

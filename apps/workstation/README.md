@@ -1,4 +1,4 @@
-# Xen Workstation — B.01.5
+# Xen Workstation — B.01.6
 
 Minimal browser editor using the existing Xen Math, Xen Music and Xen Audio
 packages. No build step or new runtime dependencies.
@@ -46,9 +46,29 @@ whole repository and uses JavaScript MIME types for .js and .mjs files.
 - **Navigation:** time and pitch arrows pan; +/- zoom independently. Fit view
   shows the composition. Wheel scrolls pitch, Shift-wheel scrolls time,
   Ctrl/Meta-wheel zooms time. Touch uses the same pointer handlers and toolbar.
-- **Save / Load:** download or open the existing xen-music-v1 JSON format.
-  Invalid imports leave current project intact. This is explicit file persistence,
-  not automatic browser storage. The view is not part of the project schema.
+- **Pitch reference:** enter root in Hz (15–16000), period as ratio (e.g. 3/2,
+  3, 1.5) or positive cents, then Apply. Changing the unit redisplays the
+  committed period. Guide visibility and pitch locking are independent.
+  The root is a solid line; other repetitions are dashed. Very dense grids
+  (more than 128 potential guides in the viewport) show the root alone if
+  visible, with a warning; locking still uses every repetition.
+- **Lock pitch:** newly drawn notes and curve points snap to the nearest
+  audible root repetition in logarithmic pitch. Curve segments interpolate
+  continuously between snapped points, not in discrete steps. Vertical drags
+  of selected events snap the first pitch point and transpose the entire
+  contour, preserving interval shape; horizontal drags, selection clicks,
+  and resizing do not retune. If no guide fits the whole contour, the edit
+  is rejected. Turning locking on/off or applying a different reference
+  never changes existing event pitches.
+- **Retune selected:** explicitly snap every stored pitch point of the selected
+  event to the current reference; timing, amplitude and other events are
+  unchanged. This may change a curve's shape. Works whether locking is on or off.
+- **Save / Load:** the xen-workstation-v1 JSON envelope stores the original
+  xen-music-v1 project under music and rootHz, periodCents, showGuides and
+  snapEnabled under reference. Old music-only files load with default reference
+  settings (220 Hz, 1200 cents, guides on, lock off). Invalid imports leave the
+  current project and reference intact. View and period display unit are not
+  saved. This is explicit file persistence, not automatic browser storage.
 
 ## Architecture
 
@@ -57,7 +77,8 @@ seconds. The existing math library handles pitch conversions, Xen Music handles
 event edits and serialization, and its adapter supplies Xen Audio's scheduled
 voices. The app owns only view, gestures, selection and a minimal audio-clock
 transport. It schedules one remaining project pass; no looping or lookahead.
-There is no MIDI, scale, root, period, snap or rhythmic quantization.
+Root/period references use Xen Math period functions and remain separate from
+musical event data. No MIDI, scale templates or rhythmic quantization.
 
 The view follows the donor's audible range 15–16000 Hz; imported projects outside
 that range are rejected explicitly for this editor (the mathematical data model
@@ -84,4 +105,11 @@ PLAYWRIGHT_MODULE=/absolute/path/to/playwright/index.mjs node apps/workstation/t
 ```
 
 No deployment or integration with other applications is part of B.01.5.
-Root and period guides/locking belong to B.01.6.
+Root/period settings and locking are included in B.01.6; scale templates and
+other theoretical features remain outside this milestone.
+
+The reference and file-format unit tests run with
+`node --test apps/workstation/tests/reference.test.mjs`. The browser suite also
+checks ratio/cents input, visible guides, locked/unlocked drawing, non-destructive
+settings changes, locked movement, explicit retuning, dense guides and legacy/
+new project round trips.

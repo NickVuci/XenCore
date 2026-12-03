@@ -24,6 +24,7 @@ jobs:
           node-version: '22'
       - run: npm --prefix packages/xen-music test
       - run: npm --prefix packages/xen-audio test
+      - run: node --test apps/workstation/tests/reference.test.mjs
       - name: Install browser test tooling
         run: |
           npm install --prefix "$RUNNER_TEMP/xen-workstation-browser" --no-package-lock playwright@1.51.1
