@@ -140,7 +140,12 @@ function drawCursor(){
 }
 function render(){drawGrid();drawEvents();drawCursor();}
 function currentPosition(){
-  return playing?clamp(from+Math.max(0,(audio.currentTime()??anchor)-anchor),from,end):position;
+  if(!playing)return position;
+  const audible=audio.audibleTime();
+  if(audible===null)return position;
+  // Hold at the start until scheduled samples reach the output. Do not jump
+  // backwards on timestamp jitter or a change of output-latency estimate.
+  return Math.max(position,clamp(from+Math.max(0,audible-anchor),from,end));
 }
 function stopPlayback(reset=false){
   position=reset?0:currentPosition();

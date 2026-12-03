@@ -22,6 +22,30 @@ export const outputCurve = Float32Array.from({length: 32769}, (_, i) => {
   return a <= 0.6 ? x : Math.sign(x) * (0.6 + 0.35 * Math.tanh((a - 0.6) / 0.35));
 });
 
+/**
+ * Estimate the audio-context position reaching the output device now.
+ * Never use this to schedule sound: scheduling still uses currentTime.
+ * Null means the context is not running (the UI should hold position).
+ */
+export function audibleContextTime(context, performanceMs) {
+  if (!context || context.state !== 'running' ||
+      !Number.isFinite(context.currentTime) || context.currentTime < 0) return null;
+  const processing = context.currentTime;
+  let timestamp;
+  try { timestamp = context.getOutputTimestamp?.(); } catch { /* fallback below */ }
+  if (timestamp && Number.isFinite(timestamp.contextTime) &&
+      timestamp.contextTime >= 0 && timestamp.contextTime <= processing &&
+      Number.isFinite(timestamp.performanceTime) && timestamp.performanceTime > 0 &&
+      Number.isFinite(performanceMs)) {
+    const estimate = timestamp.contextTime + (performanceMs - timestamp.performanceTime) / 1000;
+    if (Number.isFinite(estimate))
+      return Math.max(0, Math.min(processing, estimate));
+  }
+  // Base latency covers graph-to-host buffering; output latency covers host-to-device.
+  const latency = value => Number.isFinite(value) && value >= 0 ? value : 0;
+  return Math.max(0, processing - latency(context.baseLatency) - latency(context.outputLatency));
+}
+
 export function createAudioEngine({
   getSettings = () => ({tonic: 220, wave: 'triangle'}),
   createContext = () =>
@@ -435,6 +459,7 @@ export function createAudioEngine({
     stop,
     stopAll: stop,
     currentTime: () => context?.currentTime ?? null,
+    audibleTime: () => audibleContextTime(context, globalThis.performance?.now?.() ?? NaN),
     startVoiceHz,
     scheduleFrequencyVoices,
     groupRevision: groupId => groupState(checkGroup(groupId)).revision,

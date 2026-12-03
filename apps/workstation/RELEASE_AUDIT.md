@@ -37,3 +37,15 @@ because it appears here. The portable artifact is uploaded only after verificati
 - Explicit JSON saves; no autosave or recovery history.
 - Release artifact is private/repository-access dependent; no public site or
   default branch merge is performed by this milestone.
+
+## Playback synchronization correction
+
+The original playhead used AudioContext.currentTime, the processing clock, which
+can lead audible output. The playhead now uses Xen Audio's audibleTime() estimate:
+getOutputTimestamp mapped to performance.now(), or currentTime minus reported
+baseLatency and outputLatency when timestamps are unavailable. Scheduling still
+uses the processing clock, including the existing 50 ms lead. No arbitrary fixed
+offset is added. The playhead holds during suspension and does not regress on jitter.
+The unit tests and Chromium synthetic 250 ms lag regression verify timing logic,
+not physical speaker/headphone latency. Physical output and display timing remain
+unmeasured, especially wireless hardware.

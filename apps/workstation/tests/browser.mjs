@@ -59,6 +59,13 @@ try{
     window.__trace=trace;
     let counter=0;
     class TracedContext extends Native{
+      constructor(...args){super(...args);window.__testAudio=this;}
+      getOutputTimestamp(){
+        if(window.__testOutputDelay!==undefined){
+          return {contextTime:Math.max(0,this.currentTime-window.__testOutputDelay),performanceTime:performance.now()};
+        }
+        return super.getOutputTimestamp();
+      }
       createOscillator(){
         const o=super.createOscillator(),id=++counter;
         for(const method of ['start','stop']){
@@ -153,6 +160,30 @@ try{
   await page.locator('#play').click();await page.locator('#status').filter({hasText:'Playing.'}).waitFor();
   await page.waitForFunction(()=>__trace.filter(x=>x.method==='start').length>=2);
   assert.ok(await page.evaluate(()=>__trace.some(x=>x.method==='exponentialRampToValueAtTime'&&Math.abs(x.args[0]-880)<.001)));
+  // Inject a known 250 ms output-clock lag without modifying oscillator scheduling.
+  // Compare the actual DOM position against the synthetic audible clock.
+  await page.locator('#stop').click();
+  await page.evaluate(()=>{__trace.length=0;window.__testOutputDelay=.25;});
+  await page.locator('#play').click();
+  await page.locator('#status').filter({hasText:'Playing.'}).waitFor();
+  await page.waitForFunction(()=>{
+    const start=__trace.find(x=>x.method==='start');
+    return start&&__testAudio.currentTime-start.args[0]>.65;
+  });
+  const alignment=await page.evaluate(()=>{
+    const anchor=__trace.find(x=>x.method==='start').args[0];
+    return {shown:Number.parseFloat(document.querySelector('#position').textContent),
+      expected:__testAudio.currentTime-anchor-.25,
+      processing:__testAudio.currentTime-anchor};
+  });
+  close(alignment.shown,alignment.expected,.075);
+  assert.ok(alignment.processing-alignment.shown>.15,'playhead must not use processing clock');
+  console.log('PASS playhead follows synthetic output-clock lag: '+JSON.stringify(alignment));
+  await page.locator('#stop').click();
+  await page.evaluate(()=>{delete window.__testOutputDelay;__trace.length=0;});
+  await page.locator('#play').click();
+  await page.locator('#status').filter({hasText:'Playing.'}).waitFor();
+  await page.waitForFunction(()=>__trace.filter(x=>x.method==='start').length>=2);
   // Moving the ruler while playing cancels old events and schedules the remaining project.
   const r=await box();await page.mouse.click(r.x+(82+902*1.6/8)*r.width/1000,r.y+12*r.height/440);
   await page.waitForFunction(()=>__trace.filter(x=>x.method==='start').length>=4);
