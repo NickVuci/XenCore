@@ -443,6 +443,7 @@ try{
   await page.locator('#stop').click();await page.locator('#follow-playhead').uncheck();
   assert.deepEqual(errors,[]);
   console.log('PASS precision inspector, overlap cycling, left resize, retained SVG nodes, pan, anchored zoom, master volume and follow.');
+  {
   // B.01.9a group selection: partial segments, reverse drag and atomic history.
   const groupFixture={format:'xen-music-v1',events:[
     {id:'a',start:1,duration:1,amplitude:.14,pitchCurve:[{offsetSeconds:0,pitch:1200*Math.log2(330)}]},
@@ -464,6 +465,14 @@ try{
     const r=await box();return {x:r.x+(x1+x2)/2*r.width/1000,y:r.y+(y1+y2)/2*r.height/440};
   };
   const aMid=await centerOf('a'),cMid=await centerOf('c');
+  await page.mouse.move((await pt(.60,.10)).x,(await pt(.60,.10)).y);await page.mouse.down();
+  const cancelPoint=await pt(.90,.90);await page.mouse.move(cancelPoint.x,cancelPoint.y,{steps:5});
+  await page.keyboard.press('Escape');await page.mouse.up();
+  assert.deepEqual(await selectedIds(),['a','b']);assert.equal(await page.locator('.marquee').count(),0);
+  await page.keyboard.down('Shift');await drag(await pt(.60,.10),await pt(.90,.90));await page.keyboard.up('Shift');
+  assert.deepEqual(await selectedIds(),['a','b','c']);
+  await page.keyboard.down('Shift');await page.mouse.click(cMid.x,cMid.y);await page.keyboard.up('Shift');
+  assert.deepEqual(await selectedIds(),['a','b']);
   await page.keyboard.down('Shift');await page.mouse.click(cMid.x,cMid.y);await page.keyboard.up('Shift');
   assert.deepEqual(await selectedIds(),['a','b','c']);
   await page.keyboard.down('Shift');await page.mouse.click(cMid.x,cMid.y);await page.keyboard.up('Shift');
@@ -476,21 +485,21 @@ try{
   await drag(aMid,{x:aMid.x+40,y:aMid.y-20});
   assert.match(await page.locator('#undo').getAttribute('aria-label'),/Move 2 events/);
   assert.equal(await page.locator('#edit-action').textContent(),'Move 2 events');
-  const moved=await save();
-  const dt=moved.events[0].start-groupFixture.events[0].start,dp=moved.events[0].pitchCurve[0].pitch-groupFixture.events[0].pitchCurve[0].pitch;
-  assert.ok(dt>0&&dp>0);close(moved.events[1].start-groupFixture.events[1].start,dt,1e-8);
-  close(moved.events[1].pitchCurve[1].pitch-groupFixture.events[1].pitchCurve[1].pitch,dp,1e-8);
-  assert.deepEqual(moved.events[2],groupFixture.events[2]);
+  const groupMoved=await save();
+  const dt=groupMoved.events[0].start-groupFixture.events[0].start,dp=groupMoved.events[0].pitchCurve[0].pitch-groupFixture.events[0].pitchCurve[0].pitch;
+  assert.ok(dt>0&&dp>0);close(groupMoved.events[1].start-groupFixture.events[1].start,dt,1e-8);
+  close(groupMoved.events[1].pitchCurve[1].pitch-groupFixture.events[1].pitchCurve[1].pitch,dp,1e-8);
+  assert.deepEqual(groupMoved.events[2],groupFixture.events[2]);
   await page.locator('#undo').click();assert.deepEqual(await save(),groupFixture);
   assert.match(await page.locator('#redo').getAttribute('aria-label'),/Move 2 events/);
-  await page.locator('#redo').click();assert.deepEqual(await save(),moved);
+  await page.locator('#redo').click();assert.deepEqual(await save(),groupMoved);
   // Button focus must not consume Delete, Space or Home as another button click.
   await page.locator('#undo').focus();await page.keyboard.press('Delete');
   assert.equal(await paths.count(),1);assert.equal(await page.locator('#edit-action').textContent(),'Delete 2 events');
-  await page.locator('#undo').click();assert.deepEqual(await save(),moved);
+  await page.locator('#undo').click();assert.deepEqual(await save(),groupMoved);
   await page.locator('#select-all').click();assert.deepEqual(await selectedIds(),['a','b','c']);
   await page.locator('#delete').click();assert.equal(await paths.count(),0);
-  await page.locator('#undo').click();assert.deepEqual(await save(),moved);
+  await page.locator('#undo').click();assert.deepEqual(await save(),groupMoved);
   await page.locator('#save').focus();await page.keyboard.press('Control+a');
   assert.deepEqual(await selectedIds(),['a','b','c']);
   await page.keyboard.press('Escape');assert.deepEqual(await selectedIds(),[]);
@@ -501,6 +510,7 @@ try{
   await page.locator('#root-hz').focus();await page.keyboard.press('Control+a');
   assert.deepEqual(await selectedIds(),[]);assert.deepEqual(errors,[]);
   console.log('PASS marquee, additive selection, select all, atomic group move/delete, gesture cancellation, transaction labels and keyboard focus.');
+  }
   // Touch-only browser: actual touch events, no mouse emulation.
   const touch=await browser.newPage({viewport:{width:390,height:844},isMobile:true,hasTouch:true,deviceScaleFactor:2,acceptDownloads:true});
   const touchErrors=[];touch.on('pageerror',e=>touchErrors.push(e.message));
@@ -551,9 +561,11 @@ try{
   await stroke([mp(.95,.98),mp(.03,.03)]);
   assert.equal(await touch.locator('.event.selected').count(),2);
   await touch.locator('#add-selection').check();
+  await touch.locator('#canvas').scrollIntoViewIfNeeded();
+  const addBox=await touch.locator('#canvas').boundingBox();
   const path=await touch.locator('.event.selected').first().getAttribute('d');
   const [mx,my,nx,ny]=path.match(/-?\d+(?:\.\d+)?(?:e[+-]?\d+)?/gi).map(Number);
-  await touch.touchscreen.tap(mb.x+(mx+nx)/2*mb.width/1000,mb.y+(my+ny)/2*mb.height/440);
+  await touch.touchscreen.tap(addBox.x+(mx+nx)/2*addBox.width/1000,addBox.y+(my+ny)/2*addBox.height/440);
   assert.equal(await touch.locator('.event.selected').count(),1);
   await touch.locator('#add-selection').uncheck();
   console.log('PASS touch select all, group delete/undo, marquee and additive selection.');

@@ -208,7 +208,7 @@ function drawEvents(){
   for(const [id,entry] of rendered)if(!visible.has(id)){entry.group.remove();rendered.delete(id);}
   handles.replaceChildren();draftLayer.replaceChildren();
   if(tool==='select'&&selected){
-    const e=preview?.id===selected?preview:findEvent(project,selected);
+    const e=previews?.get(selected)??(preview?.id===selected?preview:findEvent(project,selected));
     if(e&&isVisible(e)){
       const rect=svg.getBoundingClientRect(),w=14*1000/rect.width,h=22*440/rect.height;
       const left=x(e.start),right=x(e.start+e.duration);
