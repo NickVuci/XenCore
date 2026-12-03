@@ -1,0 +1,106 @@
+# Xen Music — B.01.4
+
+A pure versioned musical event model and audio-event adapter for the freeform
+workstation. Reuses B.01.2 continuous-pitch mathematics from the checked-in
+browser ES module and B.01.3's direct-frequency audio contract. No new runtime
+dependencies or copied pitch formulas. Browser and Node ES modules can import
+these files from the repository; packaging for independent publication is deferred.
+
+## Canonical schema
+
+```ts
+type PitchPoint = { offsetSeconds: number; pitch: number };
+type MusicalEvent = {
+  id: string;
+  start: number;
+  duration: number;
+  amplitude: number;
+  pitchCurve: PitchPoint[];
+};
+type MusicalProject = { format: 'xen-music-v1'; events: MusicalEvent[] };
+```
+
+Start and duration are continuous seconds; offsets are relative to event start.
+Pitch is absolute cents above 1 Hz, **not relative to a musical root**. A one-point
+curve is a held note; multiple points interpolate linearly in cents, and the last
+pitch holds until the event ends. Every event is one independent voice; overlapping
+events and identical pitches are legal. Amplitude is a linear gain in [0,1],
+not MIDI velocity or perceived loudness. Default note gain is .14.
+
+The format contains no scale, MIDI, tempo, beats, period, tonic, track or canvas
+state. Reference/constraint settings will be introduced separately in B.01.6.
+The model does not quantize or round data. All pitches must convert to positive
+finite numerical Hz; the audio adapter additionally enforces the donor audio
+frequency range (15–16000 Hz). Actual device Nyquist validation belongs to Xen Audio.
+
+## API
+
+Import from `packages/xen-music/index.mjs` (or `model.mjs` for model-only use).
+
+| Function | Behavior |
+| --- | --- |
+| createNote({id,start,duration,pitch,amplitude?}) | Constant pitch event |
+| createEvent(event) | Validates and detaches arbitrary pitch curve |
+| createProject(events?) / validateProject(project) | Validated detached project |
+| pitchAt(event, offsetSeconds) | Interpolate a pitch inside an event |
+| slicePitchCurve(event, offsetSeconds) | Remaining curve, rebased to zero |
+| addEvent(project,event) | Insert a unique event |
+| replaceEvent(project,id,replacement) | Replace curve/other properties, preserve id |
+| removeEvent(project,id) | Delete event |
+| moveEvent(project,id,{deltaSeconds?,deltaCents?}) | Shift time and pitch |
+| resizeEvent(project,id,duration) | Stretch/compress entire contour in time |
+| setAmplitude(project,id,amplitude) | Change gain |
+| projectDuration(project) | Latest event end, zero for empty project |
+| serializeProject(project) / deserializeProject(json) | Validated versioned JSON |
+| toAudioEvents(project,{audioStartSeconds?,fromSeconds?}) | Convert remaining project pass into audio-clock events |
+
+All edit functions return a detached project without mutating the input. Unknown
+ids, duplicate ids, negative starts, nonpositive durations, invalid values and
+non-increasing offsets are errors, not silent corrections. IDs are supplied by
+the caller. Event order is retained in JSON; audio output sorts by onset then id.
+Unknown schema versions and extra fields are rejected instead of silently losing
+data. Per-project event and per-event point limits are each 16384.
+Resize means stretch, not crop. Direct curve edits use replaceEvent.
+Serialization uses ordinary JSON floating-point round trips, not fixed-decimal formatting.
+
+## Audio integration
+
+```js
+import {hzToPitch} from '../../public/xen-tune-core.browser.js';
+import {createXenAudioEngine} from '../xen-audio/index.mjs';
+import {createNote,createEvent,createProject,toAudioEvents,serializeProject} from './index.mjs';
+
+const project = createProject([
+  createNote({id:'n1',start:.1,duration:1,pitch:hzToPitch(317.25)}),
+  createEvent({id:'glide',start:.25,duration:2,amplitude:.12,pitchCurve:[
+    {offsetSeconds:0,pitch:hzToPitch(220)},
+    {offsetSeconds:2,pitch:hzToPitch(880)}
+  ]})
+]);
+const json = serializeProject(project);
+const audio = createXenAudioEngine();
+// Invoke from a user gesture.
+await audio.prepare();
+const events = toAudioEvents(project,{audioStartSeconds:audio.currentTime()+.05});
+audio.scheduleFrequencyVoices(events,{groupId:'transport'});
+```
+
+The adapter is pure; it does not start audio or own transport state. The optional
+fromSeconds maps a project position onto audioStartSeconds (both default to zero).
+Expired notes are omitted; active curves are clipped at the interpolated pitch.
+The same Hz path is scheduled by Xen Audio. If floating-point clock precision
+collapses an event or curve point, conversion throws. Unplayable pitches throw
+rather than being silently clamped (exact bound representations are normalized).
+Audio release tails remain an audio-engine concern.
+
+## Verification
+
+`npm --prefix packages/xen-music test` uses Node's test runner for model and actual
+audio API integration tests. From repository root, run npm ci and npm run build:web
+to regenerate the mathematical bundle; CI tests both the checked-in and rebuilt
+bundle. The integration workflow also bundles the real packages and renders them
+in Chromium OfflineAudioContext at 48 kHz. It checks serialized-project playback,
+seeked glides, overlapping fixed tones and silence after release.
+
+Not included: UI, drawing tools, selection/undo history, transport loop/lookahead,
+scale snapping, tuning metadata, waveform effects, MIDI, or consumer migration.
