@@ -8,6 +8,6 @@
     "./model": "./model.mjs"
   },
   "scripts": {
-    "test": "node --test tests/model.test.mjs tests/audio-events.test.mjs tests/history.test.mjs"
+    "test": "node --test tests/model.test.mjs tests/audio-events.test.mjs tests/history.test.mjs tests/group.test.mjs"
   }
 }

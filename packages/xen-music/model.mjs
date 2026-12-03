@@ -155,6 +155,37 @@ export function removeEvent(project,id) {
   const p=validateProject(project),i=locate(p,id),events=p.events.slice();
   events.splice(i,1);return canonicalProject(events);
 }
+/** Replace a group atomically; validate each replacement once and scan the project once. */
+export function replaceEvents(project,replacements) {
+  const p=validateProject(project);
+  if(!Array.isArray(replacements))throw new TypeError('Expected replacement events array.');
+  const pending=new Map();
+  for(const input of replacements){
+    const e=createEvent(input);
+    if(pending.has(e.id))throw new Error('Duplicate replacement id: '+e.id);
+    pending.set(e.id,e);
+  }
+  if(!pending.size)return p;
+  let changed=false;
+  const events=p.events.map(old=>{
+    if(!pending.has(old.id))return old;
+    const next=pending.get(old.id);pending.delete(old.id);
+    if(equalEvent(old,next))return old;
+    changed=true;return next;
+  });
+  if(pending.size)throw new Error('Unknown event id: '+pending.keys().next().value);
+  return changed?canonicalProject(events):p;
+}
+/** Remove selected events atomically; unknown IDs reject the entire operation. */
+export function removeEvents(project,ids) {
+  const p=validateProject(project);
+  if(!Array.isArray(ids))throw new TypeError('Expected event IDs array.');
+  const pending=new Set(ids.map(idValue));
+  if(!pending.size)return p;
+  const events=p.events.filter(e=>!pending.delete(e.id));
+  if(pending.size)throw new Error('Unknown event id: '+pending.values().next().value);
+  return canonicalProject(events);
+}
 /** Preview one event without creating or scanning a project. */
 export function shiftedEvent(event,{deltaSeconds=0,deltaCents=0}={}) {
   const e=createEvent(event);

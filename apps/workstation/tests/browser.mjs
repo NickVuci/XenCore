@@ -443,6 +443,64 @@ try{
   await page.locator('#stop').click();await page.locator('#follow-playhead').uncheck();
   assert.deepEqual(errors,[]);
   console.log('PASS precision inspector, overlap cycling, left resize, retained SVG nodes, pan, anchored zoom, master volume and follow.');
+  // B.01.9a group selection: partial segments, reverse drag and atomic history.
+  const groupFixture={format:'xen-music-v1',events:[
+    {id:'a',start:1,duration:1,amplitude:.14,pitchCurve:[{offsetSeconds:0,pitch:1200*Math.log2(330)}]},
+    {id:'b',start:2,duration:1,amplitude:.14,pitchCurve:[{offsetSeconds:0,pitch:1200*Math.log2(440)},{offsetSeconds:.7,pitch:1200*Math.log2(495)}]},
+    {id:'c',start:5,duration:1,amplitude:.14,pitchCurve:[{offsetSeconds:0,pitch:1200*Math.log2(330)}]}]};
+  await load(groupFixture);await page.locator('[data-tool=select]').click();
+  await page.locator('#audition').uncheck();
+  const selectedIds=()=>page.locator('.event.selected').evaluateAll(es=>es.map(e=>e.dataset.eventId).sort());
+  // The fitted viewport spans 0–8 s. Start below/after A and B, end above/before.
+  await drag(await pt(.45,.92),await pt(.06,.08));
+  assert.deepEqual(await selectedIds(),['a','b']);
+  assert.equal(await page.locator('#inspector').isHidden(),true);
+  assert.equal(await page.locator('.handle').count(),0);
+  assert.equal(await page.locator('#undo').isDisabled(),true);
+  assert.match(await page.locator('#document-state').textContent(),/No changes/);
+  const centerOf=async id=>{
+    const d=await page.locator('[data-event-id="'+id+'"]').getAttribute('d');
+    const [x1,y1,x2,y2]=d.match(/-?\d+(?:\.\d+)?(?:e[+-]?\d+)?/gi).map(Number);
+    const r=await box();return {x:r.x+(x1+x2)/2*r.width/1000,y:r.y+(y1+y2)/2*r.height/440};
+  };
+  const aMid=await centerOf('a'),cMid=await centerOf('c');
+  await page.keyboard.down('Shift');await page.mouse.click(cMid.x,cMid.y);await page.keyboard.up('Shift');
+  assert.deepEqual(await selectedIds(),['a','b','c']);
+  await page.keyboard.down('Shift');await page.mouse.click(cMid.x,cMid.y);await page.keyboard.up('Shift');
+  assert.deepEqual(await selectedIds(),['a','b']);
+  // Escape during a group drag restores geometry and selection, with no edit.
+  await page.mouse.move(aMid.x,aMid.y);await page.mouse.down();
+  await page.mouse.move(aMid.x+40,aMid.y-20,{steps:4});await page.keyboard.press('Escape');await page.mouse.up();
+  assert.deepEqual(await selectedIds(),['a','b']);assert.equal(await page.locator('#undo').isDisabled(),true);
+  assert.deepEqual(await save(),groupFixture);
+  await drag(aMid,{x:aMid.x+40,y:aMid.y-20});
+  assert.match(await page.locator('#undo').getAttribute('aria-label'),/Move 2 events/);
+  assert.equal(await page.locator('#edit-action').textContent(),'Move 2 events');
+  const moved=await save();
+  const dt=moved.events[0].start-groupFixture.events[0].start,dp=moved.events[0].pitchCurve[0].pitch-groupFixture.events[0].pitchCurve[0].pitch;
+  assert.ok(dt>0&&dp>0);close(moved.events[1].start-groupFixture.events[1].start,dt,1e-8);
+  close(moved.events[1].pitchCurve[1].pitch-groupFixture.events[1].pitchCurve[1].pitch,dp,1e-8);
+  assert.deepEqual(moved.events[2],groupFixture.events[2]);
+  await page.locator('#undo').click();assert.deepEqual(await save(),groupFixture);
+  assert.match(await page.locator('#redo').getAttribute('aria-label'),/Move 2 events/);
+  await page.locator('#redo').click();assert.deepEqual(await save(),moved);
+  // Button focus must not consume Delete, Space or Home as another button click.
+  await page.locator('#undo').focus();await page.keyboard.press('Delete');
+  assert.equal(await paths.count(),1);assert.equal(await page.locator('#edit-action').textContent(),'Delete 2 events');
+  await page.locator('#undo').click();assert.deepEqual(await save(),moved);
+  await page.locator('#select-all').click();assert.deepEqual(await selectedIds(),['a','b','c']);
+  await page.locator('#delete').click();assert.equal(await paths.count(),0);
+  await page.locator('#undo').click();assert.deepEqual(await save(),moved);
+  await page.locator('#save').focus();await page.keyboard.press('Control+a');
+  assert.deepEqual(await selectedIds(),['a','b','c']);
+  await page.keyboard.press('Escape');assert.deepEqual(await selectedIds(),[]);
+  await page.locator('#save').focus();await page.keyboard.press('Space');
+  await page.locator('#status').filter({hasText:'Playing.'}).waitFor();
+  await page.keyboard.press('Space');await page.locator('#status').filter({hasText:'Paused.'}).waitFor();
+  await page.keyboard.press('Home');assert.equal(await page.locator('#position').textContent(),'0.00 s');
+  await page.locator('#root-hz').focus();await page.keyboard.press('Control+a');
+  assert.deepEqual(await selectedIds(),[]);assert.deepEqual(errors,[]);
+  console.log('PASS marquee, additive selection, select all, atomic group move/delete, gesture cancellation, transaction labels and keyboard focus.');
   // Touch-only browser: actual touch events, no mouse emulation.
   const touch=await browser.newPage({viewport:{width:390,height:844},isMobile:true,hasTouch:true,deviceScaleFactor:2,acceptDownloads:true});
   const touchErrors=[];touch.on('pageerror',e=>touchErrors.push(e.message));
@@ -482,6 +540,23 @@ try{
   const download=touch.waitForEvent('download');await touch.locator('#save').tap();
   const td=await download,touchFile=JSON.parse(await readFile(await td.path(),'utf8'));
   close(2**(touchFile.music.events.at(-1).pitchCurve[0].pitch/1200),220,1e-7);
+  // Select all and additive toggle are available without a hardware keyboard.
+  await touch.locator('#select-all').tap();
+  assert.equal(await touch.locator('.event.selected').count(),2);
+  assert.equal(await touch.locator('#inspector').isHidden(),true);
+  await touch.locator('#delete').tap();assert.equal(await touch.locator('#events .event:not(.draft)').count(),0);
+  await touch.locator('#undo').tap();assert.equal(await touch.locator('#events .event:not(.draft)').count(),2);
+  await touch.locator('#canvas').scrollIntoViewIfNeeded();
+  const mb=await touch.locator('#canvas').boundingBox(),mp=(t,p)=>({x:mb.x+(82+t*902)*mb.width/1000,y:mb.y+(28+p*390)*mb.height/440});
+  await stroke([mp(.95,.98),mp(.03,.03)]);
+  assert.equal(await touch.locator('.event.selected').count(),2);
+  await touch.locator('#add-selection').check();
+  const path=await touch.locator('.event.selected').first().getAttribute('d');
+  const [mx,my,nx,ny]=path.match(/-?\d+(?:\.\d+)?(?:e[+-]?\d+)?/gi).map(Number);
+  await touch.touchscreen.tap(mb.x+(mx+nx)/2*mb.width/1000,mb.y+(my+ny)/2*mb.height/440);
+  assert.equal(await touch.locator('.event.selected').count(),1);
+  await touch.locator('#add-selection').uncheck();
+  console.log('PASS touch select all, group delete/undo, marquee and additive selection.');
   await touch.locator('[data-tool=pan]').tap();
   await touch.locator('#canvas').scrollIntoViewIfNeeded();
   const pb=await touch.locator('#canvas').boundingBox();

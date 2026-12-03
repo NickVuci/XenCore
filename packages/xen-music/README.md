@@ -108,3 +108,5 @@ scale snapping, tuning metadata, waveform effects, MIDI, or consumer migration.
 ## B.01.8b editing
 
 `shiftedEvent` and `stretchedEvent` transform one event for drag previews; commit with `replaceEvent`. `findEvent` searches by ID. `projectDuration` and `projectPointCount` use cached canonical metadata. `createEditHistory` accepts a validation/normalization callback for immutable document snapshots and groups each commit as one undoable transaction. See `history.mjs`. No project schema change.
+
+B.01.9a: `replaceEvents(project, replacements)` and `removeEvents(project, ids)` validate the entire operation before returning one immutable project; preserve unchanged event identities, order and no-op identity. Duplicate replacement IDs or unknown IDs reject the transaction. Duplicate deletion IDs are harmless. History snapshots additionally expose `undoLabel`, `redoLabel` and `lastAction`; these are transient and not serialized.

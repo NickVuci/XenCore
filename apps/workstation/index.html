@@ -10,8 +10,8 @@
   <main>
     <header><h1>Xen Workstation</h1><span class="subtle">Freeform pitch &amp; time · v0.1.0</span></header>
     <section class="toolbar" aria-label="Transport">
-      <button id="play" type="button">Play</button>
-      <button id="stop" type="button">Stop</button>
+      <button id="play" type="button" title="Space: play/pause">Play</button>
+      <button id="stop" type="button" title="Home: stop and return to beginning">Stop</button>
       <label class="seek">Position <input id="seek" type="range" min="0" max="8" step="any" value="0"></label>
       <output id="position" for="seek">0.00 s</output>
       <label class="volume-label">Volume <input id="master-volume" aria-label="Master volume" type="range" min="0" max="1" step=".01" value="1"><output id="volume-value">100%</output></label>
@@ -19,6 +19,7 @@
       <span class="spacer"></span>
       <button id="undo" type="button" disabled title="Ctrl/Command+Z">Undo</button>
       <button id="redo" type="button" disabled title="Ctrl/Command+Shift+Z">Redo</button>
+      <span id="edit-action" class="subtle" aria-live="polite">No editing actions</span>
       <button id="save" type="button">Save</button>
       <button id="load" type="button">Load</button>
       <input id="file" type="file" accept=".json,application/json" hidden>
@@ -30,7 +31,9 @@
         <button type="button" data-tool="select" aria-pressed="false" title="V">Select</button>
         <button type="button" data-tool="pan" aria-pressed="false" title="H">Pan</button>
       </div>
-      <button id="delete" type="button" disabled>Delete</button>
+      <button id="delete" type="button" disabled title="Delete selected events">Delete</button>
+      <button id="select-all" type="button" disabled title="Ctrl/Command+A">Select all</button>
+      <label title="Add or remove events; extend rectangle selection"><input id="add-selection" type="checkbox" disabled> Add</label>
       <label><input id="audition" type="checkbox" checked> Audition</label>
       <span id="selection" class="subtle">No selection</span>
       <button id="cycle-selection" type="button" hidden>Next overlap</button>
