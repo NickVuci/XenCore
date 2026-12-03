@@ -72,3 +72,20 @@ workflow and successful artifact upload, not the existence of this audit.
 Physical-device latency, mobile usability, browser file-origin storage policies,
 large-composition real-time limits and exact symbolic pitch metadata remain outside
 the verified baseline. No default-branch merge or public deployment.
+
+## Release closure
+
+The corrected 50b798b workflow passed the integrated 5,000-event load (709 ms)
+and four zooms (409 ms, 984 visible events), but Firefox remained Preparing
+audio and WebKit entered Playing without cursor progress. To separate native
+browser audio from the application, CI runs a standalone file-origin native
+AudioContext/oscillator probe before provisioning an output device, then requires
+the probe and the complete existing suite to pass with a PulseAudio virtual
+output sink and GStreamer PulseAudio plugin. This is a real-time software output
+device, not a mocked clock, OfflineAudioContext replacement, or autoplay bypass.
+The portable suite now uses default autoplay policies in every browser and logs
+native context, output timestamp, latency and displayed position. Initialization
+has a five-second bound and explicit retry; stale (>1 s) output-clock timestamps
+fall back to reported latency. No synthesis, schedule, or file schema change.
+See actual CI logs and artifact listing for the acceptance result. Hardware and
+physical mobile-device latency remain outside CI certification.

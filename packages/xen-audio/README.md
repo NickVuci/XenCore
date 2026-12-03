@@ -83,3 +83,10 @@ voices until cleanup. Failed Hz scheduling rolls back created graphs. The defaul
 synthesis envelopes, gains, waves and frequency policy are unchanged.
 
 Master volume: setMasterVolume(value) / getMasterVolume() use a separate post-protection gain in [0,1], default 1. Changes are smoothed with an 8 ms time constant and do not modify voice amplitudes or project data.
+
+Audio preparation has a configurable resumeTimeoutMs (default 5000 ms). A blocked
+browser resume fails visibly and a subsequent explicit user gesture can retry;
+no permission bypass or automatic retry is attempted. Output timestamps more
+than one second away from the current performance clock are rejected in favor of
+reported latency. A native real-time audio prerequisite probe runs before the
+unified browser suite; Linux CI provisions a virtual PulseAudio output device.

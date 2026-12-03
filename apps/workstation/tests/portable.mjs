@@ -8,7 +8,7 @@ let failed=0;
 for(const name of engines){
   let browser,page;
   try{
-    browser=await playwright[name].launch({headless:true,...(name==='chromium'?{args:['--autoplay-policy=no-user-gesture-required']}: {})});
+    browser=await playwright[name].launch({headless:true});
     page=await browser.newPage({viewport:{width:1100,height:850},acceptDownloads:true});
     // Block external HTTP requests rather than offline-emulating file navigation
     // (WebKit's offline emulation can itself reject local file loads).
@@ -17,6 +17,19 @@ for(const name of engines){
     page.on('pageerror',e=>errors.push(e.message));
     page.on('console',m=>{if(m.type()==='error'||m.type()==='warning')console.log(name+' console: '+m.text());});
     page.on('request',r=>{if(/^https?:/.test(r.url()))network.push(r.url());});
+    // Observe actual native contexts without changing their methods or clock values.
+    await page.addInitScript(()=>{
+      window.__xenAudioContexts=[];
+      const Native=window.AudioContext||window.webkitAudioContext;
+      if(Native){
+        const observed=new Proxy(Native,{construct(target,args,newTarget){
+          const ctx=Reflect.construct(target,args,newTarget);
+          window.__xenAudioContexts.push(ctx);return ctx;
+        }});
+        if(window.AudioContext)window.AudioContext=observed;
+        else window.webkitAudioContext=observed;
+      }
+    });
     await page.goto(url);
     await page.locator('#status').filter({hasText:'Ready.'}).waitFor({timeout:10000});
     assert.ok(await page.locator('#grid line').count()>0);
@@ -27,8 +40,18 @@ for(const name of engines){
     await page.mouse.move(b.x,b.y,{steps:10});await page.mouse.up();
     assert.equal(await page.locator('#events .event:not(.draft)').count(),1);
     await page.locator('#play').click();
+    const sample=()=>page.evaluate(()=>window.__xenAudioContexts.map(ctx=>{
+      let timestamp;try{timestamp=ctx.getOutputTimestamp?.()}catch(e){timestamp={error:String(e)}}
+      return {state:ctx.state,processing:ctx.currentTime,performanceMs:performance.now(),timestamp,
+        baseLatency:ctx.baseLatency,outputLatency:ctx.outputLatency,
+        position:document.querySelector('#position').textContent};
+    }));
+    console.log('Portable clock initial '+name+' '+JSON.stringify(await sample()));
     await page.locator('#status').filter({hasText:'Playing.'}).waitFor({timeout:10000});
     await page.waitForFunction(()=>Number.parseFloat(document.querySelector('#position').textContent)>.05,{},{timeout:10000});
+    const clock=await sample();
+    console.log('Portable clock advancing '+name+' '+JSON.stringify(clock));
+    assert.ok(clock.some(c=>c.state==='running'&&c.processing>0),'native processing clock must advance');
     await page.locator('#stop').click();
     assert.equal(await page.locator('#position').textContent(),'0.00 s');
     const download=page.waitForEvent('download');await page.locator('#save').click();
@@ -39,7 +62,13 @@ for(const name of engines){
     await page.locator('#status').filter({hasText:'Project loaded.'}).waitFor();
     assert.deepEqual(errors,[]);assert.deepEqual(network,[]);
     console.log('PASS portable offline file startup, draw, audio clock, stop, save/load: '+name);
-  }catch(error){failed++;console.error('FAIL '+name,error);if(page)console.error('Status:',await page.locator('#status').textContent({timeout:2000}).catch(()=>'<unavailable>'));}
+  }catch(error){failed++;console.error('FAIL '+name,error);if(page){
+    console.error('Status:',await page.locator('#status').textContent({timeout:2000}).catch(()=>'<unavailable>'));
+    console.error('Native context diagnostics:',await page.evaluate(()=>window.__xenAudioContexts?.map(ctx=>({
+      state:ctx.state,processing:ctx.currentTime,baseLatency:ctx.baseLatency,outputLatency:ctx.outputLatency,
+      timestamp:ctx.getOutputTimestamp?.(),performanceMs:performance.now()
+    }))).catch(e=>String(e)));
+  }}
   finally{if(browser)await browser.close();}
 }
 assert.equal(failed,0,'portable browser failures');

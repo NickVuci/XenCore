@@ -19,3 +19,8 @@ test('inactive clock holds rather than advancing or extrapolating',()=>{
   for(const c of [null,context({state:'suspended'}),context({state:'closed'}),context({currentTime:NaN})])
     assert.equal(audibleContextTime(c,5000),null);
 });
+
+test('stale or wrong-origin output timestamps fall back to reported latency',()=>{
+  for(const performanceTime of [1,9000,1700000000000])
+    close(audibleContextTime(context({getOutputTimestamp:()=>({contextTime:0,performanceTime})}),5000),9.9);
+});

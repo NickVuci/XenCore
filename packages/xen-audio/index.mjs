@@ -36,7 +36,8 @@ export function audibleContextTime(context, performanceMs) {
   if (timestamp && Number.isFinite(timestamp.contextTime) &&
       timestamp.contextTime >= 0 && timestamp.contextTime <= processing &&
       Number.isFinite(timestamp.performanceTime) && timestamp.performanceTime > 0 &&
-      Number.isFinite(performanceMs)) {
+      Number.isFinite(performanceMs) &&
+      Math.abs(performanceMs - timestamp.performanceTime) <= 1000) {
     const estimate = timestamp.contextTime + (performanceMs - timestamp.performanceTime) / 1000;
     if (Number.isFinite(estimate))
       return Math.max(0, Math.min(processing, estimate));
@@ -51,8 +52,10 @@ export function createAudioEngine({
   createContext = () =>
     new (globalThis.AudioContext || globalThis.webkitAudioContext)({latencyHint: 'interactive'}),
   onError = () => {},
-  maxVoices = 512
+  maxVoices = 512, resumeTimeoutMs = 5000
 } = {}) {
+  if (!Number.isFinite(resumeTimeoutMs) || resumeTimeoutMs <= 0)
+    throw new RangeError('Invalid audio resume timeout.');
   if (!Number.isSafeInteger(maxVoices) || maxVoices < 1 || maxVoices > 4096)
     throw new RangeError('maxVoices must be an integer in [1, 4096].');
   let context,
@@ -154,9 +157,19 @@ export function createAudioEngine({
         pending.then(() => { if (resumePromise === pending) resumePromise = null; },
           () => { if (resumePromise === pending) resumePromise = null; });
       }
-      await resumePromise;
+      const attempt = resumePromise;
+      let timeout;
+      try {
+        await Promise.race([attempt,new Promise((_,reject)=>{
+          timeout=setTimeout(()=>reject(Error('Audio initialization timed out. Check browser sound permission and output device, then press Play again.')),resumeTimeoutMs);
+        })]);
+      } finally {
+        clearTimeout(timeout);
+        if (resumePromise===attempt) resumePromise=null;
+      }
     }
     if (disposed || target !== context) throw Error('Audio context changed during preparation.');
+    if (target.state !== 'running') throw Error('Audio context is not running. Check sound permission and press Play again.');
     return target;
   }
 

@@ -24,6 +24,7 @@ if(mode!=='--browser'){
     'apps/workstation/tests/precision.test.mjs','apps/workstation/tests/packages.test.mjs');
 }
 if(mode!=='--unit'){
+  node('apps/workstation/tests/native-audio-probe.mjs');
   npm('run','release:workstation');
   node('apps/workstation/tests/browser.mjs');
   run(process.execPath,['tests/render.mjs'],resolve(root,'packages/xen-audio'));

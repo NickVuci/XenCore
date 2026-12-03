@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {createXenAudioEngine} from '../index.mjs';
-function fixture({state='running',maxVoices=3}={}){
+function fixture({state='running',maxVoices=3,resumeTimeoutMs=5000}={}){
   let resume,closeCount=0,requests=0,fail=false;
   const listeners=new Set(),nodes=[],oscillators=[],errors=[];
   const param=()=>({value:0,setValueAtTime(){},linearRampToValueAtTime(){},
@@ -16,7 +16,7 @@ function fixture({state='running',maxVoices=3}={}){
     createOscillator(){const o={...node(),frequency:param(),start(){if(fail)throw Error('graph failed');},
       stop(){},end(){this.onended?.();}};oscillators.push(o);return o;}
   };
-  const audio=createXenAudioEngine({createContext:()=>ctx,maxVoices,onError:e=>errors.push(e)});
+  const audio=createXenAudioEngine({createContext:()=>ctx,maxVoices,resumeTimeoutMs,onError:e=>errors.push(e)});
   return {audio,ctx,oscillators,errors,listeners,requests:()=>requests,closes:()=>closeCount,
     transition(s){ctx.state=s;for(const fn of listeners)fn();},
     resume(){this.transition('running');resume();},fail(){fail=true;}};
@@ -78,5 +78,18 @@ test('explicit Play retries a pending resume rather than waiting indefinitely on
   await new Promise(r=>setImmediate(r));
   assert.equal(f.audio.getStatus().state,'running');
   assert.equal(f.audio.getStatus().activeVoices,0);
+  await f.audio.dispose();
+});
+
+test('blocked resume times out, does not start stale audition, and allows explicit retry',async()=>{
+  const f=fixture({state:'suspended',resumeTimeoutMs:25});
+  const held=f.audio.startVoiceHz(220);
+  held.release();
+  await assert.rejects(f.audio.prepare(),/initialization timed out/);
+  assert.equal(f.audio.getStatus().activeVoices,0);
+  const retry=f.audio.prepare({retryResume:true});
+  f.resume();await retry;
+  assert.equal(f.audio.getStatus().state,'running');
+  assert.equal(f.oscillators.length,0);
   await f.audio.dispose();
 });
