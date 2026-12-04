@@ -18,6 +18,6 @@ Initial implementation b879c481a71b15101c550c19352364991564ccb2: Core [474492580
 Hardened implementation 28f744a5d6d083ddaa1be846c25b2ba2643134f1:
 - Core [47449356597](https://github.com/NickVuci/XenCore/actions/runs/47449356597): success, 351 tests twice.
 - Music [47449356654](https://github.com/NickVuci/XenCore/actions/runs/47449356654): success. 51 Music tests passed before and after rebuilding the browser bundle, including all 8 new dependency test groups; 15 Audio tests passed. Native PCM at 48 kHz passed: degree transaction maximum error 0.016054874139551846 cents; detached seconds event maximum error 0.001314169701347879 cents; interval transaction maximum error 0.016054874139551846 cents; independent absolute note maximum error 0.001672367577523338 cents. All below 0.5 cents.
-- Workstation [47449356638](https://github.com/NickVuci/XenCore/actions/runs/47449356638): in_progress. Unified unit and build step passed; browser/release gate must complete.
+- Workstation [47449356638](https://github.com/NickVuci/XenCore/actions/runs/47449356638): success; all three mandatory gates passed on 28f744a.
 
-Do not record final acceptance until the hardened commit's remaining mandatory gates complete successfully.
+Additional audit found a simultaneous root/interval change could hide numerical collapse. Corrected both retune paths: when the realized pitch is unchanged, prove exact compensation with the normalized interval quotient and exact dyadic root ratio. Reject irrational or unprovable compensation. Added a near-cancellation regression. Corrective CI pending; previous green code is not evidence for this correction.

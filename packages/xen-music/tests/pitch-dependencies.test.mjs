@@ -122,3 +122,13 @@ test('exact compensating root and degree changes retain sound and identity',()=>
  near(q.dependencies.events[0].anchorPitch,cents(275));near(q.dependencies.events[1].anchorPitch,cents(330));
  assert.equal(q.project.events[0],p.events[0]);assert.equal(q.project.events[1],p.events[1]);
 });
+
+test('near compensation cannot masquerade as exact cancellation',()=>{
+ const p=fixture(),h=createPitchDependencyHistory(p);
+ const tiny=m.powerIntervalValue(ratio(2n),m.BigRational.from(1n,10n**20n));
+ const perturbed=m.composeIntervalValues(ratio(11n,10n),tiny);
+ const c=ctx(250,ref(250,perturbed,ratio(33n,25n)));
+ assert.equal(m.resolveMusicalPitch(p.context,degree('a')).pitch,m.resolveMusicalPitch(c,degree('a')).pitch);
+ assert.throws(()=>h.plan(c,{retainReferenceIds:['ref']}),/numerical precision/);
+ assert.equal(h.snapshot().value,p);assert.equal(h.snapshot().version,0);
+});

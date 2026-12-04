@@ -1,10 +1,10 @@
 // B.03.5b: in-memory pitch anchoring, independent of temporal anchoring.
 // Existing absolute events, serializers and UI are deliberately unchanged.
 import {absolutePitchIdentity,intervalPitchIdentity,resolveMusicalPitch,composeIntervalValues,
- intervalValueKey,equalIntervalValues,evaluateIntervalValueCents,hzToPitch,PITCH_IDENTITY_LIMITS} from '../xen-math/index.mjs';
+ intervalValueKey,equalIntervalValues,divideIntervalValues,intervalValueToRational,BigRational,evaluateIntervalValueCents,hzToPitch,PITCH_IDENTITY_LIMITS} from '../xen-math/index.mjs';
 import {MIN_FREQUENCY,MAX_FREQUENCY} from '../xen-audio/index.mjs';
 import {MAX_EVENTS} from './model.mjs';
-import {createSecondsEvent,createBeatEvent,validateAnchoredEvent,createAnchoredProject,realizeAnchoredProject} from './anchored.mjs';
+import {createSecondsEvent,createBeatEvent,validateAnchoredEvent,createAnchoredProject,realizeAnchoredProject,numberToExactTime} from './anchored.mjs';
 import {toAudioEvents} from './audio-events.mjs';
 
 const bound=new WeakSet(),projects=new WeakMap();
@@ -132,6 +132,17 @@ export function toPitchContourAudioEvents(p,{warp,...audioOptions}={}){
  return toAudioEvents(realizePitchContourProject(p,warp),audioOptions);
 }
 
+// Roots are positive binary64 frequencies, hence exact dyadic rationals.
+// A zero numerical change is allowed only if the exact interval quotient
+// equals the exact root quotient. An irrational quotient cannot compensate.
+function exactCompensation(oldContext,newContext,a,b){
+ const oldHz=oldContext.roots.find(r=>r.id===a.rootId).hz,newHz=newContext.roots.find(r=>r.id===b.rootId).hz;
+ if(oldHz===newHz)return equalIntervalValues(a.interval,b.interval);
+ const rational=hz=>{const [n,d]=numberToExactTime(hz).split('/').map(BigInt);return BigRational.from(n,d);};
+ try{return intervalValueToRational(divideIntervalValues(b.interval,a.interval)).eq(rational(oldHz).div(rational(newHz)));}
+ catch{return false;} // unsupported exact proof must not silently accept
+}
+
 // Explicit context change, preserving identities, displacement and native
 // offsets. Reject root rebinding here; dependency transactions belong to 5c.
 export function retunePitchContourProject(p,context){
@@ -139,9 +150,7 @@ export function retunePitchContourProject(p,context){
  for(const e of p.events)if(bound.has(e)){
   const a=anchorValue(p.context,e.pitchAnchor),b=anchorValue(context,e.pitchAnchor);
   if(a.rootId!==b.rootId)fail('root identity changed; explicit remapping is required.');
-  const oldRoot=p.context.roots.find(r=>r.id===a.rootId).hz,newRoot=context.roots.find(r=>r.id===b.rootId).hz;
-  const intervalChanged=!equalIntervalValues(a.interval,b.interval),rootChanged=oldRoot!==newRoot;
-  if(a.pitch===b.pitch&&intervalChanged!==rootChanged)fail('retuning loses numerical precision.');
+  if(a.pitch===b.pitch&&!exactCompensation(p.context,context,a,b))fail('retuning loses numerical precision.');
   sameShift(native(realizeNativePitchContour(e,p.context)).pitchCurve.map(k=>k.pitch),
    native(realizeNativePitchContour(e,context)).pitchCurve.map(k=>k.pitch),b.pitch-a.pitch);
  }
@@ -176,11 +185,7 @@ export function reassignPitchContour(input,oldContext,newContext,identity,{mode=
  const candidate=identity===input.pitchAnchor&&displacementCents===input.displacementCents?input:
   store({...input,pitchAnchor:identity,displacementCents});
  const delta=mode==='preserve'?0:next.pitch-old.pitch;
- if(mode==='follow'&&delta===0){
-  const oldHz=oldContext.roots.find(r=>r.id===old.rootId).hz,newHz=newContext.roots.find(r=>r.id===next.rootId).hz;
-  const intervalChanged=!equalIntervalValues(old.interval,next.interval),rootChanged=oldHz!==newHz;
-  if(intervalChanged!==rootChanged)fail('reassignment loses numerical precision.');
- }
+ if(mode==='follow'&&delta===0&&!exactCompensation(oldContext,newContext,old,next))fail('reassignment loses numerical precision.');
  sameShift(native(before).pitchCurve.map(k=>k.pitch),native(realizeNativePitchContour(candidate,newContext)).pitchCurve.map(k=>k.pitch),delta);
  return candidate;
 }
