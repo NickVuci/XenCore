@@ -26,18 +26,25 @@ function piStore(a:MusicalPitchIdentity):MusicalPitchIdentity{const v=Object.fre
 export function absolutePitchIdentity(pitch:number){if(!Number.isFinite(pitch))piFail('invalid absolute pitch.');piHz(pitchToHz(pitch));return piStore({kind:'absolute',pitch});}
 export function intervalPitchIdentity(rootId:string,interval:ExactIntervalValue){piId(rootId);intervalValueKey(interval);return piStore({kind:'interval',rootId,interval});}
 export function degreePitchIdentity(position:QualifiedPitchPosition){qualifiedPitchPositionKey(position);return piStore({kind:'degree',position:Object.freeze({...position})});}
-export function resolveMusicalPitch(c:PitchIdentityContext,a:MusicalPitchIdentity):ResolvedMusicalPitch{
+function piExact(c:PitchIdentityContext,a:MusicalPitchIdentity):{root:PitchRoot;interval:ExactIntervalValue}|null{
  if(!piContexts.has(c)||!piIdentities.has(a))piFail('expected validated context and identity.');
- if(a.kind==='absolute')return Object.freeze({identity:a,pitch:a.pitch,hz:piHz(pitchToHz(a.pitch)),rootId:null,interval:null});
+ if(a.kind==='absolute')return null;
  const position=a.kind==='degree'?resolvePitchReferencePosition(c.collection,a.position):null;
  const rootId=a.kind==='interval'?a.rootId:c.bindings.find(b=>b.referenceId===a.position.referenceId)?.rootId;
  const root=c.roots.find(r=>r.id===rootId);if(!root)piFail('unresolved root.');
- const interval=a.kind==='interval'?a.interval:position!.interval;
+ return {root,interval:a.kind==='interval'?a.interval:position!.interval};
+}
+export function resolveMusicalPitch(c:PitchIdentityContext,a:MusicalPitchIdentity):ResolvedMusicalPitch{
+ const exact=piExact(c,a);
+ if(a.kind==='absolute')return Object.freeze({identity:a,pitch:a.pitch,hz:piHz(pitchToHz(a.pitch)),rootId:null,interval:null});
+ const {root,interval}=exact!;
  const relative=evaluateIntervalValueCents(interval),base=hzToPitch(root.hz),pitch=base+relative;
- if(!Number.isFinite(pitch)||interval.terms.length&&pitch===base)piFail('pitch loses numerical precision.');
- return Object.freeze({identity:a,pitch,hz:piHz(pitchToHz(pitch)),rootId:root.id,interval});
+ if(!Number.isFinite(pitch)||interval.terms.length&&(pitch===base||Math.abs((pitch-base)-relative)>Math.max(1e-12,Math.abs(relative)*1e-9)))piFail('pitch loses numerical precision.');
+ const hz=piHz(pitchToHz(pitch));
+ if(Math.abs(hzToPitch(hz)-pitch)>1e-8)piFail('frequency round trip loses numerical precision.');
+ return Object.freeze({identity:a,pitch,hz,rootId:root.id,interval});
 }
 export function compareMusicalPitchExact(c:PitchIdentityContext,a:MusicalPitchIdentity,b:MusicalPitchIdentity):boolean|null{
- const x=resolveMusicalPitch(c,a),y=resolveMusicalPitch(c,b);
- return x.rootId!==null&&x.rootId===y.rootId&&x.interval&&y.interval?equalIntervalValues(x.interval,y.interval):null;
+ const x=piExact(c,a),y=piExact(c,b);
+ return x!==null&&y!==null&&x.root.id===y.root.id?equalIntervalValues(x.interval,y.interval):null;
 }
