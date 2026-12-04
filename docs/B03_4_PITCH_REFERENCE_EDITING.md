@@ -56,3 +56,6 @@ Pure session-only collection adapter, immutable independent visible/target selec
 
 ### B.03.4d audit correction
 Legacy validateReference returns a mutable plain object. Identity-only stale checks missed in-place period/root/flag changes. Snapshot validated reference values at preparation and compare at commit; regression mutates period in place. Canonical music and rhythm objects remain immutable by contract. Music CI path filters now include adapter and adapter tests, ensuring the independent native PCM gate runs for these changes. No UI or persistence change. Corrected CI required.
+
+## B.03.4d final acceptance
+Corrected executable 0a6e633eba00b7a650a83764d7d16a38c1f155c1: Core 47447086400 (343 twice), Music 47447086431 and Workstation 47447086321 all success. Original adapter tests confirmed executed in 47446698409. Corrected unit and browser gates passed. No outstanding mandatory failures. B.03.5 proposal 9e4fb955 approved for in-memory foundation only; no persistence or per-knot anchoring.
