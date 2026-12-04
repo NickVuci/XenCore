@@ -163,3 +163,24 @@ export function transposePitchContourProjectExact(p,ids,interval,options){
 export function translatePitchContourProject(p,ids,delta){
  return transformProject(p,ids,e=>translatePitchContour(e,p.context,delta));
 }
+
+// B.03.5c: explicitly reassign an event-level identity without reconstructing
+// the offsets from a rounded absolute curve. Native timing stays untouched.
+export function reassignPitchContour(input,oldContext,newContext,identity,{mode='preserve'}={}){
+ if(!bound.has(input))fail('expected bound contour.');
+ if(mode!=='preserve'&&mode!=='follow')fail('invalid reassignment mode.');
+ const before=realizeNativePitchContour(input,oldContext);
+ const old=anchorValue(oldContext,input.pitchAnchor),next=anchorValue(newContext,identity);
+ const oldPitch=native(before).pitchCurve[input.knotIndex].pitch;
+ const displacementCents=mode==='preserve'?finite(oldPitch-next.pitch):input.displacementCents;
+ const candidate=identity===input.pitchAnchor&&displacementCents===input.displacementCents?input:
+  store({...input,pitchAnchor:identity,displacementCents});
+ const delta=mode==='preserve'?0:next.pitch-old.pitch;
+ if(mode==='follow'&&delta===0){
+  const oldHz=oldContext.roots.find(r=>r.id===old.rootId).hz,newHz=newContext.roots.find(r=>r.id===next.rootId).hz;
+  const intervalChanged=!equalIntervalValues(old.interval,next.interval),rootChanged=oldHz!==newHz;
+  if(intervalChanged!==rootChanged)fail('reassignment loses numerical precision.');
+ }
+ sameShift(native(before).pitchCurve.map(k=>k.pitch),native(realizeNativePitchContour(candidate,newContext)).pitchCurve.map(k=>k.pitch),delta);
+ return candidate;
+}

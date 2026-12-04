@@ -91,7 +91,14 @@ try {
     const c1=context(220),c2=context(240);
     const bound=bindPitchContour(warped.events[0],c1,intervalPitchIdentity('root',ratio(1n)),{mode:'align'});
     const absolute=createSecondsEvent(createNote({id:'absolute',start:1.55,duration:.3,pitch:hzToPitch(330),amplitude:.2}));
-    const pitchProject=transposePitchContourProjectExact(retunePitchContourProject(createPitchContourProject({context:c1,tempoMap:map,events:[bound,absolute]}),c2),['warped'],ratio(3n,2n));
+    const originalPitchProject=createPitchContourProject({context:c1,tempoMap:map,events:[bound,absolute]});
+    const {createPitchDependencyHistory}=await import(url);
+    const dependencyHistory=createPitchDependencyHistory(originalPitchProject);
+    const retunePlan=dependencyHistory.plan(c2);
+    check(dependencyHistory.commit(retunePlan),'atomic retune commit');
+    check(dependencyHistory.undo()&&dependencyHistory.snapshot().value===originalPitchProject,'atomic retune undo');
+    check(dependencyHistory.redo()&&dependencyHistory.snapshot().value===retunePlan.project,'atomic retune redo');
+    const pitchProject=transposePitchContourProjectExact(dependencyHistory.snapshot().value,['warped'],ratio(3n,2n));
     const pitchContext=new OfflineAudioContext(1,2*sr,sr);
     const pitchAudio=createXenAudioEngine({createContext:()=>({state:'running',currentTime:0,sampleRate:sr,destination:pitchContext.destination,createGain:pitchContext.createGain.bind(pitchContext),createOscillator:pitchContext.createOscillator.bind(pitchContext),createWaveShaper:pitchContext.createWaveShaper.bind(pitchContext)})});
     await pitchAudio.prepare();

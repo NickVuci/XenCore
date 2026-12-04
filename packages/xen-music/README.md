@@ -117,3 +117,6 @@ See [design and research record](../../docs/B02_4_MUSICAL_EVENT_INTEGRATION.md).
 
 ## In-memory pitch contours (B.03.5b)
 See [architecture and acceptance criteria](../../docs/B03_5B_ANCHORED_CONTOURS.md). Absolute events remain the default; bind explicitly, realize or detach in native time. This API is not a persisted project format.
+
+## Reference dependency transactions (B.03.5c)
+Use createPitchDependencyHistory for context replacements, explicit nominal continuity, detach/reassign, preview/commit, undo/redo and revision checks. See [contract](../../docs/B03_5C_REFERENCE_TRANSACTIONS.md).

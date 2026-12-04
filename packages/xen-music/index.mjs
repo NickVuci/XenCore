@@ -7,3 +7,5 @@ export * from './rhythmic-editing.mjs';
 export * from './pitch-editing.mjs';
 
 export * from './pitch-contour.mjs';
+
+export * from './pitch-dependencies.mjs';
