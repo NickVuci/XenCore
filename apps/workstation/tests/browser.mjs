@@ -1292,6 +1292,81 @@ try{
     trace=await begin('separate');assert.ok(!trace.some(v=>v.hz===770));
     await q('stop').click();log(12,'click selection independent of visibility; muted stream not allocated');
     assert.deepEqual(await save(),audioFixture);
+    // B.02.7: edit the canonical map through the form; mixed anchors,
+    // full trajectories, invalid transaction, history, reload and recovery.
+    const mixed={...audioFixture,music:{...audioFixture.music,events:[...audioFixture.music.events,
+      {anchor:'beats',id:'warp',startBeat:'1/1',durationBeats:'2/1',amplitude:.1,pitchCurve:[{offsetBeats:'0/1',pitch:9400},{offsetBeats:'1/1',pitch:9800},{offsetBeats:'2/1',pitch:9600}]}]}};
+    await load(mixed);await q('reset-camera').click();
+    const fixed=p.locator('[data-event-id="held"]'),warp=p.locator('[data-event-id="warp"]');
+    const oldFixed=await fixed.getAttribute('d'),oldWarp=await warp.getAttribute('d');
+    await q('rhythm-tempo-origin').fill('0');
+    const rows='0 60 linear-period\n2 120 linear-bpm\n4 60 step';
+    await q('rhythm-tempo-points').fill(rows);await q('rhythm-map-apply').click();
+    const mapped=await save();
+    assert.deepEqual(mapped.music.events,mixed.music.events);
+    assert.deepEqual(mapped.music.tempoMap.points.map(v=>v.interpolation),['linear-period','linear-bpm','step']);
+    assert.equal(await fixed.getAttribute('d'),oldFixed);assert.notEqual(await warp.getAttribute('d'),oldWarp);
+    const probe=await warp.evaluate(el=>{const pt=el.getPointAtLength(el.getTotalLength()/2),v=pt.matrixTransform(el.getScreenCTM());return {x:v.x,y:v.y};});
+    await p.locator('[data-tool=select]').click();await p.mouse.click(probe.x,probe.y);
+    close(Number(await q('event-start').inputValue()),.875,1e-5);
+    close(Number(await q('event-duration').inputValue()),1.5+2*Math.log(4/3)-.875,1e-5);
+    await q('rhythm-tempo-points').fill('0 60 step\n0 120 step');await q('rhythm-map-apply').click();
+    assert.equal(await q('status').getAttribute('data-error'),'true');assert.deepEqual(await save(),mapped);
+    await q('rhythm-map-reset').click();assert.equal(await q('rhythm-tempo-points').inputValue(),'0/1 60/1 linear-period\n2/1 120/1 linear-bpm\n4/1 60/1 step');
+    await q('undo').click();assert.deepEqual(await save(),mixed);
+    await q('redo').click();assert.deepEqual(await save(),mapped);
+    await load(mapped);assert.deepEqual(await save(),mapped);
+    assert.equal(await q('rhythm-tempo-points').inputValue(),'0/1 60/1 linear-period\n2/1 120/1 linear-bpm\n4/1 60/1 step');
+    console.log('ACCEPTANCE B02.7 PASS mixed anchors, full curves, variable tempo editor, invalid transaction, history and reload');
+    // Click-only with empty and nonempty music. Native oscillator instrumentation
+    // is observational; all scheduling still uses the real AudioContext.
+    const empty={...mapped,music:{...mapped.music,events:[]}};
+    await load(empty);await only('click',[['duples','pulse'],['triples','pulse']]);await q('rhythm-click').check();
+    await q('rhythm-click-only').check();await q('rhythm-click-end').fill('1.2');await q('rhythm-click-end').press('Tab');
+    await q('rhythm-coincidence').selectOption('separate');
+    await p.evaluate(()=>{window.__rhythmStarts.length=0;});
+    await q('play').click();await q('playback-status').filter({hasText:'Playing.'}).waitFor();
+    await p.waitForFunction(()=>window.__rhythmStarts.some(v=>v.hz===660)&&window.__rhythmStarts.some(v=>v.hz===770));
+    await q('playback-status').filter({hasText:'Playback finished.'}).waitFor({timeout:10000});
+    close(Number.parseFloat(await q('position').textContent()),1.2,.02);
+    const solo=await p.evaluate(()=>window.__rhythmStarts.slice());
+    assert.ok(solo.every(v=>[660,770].includes(v.hz)));assert.equal(solo.filter(v=>v.hz===660).length,2);assert.equal(solo.filter(v=>v.hz===770).length,2);
+    assert.deepEqual(await save(),empty);
+    await load(mapped);await only('click',[['duples','pulse'],['triples','pulse']]);await q('rhythm-click').check();
+    await q('rhythm-click-only').check();await q('rhythm-click-end').fill('3');await q('rhythm-click-end').press('Tab');
+    await q('rhythm-coincidence').selectOption('separate');
+    await p.evaluate(()=>{window.__rhythmStarts.length=0;});
+    await q('play').click();await q('playback-status').filter({hasText:'Playing.'}).waitFor();
+    await p.waitForFunction(()=>window.__rhythmStarts.some(v=>v.hz===660));
+    await q('pause').click();await q('playback-status').filter({hasText:'Paused.'}).waitFor();
+    await q('seek').fill('0.5');await q('seek').press('Enter');await q('playback-status').filter({hasText:'Position set.'}).waitFor();
+    await q('play').click();await q('playback-status').filter({hasText:'Playing.'}).waitFor();await q('stop').click();
+    assert.equal(await q('position').textContent(),'0.00 s');
+    assert.ok((await p.evaluate(()=>window.__rhythmStarts.slice())).every(v=>[660,770].includes(v.hz)));
+    assert.deepEqual(await save(),mapped);
+    await q('rhythm-click-only').uncheck();await p.evaluate(()=>{window.__rhythmStarts.length=0;});
+    await q('play').click();await q('playback-status').filter({hasText:'Playing.'}).waitFor();
+    await p.waitForFunction(()=>window.__rhythmStarts.some(v=>![660,770].includes(v.hz)));await q('stop').click();
+    assert.deepEqual(await save(),mapped);
+    console.log('ACCEPTANCE B02.7 PASS empty/nonempty click-only playback, finite finish, pause/seek/stop, normal playback restoration and no phantom events');
+    // Representative phase-shifted additive/swing structure against an
+    // accelerating polymetric/polyrhythmic reference collection.
+    await grid('additive','7/2','1/7','1,1,1,1,1,1,1','2,2,3','2,1');
+    await q('rhythm-show').check();
+    assert.ok(await p.locator('.rhythm-guide[data-grid-ids~="additive"]').count()>0);
+    const composed=await save();assert.deepEqual(composed.music,mapped.music);
+    assert.equal(composed.rhythm.grids.at(-1).grid.origin,'1/7');
+    await only('click',[['duples','pulse'],['triples','pulse'],['additive','pulse']]);
+    await q('rhythm-click').check();await q('rhythm-coincidence').selectOption('separate');
+    await p.evaluate(()=>{window.__rhythmStarts.length=0;});
+    await q('play').click();await q('playback-status').filter({hasText:'Playing.'}).waitFor();
+    await p.waitForFunction(()=>window.__rhythmStarts.some(v=>v.hz===880));await q('stop').click();
+    assert.deepEqual(await save(),composed);
+    await p.reload();await q('status').filter({hasText:'Ready.'}).waitFor();
+    await q('recovery-menu').locator('summary').click();await q('restore-recovery').click();
+    await q('status').filter({hasText:'Working copy restored.'}).waitFor();
+    assert.deepEqual(await save(),composed);
+    console.log('ACCEPTANCE B02.7 PASS accelerating phase-shifted additive/swing and concurrent grids with mixed-anchor music and recovery');
     assert.deepEqual(errors,[]);
     await p.close();
     console.log('ACCEPTANCE B02.6e 9,14,18 PASS preceding nonlinear preview and v4 recovery browser assertions');
