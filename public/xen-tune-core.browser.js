@@ -3679,3 +3679,158 @@ export function resolvePitchReferencePositions(c,positions){
   return out;
  }));
 }
+
+// src/tuning/projection.ts
+// Bounded independent pitch sequences. Exact identity is never inferred from floats.
+
+export const PITCH_PROJECTION_LIMITS=Object.freeze({guides:4096,members:16384,evaluations:131072,terms:524288,comparisons:524288,corrections:8});
+const ppMaxIndex=PITCH_REFERENCE_COLLECTION_LIMITS.index;
+function ppFail(message){throw new InvariantViolationError('Pitch projection: '+message);}
+function ppFinite(x){if(!Number.isFinite(x))ppFail('pitch must be finite.');return x;}
+function ppLimit(x,max){if(!Number.isSafeInteger(x)||x<1||x>max)ppFail('invalid query limit.');return x;}
+function ppOptions(o,snap){
+ if(!o||typeof o!=='object'||Array.isArray(o)||Object.keys(o).some(k=>!['selection','maxGuides','maxMembers',...(snap?['direction','tie','minPitch','maxPitch']:[])].includes(k)))ppFail('invalid query options.');
+ return {selection:o.selection??'all',maxGuides:ppLimit(o.maxGuides??PITCH_PROJECTION_LIMITS.guides,PITCH_PROJECTION_LIMITS.guides),maxMembers:ppLimit(o.maxMembers??PITCH_PROJECTION_LIMITS.members,PITCH_PROJECTION_LIMITS.members)};
+}
+function ppBudget(){return {evaluations:0,terms:0,comparisons:0};}
+function ppCharge(b,v){if(++b.evaluations>PITCH_PROJECTION_LIMITS.evaluations||(b.terms+=v.terms.length)>PITCH_PROJECTION_LIMITS.terms)ppFail('evaluation work limit exceeded.');}
+function ppCompare(b){if(++b.comparisons>PITCH_PROJECTION_LIMITS.comparisons)ppFail('comparison work limit exceeded.');}
+function ppSeries(c,selection,b){
+ const periods=new Map();
+ return selectPitchReferenceMembers(c,selection).map(selected=>{
+  const r=selected.reference,base=composeIntervalValues(r.origin,selected.member.interval),rootPitch=hzToPitch(r.rootHz);
+  ppCharge(b,base);const basePitch=ppFinite(rootPitch+evaluateIntervalValueCents(base));
+  let periodCents=periods.get(r);
+  if(periodCents===undefined){
+   periodCents=r.period===null?null:evaluateIntervalValueCents(r.period);
+   if(periodCents!==null&&!(periodCents>0))ppFail('period loses numerical precision.');
+   periods.set(r,periodCents);
+  }
+  return {selected,base,basePitch,rootPitch,periodCents,cache:new Map()};
+ });
+}
+function ppAt(s,k,b){
+ const old=s.cache.get(k);if(old)return old;
+ const r=s.selected.reference;
+ if(!Number.isSafeInteger(k)||Math.abs(k)>ppMaxIndex||r.period===null&&k!==0)ppFail('period index limit exceeded.');
+ const interval=k===0?s.base:composeIntervalValues(s.base,powerIntervalValue(r.period,BigRational.from(BigInt(k))));
+ ppCharge(b,interval);
+ const relative=evaluateIntervalValueCents(interval),pitch=ppFinite(s.rootPitch+relative);
+ if(interval.terms.length&&pitch===s.rootPitch)ppFail('distinct interval collapses at reference precision.');
+ const point={pitch,position:Object.freeze({...s.selected,rootHz:r.rootHz,periodIndex:BigInt(k),interval})};
+ s.cache.set(k,point);return point;
+}
+function ppPair(a,z){
+ if(!(a.pitch<z.pitch))ppFail('distinct periodic pitches collapse or reverse at numerical precision.');
+}
+// Affine log seed is only a locator. Correct against canonical symbolic
+// evaluations, including adjacent candidates outside a closed query range.
+function ppBracket(s,target,b){
+ if(s.periodCents===null)ppFail('cannot bracket finite member.');
+ let k=Math.max(-ppMaxIndex,Math.min(ppMaxIndex,Math.floor((target-s.basePitch)/s.periodCents)));
+ for(let attempt=0;attempt<=PITCH_PROJECTION_LIMITS.corrections;attempt++){
+  const cur=ppAt(s,k,b);
+  if(cur.pitch>=target){
+   if(k===-ppMaxIndex){ppPair(cur,ppAt(s,k+1,b));return k;}
+   const prev=ppAt(s,k-1,b);ppPair(prev,cur);
+   if(prev.pitch<target)return k;
+   k--;
+  }else{
+   if(k===ppMaxIndex){ppPair(ppAt(s,k-1,b),cur);return k+1;}
+   const next=ppAt(s,k+1,b);ppPair(cur,next);
+   if(next.pitch>=target)return k+1;
+   k++;
+  }
+ }
+ ppFail('period bracket correction exceeds numerical precision limit.');
+}
+function ppGroups(points,maxGuides,b){
+ // Stable sort: collection/inventory declaration order retained at ties.
+ points.sort((a,z)=>{ppCompare(b);return a.pitch-z.pitch;});
+ const groups=[];
+ const previousByRoot=new Map();
+ let i=0;
+ while(i<points.length){
+  const first=points[i],pitch=first.pitch,hz=pitchToHz(pitch);
+  const previous=groups[groups.length-1];
+  if(previous&&!(hz>previous.hz))ppFail('distinct guide frequencies collapse or reverse at numerical precision.');
+  const members=[],exact=new Map();
+  while(i<points.length&&points[i].pitch===pitch){
+   const point=points[i++],p=point.position,last=previousByRoot.get(p.rootHz);
+   if(last){
+    ppCompare(b);const cmp=compareIntervalValues(last.position.interval,p.interval);
+    if(last.pitch===pitch?cmp!==0:cmp>=0)ppFail('distinct exact pitches collapse or reverse at numerical precision.');
+   }
+   previousByRoot.set(p.rootHz,point);
+   const key=p.rootHz+':'+intervalValueKey(p.interval);let group=exact.get(key);
+   if(!group){group={rootHz:p.rootHz,interval:p.interval,members:[]};exact.set(key,group);}
+   group.members.push(p);members.push(p);
+  }
+  if(groups.length>=maxGuides)ppFail('guide count limit exceeded.');
+  const nearCollision=!!previous&&pitch-previous.pitch<=8*Number.EPSILON*Math.max(1,Math.abs(pitch),Math.abs(previous.pitch));
+  if(nearCollision)previous.nearCollision=true;
+  groups.push({pitch,hz,members,exactGroups:Array.from(exact.values(),g=>Object.freeze({...g,members:Object.freeze(g.members)})),coincidence:members.length===1?'single':exact.size===1?'exact':'numeric',nearCollision});
+ }
+ return Object.freeze(groups.map(g=>Object.freeze({...g,members:Object.freeze(g.members),exactGroups:Object.freeze(g.exactGroups)})));
+}
+// Inclusive numerical cents bounds. The supported signed index domain is
+// explicitly finite; positions beyond it are not eligible. Density failure
+// is atomic, and is not an instruction to reduce snapping targets.
+export function projectPitchReferenceGuides(c,minPitch,maxPitch,options={}){
+ ppFinite(minPitch);ppFinite(maxPitch);if(minPitch>maxPitch)ppFail('invalid pitch range.');
+ const o=ppOptions(options,false),b=ppBudget(),series=ppSeries(c,o.selection,b);
+ const spans=[];let count=0;
+ for(const s of series){
+  let lo=0,hi=0;
+  if(s.periodCents===null){const p=ppAt(s,0,b).pitch;if(p<minPitch||p>maxPitch)continue;}
+  else{
+   lo=ppBracket(s,minPitch,b);if(lo>ppMaxIndex)continue;
+   const end=ppBracket(s,maxPitch,b);
+   hi=end>ppMaxIndex?ppMaxIndex:ppAt(s,end,b).pitch===maxPitch?end:end-1;
+   if(hi<lo)continue;
+  }
+  if((count+=hi-lo+1)>o.maxMembers)ppFail('qualified member count limit exceeded.');
+  spans.push({s,lo,hi});
+ }
+ const points=[];
+ for(const {s,lo,hi} of spans){
+  let previous;
+  for(let k=lo;k<=hi;k++){
+   const p=ppAt(s,k,b);if(previous)ppPair(previous,p);
+   if(p.pitch<minPitch||p.pitch>maxPitch)ppFail('range projection loses numerical precision.');
+   points.push(p);previous=p;
+  }
+ }
+ return ppGroups(points,o.maxGuides,b);
+}
+// At most two candidates per selected member, independent of viewport density.
+// Direction refers to the original requested pitch, not the clamped target.
+export function snapPitchReference(c,pitch,options={}){
+ ppFinite(pitch);const o=ppOptions(options,true),direction=options.direction??'nearest',tie=options.tie??'higher';
+ if(!['nearest','lower','higher'].includes(direction)||!['higher','lower'].includes(tie))ppFail('invalid snap direction or tie policy.');
+ const min=options.minPitch===undefined?-Infinity:ppFinite(options.minPitch),max=options.maxPitch===undefined?Infinity:ppFinite(options.maxPitch);
+ if(min>max)ppFail('invalid snap range.');
+ const b=ppBudget(),series=ppSeries(c,o.selection,b);
+ if(direction==='lower'&&pitch<min||direction==='higher'&&pitch>max)return null;
+ const target=Math.max(min,Math.min(max,pitch)),points=[];
+ for(const s of series){
+  const k=s.periodCents===null?0:ppBracket(s,target,b);
+  const indices=s.periodCents===null?[0]:[k-1,k].filter(i=>i>=-ppMaxIndex&&i<=ppMaxIndex);
+  for(const index of indices){
+   const p=ppAt(s,index,b);
+   if(p.pitch<min||p.pitch>max||direction==='lower'&&p.pitch>pitch||direction==='higher'&&p.pitch<pitch)continue;
+   if(points.length>=o.maxMembers)ppFail('qualified member count limit exceeded.');
+   points.push(p);
+  }
+ }
+ // Candidate groups may outnumber visible guides. maxGuides bounds the
+ // candidate groups, not the single returned winner.
+ const groups=ppGroups(points,o.maxGuides,b);
+ let low,high;
+ for(const g of groups){if(g.pitch<=pitch)low=g;if(high===undefined&&g.pitch>=pitch)high=g;}
+ if(direction==='lower')return low??null;
+ if(direction==='higher')return high??null;
+ if(!low)return high??null;if(!high)return low;
+ const dl=pitch-low.pitch,dh=high.pitch-pitch;
+ return dl<dh||dl===dh&&tie==='lower'?low:high;
+}
