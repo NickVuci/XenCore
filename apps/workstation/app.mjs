@@ -65,7 +65,7 @@ function assignProject(next,label='Edit'){
 }
 function changeHistory(direction){
   abortGesture();stopPlayback();
-  if(history[direction]()){applyHistory();render();status(history.snapshot().lastAction+'.');}
+  if(history[direction]()){applyHistory();render();editNotice(history.snapshot().lastAction+'.');}
 }
 function decodeWorkingCopy(json){
   if(typeof json!=='string'||json.length>MAX_FILE_BYTES)throw new RangeError('Project exceeds recovery size limit.');
@@ -92,7 +92,8 @@ function node(tag,attrs={},text){
   if(text!==undefined)n.textContent=text;
   return n;
 }
-function status(message,error=false){$('status').textContent=message;$('status').dataset.error=String(error);}
+function status(message,error=false,{edit=false}={}){const el=$('status');el.textContent=message;el.dataset.error=String(error);el.classList.toggle('edit-notice',edit&&!error);}
+function editNotice(message){status(message,false,{edit:true});}
 function playbackStatus(message,error=false){$('playback-status').textContent=message;$('playback-status').dataset.error=String(error);if(error)status(message,true);}
 function x(t){return plot.left+(t-view.start)/view.span*plot.width;}
 function y(p){return plot.bottom-(p-view.low)/view.range*plot.height;}
@@ -124,7 +125,7 @@ function changeReference(next,includeDraft=true){
   abortGesture();
   if(history.commit(doc=>({...doc,reference:validated}),'Pitch reference'))applyHistory({sync:false});
   syncReference(includeDraft);drawGrid();drawEvents();
-  status('Reference updated; existing pitches unchanged.');
+  editNotice('Reference updated; existing pitches unchanged.');
 }
 function updatePlot(){
   const rect=svg.getBoundingClientRect();if(!rect.width||!rect.height)return;
@@ -197,7 +198,7 @@ function syncInspector(force=false){
     if(n>1){let first=Infinity,last=0,low=Infinity,high=-Infinity;
       for(const item of project.events)if(selectedIds.has(item.id)){first=Math.min(first,item.start);last=Math.max(last,item.start+item.duration);const b=bounds(item);low=Math.min(low,b.low);high=Math.max(high,b.high);}
       $('selection-summary').textContent=n+' events · '+fmt(first)+'–'+fmt(last)+' s · '+fmt(hz(low))+'–'+fmt(hz(high))+' Hz';
-    }else $('selection-summary').textContent=project.events.length+' events · '+fmt(durationCache)+' s · Root '+fmt(reference.rootHz)+' Hz';
+    }else $('selection-summary').textContent=project.events.length+' events · '+fmt(durationCache)+' s';
     $('selection-summary').hidden=false;return;
   }
   $('selection-summary').hidden=true;
@@ -324,7 +325,7 @@ function transportChanged(info){
   else if(info.reason==='seek')playbackStatus('Position set.');
 }
 function stopPlayback(reset=false){
-  if(reset)transport.stop();else transport.pause();
+  if(reset)transport.stop();else if(transportActive())transport.pause();
 }
 function frameTick(){
   if(transport.snapshot().state!=='playing')return;
@@ -403,12 +404,14 @@ function updateGesture(e){
     }else if(g.tool==='move'){
       if(Math.hypot(e.clientX-g.clientX,e.clientY-g.clientY)>=3)g.dragged=true;
       if(g.dragged){
+        stopPlayback();
         const shift=groupShift(g.bounds,g.original.pitchCurve[0].pitch,t-g.startTime,
           rawPitch-g.startPitch,reference,Math.abs(e.clientY-g.clientY)>=2);
         g.previewEvents=previewGroup(g.originals,shift);
         retune(g,g.original.pitchCurve[0].pitch+shift.deltaCents);
       }
     }else if(g.tool==='resize'){
+      if(e.clientX!==g.clientX)stopPlayback();
       g.previewEvent=e.clientX===g.clientX?null:(g.side==='left'?resizeFromLeft(g.original,g.original.start+t-g.startTime,MIN_DURATION):stretchedEvent(g.original,Math.max(Math.min(MIN_DURATION,g.original.duration),g.original.duration+t-g.startTime)));
     }
     g.error=null;readout(p);queueEvents();
@@ -429,7 +432,6 @@ svg.addEventListener('pointerdown',e=>{
   if(p.x<plot.left||p.x>plot.right||p.y>plot.bottom)return;
   e.preventDefault();svg.focus({preventScroll:true});
   if(p.y<plot.top)return;
-  stopPlayback();
   const t=timeAt(p.x),pitch=pitchAtY(p.y);
   if(tool==='select'){
     const selectionBefore=[...selectedIds],overlapBefore=overlapIds.slice();
@@ -450,13 +452,14 @@ svg.addEventListener('pointerdown',e=>{
       const original=findEvent(project,hit);
       const originals=project.events.filter(e=>selectedIds.has(e.id));
       gesture={...common,tool:resize?'resize':'move',side:left?'left':'right',id:hit,original,originals,bounds:groupBounds(originals)};
-      if(!resize&&originals.length===1)beginAudition(gesture,original.pitchCurve[0].pitch);
+      if(!resize&&originals.length===1&&!transportActive())beginAudition(gesture,original.pitchCurve[0].pitch);
     }
   }else{
-    setSelection([]);overlapIds=[];
+    const selectionBefore=[...selectedIds],overlapBefore=overlapIds.slice();
     const drawn=reference.snapEnabled?snapPitch(pitch,reference):pitch;
     if(drawn===null){status('No audible pitch guide is available.',true);drawEvents();return;}
-    gesture={pointer:e.pointerId,tool,id:freshId(),startTime:t,lastTime:t,startPitch:drawn,
+    stopPlayback();setSelection([]);overlapIds=[];
+    gesture={pointer:e.pointerId,tool,id:freshId(),startTime:t,lastTime:t,startPitch:drawn,selectionBefore,overlapBefore,
       points:[{offsetSeconds:0,pitch:drawn}]};
     gesture.draft=createDraft(gesture);
     beginAudition(gesture,drawn);
@@ -477,14 +480,14 @@ svg.addEventListener('pointerup',e=>{
   }
   try{
     if(g.error)throw g.error;
-    if(g.draft){assignProject(addEvent(project,g.draft),'Draw event');setSelection([g.id]);status('Event added.');}
+    if(g.draft){assignProject(addEvent(project,g.draft),'Draw event');setSelection([g.id]);editNotice('Event added.');}
     else if(g.tool==='toggle'){
       const ids=new Set(g.selectionBefore);if(!ids.delete(g.id))ids.add(g.id);setSelection(ids);
     }else if(g.tool==='move'){
       if(!g.dragged)setSelection([g.id]);
       else if(g.previewEvents&&assignProject(replaceEvents(project,[...g.previewEvents.values()]),'Move '+eventCount(g.originals.length)))
-        status(g.originals.length===1?'Event moved.':'Moved '+g.originals.length+' events.');
-    }else if(g.previewEvent&&assignProject(replaceEvent(project,g.id,g.previewEvent),'Resize event'))status('Event resized.');
+        editNotice(g.originals.length===1?'Event moved.':'Moved '+g.originals.length+' events.');
+    }else if(g.previewEvent&&assignProject(replaceEvent(project,g.id,g.previewEvent),'Resize event'))editNotice('Event resized.');
   }catch(err){if(g.selectionBefore){setSelection(g.selectionBefore);overlapIds=g.overlapBefore;}status(err.message,true);}
   if(svg.hasPointerCapture(e.pointerId))svg.releasePointerCapture(e.pointerId);
   render();
@@ -501,7 +504,8 @@ function updateToolHint(){
  $('hint').textContent=tool==='note'?'Drag to draw a note.':tool==='curve'?'Draw a curve from left to right.':tool==='pan'?'Drag to pan; pinch to zoom.':touchSelection.matches?'Drag to select; Add selection extends or toggles.':'Drag to select; Shift extends or toggles.';
 }
 function setTool(next){
-  endNavigator(false);abortGesture();clearPan();tool=next;svg.classList.toggle('select',tool==='select');svg.classList.toggle('pan',tool==='pan');
+  if(next===tool)return;
+  endNavigator(false);abortGesture();clearPan();tool=next;overlapIds=[];svg.classList.toggle('select',tool==='select');svg.classList.toggle('pan',tool==='pan');
   for(const button of document.querySelectorAll('[data-tool]'))button.setAttribute('aria-pressed',String(button.dataset.tool===tool));
   updateToolHint();
   drawEvents();
@@ -510,7 +514,7 @@ function deleteSelected(){
   abortGesture();if(!selectedIds.size)return;
   stopPlayback();const n=selectedIds.size;
   assignProject(removeEvents(project,[...selectedIds]),'Delete '+eventCount(n));setSelection([]);overlapIds=[];
-  status(n===1?'Event deleted.':'Deleted '+n+' events.');render();
+  editNotice(n===1?'Event deleted.':'Deleted '+n+' events.');render();
 }
 for(const b of document.querySelectorAll('[data-tool]'))b.addEventListener('click',()=>setTool(b.dataset.tool));
 $('delete').addEventListener('click',deleteSelected);
@@ -523,10 +527,24 @@ $('pause').addEventListener('click',()=>{abortGesture();clearPan();pausePlayback
 function stopAndReset(){seekDraft=false;endNavigator(false);abortGesture();clearPan();stopPlayback(true);audio.stopAll();playbackStatus('Stopped.');}
 $('stop').addEventListener('click',stopAndReset);
 $('center-playhead').addEventListener('click',()=>setView({...view,start:Math.max(0,position-view.span/2)}));
+let priorPropertiesOpen=true;
+function toggleCanvasFocus(){const button=$('focus-canvas'),active=button.getAttribute('aria-pressed')==='true';
+ if(active){document.querySelector('main').classList.remove('canvas-focus');$('properties').open=priorPropertiesOpen;}
+ else{priorPropertiesOpen=$('properties').open;$('properties').open=false;document.querySelector('main').classList.add('canvas-focus');}
+ button.setAttribute('aria-pressed',String(!active));button.textContent=active?'Focus canvas':'Exit focus';
+ svg.focus({preventScroll:true});
+}
+$('focus-canvas').addEventListener('click',toggleCanvasFocus);
 $('seek').addEventListener('input',()=>{seekDraft=true;});
-$('seek').addEventListener('change',()=>{const t=$('seek').valueAsNumber;seekDraft=false;abortGesture();seek(t);drawCursor();drawNavigators();});
+function commitSeek(){const t=$('seek').valueAsNumber;seekDraft=false;abortGesture();seek(t);drawCursor();drawNavigators();}
+let skipSeekChange=false;
+$('seek').addEventListener('change',()=>{if(!skipSeekChange)commitSeek();});
 $('seek').addEventListener('blur',()=>{seekDraft=false;drawCursor();});
-$('seek').addEventListener('keydown',e=>{if(e.key==='Enter'){e.preventDefault();$('seek').blur();}else if(e.key==='Escape'){e.preventDefault();seekDraft=false;drawCursor();$('seek').blur();}});
+$('seek').addEventListener('keydown',e=>{if(e.key==='Enter'||e.key==='Escape'){
+ e.preventDefault();skipSeekChange=true;
+ if(e.key==='Enter'&&seekDraft)commitSeek();else{seekDraft=false;drawCursor();}
+ $('seek').blur();skipSeekChange=false;svg.focus({preventScroll:true});
+}});
 $('audition').addEventListener('change',()=>{if(!$('audition').checked){gesture?.voice?.release();if(gesture)gesture.voice=null;audio.cancelGroup('draw');}});
 document.addEventListener('keydown',e=>{
   if(e.defaultPrevented||e.isComposing||e.target.closest?.('input,textarea,select,[contenteditable]:not([contenteditable=false])'))return;
@@ -543,7 +561,7 @@ document.addEventListener('keydown',e=>{
     if(shortcuts[e.key.toLowerCase()]){e.preventDefault();setTool(shortcuts[e.key.toLowerCase()]);}
     else if(e.code==='Space'||e.key===' '){e.preventDefault();if(!e.repeat){abortGesture();clearPan();togglePlayback();}}
     else if(e.key==='Home'){e.preventDefault();if(!e.repeat)stopAndReset();}
-    else if(e.key==='f'){e.preventDefault();fitView();}
+    else if(e.key.toLowerCase()==='f'){e.preventDefault();if(!e.repeat){if(e.shiftKey)toggleCanvasFocus();else fitView();}}
     else if(e.key==='ArrowLeft'){e.preventDefault();timePan(-.2);}
     else if(e.key==='ArrowRight'){e.preventDefault();timePan(.2);}
     else if(e.key==='ArrowUp'){e.preventDefault();pitchPan(.2);}
@@ -613,7 +631,7 @@ function syncViewportFields(force=false){
 }
 for(const [id] of rangeFields){
   $(id).addEventListener('input',()=>viewportDirty.add(id));
-  $(id).addEventListener('keydown',e=>{if(e.key==='Enter'){e.preventDefault();$('viewport-form').requestSubmit();}else if(e.key==='Escape'){e.preventDefault();syncViewportFields(true);}});
+  $(id).addEventListener('keydown',e=>{if(e.key==='Enter'){e.preventDefault();$('viewport-form').requestSubmit();}else if(e.key==='Escape'){e.preventDefault();syncViewportFields(true);svg.focus({preventScroll:true});}});
 }
 $('reset-view').addEventListener('click',()=>syncViewportFields(true));
 $('viewport-form').addEventListener('submit',e=>{
@@ -701,13 +719,20 @@ $('cycle-selection').addEventListener('click',()=>{
   setSelection([overlapIds[(overlapIds.indexOf(selected)+1)%overlapIds.length]]);drawEvents();
 });
 $('reset-event').addEventListener('click',()=>syncInspector(true));
+$('reset-reference').addEventListener('click',()=>syncReference());
+for(const [form,reset] of [['inspector',()=>syncInspector(true)],['reference-form',()=>syncReference()]]){
+ $(form).addEventListener('keydown',e=>{if(e.isComposing||!e.target.matches('input[type=number],input[type=text]'))return;
+  if(e.key==='Enter'){e.preventDefault();$(form).requestSubmit();}
+  else if(e.key==='Escape'){e.preventDefault();reset();svg.focus({preventScroll:true});}
+ });
+}
 $('inspector').addEventListener('submit',e=>{
   e.preventDefault();const original=selected?findEvent(project,selected):null;if(!original)return;
   try{
     const next=numericalEdit(original,{start:$('event-start').valueAsNumber,duration:$('event-duration').valueAsNumber,
       frequencyHz:$('event-hz').valueAsNumber,gain:$('event-gain').valueAsNumber});
     const updated=replaceEvent(project,selected,next);
-    abortGesture();stopPlayback();assignProject(updated,'Numerical event edit');render();syncInspector(true);status('Event updated.');
+    abortGesture();stopPlayback();assignProject(updated,'Numerical event edit');render();syncInspector(true);editNotice('Event updated.');
   }catch(error){status('Event: '+error.message,true);}
 });
 $('master-volume').addEventListener('input',()=>{
@@ -734,7 +759,7 @@ $('pitch-lock').addEventListener('change',()=>changeReference({...reference,snap
 $('retune').addEventListener('click',()=>{
   if(!selected)return;
   abortGesture();stopPlayback();
-  try{assignProject(retuneEvent(project,selected,reference),'Retune event');render();status('Selected event retuned to period guides.');}
+  try{assignProject(retuneEvent(project,selected,reference),'Retune event');render();editNotice('Selected event retuned to period guides.');}
   catch(err){status('Retune: '+err.message,true);}
 });
 $('save').addEventListener('click',()=>{

@@ -640,6 +640,49 @@ try{
     assert.equal(await page.locator('#undo').isDisabled(),true);
     console.log('PASS viewport navigator pan/resize/keyboard, independent fitting, locate/reset, contextual properties and project integrity: '+JSON.stringify(geometry));
   }
+  // B.01.9e: focused workflow, cancelled drafts and selection while playing.
+  {
+    await load(distant);await page.locator('#stop').click();
+    assert.equal(await page.locator('#time-left').isHidden(),true);
+    assert.equal(await page.locator('#pitch-up').isHidden(),true);
+    await page.locator('#shortcuts summary').click();assert.match(await page.locator('#shortcuts').textContent(),/Space/);
+    await page.locator('#shortcuts summary').click();
+    const before=await saveDocument(),width=(await box()).width;
+    await page.locator('#focus-canvas').click();
+    await page.waitForFunction(w=>document.querySelector('#canvas').getBoundingClientRect().width>w,width);
+    assert.equal(await page.locator('#properties').isHidden(),true);
+    await page.keyboard.press('Shift+f');assert.equal(await page.locator('#properties').isVisible(),true);
+    await page.locator('#seek').fill('5');await page.locator('#seek').press('Enter');
+    assert.equal(await page.locator('#position').textContent(),'5.00 s');
+    await page.locator('#seek').fill('9');await page.locator('#seek').press('Escape');
+    assert.equal(await page.locator('#position').textContent(),'5.00 s');
+    await page.locator('#root-hz').fill('333');await page.locator('#root-hz').press('Escape');
+    close(Number(await page.locator('#root-hz').inputValue()),before.reference.rootHz,1e-8);
+    await page.locator('#view-start').fill('3');await page.locator('#view-start').press('Escape');
+    assert.equal(Number(await page.locator('#view-start').inputValue()),0);
+    await page.locator('#select-all').click();
+    await page.locator('[data-tool=note]').click();
+    assert.equal(await page.locator('.event.selected').count(),2);
+    const a=await pt(.3,.4),b=await pt(.5,.4);
+    await page.mouse.move(a.x,a.y);await page.mouse.down();await page.mouse.move(b.x,b.y,{steps:4});
+    await page.keyboard.press('Escape');await page.mouse.up();
+    assert.equal(await page.locator('.event.selected').count(),2);
+    assert.deepEqual(await saveDocument(),before);
+    await page.locator('#stop').click();
+    await page.locator('[data-tool=select]').click();
+    await page.locator('#play').click();await page.locator('#playback-status').filter({hasText:'Playing.'}).waitFor();
+    await page.locator('#canvas').scrollIntoViewIfNeeded();
+    const r=await box(),d=await page.locator('[data-event-id="near"]').getAttribute('d');
+    const [ax,ay,bx,by]=d.match(/-?\d+(?:\.\d+)?(?:e[+-]?\d+)?/gi).map(Number);
+    await page.mouse.click(r.x+(ax+bx)/2*r.width/1000,r.y+(ay+by)/2*r.height/440);
+    assert.equal(await page.locator('#pause').isEnabled(),true,'selection alone must not pause playback');
+    await page.locator('#stop').click();
+    await page.locator('#event-duration').fill('9');await page.locator('#event-duration').press('Escape');
+    close(Number(await page.locator('#event-duration').inputValue()),2,1e-8);
+    assert.deepEqual(await saveDocument(),before);
+    assert.equal(await page.locator('#undo').isDisabled(),true);
+    console.log('PASS focus canvas, shortcut reference, input cancel, preserved selection and non-disruptive selection during playback.');
+  }
   // Touch-only browser: actual touch events, no mouse emulation.
   const touch=await browser.newPage({viewport:{width:390,height:844},isMobile:true,hasTouch:true,deviceScaleFactor:2,acceptDownloads:true});
   const touchErrors=[];touch.on('pageerror',e=>touchErrors.push(e.message));
