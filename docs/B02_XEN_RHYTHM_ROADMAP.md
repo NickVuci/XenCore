@@ -32,3 +32,5 @@ Dependency: Xen Rhythm -> Xen Math (arithmetic only). Xen Music and integration 
 - B.02.5: user manual acceptance 13/13 passed on 2026-12-04; forward-snap initialization defect corrected; full automated acceptance passed at e6e206319d0d041563837a8138e6051f0e2d6a1e.
 
 - B.02.5b: [baseline consolidation and multi-grid architectural audit](B02_5B_BASELINE_AND_MULTI_GRID_AUDIT.md). Documentation-only closure on the accepted branch. B.02.6 must start from this closure or its verified descendant; no new runtime feature, no merge to master, no release-version bump.
+
+- B.02.6a: [concurrent reference collections](B02_6A_CONCURRENT_REFERENCES.md) implemented as an additive exact beat-domain API; CI acceptance pending. No UI or legacy format changes.
