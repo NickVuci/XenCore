@@ -22,4 +22,6 @@ Ordering rationale: the existing exact-rational-only algorithms cannot serve ED 
 Source inspection and direct browser-bundle diagnostics completed. Exact executable predecessor passed all mandatory B.02 CI. Closure rerun and new documentation-only CI status to be checked independently; no runtime differences. No claim of corrected tonal algorithms until their implementation stages.
 
 - B.03.1 Core verification passed (47431954045); B.02 closure workstation passed (47431182755).
-- B.03.2a [exact symbolic interval algebra](B03_2A_SYMBOLIC_INTERVAL_ALGEBRA.md) implemented; CI acceptance pending.
+- B.03.2a [exact symbolic interval algebra](B03_2A_SYMBOLIC_INTERVAL_ALGEBRA.md) accepted at 5a4eb3e: all mandatory Core, Music and Workstation CI passed. Next B.03.2b.
+
+- B.03.2a final evidence: [Core](https://github.com/NickVuci/XenCore/actions/runs/47432962374), [Music](https://github.com/NickVuci/XenCore/actions/runs/47432962454), [Workstation](https://github.com/NickVuci/XenCore/actions/runs/47432962398). Exact value algebra is additive; legacy structural APIs unchanged.
