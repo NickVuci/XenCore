@@ -4,7 +4,11 @@ import {navigatorDomain,navigatorInterval,dragInterval,intervalView,intervalFrac
 const v={start:2,span:4,low:9000,range:1200};
 test('time navigator domain grows with content, view and position',()=>{
  const a=navigatorDomain(v,3,'time'),b=navigatorDomain(v,1000,'time'),c=navigatorDomain({...v,start:500},0,'time',900);
- assert.ok(a.max>=8&&b.max>1000&&c.max>900);
+ assert.equal(a.max,8);assert.equal(b.max,1000);assert.equal(c.max,900);
+ assert.equal(navigatorDomain(v,3,'time',0,120).max,120);
+ const fitted={...v,start:0,span:1000};
+ assert.deepEqual(intervalFractions(navigatorInterval(fitted,'time'),navigatorDomain(fitted,1000,'time')),{low:0,high:1});
+ const zoomed={...fitted,span:100};assert.deepEqual(intervalFractions(navigatorInterval(zoomed,'time'),navigatorDomain(zoomed,1000,'time',0,1000)),{low:0,high:.1});
  assert.equal(a.minSpan,.25);
 });
 test('body and endpoints clamp without altering unrelated axis',()=>{

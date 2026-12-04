@@ -28,6 +28,7 @@ let reference={...DEFAULT_REFERENCE};
 let view={start:0,span:8,low:hzToPitch(110),range:3600};
 let position=0,frame=0;
 const viewportDirty=new Set();let viewportKey='',navGesture=null,seekDraft=false;
+let timeExtent=8;const touchSelection=window.matchMedia('(pointer: coarse)');
 const rendered=new Map(), pitchBounds=new WeakMap(), panPointers=new Map();
 let panBase=null, overlapIds=[], inspectorEvent=null, inspectorReference=null;
 let handles,draftLayer;
@@ -263,7 +264,7 @@ function drawEvents(){
   const ids=new Set(project.events.map(e=>e.id));
   overlapIds=overlapIds.filter(id=>ids.has(id));
   $('cycle-selection').hidden=tool!=='select'||selectedIds.size!==1||overlapIds.length<2;
-  $('add-selection').disabled=tool!=='select';$('add-option').hidden=tool!=='select';
+  syncAddSelection();
   syncInspector();
 }
 function hitCandidates(p){
@@ -302,10 +303,14 @@ function drawCursor(){
   updateNavigatorMarker();
 }
 function render(){drawGrid();drawEvents();drawCursor();}
+function transportActive(){return ['playing','starting'].includes(transport.snapshot().state);}
+function syncTransportControls(active=transportActive()){
+  $('play').disabled=active;$('pause').disabled=!active;
+}
 function transportChanged(info){
   position=info.position;
   const active=info.state==='playing'||info.state==='starting';
-  $('play').textContent=active?'Pause':'Play';
+  syncTransportControls(active);
   cancelAnimationFrame(frame);drawCursor();
   if(info.reason==='starting')playbackStatus('Preparing audio…');
   else if(info.reason==='playing'){playbackStatus('Playing.');frameTick();}
@@ -330,11 +335,12 @@ function frameTick(){
   frame=requestAnimationFrame(frameTick);
 }
 async function play(){
-  const state=transport.snapshot().state;
-  if(state==='playing'||state==='starting'){stopPlayback();playbackStatus('Paused.');return;}
+  if(transportActive())return;
   if(!durationCache){playbackStatus('Draw a note or curve first.');return;}
   await transport.play(project);
 }
+function pausePlayback(){if(transportActive()){stopPlayback();playbackStatus('Paused.');}}
+function togglePlayback(){if(transportActive())pausePlayback();else void play();}
 function seek(t){
   if(!Number.isFinite(t)||t<0){status('Enter a finite, nonnegative playback position.',true);return;}
   const resume=['playing','starting'].includes(transport.snapshot().state);
@@ -427,7 +433,7 @@ svg.addEventListener('pointerdown',e=>{
   const t=timeAt(p.x),pitch=pitchAtY(p.y);
   if(tool==='select'){
     const selectionBefore=[...selectedIds],overlapBefore=overlapIds.slice();
-    const additive=e.shiftKey||$('add-selection').checked;
+    const additive=e.shiftKey||(touchSelection.matches&&e.pointerType!=='mouse'&&$('add-selection').checked);
     const left=e.target.closest('[data-left-resize-id]')?.dataset.leftResizeId;
     const resize=additive?null:left??e.target.closest('[data-resize-id]')?.dataset.resizeId;
     overlapIds=hitCandidates(p);
@@ -485,12 +491,19 @@ svg.addEventListener('pointerup',e=>{
 });
 svg.addEventListener('pointercancel',e=>{if(panPointers.has(e.pointerId))endPan(e);if(gesture?.pointer===e.pointerId)abortGesture();});
 svg.addEventListener('lostpointercapture',e=>{if(panPointers.has(e.pointerId))endPan(e);if(gesture?.pointer===e.pointerId)abortGesture();});
+function syncAddSelection(){
+ const available=tool==='select'&&touchSelection.matches;
+ $('add-option').hidden=!available;$('add-selection').disabled=!available;
+ if(!available)$('add-selection').checked=false;
+}
+touchSelection.addEventListener('change',()=>{syncAddSelection();updateToolHint();});
+function updateToolHint(){
+ $('hint').textContent=tool==='note'?'Drag to draw a note.':tool==='curve'?'Draw a curve from left to right.':tool==='pan'?'Drag to pan; pinch to zoom.':touchSelection.matches?'Drag to select; Add selection extends or toggles.':'Drag to select; Shift extends or toggles.';
+}
 function setTool(next){
   endNavigator(false);abortGesture();clearPan();tool=next;svg.classList.toggle('select',tool==='select');svg.classList.toggle('pan',tool==='pan');
   for(const button of document.querySelectorAll('[data-tool]'))button.setAttribute('aria-pressed',String(button.dataset.tool===tool));
-  $('hint').textContent=tool==='note'?'Drag a horizontal note at any pitch.':
-    tool==='curve'?'Draw from left to right; pitch can move freely up and down.':
-    tool==='pan'?'Drag to pan; use two fingers to pinch and pan.':'Drag empty space to select; Shift or Add extends selection. Drag selected events to move; resize one event at a time.';
+  updateToolHint();
   drawEvents();
 }
 function deleteSelected(){
@@ -505,9 +518,10 @@ function selectAll(){abortGesture();clearPan();setTool('select');setSelection(pr
 $('select-all').addEventListener('click',selectAll);
 $('undo').addEventListener('click',()=>changeHistory('undo'));
 $('redo').addEventListener('click',()=>changeHistory('redo'));
-$('play').addEventListener('click',()=>{abortGesture();void play();});
+$('play').addEventListener('click',()=>{abortGesture();clearPan();void play();});
+$('pause').addEventListener('click',()=>{abortGesture();clearPan();pausePlayback();});
 function stopAndReset(){seekDraft=false;endNavigator(false);abortGesture();clearPan();stopPlayback(true);audio.stopAll();playbackStatus('Stopped.');}
-$('stop').addEventListener('click',stopAndReset);$('return-start').addEventListener('click',stopAndReset);
+$('stop').addEventListener('click',stopAndReset);
 $('center-playhead').addEventListener('click',()=>setView({...view,start:Math.max(0,position-view.span/2)}));
 $('seek').addEventListener('input',()=>{seekDraft=true;});
 $('seek').addEventListener('change',()=>{const t=$('seek').valueAsNumber;seekDraft=false;abortGesture();seek(t);drawCursor();drawNavigators();});
@@ -527,7 +541,7 @@ document.addEventListener('keydown',e=>{
   if(!e.ctrlKey&&!e.metaKey&&!e.altKey){
     const shortcuts={n:'note',c:'curve',v:'select',h:'pan'};
     if(shortcuts[e.key.toLowerCase()]){e.preventDefault();setTool(shortcuts[e.key.toLowerCase()]);}
-    else if(e.code==='Space'||e.key===' '){e.preventDefault();if(!e.repeat){abortGesture();clearPan();void play();}}
+    else if(e.code==='Space'||e.key===' '){e.preventDefault();if(!e.repeat){abortGesture();clearPan();togglePlayback();}}
     else if(e.key==='Home'){e.preventDefault();if(!e.repeat)stopAndReset();}
     else if(e.key==='f'){e.preventDefault();fitView();}
     else if(e.key==='ArrowLeft'){e.preventDefault();timePan(-.2);}
@@ -582,13 +596,13 @@ svg.addEventListener('wheel',e=>{
   else if(e.shiftKey||Math.abs(e.deltaX)>Math.abs(e.deltaY))timePan((e.deltaX||e.deltaY)>0?.15:-.15);
   else pitchPan(e.deltaY>0?-.12:.12);
 },{passive:false});
-function fitView(){setView(fitEvents(project.events,{all:true}));}
+function fitView(){timeExtent=0;setView(fitEvents(project.events,{all:true}));}
 function fitSelection(){abortGesture();const selectedEvents=project.events.filter(e=>selectedIds.has(e.id));if(selectedEvents.length)setView(fitEvents(selectedEvents));}
 $('fit').addEventListener('click',fitView);
 $('fit-selection').addEventListener('click',fitSelection);
-$('fit-time').addEventListener('click',()=>{const v=fitEvents(project.events,{all:true});setView({...view,start:v.start,span:v.span});});
+$('fit-time').addEventListener('click',()=>{timeExtent=0;const v=fitEvents(project.events,{all:true});setView({...view,start:v.start,span:v.span});});
 $('fit-pitch').addEventListener('click',()=>{const v=fitEvents(project.events,{all:true});setView({...view,low:v.low,range:v.range});});
-$('reset-camera').addEventListener('click',()=>{setView(fitEvents([],{all:true}));syncViewportFields(true);});
+$('reset-camera').addEventListener('click',()=>{timeExtent=0;setView(fitEvents([],{all:true}));syncViewportFields(true);});
 const rangeFields=[['view-start','start'],['view-end','end'],['view-low','lowHz'],['view-high','highHz']];
 function syncViewportFields(force=false){
   const key=[view.start,view.span,view.low,view.range].join('/');
@@ -612,16 +626,24 @@ $('viewport-form').addEventListener('submit',e=>{
  }catch(error){status('View: '+error.message,true);}
 });
 function navigatorLabel(value,axis){return axis==='pitch'?fmt(hz(value))+' Hz':fmt(value)+' s';}
+function currentDomain(axis){
+ if(axis==='time'&&navGesture?.axis==='time')return navGesture.domain;
+ const domain=navigatorDomain(view,durationCache,axis,position,timeExtent);
+ if(axis==='time')timeExtent=domain.max;
+ return domain;
+}
 function drawNavigators(){
  for(const axis of ['time','pitch']){
   const track=$(axis+'-navigator'),window=track.querySelector('.navigator-window');
-  const domain=navGesture?.axis===axis?navGesture.domain:navigatorDomain(view,durationCache,axis,position);
+  const domain=currentDomain(axis);
   const interval=navigatorInterval(view,axis),f=intervalFractions(interval,domain);
-  if(axis==='time'){window.style.left=f.low*100+'%';window.style.width=(f.high-f.low)*100+'%';}
+  if(axis==='time'){window.style.left=f.low*100+'%';window.style.width=(f.high-f.low)*100+'%';track.dataset.extent=String(domain.max);$('time-domain-end').textContent=fmt(domain.max)+' s';}
   else{window.style.top=(1-f.high)*100+'%';window.style.height=(f.high-f.low)*100+'%';}
   for(const control of track.querySelectorAll('[data-nav-part]')){
    const part=control.dataset.navPart,value=part==='high'?interval.high:interval.low;
-   control.setAttribute('aria-valuemin',String(domain.min));control.setAttribute('aria-valuemax',String(domain.max));
+   const min=part==='high'?interval.low+domain.minSpan:domain.min;
+   const max=part==='low'?interval.high-domain.minSpan:part==='body'?domain.max-(interval.high-interval.low):domain.max;
+   control.setAttribute('aria-valuemin',String(Math.min(value,min)));control.setAttribute('aria-valuemax',String(Math.max(value,max)));
    control.setAttribute('aria-valuenow',String(value));control.setAttribute('aria-valuetext',navigatorLabel(value,axis));
    control.setAttribute('aria-orientation',axis==='time'?'horizontal':'vertical');
   }
@@ -629,8 +651,10 @@ function drawNavigators(){
  updateNavigatorMarker();
 }
 function updateNavigatorMarker(){
- const domain=navGesture?.axis==='time'?navGesture.domain:navigatorDomain(view,durationCache,'time',position);
- $('time-navigator').querySelector('.navigator-marker').style.left=clamp(position/domain.max,0,1)*100+'%';
+ const domain=currentDomain('time'),track=$('time-navigator');
+ // A seek beyond the old extent must redraw the window and marker together.
+ if(Number(track.dataset.extent)!==domain.max){drawNavigators();return;}
+ track.querySelector('.navigator-marker').style.left=clamp(position/domain.max,0,1)*100+'%';
 }
 function navigatorCoordinate(e,axis,rect){return axis==='time'?(e.clientX-rect.left)/rect.width:(rect.bottom-e.clientY)/rect.height;}
 function endNavigator(cancel=false){
@@ -646,7 +670,7 @@ for(const axis of ['time','pitch']){
   if(e.button!==0||navGesture)return;e.preventDefault();abortGesture();clearPan();
   const control=e.target.closest('[data-nav-part]');control?.focus({preventScroll:true});
   const part=control?.dataset.navPart??'body';
-  const rect=track.getBoundingClientRect(),domain=navigatorDomain(view,durationCache,axis,position),interval=navigatorInterval(view,axis);
+  const rect=track.getBoundingClientRect(),domain=currentDomain(axis),interval=navigatorInterval(view,axis);
   const coord=navigatorCoordinate(e,axis,rect);
   navGesture={axis,track,part,domain,interval,view:{...view},rect,coord,pointer:e.pointerId};
   track.setPointerCapture(e.pointerId);
@@ -666,7 +690,7 @@ for(const axis of ['time','pitch']){
  track.addEventListener('keydown',e=>{
   const part=e.target.dataset.navPart;if(!part||!['ArrowLeft','ArrowRight','ArrowUp','ArrowDown','PageUp','PageDown'].includes(e.key))return;
   e.preventDefault();e.stopPropagation();
-  const domain=navigatorDomain(view,durationCache,axis,position),interval=navigatorInterval(view,axis);
+  const domain=currentDomain(axis),interval=navigatorInterval(view,axis);
   const sign=['ArrowRight','ArrowUp','PageUp'].includes(e.key)?1:-1;
   const delta=sign*(interval.high-interval.low)*(e.key.startsWith('Page')?.5:.1);
   setView(intervalView(view,axis,dragInterval(interval,domain,part,delta)),{explicit:true});
@@ -749,7 +773,7 @@ document.addEventListener('visibilitychange',()=>{
   }
 });
 new ResizeObserver(()=>{render();}).observe(svg);
-syncReference();render();updateDocumentUI();
+syncReference();render();updateDocumentUI();syncTransportControls();updateToolHint();
 let storage;
 try{storage=window.localStorage;}catch{}
 recovery=createRecovery({storage,encode:doc=>serializeWorkstation(doc.music,doc.reference),

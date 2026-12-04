@@ -54,6 +54,11 @@ for(const name of engines){
     const clock=await sample();
     console.log('Portable clock advancing '+name+' '+JSON.stringify(clock));
     assert.ok(clock.some(c=>c.state==='running'&&c.processing>0),'native processing clock must advance');
+    await page.locator('#pause').click();
+    await page.locator('#playback-status').filter({hasText:'Paused.'}).waitFor();
+    const paused=await page.locator('#position').textContent();
+    await page.waitForTimeout(100);assert.equal(await page.locator('#position').textContent(),paused);
+    await page.locator('#play').click();await page.locator('#playback-status').filter({hasText:'Playing.'}).waitFor();
     await page.locator('#stop').click();
     assert.equal(await page.locator('#position').textContent(),'0.00 s');
     const download=page.waitForEvent('download');await page.locator('#save').click();

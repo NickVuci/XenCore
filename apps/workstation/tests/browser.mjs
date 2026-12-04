@@ -192,9 +192,11 @@ try{
   const starts=await page.evaluate(()=>__trace.filter(x=>x.method==='start'));
   assert.ok(starts.slice(-2).some(x=>x.hz>400&&x.hz<450),'seek starts within original glide');
   await page.locator('#stop').click();assert.equal(await page.locator('#position').textContent(),'0.00 s');
-  assert.equal(await page.locator('#play').textContent(),'Play');
+  assert.equal(await page.locator('#play').isEnabled(),true);assert.equal(await page.locator('#pause').isDisabled(),true);
   await page.locator('#play').click();await page.locator('#playback-status').filter({hasText:'Playing.'}).waitFor();
-  await page.locator('#play').click();await page.locator('#playback-status').filter({hasText:'Paused.'}).waitFor();
+  assert.equal(await page.locator('#play').isDisabled(),true);assert.equal(await page.locator('#pause').isEnabled(),true);
+  await page.locator('#pause').click();await page.locator('#playback-status').filter({hasText:'Paused.'}).waitFor();
+  assert.equal(await page.locator('#play').isEnabled(),true);assert.equal(await page.locator('#pause').isDisabled(),true);
   // Real browser integration: a distant future note must not allocate a node
   // before it enters the rolling window; pause/repeated seek invalidates old work.
   await page.locator('#stop').click();
@@ -323,7 +325,7 @@ try{
   await page.locator('#play').click();
   await page.locator('#playback-status').filter({hasText:'Playing.'}).waitFor();
   await page.locator('#seek').evaluate(el=>{el.value='3.2';el.dispatchEvent(new Event('change',{bubbles:true}));});
-  assert.equal(await page.locator('#play').textContent(),'Play');
+  assert.equal(await page.locator('#play').isEnabled(),true);assert.equal(await page.locator('#pause').isDisabled(),true);
   assert.equal(await page.locator('#position').textContent(),'3.20 s');
   // A performance smoke test with 500 events / 5,000 pitch points. Measure
   // full load + fit and 12 view updates, not an audio hardware benchmark.
@@ -584,6 +586,14 @@ try{
     await load(distant);await page.locator('#stop').click();
     const read=async id=>Number(await page.locator('#'+id).inputValue());
     const before=await saveDocument();
+    // Fit Time must fill the entire extent, and subsequent zoom must preserve it.
+    await page.locator('#fit-time').click();
+    const extent=Number(await page.locator('#time-navigator').getAttribute('data-extent'));
+    close(extent,await read('view-end'),1e-8);
+    assert.equal(await page.locator('#time-navigator .navigator-window').evaluate(el=>el.style.width),'100%');
+    await page.locator('#time-in').click();
+    assert.equal(Number(await page.locator('#time-navigator').getAttribute('data-extent')),extent);
+    await page.locator('#time-out').click();
     for(const [id,v] of [['view-start',2],['view-end',6],['view-low',110],['view-high',880]])await page.locator('#'+id).fill(String(v));
     await page.locator('#apply-view').click();
     const geometry=await page.evaluate(()=>{
@@ -616,10 +626,11 @@ try{
     await page.locator('#seek').fill('20');await page.locator('#seek').press('Tab');
     await page.locator('#center-playhead').click();
     const start=await read('view-start'),end=await read('view-end');close((start+end)/2,20,1e-7);
-    await page.locator('#return-start').click();assert.equal(await page.locator('#position').textContent(),'0.00 s');
+    await page.locator('#stop').click();assert.equal(await page.locator('#position').textContent(),'0.00 s');
     await page.locator('#reset-camera').click();close(await read('view-start'),0,1e-8);close(await read('view-end'),8,1e-8);
     await page.locator('#fit').click();
     await page.locator('#select-all').click();assert.match(await page.locator('#selection-summary').textContent(),/2 events/);
+    assert.equal(await page.locator('#add-option').isHidden(),true,'desktop must use Shift without a redundant checkbox');
     assert.equal(await page.locator('#inspector').isHidden(),true);
     const prior=await box();await page.locator('#properties summary').click();
     await page.waitForFunction(w=>document.querySelector('#canvas').getBoundingClientRect().width>w,prior.width);
@@ -711,6 +722,7 @@ try{
   await touch.locator('#undo').tap();assert.equal(await touch.locator('#events .event:not(.draft)').count(),2);
   await stroke(await pointsFor([[.95,.98],[.03,.03]]));
   assert.equal(await touch.locator('.event.selected').count(),2);
+  assert.equal(await touch.locator('#add-option').isVisible(),true);
   await touch.locator('#add-selection').check();
   const removeTarget=touch.locator('.event.selected').first();
   const removeId=await removeTarget.getAttribute('data-event-id'),removePos=await eventCenter(removeTarget);
