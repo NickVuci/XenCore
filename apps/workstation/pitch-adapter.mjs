@@ -39,10 +39,10 @@ export function prepareAdapterPitchEdit(doc,s,ids,operation){
  toAudioEvents(edit.realized);
  // Preserve v1 legacy storage and v2-v4 native anchors; no reference or rhythm mutation.
  const next=nextMusic===p?doc:Object.freeze({...doc,music:edit.realized,...(doc.anchored?{anchored:nextMusic}:{})});
- const plan=Object.freeze({next,edit});plans.set(plan,{doc,s,reference:doc.reference,rhythm:doc.rhythm,music:doc.music,anchored:doc.anchored});return plan;
+ const plan=Object.freeze({next,edit});plans.set(plan,{doc,s,reference:doc.reference,referenceValues:JSON.stringify(validateReference(doc.reference)),rhythm:doc.rhythm,music:doc.music,anchored:doc.anchored});return plan;
 }
 export function commitAdapterPitchEdit(doc,s,plan){
  const base=plans.get(plan);
- if(!base||base.doc!==doc||base.s!==s||base.reference!==doc.reference||base.rhythm!==doc.rhythm||base.music!==doc.music||base.anchored!==doc.anchored)throw new RangeError('Stale or invalid pitch adapter plan.');
+ if(!base||base.doc!==doc||base.s!==s||base.reference!==doc.reference||base.referenceValues!==JSON.stringify(validateReference(doc.reference))||base.rhythm!==doc.rhythm||base.music!==doc.music||base.anchored!==doc.anchored)throw new RangeError('Stale or invalid pitch adapter plan.');
  return plan.next;
 }

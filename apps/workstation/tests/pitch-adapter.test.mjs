@@ -29,6 +29,7 @@ test('legacy parity and legacy storage preserved',()=>{
  assert.throws(()=>commitAdapterPitchEdit(doc,createPitchAdapter(c),plan),/Stale/);
  assert.throws(()=>commitAdapterPitchEdit({...doc},s,plan),/Stale/);
  assert.throws(()=>commitAdapterPitchEdit(doc,s,{...plan}),/Stale/);
+ r.periodCents+=1;assert.throws(()=>commitAdapterPitchEdit(doc,s,plan),/Stale/);
 });
 test('native mixed anchor preview, exact offsets and no-op',()=>{
  const map=createTempoMap({points:[{beat:0,bpm:60,interpolation:'linear-bpm'},{beat:4,bpm:120,interpolation:'step'}]});
