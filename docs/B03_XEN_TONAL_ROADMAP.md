@@ -47,4 +47,4 @@ Source inspection and direct browser-bundle diagnostics completed. Exact executa
 
 - B.03.3c [MOS patterns and exact tuning realization](B03_3C_MOS_REALIZATION.md) accepted at 3b09df6; Core 47442653649, Music 47442499504 (identical runtime d3d93ab), Workstation 47442653699 all passed. Next B.03.4 pitch projection and edits.
 
-- B.03.4 detailed [pitch reference and editing plan](B03_4_PITCH_REFERENCE_EDITING.md); B.03.4a concurrent symbolic reference collections implemented, CI pending. B.03.4b bounded projection and snapping next. No UI or document schema changes.
+- B.03.4 detailed [pitch reference and editing plan](B03_4_PITCH_REFERENCE_EDITING.md); B.03.4a concurrent symbolic reference collections accepted at 7066638; Core 47443933868, Music 47443933803 and Workstation 47443933942 all passed. B.03.4b bounded projection and snapping next. No UI or document schema changes.
