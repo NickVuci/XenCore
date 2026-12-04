@@ -469,10 +469,16 @@ function createDraft(g){
     return createNote({id:g.id,start,duration:Math.max(MIN_DURATION,finish-start),pitch:g.startPitch});
   }
   const last=g.points.at(-1);
-  const draft=createEvent({id:g.id,start:g.startTime,duration:Math.max(MIN_DURATION,last.offsetSeconds),amplitude:.14,pitchCurve:g.points});
-  if(!timeSnapEnabled())return draft;
-  const min=g.startTime+MIN_DURATION,end=snapTime(g.startTime+draft.duration,{minSeconds:min});
-  return stretchedEvent(draft,end-g.startTime);
+  if(!timeSnapEnabled())return createEvent({id:g.id,start:g.startTime,duration:Math.max(MIN_DURATION,last.offsetSeconds),amplitude:.14,pitchCurve:g.points});
+  // Sample the actual gesture, then map its entire trajectory onto the snapped
+  // interval. Moving the onset earlier/later must not insert a held pitch or
+  // discard the part drawn before the snapped onset.
+  const min=g.startTime+MIN_DURATION,end=snapTime(g.rawStartTime+last.offsetSeconds,{minSeconds:min});
+  const duration=end-g.startTime;
+  const pitchCurve=last.offsetSeconds===0?g.points:g.points.map((p,i)=>({
+    offsetSeconds:i===g.points.length-1?duration:(p.offsetSeconds/last.offsetSeconds)*duration,pitch:p.pitch
+  }));
+  return createEvent({id:g.id,start:g.startTime,duration,amplitude:.14,pitchCurve});
 }
 function updateGesture(e){
   const g=gesture;if(!g||e.pointerId!==g.pointer)return;
@@ -482,7 +488,7 @@ function updateGesture(e){
     const pitch=g.tool==='curve'&&reference.snapEnabled?snapPitch(rawPitch,reference):rawPitch;
     if(g.tool==='note'){g.lastTime=t;g.draft=createDraft(g);}
     else if(g.tool==='curve'){
-      const offset=t-g.startTime,last=g.points.at(-1);
+      const offset=t-g.rawStartTime,last=g.points.at(-1);
       if(offset>last.offsetSeconds&&g.points.length<MAX_POINTS){
         g.points.push({offsetSeconds:offset,pitch});retune(g,pitch);
       }
@@ -561,7 +567,7 @@ svg.addEventListener('pointerdown',e=>{
     if(drawn===null){status('No audible pitch guide is available.',true);drawEvents();return;}
     stopPlayback();setSelection([]);overlapIds=[];
     let onset;try{onset=snapTime(t);}catch(err){status(err.message,true);return;}
-    gesture={pointer:e.pointerId,tool,id:freshId(),startTime:onset,lastTime:onset,startPitch:drawn,selectionBefore,overlapBefore,
+    gesture={pointer:e.pointerId,tool,id:freshId(),startTime:onset,rawStartTime:t,lastTime:onset,startPitch:drawn,selectionBefore,overlapBefore,
       points:[{offsetSeconds:0,pitch:drawn}]};
     try{gesture.draft=createDraft(gesture);}catch(err){gesture=null;setSelection(selectionBefore);overlapIds=overlapBefore;status(err.message,true);drawEvents();return;}
     beginAudition(gesture,drawn);

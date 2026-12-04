@@ -968,6 +968,7 @@ try{
   console.log('PASS touch viewport navigator drag and no horizontal overflow.');
   console.log('PASS touch pan and pinch navigation.');
   // Independent browser context: optional rhythm controls and exact save/load.
+  {
   const rhythmPage=await browser.newPage({viewport:{width:1100,height:850},acceptDownloads:true});
   rhythmPage.on('dialog',d=>d.accept());await rhythmPage.goto(url);
   await rhythmPage.locator('#status').filter({hasText:'Ready.'}).waitFor();
@@ -1010,9 +1011,32 @@ try{
   await rhythmPage.mouse.move(px2(1.04),py2);await rhythmPage.mouse.down();await rhythmPage.mouse.move(px2(1.46),py2,{steps:6});await rhythmPage.mouse.up();
   const bd=rhythmPage.waitForEvent('download');await rhythmPage.locator('#save').click();
   const bf=JSON.parse(await readFile(await (await bd).path(),'utf8'));assert.equal(bf.music.events.length,3);assert.equal(bf.music.events[2].anchor,'beats');assert.equal(bf.music.events[2].startBeat,'2/1');assert.equal(bf.music.events[2].durationBeats,'1/1');
+  // Visible note/curve strokes stop at their actual endpoints, including selected drafts.
+  assert.equal(await rhythmPage.locator('[data-event-id]').first().evaluate(el=>getComputedStyle(el).strokeLinecap),'butt');
+  // Draw from both sides of a guide; a raw point before a later snapped
+  // onset must survive, and an earlier snapped onset must not prepend a hold.
+  await rhythmPage.locator('#rhythm-new-anchor').selectOption('seconds');
+  await rhythmPage.locator('[data-tool=curve]').click();
+  for(const [rawStart,rawEnd,expectedStart] of [[2.08,2.53,2],[2.42,2.95,2.5]]){
+    await rhythmPage.locator('#canvas').scrollIntoViewIfNeeded();
+    const cb=await rhythmPage.locator('#canvas').boundingBox(),cp=await rhythmPage.locator('#plot-clip rect').evaluate(el=>({left:Number(el.getAttribute('x')),width:Number(el.getAttribute('width'))}));
+    const cx=t=>cb.x+(cp.left+(t-vs)/(ve-vs)*cp.width)*cb.width/1000,cy=f=>cb.y+(28+f*390)*cb.height/440;
+    await rhythmPage.mouse.move(cx(rawStart),cy(.7));await rhythmPage.mouse.down();
+    await rhythmPage.mouse.move(cx(rawStart+.045),cy(.62));
+    await rhythmPage.mouse.move(cx(rawEnd),cy(.3),{steps:8});await rhythmPage.mouse.up();
+    const download=rhythmPage.waitForEvent('download');await rhythmPage.locator('#save').click();
+    const saved=JSON.parse(await readFile(await (await download).path(),'utf8'));
+    const curve=saved.music.events.at(-1).event;
+    close(curve.start,expectedStart,1e-8);close(curve.duration,.5,1e-8);
+    assert.equal(curve.pitchCurve[0].offsetSeconds,0);
+    assert.ok(curve.pitchCurve[1].offsetSeconds<.08,'First drawn motion must be preserved near onset');
+    assert.ok(curve.pitchCurve[1].pitch>curve.pitchCurve[0].pitch+100,'First segment must change pitch immediately');
+    close(curve.pitchCurve.at(-1).offsetSeconds,curve.duration,1e-10);
+  }
   await rhythmPage.locator('#rhythm-click').check();await rhythmPage.locator('#play').click();
   await rhythmPage.locator('#stop').click();await rhythmPage.close();
   console.log('PASS rhythm controls, exact quantization, undo, v3 export/reload and metronome transport.');
+  }
   console.log('PASS: browser drawing, polyphony, curve audition, move, resize, delete, pan/zoom, save/load, invalid import, playback, seek, pause/stop, touch drawing/selection and cancellation.');
 }finally{
   if(browser)await browser.close();

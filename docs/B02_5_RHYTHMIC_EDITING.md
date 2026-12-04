@@ -20,3 +20,9 @@ Corrective audit adds generic pulse-role selection (including custom IDs and cyc
 New-event anchor selection is session-local and defaults to seconds. In beat drawing mode, snapped start and release store the exact guide fractions, with all inverse-warped internal knots proportionally preserved. Browser coverage includes both anchor modes.
 
 Initial integrated CI at 8f77603 passed unified unit/build but failed an existing browser test because its broad `#properties summary` selector became ambiguous with the new nested disclosure. Scoped to the direct Properties summary; same click and assertions retained. [Failed job](https://github.com/NickVuci/xen-tun-core/actions/runs/47410906351/job/145313826623). Corrective CI pending.
+
+### Manual acceptance feedback: note caps and snapped curves
+
+- Visible event strokes use butt caps, so adjacent notes no longer extend past their time boundaries. Rounded internal joins and selection hit areas remain unchanged.
+- Snapped curve gestures retain raw pointer-relative time for all pitch samples, then map the complete curve to snapped onset and release. No artificial onset hold, no lost initial segment when snapping forward, no artificial release hold for a multi-point snapped gesture. Freeform curves retain their existing minimum-duration behavior.
+- Browser acceptance now checks cap style and saved curve endpoints and initial pitch motion for starts on either side of a guide. Scope the rhythm browser fixture separately to fix the prior duplicate variable declaration. CI verification pending at commit.
