@@ -689,7 +689,7 @@ function drawNavigators(){
   const track=$(axis+'-navigator'),window=track.querySelector('.navigator-window');
   const domain=currentDomain(axis);
   const interval=navigatorInterval(view,axis),f=intervalFractions(interval,domain);
-  if(axis==='time'){window.style.left=f.low*100+'%';window.style.width=(f.high-f.low)*100+'%';track.dataset.extent=String(domain.max);$('time-domain-end').textContent=fmt(domain.max)+' s';}
+  if(axis==='time'){window.style.left=f.low*100+'%';window.style.width=(f.high-f.low)*100+'%';track.dataset.extent=String(domain.max);$('time-domain-end').textContent=fmt(domain.max)+' s';$('time-domain-end').parentElement.hidden=interval.low===0&&Math.abs(interval.high-domain.max)<=Math.max(1e-10,domain.max*1e-12);}
   else{window.style.top=(1-f.high)*100+'%';window.style.height=(f.high-f.low)*100+'%';}
   for(const control of track.querySelectorAll('[data-nav-part]')){
    const part=control.dataset.navPart,value=part==='high'?interval.high:interval.low;
