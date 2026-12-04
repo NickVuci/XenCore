@@ -8,7 +8,7 @@ Actions: detach realizes the old native contour as absolute; reassign requires a
 
 Preview validates all dependencies, complete trajectories, numerical precision, timing, tempo mapping, and audio representability before exposing a candidate. Commit checks session-owned plan token, source snapshot, context and monotonic history version; consumed plans, cross-session plans, undo/redo ABA, and intervening musical/tempo edits reject. Undo/redo restore the context and native events together. Ordinary edit transactions cannot change context. The existing pure B.03.5b retune helper remains available for compatibility; consumers needing reference-change policy/history must use this session. No UI or persistence changes.
 
-Tests: independent ratio/tempo oracle (2,001 samples), nominal collapse/separation, exact signed positions, removal and reassignment policies, multiple roots, mixed anchors, failed atomic edits, stale/forged/consumed/cross-session plans, ABA, undo/redo. Native Chromium PCM fixture now commits, undoes and redoes a root retune before exact transposition and rendering a variable-tempo beat glide and independent absolute seconds note. CI results not yet claimed.
+Tests: independent ratio/tempo oracle (2,001 samples), nominal collapse/separation, exact signed positions, removal and reassignment policies, multiple roots, mixed anchors, failed atomic edits, stale/forged/consumed/cross-session plans, ABA, undo/redo. Native Chromium PCM fixture now commits, undoes and redoes a root retune before exact transposition and rendering a variable-tempo beat glide and independent absolute seconds note. Executed CI results are recorded below.
 
 Additional adversarial audit: reject reentrant transactions from edit callbacks, explicitly test distinct exact anchors that collapse to the same binary64 coordinate, and allow compensating root/degree changes. Native PCM also covers degree collapse, separation, explicit interval reassignment and reference removal with seconds-event detachment.
 
@@ -17,7 +17,7 @@ Initial implementation b879c481a71b15101c550c19352364991564ccb2: Core [474492580
 
 Hardened implementation 28f744a5d6d083ddaa1be846c25b2ba2643134f1:
 - Core [47449356597](https://github.com/NickVuci/XenCore/actions/runs/47449356597): success, 351 tests twice.
-- Music [47449356654](https://github.com/NickVuci/XenCore/actions/runs/47449356654): in_progress. Both unit suite steps and Audio unit suite completed successfully. PCM evidence: Latest degree-transaction PCM fixture has not yet completed.
+- Music [47449356654](https://github.com/NickVuci/XenCore/actions/runs/47449356654): success. 51 Music tests passed before and after rebuilding the browser bundle, including all 8 new dependency test groups; 15 Audio tests passed. Native PCM at 48 kHz passed: degree transaction maximum error 0.016054874139551846 cents; detached seconds event maximum error 0.001314169701347879 cents; interval transaction maximum error 0.016054874139551846 cents; independent absolute note maximum error 0.001672367577523338 cents. All below 0.5 cents.
 - Workstation [47449356638](https://github.com/NickVuci/XenCore/actions/runs/47449356638): in_progress. Unified unit and build step passed; browser/release gate must complete.
 
 Do not record final acceptance until the hardened commit's remaining mandatory gates complete successfully.
