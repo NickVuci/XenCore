@@ -62,6 +62,15 @@ try {
       anchor:'beats',id:'warped',startBeat:0,durationBeats:2,amplitude:.2,
       pitchCurve:[{offsetBeats:0,pitch:hzToPitch(220)},{offsetBeats:2,pitch:hzToPitch(440)}]
     })]});
+    const {planPitchTranslation,commitPitchEdit}=await import(url);
+    const pitchPlan=planPitchTranslation(warped,['warped'],300);
+    const edited=commitPitchEdit(warped,pitchPlan);
+    const editedPCM=await render(edited,.2),editedCrossings=[];
+    for(let i=Math.ceil(.15*sr);i<Math.floor(1.2*sr);i++)if(editedPCM[i-1]<=0&&editedPCM[i]>0)editedCrossings.push((i-1-editedPCM[i-1]/(editedPCM[i]-editedPCM[i-1]))/sr);
+    const editedHz=t=>220*2**(.25+Math.expm1((t-.1+.2)/2));
+    let pitchEditWorst=0;
+    for(let i=1;i<editedCrossings.length;i++){const x=editedCrossings[i-1],y=editedCrossings[i],average=(editedHz(x)+4*editedHz((x+y)/2)+editedHz(y))/6;pitchEditWorst=Math.max(pitchEditWorst,Math.abs(1200*Math.log2(1/(y-x)/average)));}
+    check(editedCrossings.length>200&&pitchEditWorst<.5,'translated warped glide tracking: '+pitchEditWorst);
     const pcm=await render(warped,.2),crossings=[];
     for(let i=Math.ceil(.15*sr);i<Math.floor(1.2*sr);i++)
       if(pcm[i-1]<=0&&pcm[i]>0)crossings.push((i-1-pcm[i-1]/(pcm[i]-pcm[i-1]))/sr);
@@ -159,7 +168,7 @@ try {
     check(standalonePCM.slice(prior).every(v=>v===0),'standalone silent tail');
     check(component(standalonePCM,440)>.003&&component(standalonePCM,1600)>.003,'standalone concurrent native frequencies');
     check(emptyProject.events.length===0,'standalone does not modify project');
-    return {standaloneErrorSamples,multiClickErrorSamples,multiMusicOnsetDifferenceSeconds,separateHigh,mergedHigh,separateLow,clickErrorSamples,clickMusicOnsetDifferenceSeconds:Math.abs(noteOn-(clickAnchor+clicks[0].onsetAudioSeconds)),sampleRate:sr,seekedGlideCycles:z.length-1,maxCurveErrorCents:worst,polyphony330:m330,polyphony550:m550,warpedGlideCycles:crossings.length-1,maxWarpedCurveErrorCents:warpWorst};
+    return {pitchEditWorst,standaloneErrorSamples,multiClickErrorSamples,multiMusicOnsetDifferenceSeconds,separateHigh,mergedHigh,separateLow,clickErrorSamples,clickMusicOnsetDifferenceSeconds:Math.abs(noteOn-(clickAnchor+clicks[0].onsetAudioSeconds)),sampleRate:sr,seekedGlideCycles:z.length-1,maxCurveErrorCents:worst,polyphony330:m330,polyphony550:m550,warpedGlideCycles:crossings.length-1,maxWarpedCurveErrorCents:warpWorst};
   },url);
   console.log('Model-to-PCM integration passed:',JSON.stringify(metrics));
 }finally{await browser.close();}
