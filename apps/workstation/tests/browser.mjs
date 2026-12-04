@@ -967,6 +967,32 @@ try{
   assert.ok(await touch.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
   console.log('PASS touch viewport navigator drag and no horizontal overflow.');
   console.log('PASS touch pan and pinch navigation.');
+  // Independent browser context: optional rhythm controls and exact save/load.
+  const rhythmPage=await browser.newPage({viewport:{width:1100,height:850},acceptDownloads:true});
+  rhythmPage.on('dialog',d=>d.accept());await rhythmPage.goto(url);
+  await rhythmPage.locator('#status').filter({hasText:'Ready.'}).waitFor();
+  await rhythmPage.locator('#file').setInputFiles({name:'rhythm.json',mimeType:'application/json',buffer:Buffer.from(JSON.stringify({format:'xen-music-v1',events:[{id:'r',start:.125,duration:.5,amplitude:.14,pitchCurve:[{offsetSeconds:0,pitch:9000},{offsetSeconds:.5,pitch:9100}]}]}))});
+  await rhythmPage.locator('#status').filter({hasText:'Project loaded.'}).waitFor();
+  await rhythmPage.locator('#rhythm-panel summary').click();
+  await rhythmPage.locator('#rhythm-tempo-apply').click();
+  await rhythmPage.locator('#rhythm-grid-apply').click();
+  await rhythmPage.locator('#rhythm-show').check();
+  assert.ok(await rhythmPage.locator('.rhythm-guide').count()>0);
+  await rhythmPage.locator('#select-all').click();
+  await rhythmPage.locator('#rhythm-beats').click();
+  await rhythmPage.locator('#rhythm-quantize').click();
+  const rd= rhythmPage.waitForEvent('download');await rhythmPage.locator('#save').click();
+  const rf=JSON.parse(await readFile(await (await rd).path(),'utf8'));
+  assert.equal(rf.format,'xen-workstation-v3');assert.equal(rf.music.events[0].startBeat,'0/1');
+  assert.equal(rf.music.events[0].durationBeats,'1/1');assert.equal(rf.music.events[0].pitchCurve.at(-1).offsetBeats,'1/1');
+  await rhythmPage.locator('#undo').click();
+  const ud=rhythmPage.waitForEvent('download');await rhythmPage.locator('#save').click();
+  const uf=JSON.parse(await readFile(await (await ud).path(),'utf8'));assert.equal(uf.music.events[0].startBeat,'1/4');
+  await rhythmPage.locator('#file').setInputFiles({name:'v3.json',mimeType:'application/json',buffer:Buffer.from(JSON.stringify(rf))});
+  await rhythmPage.locator('#status').filter({hasText:'Project loaded.'}).waitFor();
+  await rhythmPage.locator('#rhythm-click').check();await rhythmPage.locator('#play').click();
+  await rhythmPage.locator('#stop').click();await rhythmPage.close();
+  console.log('PASS rhythm controls, exact quantization, undo, v3 export/reload and metronome transport.');
   console.log('PASS: browser drawing, polyphony, curve audition, move, resize, delete, pan/zoom, save/load, invalid import, playback, seek, pause/stop, touch drawing/selection and cancellation.');
 }finally{
   if(browser)await browser.close();

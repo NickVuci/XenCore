@@ -109,6 +109,26 @@
     </form>
 
           </section>
+          <details class="property-section" id="rhythm-panel">
+            <summary>Rhythm and timing</summary>
+            <p id="rhythm-state" class="subtle"></p>
+            <div class="rhythm-controls">
+              <label>Constant BPM <input id="rhythm-bpm" type="text" value="120" inputmode="decimal"></label>
+              <button id="rhythm-tempo-apply" type="button">Set tempo</button>
+              <label>Pulses per cycle <input id="rhythm-pulses" type="number" min="1" max="16" step="1" value="4"></label>
+              <label>Divisions per pulse <input id="rhythm-divisions" type="number" min="1" max="16" step="1" value="2"></label>
+              <button id="rhythm-grid-apply" type="button">Set grid</button>
+              <label><input id="rhythm-show" type="checkbox"> Guides</label>
+              <label><input id="rhythm-snap" type="checkbox"> Snap time</label>
+              <label><input id="rhythm-click" type="checkbox"> Metronome</label>
+              <p id="rhythm-density" class="subtle"></p>
+              <p id="rhythm-anchor-state" class="subtle"></p>
+              <button id="rhythm-beats" type="button">Anchor to beats</button>
+              <button id="rhythm-seconds" type="button">Anchor to seconds</button>
+              <button id="rhythm-quantize" type="button">Quantize group onset</button>
+            </div>
+            <p class="subtle">New events use seconds. Anchor selection explicitly; quantization shifts the group without rounding its individual notes or curve knots. Set tempo replaces the map with a constant tempo.</p>
+          </details>
           <section class="property-section" aria-label="Selection properties"><h2 id="properties-heading">Selection</h2>
             <p id="selection-summary" class="subtle">No events selected.</p>
     <form id="inspector" class="inspector" aria-label="Selected event inspector" hidden>
