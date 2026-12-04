@@ -124,11 +124,12 @@ test('exact compensating root and degree changes retain sound and identity',()=>
 });
 
 test('near compensation cannot masquerade as exact cancellation',()=>{
- const p=fixture(),h=createPitchDependencyHistory(p);
+ const old=ctx(220,null),c=ctx(250,null),a=m.intervalPitchIdentity('root',ratio(5n,4n));
  const tiny=m.powerIntervalValue(ratio(2n),m.BigRational.from(1n,10n**20n));
- const perturbed=m.composeIntervalValues(ratio(11n,10n),tiny);
- const c=ctx(250,ref(250,perturbed,ratio(33n,25n)));
- assert.equal(m.resolveMusicalPitch(p.context,degree('a')).pitch,m.resolveMusicalPitch(c,degree('a')).pitch);
- assert.throws(()=>h.plan(c,{retainReferenceIds:['ref']}),/numerical precision/);
+ const b=m.intervalPitchIdentity('root',m.composeIntervalValues(ratio(11n,10n),tiny));
+ const p=createPitchContourProject({context:old,events:[bindPitchContour(seconds('a'),old,a,{mode:'align'})]});
+ const h=createPitchDependencyHistory(p);
+ assert.equal(m.resolveMusicalPitch(old,a).pitch,m.resolveMusicalPitch(c,b).pitch);
+ assert.throws(()=>h.plan(c,{actions:[{eventId:'a',kind:'reassign',identity:b,mode:'follow'}]}),/numerical precision/);
  assert.equal(h.snapshot().value,p);assert.equal(h.snapshot().version,0);
 });

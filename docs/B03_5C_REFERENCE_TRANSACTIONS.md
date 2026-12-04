@@ -21,3 +21,5 @@ Hardened implementation 28f744a5d6d083ddaa1be846c25b2ba2643134f1:
 - Workstation [47449356638](https://github.com/NickVuci/XenCore/actions/runs/47449356638): success; all three mandatory gates passed on 28f744a.
 
 Additional audit found a simultaneous root/interval change could hide numerical collapse. Corrected both retune paths: when the realized pitch is unchanged, prove exact compensation with the normalized interval quotient and exact dyadic root ratio. Reject irrational or unprovable compensation. Added a near-cancellation regression. Corrective CI pending; previous green code is not evidence for this correction.
+
+The first corrective run exposed a fixture construction error: a deliberately huge denominator exceeded the tuning inventory's exact comparison expansion budget before reaching the transaction. Replaced that fixture with direct symbolic interval identities to exercise the actual precision guard without weakening limits. No production behavior changed in this fixture correction.
