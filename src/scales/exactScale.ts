@@ -136,3 +136,5 @@ export function exactScaleSteps(input: ExactScale|ExactScaleMode): readonly Symb
  }
  return Object.freeze(steps);
 }
+
+export function exactScalePeriod(input:ExactScale|ExactScaleMode):ExactIntervalValue|null{return scModes.has(input as ExactScaleMode)?(input as ExactScaleMode).scale.period:scCheck(input as ExactScale).period;}

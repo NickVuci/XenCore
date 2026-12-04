@@ -1,2 +1,2 @@
-// TODO: Define scale equivalence contracts.
 export interface ScalesCompareEquivalenceSpec {}
+export {compareExactScaleGeometry} from '../analyze/spectra';

@@ -70,3 +70,5 @@ export * from './core/intervalValue';
 export * from './tuning/reference';
 
 export * from './scales/exactScale';
+
+export * from './scales/analyze/spectra';

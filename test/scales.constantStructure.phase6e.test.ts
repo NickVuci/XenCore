@@ -26,7 +26,7 @@ describe('scales/analyze/constantStructure phase 6E', () => {
     ).toEqual(['3/2']);
   });
 
-  it('detects non-constant structure when at least one generic interval has multiple sizes', () => {
+  it('allows multiple sizes within a generic class when classes are disjoint', () => {
     const scale = buildScaleFromGenerator({
       generator: makeRationalExpr(BigRational.from(3n, 2n)),
       period: makeRationalExpr(BigRational.from(2n, 1n)),
@@ -36,7 +36,7 @@ describe('scales/analyze/constantStructure phase 6E', () => {
 
     const analysis = analyzeConstantStructure(scale);
 
-    expect(analysis.isConstantStructure).toBe(false);
+    expect(analysis.isConstantStructure).toBe(true);
     expect(analysis.byDistance.some((entry) => entry.distinctSpecificIntervalCount > 1)).toBe(
       true,
     );
