@@ -9,3 +9,6 @@ export * from './pitch-editing.mjs';
 export * from './pitch-contour.mjs';
 
 export * from './pitch-dependencies.mjs';
+
+export {encodePitchContext,decodePitchContext,PITCH_CONTEXT_FORMAT} from './pitch-context-codec.mjs';
+export {strictParseJSON,PitchPersistenceError,PERSISTENCE_LIMITS} from './strict-json.mjs';

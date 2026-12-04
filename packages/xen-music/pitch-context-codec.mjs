@@ -57,7 +57,7 @@ function readScale(s,read,path){
  return s.modeRootDegreeId===null?base:at(path,()=>m.createExactScaleMode(base,identity(s.modeRootDegreeId,path+'.modeRootDegreeId')));
 }
 // Caller owns the aggregate budget, including envelope validation later.
-function decodeWire(wire){
+function decodeWire(wire,read=valueReader()){
  if(wire===null)return null;
  record(wire,['format','roots','references'],[],'$.pitchContext');
  if(wire.format!==PITCH_CONTEXT_FORMAT)reject('VERSION','$.pitchContext.format','unsupported pitch context version.');
@@ -65,7 +65,7 @@ function decodeWire(wire){
   const p='$.pitchContext.roots['+i+']';record(r,['id','hz'],[],p);const hz=number(r.hz,p+'.hz');
   if(hz<=0)reject('NUMBER',p+'.hz','root must be positive.');return {id:identity(r.id,p+'.id'),hz};
  }),r=>r.id,'$.pitchContext.roots'),byId=new Map(roots.map(r=>[r.id,r.hz]));
- const read=valueReader(),bindings=[];
+ const bindings=[];
  const refs=unique(array(wire.references,32,'$.pitchContext.references').map((r,i)=>{
   const p='$.pitchContext.references['+i+']';record(r,['id','rootId','source'],[],p);
   const id=identity(r.id,p+'.id'),rootId=identity(r.rootId,p+'.rootId'),hz=byId.get(rootId),s=r.source,sp=p+'.source';
@@ -133,4 +133,6 @@ export function encodePitchContext(context){
 }
 // Stage-local internal boundary for envelope: strict parsed data only, not a
 // playable document. All context source reconstruction remains budgeted.
-export function decodePitchContextWire(wire){return decodePitchContext(checkedJSON(wire));}
+export function withDecodedPitchContextWire(wire,operation){
+ return at('$.pitchContext',()=>m.withSymbolicDocumentBudget(()=>{const read=valueReader();return operation(decodeWire(wire,read),read);}));
+}

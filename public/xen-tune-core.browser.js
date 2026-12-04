@@ -2590,7 +2590,7 @@ export function withSymbolicDocumentBudget(operation){
 }
 export function chargeSymbolicDocumentWork(kind,cost){
  if(!symbolicBudget)return;
- if(!Number.isSafeInteger(cost)||cost<0||!Object.hasOwn(symbolicBudget.work,kind))ivFail('invalid document work charge.');
+ if(!Number.isSafeInteger(cost)||cost<0||!Object.prototype.hasOwnProperty.call(symbolicBudget.work,kind))ivFail('invalid document work charge.');
  if((symbolicBudget.work[kind]+=cost)>SYMBOLIC_DOCUMENT_LIMITS[kind])ivFail('document '+kind+' budget exceeded.');
 }
 function ivDocumentKey(key,count){
