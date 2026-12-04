@@ -818,7 +818,13 @@ $('save').addEventListener('click',()=>{
   abortGesture();
   const blob=new Blob([serializeWorkstation(project,reference)],{type:'application/json'});
   const url=URL.createObjectURL(blob),a=document.createElement('a');
-  a.href=url;a.download='xen-workstation.json';a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);
+  // Keep the download target attached during the trusted user activation.
+  // Mobile engines may start consuming the Blob asynchronously.
+  a.href=url;a.download='xen-workstation.json';a.hidden=true;
+  document.body.append(a);
+  try{a.click();}catch(error){URL.revokeObjectURL(url);status('Export failed: '+error.message,true);return;}
+  finally{a.remove();}
+  setTimeout(()=>URL.revokeObjectURL(url),60000);
   history.markExported();updateDocumentUI();const h=history.snapshot();recovery?.queue(h.value,h.dirty);recovery?.flush();
   status('Project export requested.');
 });

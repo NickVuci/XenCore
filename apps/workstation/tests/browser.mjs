@@ -864,8 +864,38 @@ try{
   const guideY=Number(await touch.locator('[data-period-index="0"]').getAttribute('y1'));
   const touchPoint=t=>({x:tb2.x+(tb2.plotLeft+t*tb2.plotWidth)*tb2.width/1000,y:tb2.y+(guideY-8)*tb2.height/440});
   await stroke([touchPoint(.5),touchPoint(.6),touchPoint(.7)]);
-  const download=touch.waitForEvent('download');await touch.locator('#save').tap();
-  const td=await download,touchFile=JSON.parse(await readFile(await td.path(),'utf8'));
+  // The previous two CI attempts timed out here. Settle the scroll from
+  // the canvas to the toolbar before the trusted tap; never synthesize a
+  // click or substitute a desktop action for the touch export.
+  await touch.locator('#save').scrollIntoViewIfNeeded();
+  await touch.evaluate(async()=>{
+    let stable=0,prior='';
+    for(let frame=0;frame<120;frame++){
+      await new Promise(requestAnimationFrame);
+      const r=document.querySelector('#save').getBoundingClientRect();
+      const key=[r.x,r.y,r.width,r.height,scrollX,scrollY].join(',');
+      stable=key===prior?stable+1:0;prior=key;
+      if(stable>=4)return;
+    }
+    throw Error('Save control did not settle after scrolling');
+  });
+  await touch.evaluate(()=>{
+    window.__touchExportTrace=[];
+    for(const name of ['pointerdown','pointerup','touchstart','touchend','click'])document.addEventListener(name,e=>{
+      const target=e.target.closest?.('#save')?'save':e.target.tagName;
+      window.__touchExportTrace.push({name,target,trusted:e.isTrusted,pointer:e.pointerType??null});
+    },{capture:true});
+  });
+  let td;
+  try{
+    [td]=await Promise.all([touch.waitForEvent('download'),touch.locator('#save').tap()]);
+    await touch.locator('#status').filter({hasText:'Project export requested.'}).waitFor();
+  }catch(error){
+    console.log('Touch export diagnostic: '+JSON.stringify(await touch.evaluate(()=>({trace:window.__touchExportTrace,status:document.querySelector('#status').textContent,scrollY,active:document.activeElement?.id}))));
+    throw error;
+  }
+  assert.ok(await touch.evaluate(()=>window.__touchExportTrace.some(x=>x.name==='click'&&x.target==='save'&&x.trusted)),'export must be activated by a trusted touch click');
+  const touchFile=JSON.parse(await readFile(await td.path(),'utf8'));
   close(2**(touchFile.music.events.at(-1).pitchCurve[0].pitch/1200),220,1e-7);
   // Select all and additive toggle are available without a hardware keyboard.
   await touch.locator('#select-all').tap();

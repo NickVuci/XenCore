@@ -123,3 +123,6 @@ input[type=number],input[type=text],select{font:inherit;color:inherit;background
 
 /* Audio synchronization is a device setting, not a project or timeline edit. */
 #audio-sync{position:relative;font-size:11px}#audio-sync summary{padding:5px}.sync-panel{position:absolute;right:0;top:100%;z-index:35;width:265px;max-width:calc(100vw - 20px);padding:8px;background:var(--panel);color:var(--text);border:1px solid var(--border);border-radius:5px;box-shadow:0 5px 15px #0002}.sync-panel p{margin:0 0 6px;line-height:1.4}.sync-panel label{display:inline-flex;align-items:center;gap:4px}.sync-panel input{width:65px}.sync-panel button{margin:2px}.sync-panel #sync-info{margin-top:5px}@media(max-width:600px){.sync-panel{position:fixed;left:8px;right:8px;top:auto;width:auto;max-width:none}}
+
+/* Explicit touch activation on the document export control. */
+#save{touch-action:manipulation}
