@@ -139,8 +139,9 @@ try{
   await page.locator('#delete').click();assert.equal(await paths.count(),2);
   // Navigation and file save/load: viewport changes don't retune or mutate events.
   const saved=await save(),initial=await page.locator('#view').textContent();
-  for(const id of ['time-in','time-right','pitch-up','pitch-in']){
-    const old=await page.locator('#view').textContent();await page.locator('#'+id).click();
+  for(const [id,key] of [['time-in',null],['time-right','ArrowRight'],['pitch-up','ArrowUp'],['pitch-in',null]]){
+    const old=await page.locator('#view').textContent();
+    if(key){await page.locator('#canvas').focus();await page.keyboard.press(key);}else await page.locator('#'+id).click();
     assert.notEqual(await page.locator('#view').textContent(),old,id);
   }
   assert.notEqual(await page.locator('#view').textContent(),initial);
@@ -527,6 +528,20 @@ try{
     });
     assert.ok(layout.grouped&&layout.timeAbove&&layout.pitchLeft&&!layout.overflow);
     assert.ok(layout.canvasHeight>=300);console.log('Desktop layout diagnostic: '+JSON.stringify(layout));
+    const axes=await page.evaluate(()=>{
+      const r=id=>document.getElementById(id).getBoundingClientRect(),c=r('canvas'),clip=document.querySelector('#plot-clip rect');
+      const top=c.top+Number(clip.getAttribute('y'))*c.height/440,bottom=top+Number(clip.getAttribute('height'))*c.height/440;
+      const center=id=>{const a=r(id);return (a.top+a.bottom)/2;};
+      const track=r('pitch-navigator'),time=r('time-navigator');
+      return {high:center('view-high')-top,low:center('view-low')-bottom,pitchTop:track.top-top,pitchBottom:track.bottom-bottom,
+       timeAbove:time.bottom<=c.top+.5,rangeActionsHidden:document.querySelector('.viewport-apply').hidden,
+       pitchTicks:[...document.querySelectorAll('[data-axis-tick=pitch]')].map(el=>Number(el.textContent)),
+       bounds:[Number(document.querySelector('#view-low').value),Number(document.querySelector('#view-high').value)]};
+    });
+    assert.ok(Math.abs(axes.high)<2&&Math.abs(axes.low)<2&&Math.abs(axes.pitchTop)<2&&Math.abs(axes.pitchBottom)<2);
+    assert.ok(axes.timeAbove&&axes.rangeActionsHidden);
+    assert.ok(axes.pitchTicks.every(v=>v>axes.bounds[0]&&v<axes.bounds[1]));
+    console.log('Compact axes diagnostic: '+JSON.stringify(axes));
     assert.equal(await page.locator('#fit-selection').isDisabled(),true);
     const fillRanges=async (a,b,c,d)=>{
       for(const [id,value] of [['view-start',a],['view-end',b],['view-low',c],['view-high',d]])await page.locator('#'+id).fill(String(value));

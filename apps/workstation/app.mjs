@@ -134,21 +134,26 @@ function updatePlot(){
   const clip=svg.querySelector('#plot-clip rect');clip.setAttribute('x',plot.left);clip.setAttribute('width',plot.width);
   svg.style.setProperty('--label-scale-x',String(1000/rect.width));
   svg.style.setProperty('--label-scale-y',String(440/rect.height));
+  const shell=$('plot-shell');shell.style.setProperty('--plot-top',plot.top/440*rect.height+'px');shell.style.setProperty('--plot-bottom',(440-plot.bottom)/440*rect.height+'px');
+  shell.style.setProperty('--gutter',plot.left/1000*rect.width+'px');
+  shell.parentElement.style.setProperty('--plot-top',plot.top/440*rect.height+'px');shell.parentElement.style.setProperty('--plot-bottom',(440-plot.bottom)/440*rect.height+'px');
 }
 function drawGrid(){
   updatePlot();grid.replaceChildren();
   const step=timeStep(view.span),first=Math.ceil(view.start/step);
   for(let i=0;i<24;i++){
     const t=(first+i)*step;if(t>view.start+view.span+1e-10)break;
-    grid.append(node('line',{x1:x(t),x2:x(t),y1:plot.top,y2:plot.bottom,class:'grid-line'}),
-      node('text',{x:x(t),y:18,'text-anchor':'middle',class:'tick-label'},fmt(t)+' s'));
+    grid.append(node('line',{x1:x(t),x2:x(t),y1:plot.top,y2:plot.bottom,class:'grid-line'}));
+    // The editable bounds already identify the two endpoints. Keep the ruler's interior ticks only.
+    const edge=22*1000/Math.max(1,svg.getBoundingClientRect().width);
+    if(x(t)>plot.left+edge&&x(t)<plot.right-edge)grid.append(node('text',{x:x(t),y:18,'text-anchor':'middle',class:'tick-label','data-axis-tick':'time'},fmt(t)+' s'));
   }
   // Numeric Hz axis labels are independent of optional guides.
   const pitchTicks=Math.max(3,Math.min(12,Math.floor(svg.getBoundingClientRect().height/65)));
   for(let i=0;i<=pitchTicks;i++){
     const p=view.low+view.range*i/pitchTicks,py=y(p);
-    grid.append(node('line',{x1:plot.left,x2:plot.right,y1:py,y2:py,class:'grid-line'}),
-      node('text',{x:plot.left-7*1000/svg.getBoundingClientRect().width,y:py+4,'text-anchor':'end',class:'tick-label'},fmt(hz(p))));
+    grid.append(node('line',{x1:plot.left,x2:plot.right,y1:py,y2:py,class:'grid-line'}));
+    if(i>0&&i<pitchTicks)grid.append(node('text',{x:plot.left-7*1000/svg.getBoundingClientRect().width,y:py+4,'text-anchor':'end',class:'tick-label','data-axis-tick':'pitch'},fmt(hz(p))));
   }
   const {guides,dense}=visibleGuides(reference,view.low,view.low+view.range);
   for(const g of guides){
@@ -158,7 +163,7 @@ function drawGrid(){
     // Label only when spacing permits. All guides remain present for hit-free reference.
     if(isRoot||reference.periodCents/view.range*svg.getBoundingClientRect().height*390/440>=18)
       grid.append(node('text',{x:plot.right-5,y:clamp(py-4,plot.top+12,plot.bottom-4),
-        'text-anchor':'end',class:'guide-label'},(isRoot?'Root':'P '+g.index)+' · '+fmt(hz(g.pitch))+' Hz'));
+        'text-anchor':'end',class:'guide-label'},(isRoot?'Root':'P '+g.index)+(Math.abs(g.pitch-view.low)<1e-7||Math.abs(g.pitch-view.low-view.range)<1e-7?'':' · '+fmt(hz(g.pitch))+' Hz')));
   }
   $('guide-info').textContent=dense?'Dense period guides hidden; locking still uses all repetitions.':
     reference.snapEnabled?'Pitch lock on · curve points snap; interpolation remains continuous.':'';
@@ -655,9 +660,11 @@ function syncViewportFields(force=false){
   const r=viewportRanges(view);
   for(const [id,name] of rangeFields)if(force||!viewportDirty.has(id))$(id).value=String(Number(r[name].toPrecision(12)));
   if(force)viewportDirty.clear();viewportKey=key;
+  updateRangeActions();
 }
+function updateRangeActions(){document.querySelector('.viewport-apply').hidden=!viewportDirty.size;}
 for(const [id] of rangeFields){
-  $(id).addEventListener('input',()=>viewportDirty.add(id));
+  $(id).addEventListener('input',()=>{viewportDirty.add(id);updateRangeActions();});
   $(id).addEventListener('keydown',e=>{if(e.key==='Enter'){e.preventDefault();$('viewport-form').requestSubmit();}else if(e.key==='Escape'){e.preventDefault();syncViewportFields(true);svg.focus({preventScroll:true});}});
 }
 $('reset-view').addEventListener('click',()=>syncViewportFields(true));

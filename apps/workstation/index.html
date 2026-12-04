@@ -55,38 +55,41 @@
         <form id="viewport-form" aria-label="Exact viewport ranges"></form>
         <div class="canvas-layout">
           <div class="fit-controls" role="group" aria-label="Fit and reset view">
-            <button id="fit" title="F: fit all">Fit all</button><button id="fit-selection" disabled>Fit selection</button><button id="reset-camera" type="button" title="Reset time and pitch view">Reset view</button><button id="focus-canvas" type="button" aria-pressed="false" title="Focus canvas (Shift+F)">Focus canvas</button>
+            <button id="fit" title="F: fit all">Fit all</button><button id="fit-selection" disabled>Fit selection</button><button id="reset-camera" type="button" title="Reset time and pitch view">Reset view</button><button id="focus-canvas" type="button" aria-pressed="false" title="Focus canvas (Shift+F)">Focus canvas</button><div class="viewport-apply" role="group" aria-label="Unapplied range edits" hidden><button id="apply-view" type="submit" form="viewport-form">Apply bounds</button><button id="reset-view" type="button">Cancel</button></div>
           </div>
-          <div class="time-axis-controls">
-            <label class="axis-bound">Start (s)<input id="view-start" form="viewport-form" type="number" step="any" required min="0"></label>
-            <div class="buttons axis-buttons" role="group" aria-label="Time navigation">
-              <button id="time-left" class="axis-pan-button" aria-label="Scroll time left">←</button><button id="time-out" aria-label="Zoom time out">−</button><button id="time-in" aria-label="Zoom time in">+</button><button id="time-right" class="axis-pan-button" aria-label="Scroll time right">→</button><button id="fit-time">Fit time</button>
+          <div class="time-axis-controls" role="group" aria-label="Time axis and viewport">
+            <label class="axis-bound time-bound"><input id="view-start" form="viewport-form" type="number" step="any" required min="0" aria-label="Visible start time (seconds)" autocomplete="off"><span>s</span></label>
+            <div class="time-nav-group"><span class="timeline-domain" aria-label="Full timeline extent">0–<span id="time-domain-end">8 s</span></span><div id="time-navigator" class="viewport-navigator horizontal" aria-label="Time viewport navigator" data-axis="time">
+ <div class="navigator-window"><span class="navigator-body" data-nav-part="body" tabindex="0" role="slider" aria-label="Visible time start"></span>
+  <span class="navigator-grip start" data-nav-part="low" tabindex="0" role="slider" aria-label="Resize time start"></span>
+  <span class="navigator-grip end" data-nav-part="high" tabindex="0" role="slider" aria-label="Resize time end"></span>
+ </div><span class="navigator-marker" aria-hidden="true"></span></div></div>
+            <div class="buttons axis-buttons time-buttons" role="group" aria-label="Time navigation">
+              <button id="time-left" class="axis-pan-button" aria-label="Scroll time left">←</button><button id="time-out" aria-label="Zoom time out">−</button><button id="time-in" aria-label="Zoom time in">+</button><button id="time-right" class="axis-pan-button" aria-label="Scroll time right">→</button><button id="fit-time" aria-label="Fit time">Fit</button>
             </div>
-            <label class="axis-bound">End (s)<input id="view-end" form="viewport-form" type="number" step="any" required min="0"></label>
+            <label class="axis-bound time-bound"><input id="view-end" form="viewport-form" type="number" step="any" required min="0" aria-label="Visible end time (seconds)" autocomplete="off"><span>s</span></label>
           </div>
-          <div class="pitch-axis-controls">
-            <label class="axis-bound">High Hz<input id="view-high" form="viewport-form" type="number" step="any" required min="15" max="16000"></label>
-            <button id="pitch-up" class="axis-pan-button" aria-label="Scroll pitch up">↑</button>
-            <div class="pitch-nav-row"><div id="pitch-navigator" class="viewport-navigator vertical" aria-label="Pitch viewport navigator" data-axis="pitch">
+          <div class="pitch-axis-controls" aria-label="Pitch viewport">
+            <div id="pitch-navigator" class="viewport-navigator vertical" aria-label="Pitch viewport navigator" data-axis="pitch">
  <div class="navigator-window"><span class="navigator-body" data-nav-part="body" tabindex="0" role="slider" aria-label="Visible pitch low"></span>
   <span class="navigator-grip start" data-nav-part="high" tabindex="0" role="slider" aria-label="Resize high pitch"></span>
   <span class="navigator-grip end" data-nav-part="low" tabindex="0" role="slider" aria-label="Resize low pitch"></span>
- </div><span class="navigator-marker" aria-hidden="true"></span></div><div class="buttons pitch-buttons"><button id="pitch-in" aria-label="Zoom pitch in">+</button><button id="pitch-out" aria-label="Zoom pitch out">−</button><button id="fit-pitch">Fit pitch</button></div></div>
-            <button id="pitch-down" class="axis-pan-button" aria-label="Scroll pitch down">↓</button>
-            <label class="axis-bound">Low Hz<input id="view-low" form="viewport-form" type="number" step="any" required min="15" max="16000"></label>
+ </div><span class="navigator-marker" aria-hidden="true"></span></div>
           </div>
+          <div id="plot-shell" class="plot-shell">
       <svg id="canvas" viewBox="0 0 1000 440" preserveAspectRatio="none" role="application" tabindex="0" aria-label="Continuous pitch-time canvas">
         <defs><clipPath id="plot-clip"><rect x="82" y="28" width="902" height="390"/></clipPath></defs>
         <g id="grid"></g>
         <g id="events" clip-path="url(#plot-clip)"></g>
         <g id="cursor" pointer-events="none"></g>
       </svg>
-          <div class="viewport-apply" role="group" aria-label="Range editing"><button id="apply-view" type="submit" form="viewport-form" title="Apply the edited axis bounds · Enter">Apply range</button><button id="reset-view" type="button" title="Discard unapplied range edits">Reset fields</button></div>
-          <div class="timeline-overview"><div class="navigator-caption"><span>0 s</span><span>Visible time window</span><span id="time-domain-end">8 s</span></div><div id="time-navigator" class="viewport-navigator horizontal" aria-label="Time viewport navigator" data-axis="time">
- <div class="navigator-window"><span class="navigator-body" data-nav-part="body" tabindex="0" role="slider" aria-label="Visible time start"></span>
-  <span class="navigator-grip start" data-nav-part="low" tabindex="0" role="slider" aria-label="Resize time start"></span>
-  <span class="navigator-grip end" data-nav-part="high" tabindex="0" role="slider" aria-label="Resize time end"></span>
- </div><span class="navigator-marker" aria-hidden="true"></span></div><span id="time-range" class="sr-only"></span></div>
+            <label class="axis-bound pitch-bound high"><input id="view-high" form="viewport-form" type="number" step="any" required min="15" max="16000" aria-label="Highest visible frequency (Hz)" autocomplete="off"></label>
+            <label class="axis-bound pitch-bound low"><input id="view-low" form="viewport-form" type="number" step="any" required min="15" max="16000" aria-label="Lowest visible frequency (Hz)" autocomplete="off"></label>
+          </div>
+          <div class="pitch-footer" role="group" aria-label="Pitch navigation">
+            <button id="pitch-up" class="axis-pan-button" aria-label="Scroll pitch up">↑</button><button id="pitch-out" aria-label="Zoom pitch out">−</button><button id="pitch-in" aria-label="Zoom pitch in">+</button><button id="pitch-down" class="axis-pan-button" aria-label="Scroll pitch down">↓</button><button id="fit-pitch" aria-label="Fit pitch">Fit Hz</button>
+          </div>
+          <span id="time-range" class="sr-only"></span>
         </div>
       </section>
       <details id="properties" class="properties" open>

@@ -65,3 +65,55 @@ input[type=number],input[type=text],select{font:inherit;color:inherit;background
 .workstation-tooltip{position:fixed;z-index:100;pointer-events:none;user-select:none;background:var(--panel);color:var(--text);border:1px solid var(--border);border-radius:5px;box-shadow:0 2px 8px #0003;padding:6px 8px;font:12px/1.35 system-ui,sans-serif;max-width:min(280px,calc(100vw - 16px));overflow-wrap:anywhere}
 .workstation-tooltip[hidden],.workstation-tooltip [hidden]{display:none!important}
 .grid-tooltip{display:flex;flex-direction:column;gap:1px;white-space:nowrap;font-variant-numeric:tabular-nums;min-width:86px}.grid-tooltip #tooltip-effective{font-size:11px;color:var(--accent);border-top:1px solid var(--border);margin-top:2px;padding-top:2px}.control-tooltip{white-space:normal}
+
+/* Compact axis architecture: bounds are labels, not a second set of rulers. */
+
+.canvas-layout{grid-template-columns:28px minmax(0,1fr);grid-template-rows:auto auto auto auto;--plot-top:28px;--plot-bottom:22px}
+.fit-controls{grid-column:1/-1;grid-row:1;padding:3px 5px;gap:4px}
+.fit-controls .viewport-apply{position:static;display:flex;flex-direction:row;align-items:center;gap:4px;padding:0;margin-left:auto;grid-column:auto;grid-row:auto}
+.fit-controls .viewport-apply button{width:auto;min-height:28px;padding:3px 7px;font-size:11px}
+.time-axis-controls{grid-column:2;grid-row:2;display:grid;grid-template-columns:minmax(54px,72px) minmax(50px,1fr) auto minmax(54px,72px);align-items:center;gap:5px;padding:4px 10px 2px 56px;min-width:0}
+.time-axis-controls .axis-bound{flex-direction:row;align-items:center;gap:2px;min-width:0;order:0}
+.axis-bound input{appearance:textfield;-moz-appearance:textfield;min-width:0;font-size:12px;font-variant-numeric:tabular-nums}
+.axis-bound input::-webkit-inner-spin-button,.axis-bound input::-webkit-outer-spin-button{-webkit-appearance:none;margin:0}
+.time-bound input{width:100%;padding:3px 4px;min-height:27px;text-align:center}
+.time-nav-group{min-width:0;display:flex;align-items:center;gap:5px}
+.timeline-domain{font-size:10px;color:var(--muted);white-space:nowrap;font-variant-numeric:tabular-nums}
+.time-nav-group .viewport-navigator.horizontal{height:24px;flex:1;min-width:28px;width:auto}
+.time-buttons{flex-wrap:nowrap;gap:2px}.time-buttons button{min-height:27px;min-width:27px;font-size:12px;padding:3px 5px}
+.pitch-axis-controls{grid-column:1;grid-row:3;padding:var(--plot-top) 4px var(--plot-bottom);border-right:0;display:flex;align-items:stretch;min-width:0}
+.pitch-axis-controls .viewport-navigator.vertical{width:100%;min-width:0;min-height:0;flex:1}
+.plot-shell{grid-column:2;grid-row:3;position:relative;min-width:0;--gutter:56px}
+.plot-shell #canvas{display:block;width:100%;height:clamp(300px,66vh,780px)}
+.pitch-bound{position:absolute;left:0;width:calc(var(--gutter) - 5px);z-index:2;margin:0;transform:translateY(-50%)}
+.pitch-bound.high{top:var(--plot-top)}.pitch-bound.low{top:calc(100% - var(--plot-bottom))}
+.pitch-bound input{width:100%;text-align:right;padding:3px;min-height:23px;font-size:11px;background:var(--panel)}
+.pitch-footer{grid-column:1/-1;grid-row:4;display:flex;justify-content:flex-start;gap:3px;padding:2px 4px 4px;border-top:1px solid var(--border)}
+.pitch-footer button{min-height:25px;min-width:26px;padding:2px 6px;font-size:11px}
+.canvas-focus .plot-shell #canvas{height:clamp(300px,75vh,1000px)}
+@media(max-width:760px){
+ .time-axis-controls{grid-template-columns:minmax(0,1fr) auto minmax(0,1fr);padding:3px 6px;gap:4px}
+ .time-axis-controls .time-bound:first-child{grid-column:1;grid-row:1}
+ .time-axis-controls .time-bound:last-child{grid-column:3;grid-row:1}
+ .time-axis-controls .time-buttons{grid-column:2;grid-row:1;order:0;flex-basis:auto;gap:2px}
+ .time-nav-group{grid-column:1/-1;grid-row:2;padding-left:50px}
+ .time-buttons button{min-width:23px;padding:3px;font-size:11px}
+ .timeline-domain{font-size:10px}
+ .pitch-bound input{min-height:28px}
+}
+@media(pointer:coarse){
+ .time-buttons button,.pitch-footer button{min-height:36px;min-width:30px}
+ .time-nav-group .viewport-navigator.horizontal{height:32px}
+ .time-bound input{min-height:34px}
+ .pitch-bound input{min-height:34px}
+}
+@media(max-width:600px){
+ .canvas-layout{grid-template-columns:24px minmax(0,1fr)}
+ .plot-shell #canvas{height:clamp(300px,56vh,560px)}
+ .canvas-focus .plot-shell #canvas{height:clamp(300px,66vh,700px)}
+ .time-axis-controls{padding:3px 4px}
+ .time-nav-group{padding-left:0}
+ .time-buttons button{min-width:23px;min-height:34px;padding:2px 3px}
+ .time-bound input{font-size:11px}
+ .pitch-bound input{font-size:11px}
+}
