@@ -1,0 +1,21 @@
+# B.02 — Xen Rhythm development roadmap
+
+B.02 precedes further tonal workstation features. A reusable temporal engine, not a piano-roll-only grid. Separate additive temporal structure from pitch's multiplicative intervals while reusing Xen Math exact rational arithmetic.
+
+## Baseline
+
+Branch from f3bf85b49dd8d59a74a3f4aaca554cb9fb5c0224 (verified v0.1.1 workstation; [verification](https://github.com/NickVuci/xen-tun-core/actions/runs/47245760045)). User reports 110 ms extra compensation works acceptably on their current device. This is user-observed calibration, not universal latency. Persistence of device settings is a separate maintenance item. Do not hardcode the value. B.01 UX backlog remains deferred except core defects.
+
+| ID | Objective | Acceptance |
+|---|---|---|
+| B.02.1 | Exact temporal arithmetic and cycle substrate | Strict rational quantities, additive arithmetic, constant tempo conversion, ordered cycles, phase, rotation, weighted subdivisions, deterministic JSON and rejection tests |
+| B.02.2 | Rhythmic structures and reference grids | Separate pulse, subdivision hierarchy, accent/grouping, metre and cycle semantics; bounded guide enumeration and nearest-position queries; arbitrary cycles and unequal subdivisions |
+| B.02.3 | Tempo and temporal reference mapping | Monotonic invertible tempo maps with explicit interpolation; origins and phase; tempo transition, precision and long-timeline tests |
+| B.02.4 | Musical event integration | Audit absolute-seconds vs beat-anchored events; preserve old projects; explicit beat/time-lock behavior for all curve points; conversion, history, migration and undo |
+| B.02.5 | Rhythm editing and scheduling | Optional guides, snapping, quantization and metronome through Xen Transport/Audio; preserve group timing and pitch; seek, tempo changes, guide toggles and synchronization tests |
+| B.02.6 | Extended rhythmic systems | Concurrent cycles, polyrhythm, polymetre, phase alignment and nonuniform patterns; bounded enumeration; distinguish structures from sounded events |
+| B.02.7 | Integrated rhythm milestone | Representative free-time, conventional, additive, swing and concurrent-cycle composition workflows; backend/browser regressions, portable artifact and physical playback review |
+
+First milestone excludes metrical accent assumptions, rhythm generators, tempo ramps, symbolic irrational durations, notation, MIDI ticks and event schema changes. These can be introduced explicitly when requirements justify them. No universal beat unit, mandatory fixed tick resolution or automatic quantization.
+
+Dependency: Xen Rhythm -> Xen Math (arithmetic only). Xen Music and integration adapters may consume Rhythm later; Xen Transport schedules seconds; Xen Audio owns output and clock. Separate interpretation, user preferences, display and scheduling from mathematics. All exact and approximate paths explicit.

@@ -14,3 +14,7 @@ The large-rational evaluator now rounds overflow-prone rational conversions usin
 Dependency cleanup: 131 unnecessary top-level runtime declarations removed; esbuild explicitly pinned to the version already present in the lockfile as development tooling. No wholesale version upgrades. Existing transitive development tooling remains. This is not a security audit.
 
 Verification: npm run verify (with installed browser tooling); --unit and --browser split the same procedure for CI. Portable artifact publication requires all tests to pass. Browser engines are Playwright builds, not physical Safari or mobile-device certification. See release audit and workflow results for actual evidence.
+
+## B.02 Xen Rhythm
+
+Pure additive temporal mathematics reuses Xen Math's rational substrate. See [B.02 roadmap](B02_XEN_RHYTHM_ROADMAP.md). No change to seconds-based event, transport or audio interfaces in B.02.1.
