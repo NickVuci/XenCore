@@ -50,3 +50,5 @@ Source inspection and direct browser-bundle diagnostics completed. Exact executa
 - B.03.4 detailed [pitch reference and editing plan](B03_4_PITCH_REFERENCE_EDITING.md); B.03.4a concurrent symbolic reference collections accepted at 7066638; Core 47443933868, Music 47443933803 and Workstation 47443933942 all passed. B.03.4b bounded projection and snapping next. No UI or document schema changes.
 
 - B.03.4b bounded pitch projection and snapping implemented; CI pending. See B03_4_PITCH_REFERENCE_EDITING.md. Next B.03.4c canonical pitch edits.
+
+- B.03.4c accepted at 9260021 (all three CI gates); B.03.4d session adapter implemented, CI pending. B.03.5 pitch identity and persistence decision next.
