@@ -114,3 +114,6 @@ B.01.9a: `replaceEvents(project, replacements)` and `removeEvents(project, ids)`
 ## B.02.4 — explicitly anchored events
 
 See [design and research record](../../docs/B02_4_MUSICAL_EVENT_INTEGRATION.md). The v1 API remains unchanged. New mixed-time v2 projects contain seconds-anchored legacy events and exact beat-anchored curves with an explicit tempo map. Use createAnchoredProject, createBeatEvent, createSecondsEvent, withProjectTempo, anchorEventToBeats, anchorEventToSeconds, realizeAnchoredProject and toAnchoredAudioEvents. Nonlinear realization adaptively refines the pitch trajectory, default 0.1 cent ideal-arithmetic tolerance. New serialization reads v1 music without quantization and writes v2. The freeform editor still uses v1; explicit document migration and realized export are provided separately. No new dependencies.
+
+## In-memory pitch contours (B.03.5b)
+See [architecture and acceptance criteria](../../docs/B03_5B_ANCHORED_CONTOURS.md). Absolute events remain the default; bind explicitly, realize or detach in native time. This API is not a persisted project format.

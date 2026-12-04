@@ -3,7 +3,7 @@ import {pathToFileURL} from 'node:url';
 const playwright=process.env.PLAYWRIGHT_MODULE?await import(pathToFileURL(process.env.PLAYWRIGHT_MODULE).href):await import('playwright');
 const bundled=await build({stdin:{contents:`
 export * from './index.mjs';
-export {hzToPitch} from '../../public/xen-tune-core.browser.js';
+export {hzToPitch,intervalPitchIdentity,normalizeIntervalValue,makeRationalExpr,BigRational,createPitchIdentityContext,createPitchReferenceCollection} from '../../public/xen-tune-core.browser.js';
 export {createTempoMap,createReferenceGrid,createPulseReferenceCollection,projectBeat} from '../xen-rhythm/index.mjs';
 export {metronomeAudioEvents,collectionMetronomeAudioEvents,createXenTransport} from '../xen-transport/index.mjs';
 export {createXenAudioEngine} from '../xen-audio/index.mjs';
@@ -82,6 +82,31 @@ try {
     }
     check(crossings.length>200&&warpWorst<.5,'warped beat glide tracking: '+warpWorst);
     check(pcm.slice(Math.ceil(1.5*sr)).every(x=>x===0),'warped glide tail');
+    // B.03.5b: explicitly bound beat glide, retuned and exactly transposed;
+    // an independent seconds-anchored note remains absolute in the same project.
+    const {bindPitchContour,createPitchContourProject,retunePitchContourProject,transposePitchContourProjectExact,toPitchContourAudioEvents,
+      createSecondsEvent,intervalPitchIdentity,normalizeIntervalValue,makeRationalExpr,BigRational,createPitchIdentityContext,createPitchReferenceCollection}=await import(url);
+    const ratio=(n,d=1n)=>normalizeIntervalValue(makeRationalExpr(BigRational.from(n,d)));
+    const context=hz=>createPitchIdentityContext([{id:'root',hz}],createPitchReferenceCollection(),[]);
+    const c1=context(220),c2=context(240);
+    const bound=bindPitchContour(warped.events[0],c1,intervalPitchIdentity('root',ratio(1n)),{mode:'align'});
+    const absolute=createSecondsEvent(createNote({id:'absolute',start:1.55,duration:.3,pitch:hzToPitch(330),amplitude:.2}));
+    const pitchProject=transposePitchContourProjectExact(retunePitchContourProject(createPitchContourProject({context:c1,tempoMap:map,events:[bound,absolute]}),c2),['warped'],ratio(3n,2n));
+    const pitchContext=new OfflineAudioContext(1,2*sr,sr);
+    const pitchAudio=createXenAudioEngine({createContext:()=>({state:'running',currentTime:0,sampleRate:sr,destination:pitchContext.destination,createGain:pitchContext.createGain.bind(pitchContext),createOscillator:pitchContext.createOscillator.bind(pitchContext),createWaveShaper:pitchContext.createWaveShaper.bind(pitchContext)})});
+    await pitchAudio.prepare();
+    const pitchEvents=toPitchContourAudioEvents(pitchProject,{audioStartSeconds:.1,fromSeconds:.2,warp:{maxErrorCents:.025}});
+    check(pitchAudio.scheduleFrequencyVoices(pitchEvents,{groupId:'transport'}).length===2,'anchored mixed voice count');
+    const pitchPCM=(await pitchContext.startRendering()).getChannelData(0);
+    const crossingsFor=(start,end)=>{const out=[];for(let i=Math.ceil(start*sr);i<Math.floor(end*sr);i++)if(pitchPCM[i-1]<=0&&pitchPCM[i]>0)out.push((i-1-pitchPCM[i-1]/(pitchPCM[i]-pitchPCM[i-1]))/sr);return out;};
+    const pitchZ=crossingsFor(.15,1.15),absZ=crossingsFor(1.50,1.69);
+    let anchoredContourWorst=0,absoluteContourWorst=0;
+    const pitchOracle=t=>360*2**Math.expm1((t-.1+.2)/2);
+    for(let i=1;i<pitchZ.length;i++){const x=pitchZ[i-1],y=pitchZ[i],average=(pitchOracle(x)+4*pitchOracle((x+y)/2)+pitchOracle(y))/6;anchoredContourWorst=Math.max(anchoredContourWorst,Math.abs(1200*Math.log2(1/(y-x)/average)));}
+    for(let i=1;i<absZ.length;i++)absoluteContourWorst=Math.max(absoluteContourWorst,Math.abs(1200*Math.log2(1/(absZ[i]-absZ[i-1])/330)));
+    check(pitchZ.length>300&&anchoredContourWorst<.5,'anchored retuned PCM contour error: '+anchoredContourWorst);
+    check(absZ.length>40&&absoluteContourWorst<.5,'absolute PCM independence: '+absoluteContourWorst);
+    check(pitchPCM.slice(Math.ceil(1.85*sr)).every(x=>x===0),'anchored mixed silent tail');
     // Real PCM click under a nonlinear tempo map, after a seek. Verify the
     // onset against an independent analytic integral, and the same beat's
     // musical adapter onset. No click before the seek or at project end.
@@ -168,7 +193,7 @@ try {
     check(standalonePCM.slice(prior).every(v=>v===0),'standalone silent tail');
     check(component(standalonePCM,440)>.003&&component(standalonePCM,1600)>.003,'standalone concurrent native frequencies');
     check(emptyProject.events.length===0,'standalone does not modify project');
-    return {pitchEditWorst,standaloneErrorSamples,multiClickErrorSamples,multiMusicOnsetDifferenceSeconds,separateHigh,mergedHigh,separateLow,clickErrorSamples,clickMusicOnsetDifferenceSeconds:Math.abs(noteOn-(clickAnchor+clicks[0].onsetAudioSeconds)),sampleRate:sr,seekedGlideCycles:z.length-1,maxCurveErrorCents:worst,polyphony330:m330,polyphony550:m550,warpedGlideCycles:crossings.length-1,maxWarpedCurveErrorCents:warpWorst};
+    return {anchoredContourWorst,absoluteContourWorst,pitchEditWorst,standaloneErrorSamples,multiClickErrorSamples,multiMusicOnsetDifferenceSeconds,separateHigh,mergedHigh,separateLow,clickErrorSamples,clickMusicOnsetDifferenceSeconds:Math.abs(noteOn-(clickAnchor+clicks[0].onsetAudioSeconds)),sampleRate:sr,seekedGlideCycles:z.length-1,maxCurveErrorCents:worst,polyphony330:m330,polyphony550:m550,warpedGlideCycles:crossings.length-1,maxWarpedCurveErrorCents:warpWorst};
   },url);
   console.log('Model-to-PCM integration passed:',JSON.stringify(metrics));
 }finally{await browser.close();}

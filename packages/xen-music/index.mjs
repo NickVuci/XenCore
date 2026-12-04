@@ -5,3 +5,5 @@ export * from './anchored.mjs';
 export * from './rhythmic-editing.mjs';
 
 export * from './pitch-editing.mjs';
+
+export * from './pitch-contour.mjs';
