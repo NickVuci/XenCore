@@ -4,6 +4,7 @@ const playwright=process.env.PLAYWRIGHT_MODULE?await import(pathToFileURL(proces
 const bundled=await build({stdin:{contents:`
 export * from './index.mjs';
 export {hzToPitch} from '../../public/xen-tune-core.browser.js';
+export {createTempoMap} from '../xen-rhythm/index.mjs';
 export {createXenAudioEngine} from '../xen-audio/index.mjs';
 `,resolveDir:process.cwd(),sourcefile:'integration-entry.js'},bundle:true,format:'esm',platform:'browser',write:false});
 const url='data:text/javascript;base64,'+Buffer.from(bundled.outputFiles[0].text).toString('base64');
@@ -12,7 +13,8 @@ try {
   const page=await browser.newPage();
   const metrics=await page.evaluate(async url=>{
     const {createNote,createEvent,createProject,serializeProject,deserializeProject,toAudioEvents,
-      hzToPitch,createXenAudioEngine}=await import(url);
+      hzToPitch,createXenAudioEngine,createTempoMap,createBeatEvent,createAnchoredProject,
+      serializeAnchoredProject,deserializeAnchoredProject,toAnchoredAudioEvents}=await import(url);
     const sr=48000;
     const check=(ok,msg)=>{if(!ok)throw Error(msg);};
     async function render(project,fromSeconds){
@@ -21,8 +23,9 @@ try {
         destination:c.destination,createGain:c.createGain.bind(c),createOscillator:c.createOscillator.bind(c),
         createWaveShaper:c.createWaveShaper.bind(c)})});
       await audio.prepare();
-      const restored=deserializeProject(serializeProject(project));
-      const events=toAudioEvents(restored,{audioStartSeconds:.1,fromSeconds});
+      const events=project.format==='xen-music-v2'?
+        toAnchoredAudioEvents(deserializeAnchoredProject(serializeAnchoredProject(project)),{audioStartSeconds:.1,fromSeconds,warp:{maxErrorCents:.05}}):
+        toAudioEvents(deserializeProject(serializeProject(project)),{audioStartSeconds:.1,fromSeconds});
       const tokens=audio.scheduleFrequencyVoices(events,{groupId:'transport'});
       check(tokens.length===events.length,'voice count');
       return (await c.startRendering()).getChannelData(0);
@@ -50,7 +53,26 @@ try {
     const m330=magnitude(330),m550=magnitude(550);
     check(m330>.1&&m550>.1,'missing overlapping notes');
     check(b.slice(Math.ceil(1.2*sr)).every(x=>x===0),'polyphonic tail');
-    return {sampleRate:sr,seekedGlideCycles:z.length-1,maxCurveErrorCents:worst,polyphony330:m330,polyphony550:m550};
+    // Render a beat-anchored octave glide across a nonlinear 60 -> 120 BPM
+    // ramp, seeking into the glide. Oracle is independent analytic inversion:
+    // t=2 ln(1+b/2), hence b=2 expm1(t/2), f=220*2^(b/2).
+    const map=createTempoMap({points:[{beat:0,bpm:60,interpolation:'linear-bpm'},{beat:2,bpm:120,interpolation:'step'}]});
+    const warped=createAnchoredProject({tempoMap:map,events:[createBeatEvent({
+      anchor:'beats',id:'warped',startBeat:0,durationBeats:2,amplitude:.2,
+      pitchCurve:[{offsetBeats:0,pitch:hzToPitch(220)},{offsetBeats:2,pitch:hzToPitch(440)}]
+    })]});
+    const pcm=await render(warped,.2),crossings=[];
+    for(let i=Math.ceil(.15*sr);i<Math.floor(1.2*sr);i++)
+      if(pcm[i-1]<=0&&pcm[i]>0)crossings.push((i-1-pcm[i-1]/(pcm[i]-pcm[i-1]))/sr);
+    const expectedHz=t=>220*2**Math.expm1((t-.1+.2)/2);
+    let warpWorst=0;
+    for(let i=1;i<crossings.length;i++){
+      const x=crossings[i-1],y=crossings[i],average=(expectedHz(x)+4*expectedHz((x+y)/2)+expectedHz(y))/6;
+      warpWorst=Math.max(warpWorst,Math.abs(1200*Math.log2(1/(y-x)/average)));
+    }
+    check(crossings.length>200&&warpWorst<.5,'warped beat glide tracking: '+warpWorst);
+    check(pcm.slice(Math.ceil(1.5*sr)).every(x=>x===0),'warped glide tail');
+    return {sampleRate:sr,seekedGlideCycles:z.length-1,maxCurveErrorCents:worst,polyphony330:m330,polyphony550:m550,warpedGlideCycles:crossings.length-1,maxWarpedCurveErrorCents:warpWorst};
   },url);
   console.log('Model-to-PCM integration passed:',JSON.stringify(metrics));
 }finally{await browser.close();}
