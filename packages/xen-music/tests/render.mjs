@@ -3,7 +3,7 @@ import {pathToFileURL} from 'node:url';
 const playwright=process.env.PLAYWRIGHT_MODULE?await import(pathToFileURL(process.env.PLAYWRIGHT_MODULE).href):await import('playwright');
 const bundled=await build({stdin:{contents:`
 export * from './index.mjs';
-export {hzToPitch,intervalPitchIdentity,normalizeIntervalValue,makeRationalExpr,BigRational,createPitchIdentityContext,createPitchReferenceCollection} from '../../public/xen-tune-core.browser.js';
+export {hzToPitch,intervalPitchIdentity,normalizeIntervalValue,makeRationalExpr,BigRational,createPitchIdentityContext,createPitchReferenceCollection,createTuningReference,createTuningPitchReference,degreePitchIdentity} from '../../public/xen-tune-core.browser.js';
 export {createTempoMap,createReferenceGrid,createPulseReferenceCollection,projectBeat} from '../xen-rhythm/index.mjs';
 export {metronomeAudioEvents,collectionMetronomeAudioEvents,createXenTransport} from '../xen-transport/index.mjs';
 export {createXenAudioEngine} from '../xen-audio/index.mjs';
@@ -114,6 +114,38 @@ try {
     check(pitchZ.length>300&&anchoredContourWorst<.5,'anchored retuned PCM contour error: '+anchoredContourWorst);
     check(absZ.length>40&&absoluteContourWorst<.5,'absolute PCM independence: '+absoluteContourWorst);
     check(pitchPCM.slice(Math.ceil(1.85*sr)).every(x=>x===0),'anchored mixed silent tail');
+    // B.03.5c nominal degree collapse then separation through explicit
+    // continuity. Reassign a second-based voice with preserve mode, detach
+    // before removing the reference, then render both native time anchors.
+    const {createTuningReference,createTuningPitchReference,degreePitchIdentity}=await import(url);
+    const degreeContext=(hz,a,b)=>createPitchIdentityContext([{id:'root',hz}],createPitchReferenceCollection([
+      createTuningPitchReference('r',createTuningReference({id:'t',rootHz:hz,period:ratio(2n),members:[{id:'a',interval:a},{id:'b',interval:b}]}))
+    ]),[{referenceId:'r',rootId:'root'}]);
+    const d1=degreeContext(220,ratio(1n),ratio(3n,2n)),d2=degreeContext(240,ratio(4n,3n),ratio(4n,3n)),d3=degreeContext(240,ratio(3n,2n),ratio(5n,4n));
+    const degree=id=>degreePitchIdentity({referenceId:'r',memberId:id,periodIndex:0n});
+    const da=bindPitchContour(warped.events[0],d1,degree('a'),{mode:'align'});
+    const db=bindPitchContour(absolute,d1,degree('b'),{mode:'align'});
+    const dh=createPitchDependencyHistory(createPitchContourProject({context:d1,tempoMap:map,events:[da,db]}));
+    const collapse=dh.plan(d2,{retainReferenceIds:['r']});
+    check(collapse.dependencies.events[0].intervalKey===collapse.dependencies.events[1].intervalKey&&collapse.dependencies.positions.length===2,'nominal identity collapse');
+    check(dh.commit(collapse),'degree collapse commit');
+    const separation=dh.plan(d3,{retainReferenceIds:['r']});
+    check(separation.dependencies.events[0].intervalKey!==separation.dependencies.events[1].intervalKey,'nominal separation');
+    check(dh.commit(separation),'degree separation commit');
+    const removal=dh.plan(c2,{actions:[{eventId:'warped',kind:'reassign',identity:intervalPitchIdentity('root',ratio(3n,2n)),mode:'follow'},{eventId:'absolute',kind:'detach'}]});
+    check(dh.commit(removal)&&removal.dependencies.references.length===0,'reference removal with explicit actions');
+    const dc=new OfflineAudioContext(1,2*sr,sr);
+    const de=createXenAudioEngine({createContext:()=>({state:'running',currentTime:0,sampleRate:sr,destination:dc.destination,createGain:dc.createGain.bind(dc),createOscillator:dc.createOscillator.bind(dc),createWaveShaper:dc.createWaveShaper.bind(dc)})});
+    await de.prepare();const degreeEvents=toPitchContourAudioEvents(dh.snapshot().value,{audioStartSeconds:.1,fromSeconds:.2,warp:{maxErrorCents:.025}});
+    check(de.scheduleFrequencyVoices(degreeEvents,{groupId:'transport'}).length===2,'degree transaction voices');
+    const dp=(await dc.startRendering()).getChannelData(0);
+    const dz=(lo,hi)=>{const z=[];for(let i=Math.ceil(lo*sr);i<Math.floor(hi*sr);i++)if(dp[i-1]<=0&&dp[i]>0)z.push((i-1-dp[i-1]/(dp[i]-dp[i-1]))/sr);return z;};
+    const ga=dz(.15,1.15),gb=dz(1.50,1.69);let degreeTransactionWorst=0,detachedTransactionWorst=0;
+    for(let i=1;i<ga.length;i++){const x=ga[i-1],y=ga[i],average=(pitchOracle(x)+4*pitchOracle((x+y)/2)+pitchOracle(y))/6;degreeTransactionWorst=Math.max(degreeTransactionWorst,Math.abs(1200*Math.log2(1/(y-x)/average)));}
+    for(let i=1;i<gb.length;i++)detachedTransactionWorst=Math.max(detachedTransactionWorst,Math.abs(1200*Math.log2(1/(gb[i]-gb[i-1])/300)));
+    check(ga.length>300&&degreeTransactionWorst<.5,'degree dependency transaction PCM error '+degreeTransactionWorst);
+    check(gb.length>40&&detachedTransactionWorst<.5,'detached seconds PCM error '+detachedTransactionWorst);
+    check(dp.slice(Math.ceil(1.85*sr)).every(x=>x===0),'degree dependency silent tail');
     // Real PCM click under a nonlinear tempo map, after a seek. Verify the
     // onset against an independent analytic integral, and the same beat's
     // musical adapter onset. No click before the seek or at project end.
@@ -200,7 +232,7 @@ try {
     check(standalonePCM.slice(prior).every(v=>v===0),'standalone silent tail');
     check(component(standalonePCM,440)>.003&&component(standalonePCM,1600)>.003,'standalone concurrent native frequencies');
     check(emptyProject.events.length===0,'standalone does not modify project');
-    return {anchoredContourWorst,absoluteContourWorst,pitchEditWorst,standaloneErrorSamples,multiClickErrorSamples,multiMusicOnsetDifferenceSeconds,separateHigh,mergedHigh,separateLow,clickErrorSamples,clickMusicOnsetDifferenceSeconds:Math.abs(noteOn-(clickAnchor+clicks[0].onsetAudioSeconds)),sampleRate:sr,seekedGlideCycles:z.length-1,maxCurveErrorCents:worst,polyphony330:m330,polyphony550:m550,warpedGlideCycles:crossings.length-1,maxWarpedCurveErrorCents:warpWorst};
+    return {degreeTransactionWorst,detachedTransactionWorst,anchoredContourWorst,absoluteContourWorst,pitchEditWorst,standaloneErrorSamples,multiClickErrorSamples,multiMusicOnsetDifferenceSeconds,separateHigh,mergedHigh,separateLow,clickErrorSamples,clickMusicOnsetDifferenceSeconds:Math.abs(noteOn-(clickAnchor+clicks[0].onsetAudioSeconds)),sampleRate:sr,seekedGlideCycles:z.length-1,maxCurveErrorCents:worst,polyphony330:m330,polyphony550:m550,warpedGlideCycles:crossings.length-1,maxWarpedCurveErrorCents:warpWorst};
   },url);
   console.log('Model-to-PCM integration passed:',JSON.stringify(metrics));
 }finally{await browser.close();}

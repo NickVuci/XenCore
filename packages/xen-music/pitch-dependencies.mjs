@@ -99,7 +99,8 @@ function buildCandidate(p,context,options){
 // constructed or replayed externally, even when undo restores the same object.
 export function createPitchDependencyHistory(initial,{limit=64}={}){
  const history=createEditHistory(collisionCheck(checkedProject(initial)),{normalize:checkedProject,limit});
- const plans=new WeakMap();
+ const plans=new WeakMap();let busy=false;
+ function guarded(fn){if(busy)fail('reentrant dependency transaction.');busy=true;try{return fn();}finally{busy=false;}}
  const snapshot=()=>freeze(history.snapshot());
  function plan(context,options={}){
   const s=history.snapshot(),{project,report}=buildCandidate(s.value,context,options);
@@ -123,5 +124,6 @@ export function createPitchDependencyHistory(initial,{limit=64}={}){
    return next;
   },label);
  }
- return freeze({snapshot,plan,commit,edit,undo:history.undo,redo:history.redo});
+ return freeze({snapshot,plan:(...args)=>guarded(()=>plan(...args)),commit:(...args)=>guarded(()=>commit(...args)),
+  edit:(...args)=>guarded(()=>edit(...args)),undo:()=>guarded(history.undo),redo:()=>guarded(history.redo)});
 }

@@ -89,11 +89,36 @@ test('atomic rejection, forged/cross-session plans, consumed no-op, revision and
  assert.equal(h.edit(v=>withPitchContourTempo(v,createTempoMap({points:[{beat:0,bpm:90,interpolation:'step'}]}))),true);
  assert.throws(()=>h.commit(plan4));assert.equal(h.snapshot().value.events[0].offsets,p.events[0].offsets);
 });
-test('signed period index retained; finite replacement requires explicit action; distinguish exact from numerical collapse',()=>{
+test('signed period index retained; finite replacement requires explicit action',()=>{
  const c=ctx(220,ref(220)),a=bindPitchContour(beat,c,degree('a',-1n),{mode:'align'}),p=createPitchContourProject({context:c,tempoMap:map,events:[a]});
  const h=createPitchDependencyHistory(p),finite=ctx(220,ref(220,ratio(5n,4n),ratio(3n,2n),['a','b'],null));
  assert.throws(()=>h.plan(finite,{retainReferenceIds:['ref']}),/invalid qualified/);
  const q=h.plan(finite,{retainReferenceIds:['ref'],actions:[{eventId:'beat',kind:'reassign',identity:degree('a'),mode:'follow'}]});
  near(beatPitchAt(realizeNativePitchContour(q.project.events[0],finite),0),cents(275));
  assert.equal(q.dependencies.events[0].periodIndex,0n);
+});
+
+test('distinct exact interval anchors must not collapse at binary64 precision',()=>{
+ const c=ctx(220,null),a=ratio(3n,2n),b=m.composeIntervalValues(a,m.powerIntervalValue(ratio(2n),m.BigRational.from(1n,10n**20n)));
+ assert.notEqual(m.intervalValueKey(a),m.intervalValueKey(b));
+ const ia=m.intervalPitchIdentity('root',a),ib=m.intervalPitchIdentity('root',b);
+ assert.equal(m.resolveMusicalPitch(c,ia).pitch,m.resolveMusicalPitch(c,ib).pitch);
+ const events=[bindPitchContour(seconds('a'),c,ia,{mode:'align'}),bindPitchContour(seconds('b'),c,ib,{mode:'align'})];
+ const p=createPitchContourProject({context:c,events});
+ assert.throws(()=>createPitchDependencyHistory(p),/collapse numerically/);
+});
+test('reentrant edit cannot commit, undo, redo or issue a nested preview',()=>{
+ const p=fixture(),h=createPitchDependencyHistory(p),c=ctx(240,ref(240)),plan=h.plan(c,{retainReferenceIds:['ref']});
+ for(const operation of [()=>h.commit(plan),()=>h.undo(),()=>h.redo(),()=>h.plan(c,{retainReferenceIds:['ref']}),()=>h.edit(v=>v)]){
+  assert.throws(()=>h.edit(v=>{operation();return v;}),/reentrant/);
+  assert.equal(h.snapshot().version,0);assert.equal(h.snapshot().value,p);
+ }
+ assert.equal(h.commit(plan),true);
+});
+test('exact compensating root and degree changes retain sound and identity',()=>{
+ const p=fixture(),h=createPitchDependencyHistory(p);
+ const c=ctx(250,ref(250,ratio(11n,10n),ratio(33n,25n)));
+ const q=h.plan(c,{retainReferenceIds:['ref']});
+ near(q.dependencies.events[0].anchorPitch,cents(275));near(q.dependencies.events[1].anchorPitch,cents(330));
+ assert.equal(q.project.events[0],p.events[0]);assert.equal(q.project.events[1],p.events[1]);
 });
