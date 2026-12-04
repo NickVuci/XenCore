@@ -118,7 +118,9 @@ try {
         const hit=signal.slice(lo,hi).findIndex(x=>Math.abs(x)>1e-7);
         check(hit>=0,'missing native concurrent onset');
         multiClickErrorSamples=Math.max(multiClickErrorSamples,Math.abs(lo+hit-expected));
-        prior=Math.ceil((onset+.045)*sr);
+        // Existing audio engine fades for 60 ms AFTER the 35 ms scheduled
+        // click duration. Silence is required after that natural envelope.
+        prior=Math.ceil((onset+.035+.060+.005)*sr);
       }
       check(signal.slice(prior).every(x=>x===0),'concurrent silent tail');
     }
