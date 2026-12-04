@@ -1,4 +1,4 @@
-# Xen Rhythm — B.02.1
+# Xen Rhythm — B.02.1–B.02.5
 
 Pure, tuning-independent temporal mathematics. Reuses BigRational and explicit numerical evaluation from Xen Math; no audio, DOM or event-model dependency.
 
@@ -27,7 +27,7 @@ evaluateRhythmValue(beatsToSecondsExact("7/3",120)); // approximate seconds
 - subdivideDuration: exact weighted partition.
 - serializeRhythmCycle, deserializeRhythmCycle: versioned cycle JSON.
 
-Run `npm --prefix packages/xen-rhythm test`. See the B.02 roadmap. No changes to the workstation UI or saved project schema.
+Run `npm --prefix packages/xen-rhythm test`. See the B.02 roadmap. B.02.1 alone did not change the workstation UI or saved project schema.
 
 ## B.02.2 — Reference grids
 
@@ -59,3 +59,18 @@ beatToSecondsExact(map,2); // "7/4"
 secondsToBeatExact(map,"7/4"); // "2/1"
 beatToSeconds(map,4); // 3
 ```
+
+## B.02.5 — Projected guides and snapping
+
+```js
+import {createReferenceGrid,equalReferenceLevel,createConstantTempoMap,projectBeat,projectRhythmicGuides,snapRhythmicTime} from './index.mjs';
+const grid=createReferenceGrid({period:4,levels:[equalReferenceLevel(4,8,{id:'eighths',role:'subdivision'})]});
+const map=createConstantTempoMap(120);
+projectBeat(map,'1/2'); // {beat:'1/2', seconds:0.25, exactSeconds:'1/4'}
+projectRhythmicGuides(grid,map,0,1); // closed elapsed-seconds range, five unique positions
+snapRhythmicTime(grid,map,0.38).beat; // '1/1'
+```
+
+Public APIs: `exactBeatFromNumber(number)` gives the actual binary64 rational; `projectBeat(map,beat)` retains exact beat identity and returns numerical seconds plus exactSeconds (null when unavailable); `inverseProjectedBeat(map,seconds)` returns an exact inverse where available, otherwise the rational representation of the evaluated numerical beat. `projectRhythmicGuides(grid,map,start,end,{levelIds,maxGuides})` uses closed elapsed-seconds bounds, bounded enumeration, and rejects collapsed projections. `snapRhythmicTime(grid,map,seconds,{levelIds,direction,tie,minSeconds,maxSeconds})` chooses eligible immediate bracketing guides in elapsed time; earlier is the default tie, directions are nearest/previous/next. It does not search beyond those brackets to satisfy remote bounds: callers needing that behavior must deliberately move the query to the allowed region or use a future extended query API. Exact guide beats are retained even under non-rational tempo ramps. No sound or event mutation in these APIs.
+
+Related layers: Xen Music provides `changeTemporalAnchor` and `quantizeAnchoredOnsets`; Xen Transport provides `metronomeAudioEvents`; the workstation handles optional controls and v1/v2/v3 serialization. These are not dependencies of Xen Rhythm. The current reference grid has one common period and origin; multiple independent grids are B.02.6. See [B.02.5 design and acceptance](../../docs/B02_5_RHYTHMIC_EDITING.md) and [B.02.5b audit](../../docs/B02_5B_BASELINE_AND_MULTI_GRID_AUDIT.md).

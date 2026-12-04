@@ -20,3 +20,7 @@ Verification: npm run verify (with installed browser tooling); --unit and --brow
 Pure additive temporal mathematics reuses Xen Math's rational substrate. See [B.02 roadmap](B02_XEN_RHYTHM_ROADMAP.md). No change to seconds-based event, transport or audio interfaces in B.02.1.
 
 B.02.4 introduces Xen Music anchored project and realization interfaces consuming Xen Rhythm tempo maps. The existing v1 seconds model and audio adapter remain the playback boundary. Explicit v2 document migration is separate from the v1 workstation UI. No new scheduling or editing UI in this milestone.
+
+## B.02.5 accepted runtime boundary
+
+Xen Rhythm (temporal arithmetic, reference, tempo-map and editing modules) depends only on Xen Math. Xen Music consumes exact coordinates and tempo maps for mixed-anchor canonical projects and realizes seconds-based playback. Xen Transport consumes realized music and projected metronome guides and schedules both through injected Xen Audio on one clock. Workstation owns optional display/snap/click settings, canonical document history and format adapters. `xen-workstation-v3` stores one reference grid alongside `xen-music-v2` and pitch reference; v1 and v2 remain accepted. The generic recovery wrapper stores encoded document text, and the portable release bundles the same app entry. No grid belongs in an event or in Xen Audio. See [verified baseline and B.02.6 boundary audit](B02_5B_BASELINE_AND_MULTI_GRID_AUDIT.md).

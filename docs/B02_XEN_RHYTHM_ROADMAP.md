@@ -20,13 +20,15 @@ First milestone excludes metrical accent assumptions, rhythm generators, tempo r
 
 Dependency: Xen Rhythm -> Xen Math (arithmetic only). Xen Music and integration adapters may consume Rhythm later; Xen Transport schedules seconds; Xen Audio owns output and clock. Separate interpretation, user preferences, display and scheduling from mathematics. All exact and approximate paths explicit.
 
-- B.02.2: implemented exact layered reference grid engine; [research and acceptance gate](B02_2_RHYTHMIC_REFERENCE.md). CI acceptance pending. No workstation UI integration.
+- B.02.2: implemented exact layered reference grid engine; [research and acceptance gate](B02_2_RHYTHMIC_REFERENCE.md). Subsequently verified; see B.02.4 prerequisite closure. No workstation UI integration.
 
-- B.02.3: implemented [tempo maps and temporal transformations](B02_3_TEMPO_MAPPING.md), exact and numerical APIs; CI acceptance pending. B.02.2 audit retry tracked in the design record. No workstation integration.
+- B.02.3: implemented [tempo maps and temporal transformations](B02_3_TEMPO_MAPPING.md), exact and numerical APIs; Subsequently verified; see B.02.4 prerequisite closure. B.02.2 audit retry tracked in the design record. No workstation integration.
 
-- B.02.4: implemented [mixed temporal anchoring, complete curve realization and versioned document migration](B02_4_MUSICAL_EVENT_INTEGRATION.md); full acceptance pending. B.02.5 will consume these interfaces.
+- B.02.4: implemented [mixed temporal anchoring, complete curve realization and versioned document migration](B02_4_MUSICAL_EVENT_INTEGRATION.md); subsequently verified at 4ea3004. B.02.5 consumes these interfaces.
 
 - B.02.4: automated acceptance complete at 4ea3004; native tempo-warped PCM gate passed (0.01584 cent maximum).
-- B.02.5: [rhythmic editing and scheduling](B02_5_RHYTHMIC_EDITING.md) implemented on separate branch; CI acceptance pending.
+- B.02.5: [rhythmic editing and scheduling](B02_5_RHYTHMIC_EDITING.md) implemented on separate branch; accepted at e6e2063.
 
-- B.02.5: user manual acceptance 13/13 passed on 2026-12-04; forward-snap initialization defect found by browser CI corrected; automated acceptance pending.
+- B.02.5: user manual acceptance 13/13 passed on 2026-12-04; forward-snap initialization defect corrected; full automated acceptance passed at e6e206319d0d041563837a8138e6051f0e2d6a1e.
+
+- B.02.5b: [baseline consolidation and multi-grid architectural audit](B02_5B_BASELINE_AND_MULTI_GRID_AUDIT.md). Documentation-only closure on the accepted branch. B.02.6 must start from this closure or its verified descendant; no new runtime feature, no merge to master, no release-version bump.
