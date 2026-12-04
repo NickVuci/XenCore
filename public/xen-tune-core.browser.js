@@ -3733,12 +3733,12 @@ function ppBracket(s,target,b){
   if(cur.pitch>=target){
    if(k===-ppMaxIndex){ppPair(cur,ppAt(s,k+1,b));return k;}
    const prev=ppAt(s,k-1,b);ppPair(prev,cur);
-   if(prev.pitch<target)return k;
+   if(prev.pitch<target){if(k<ppMaxIndex)ppPair(cur,ppAt(s,k+1,b));return k;}
    k--;
   }else{
    if(k===ppMaxIndex){ppPair(ppAt(s,k-1,b),cur);return k+1;}
    const next=ppAt(s,k+1,b);ppPair(cur,next);
-   if(next.pitch>=target)return k+1;
+   if(next.pitch>=target){if(k+1<ppMaxIndex)ppPair(next,ppAt(s,k+2,b));return k+1;}
    k++;
   }
  }

@@ -66,6 +66,14 @@ for(const [label,m] of [['source',source],['browser',browser]] as const){
    const tiny=m.createTuningPitchReference('tiny',m.createTuningReference({id:'t',rootHz:440,period:ed(1,10n**25n),members:[{id:'a',interval:v(1)}]}));
    expect(()=>m.projectPitchReferenceGuides(m.createPitchReferenceCollection([tiny]),m.hzToPitch(440),m.hzToPitch(440))).toThrow(/precision/);
   });
+  it('does not silently lose a distinct successor at a closed boundary',()=>{
+   const period=ed(1n,5000000000000000n);
+   const r=m.createTuningPitchReference('r',m.createTuningReference({id:'t',rootHz:1,period,members:[{id:'a',interval:v(1)}]}),v(2));
+   const c=m.createPitchReferenceCollection([r]),pitch=(k:bigint)=>m.evaluateIntervalValueCents(m.resolvePitchReferencePosition(c,{referenceId:'r',memberId:'a',periodIndex:k}).interval);
+   const boundary=pitch(-8n);expect(pitch(-9n)).toBeLessThan(boundary);expect(pitch(-7n)).toBe(boundary);
+   expect(()=>m.projectPitchReferenceGuides(c,boundary,boundary)).toThrow(/collapse|precision/);
+   expect(()=>m.snapPitchReference(c,boundary)).toThrow(/collapse|precision/);
+  });
   it('density rejection is independent of bounded snapping and index-domain clipping',()=>{
    const c=m.createPitchReferenceCollection([ref('a',512,2,1)]);
    expect(()=>m.projectPitchReferenceGuides(c,-12000,12000,{maxMembers:100})).toThrow(/member count limit/);
