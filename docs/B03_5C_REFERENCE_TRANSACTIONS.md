@@ -23,3 +23,8 @@ Hardened implementation 28f744a5d6d083ddaa1be846c25b2ba2643134f1:
 Additional audit found a simultaneous root/interval change could hide numerical collapse. Corrected both retune paths: when the realized pitch is unchanged, prove exact compensation with the normalized interval quotient and exact dyadic root ratio. Reject irrational or unprovable compensation. Added a near-cancellation regression. Corrective CI pending; previous green code is not evidence for this correction.
 
 The first corrective run exposed a fixture construction error: a deliberately huge denominator exceeded the tuning inventory's exact comparison expansion budget before reaching the transaction. Replaced that fixture with direct symbolic interval identities to exercise the actual precision guard without weakening limits. No production behavior changed in this fixture correction.
+
+## Corrected precision audit verification
+Code commit 13d68933b5db9b7a3179da75195005cd8bfdfff5. Core [47449903401](https://github.com/NickVuci/XenCore/actions/runs/47449903401): success; 351 tests twice. Music [47449903440](https://github.com/NickVuci/XenCore/actions/runs/47449903440): success; 52 Music tests twice, 15 Audio tests, near-compensation regression executed and passed. Native PCM maximum degree transaction error 0.016054874139551846 cents and detached seconds error 0.001314169701347879 cents. Workstation [47449903342](https://github.com/NickVuci/XenCore/actions/runs/47449903342): in_progress.
+
+Final acceptance withheld pending corrected workstation browser/release gate.
