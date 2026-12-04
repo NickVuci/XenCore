@@ -10,3 +10,11 @@ Exact interval transposition composes normalized interval values for interval an
 Native cents interpolation and held tails lie within knot extrema; every knot is checked against Xen Audio bounds and all realized events are passed through the audio adapter, including clock precision. Numerical additions and transformations reject collapse, contour reversal and errors exceeding 1e-8 cents in local round trips; this is a binary64 check, not a proof of globally certified precision. Warp refinement retains the existing B.02 tolerance. Bound contours use the 4096-point identity limit; the old absolute model is unchanged.
 
 Node tests cover absolute default, middle-knot binding, explicit alignment, native-time detachment, exact ratio composition/inversion, explicit degree conversion, mixed group transformation, independent 19edo and variable-tempo formulas, dense 2001-sample trajectory oracle, seek, retune, tempo change, malformed/unresolved anchors and atomic rejection. Existing Chromium OfflineAudioContext test gains a native PCM case: retuned and exact-transposed beat glide under 60→120 BPM ramp plus separate absolute seconds note, analytical cycle-average frequency checks and silent tail. Tests are authored, not claimed passed until the CI logs are reviewed.
+
+## Executed verification — 2026-12-04
+Code commit: ed4c60e2d705a541a002bf1186b05cf3709f1370.
+- [Core 47448501585](https://github.com/NickVuci/XenCore/actions/runs/47448501585): success, 54 files / 351 tests twice; 8 identity tests.
+- [Music 47448501724](https://github.com/NickVuci/XenCore/actions/runs/47448501724): success; 43 tests twice, including all 5 new contour groups, and 15 Audio tests. 2,001 independent analytic trajectory samples passed at 0.025001-cent tolerance. Native Chromium 48 kHz PCM measured maximum anchored glide error 0.016054874139551846 cents, independent absolute note error 0.001672367577523338 cents (both < 0.5 cents). Mixed temporal voice count and silent tail passed.
+- [Workstation 47448501591](https://github.com/NickVuci/XenCore/actions/runs/47448501591): in_progress.
+
+Core and Music accepted; full acceptance withheld until both outstanding Workstation gates pass.
