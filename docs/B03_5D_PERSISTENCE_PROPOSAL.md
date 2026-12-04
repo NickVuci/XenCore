@@ -1,6 +1,6 @@
 # B.03.5d — Musical Pitch Identity Persistence: architecture proposal
 
-**Status: PROPOSED, NOT APPROVED OR IMPLEMENTED.** The schema names, field choices, and budgets below are recommendations for explicit user approval. No runtime code, serializers, file migration, UI, or per-knot anchors are introduced in this stage. B.03.5c final acceptance is a prerequisite to implementing this proposal. Audited baseline: 13d6893 (CI tracked in B03_5C_REFERENCE_TRANSACTIONS.md).
+**Status: APPROVED by user, 2026-12-04. Implementation staged.** The schema names, field choices, and budgets below are recommendations for explicit user approval. No runtime code, serializers, file migration, UI, or per-knot anchors are introduced in this stage. B.03.5c final acceptance is a prerequisite to implementing this proposal. Audited baseline: 13d6893 (CI tracked in B03_5C_REFERENCE_TRANSACTIONS.md).
 
 ## 1. Goals, scope and existing contracts
 
@@ -320,3 +320,6 @@ G. Adopt IndexedDB generation-checked transactional recovery, with legacy read s
 H. Implement direct validated rehydration plus staged headless integration only, leaving UI and per-knot anchoring excluded? Recommend yes.
 
 No schema implementation authorized by this proposal. Approval must be explicit.
+
+## Approval record
+All eight decisions A–H explicitly approved on 2026-12-04; no additional requirements. Begin 5d.1 only. Provisional budgets remain subject to benchmarking. This approval does not authorize UI expansion or per-knot anchoring.
