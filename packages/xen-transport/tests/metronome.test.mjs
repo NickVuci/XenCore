@@ -9,3 +9,10 @@ test('clicks share project time, seek excludes preceding clicks, no tail extensi
  assert.equal(clicks[3].releaseAudioSeconds,2.01-.25);
  assert.equal(metronomeAudioEvents(grid,map,.5,1)[0].onsetAudioSeconds,0);
 });
+
+test('custom unequal pulse IDs work without a prescribed name or equal meter',()=>{
+ const g=createReferenceGrid({period:3,levels:[{id:'additive',role:'pulse',steps:[1,2]}]});
+ assert.deepEqual(metronomeAudioEvents(g,map,0,1.5).map(e=>e.onsetAudioSeconds),[0,.5]);
+ const cycleOnly=createReferenceGrid({period:1});
+ assert.deepEqual(metronomeAudioEvents(cycleOnly,map,0,1.1).map(e=>e.onsetAudioSeconds),[0,.5,1]);
+});

@@ -85,7 +85,7 @@ function allowReplacement(){
   return !history.snapshot().dirty||window.confirm('Replace the current unsaved project? Export it first if you want to keep it.');
 }
 const audio=createXenAudioEngine({onError:e=>status('Audio: '+e.message,true)});
-const transport=createXenTransport({audio,groupId:'transport',getMetronome:()=>{const d=history.snapshot().value;return $('rhythm-click').checked&&d.rhythm?{grid:d.rhythm,tempoMap:d.anchored.tempoMap,options:{levelIds:d.rhythm.levels.some(l=>l.id==='pulse')?['cycle','pulse']:undefined}}:null;},onChange:transportChanged,
+const transport=createXenTransport({audio,groupId:'transport',getMetronome:()=>{const d=history.snapshot().value;return $('rhythm-click').checked&&d.rhythm?{grid:d.rhythm,tempoMap:d.anchored.tempoMap}:null;},onChange:transportChanged,
   onNotice:()=>status('Playback timing warning: late note resumed at its current pitch.',true)});
 const clamp=(x,a,b)=>Math.max(a,Math.min(b,x));
 const ns='http://www.w3.org/2000/svg';

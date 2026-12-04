@@ -4,7 +4,8 @@ const playwright=process.env.PLAYWRIGHT_MODULE?await import(pathToFileURL(proces
 const bundled=await build({stdin:{contents:`
 export * from './index.mjs';
 export {hzToPitch} from '../../public/xen-tune-core.browser.js';
-export {createTempoMap} from '../xen-rhythm/index.mjs';
+export {createTempoMap,createReferenceGrid} from '../xen-rhythm/index.mjs';
+export {metronomeAudioEvents} from '../xen-transport/index.mjs';
 export {createXenAudioEngine} from '../xen-audio/index.mjs';
 `,resolveDir:process.cwd(),sourcefile:'integration-entry.js'},bundle:true,format:'esm',platform:'browser',write:false});
 const url='data:text/javascript;base64,'+Buffer.from(bundled.outputFiles[0].text).toString('base64');
@@ -14,7 +15,7 @@ try {
   const metrics=await page.evaluate(async url=>{
     const {createNote,createEvent,createProject,serializeProject,deserializeProject,toAudioEvents,
       hzToPitch,createXenAudioEngine,createTempoMap,createBeatEvent,createAnchoredProject,
-      serializeAnchoredProject,deserializeAnchoredProject,toAnchoredAudioEvents}=await import(url);
+      serializeAnchoredProject,deserializeAnchoredProject,toAnchoredAudioEvents,createReferenceGrid,metronomeAudioEvents}=await import(url);
     const sr=48000;
     const check=(ok,msg)=>{if(!ok)throw Error(msg);};
     async function render(project,fromSeconds){
@@ -72,7 +73,27 @@ try {
     }
     check(crossings.length>200&&warpWorst<.5,'warped beat glide tracking: '+warpWorst);
     check(pcm.slice(Math.ceil(1.5*sr)).every(x=>x===0),'warped glide tail');
-    return {sampleRate:sr,seekedGlideCycles:z.length-1,maxCurveErrorCents:worst,polyphony330:m330,polyphony550:m550,warpedGlideCycles:crossings.length-1,maxWarpedCurveErrorCents:warpWorst};
+    // Real PCM click under a nonlinear tempo map, after a seek. Verify the
+    // onset against an independent analytic integral, and the same beat's
+    // musical adapter onset. No click before the seek or at project end.
+    const clickGrid=createReferenceGrid({period:2,levels:[{id:'custom-pulse',role:'pulse',steps:[1,1]}]});
+    const clickFrom=.2,clickEnd=2*Math.log(2),clickAnchor=.1;
+    const clicks=metronomeAudioEvents(clickGrid,map,clickFrom,clickEnd);
+    check(clicks.length===1,'metronome seek/end boundary');
+    const expectedClick=clickAnchor+2*Math.log(1.5)-clickFrom;
+    const beatNote=createAnchoredProject({tempoMap:map,events:[createBeatEvent({anchor:'beats',id:'aligned',startBeat:1,durationBeats:'1/2',amplitude:.1,pitchCurve:[{offsetBeats:0,pitch:hzToPitch(330)}]})]});
+    const noteOn=toAnchoredAudioEvents(beatNote,{audioStartSeconds:clickAnchor,fromSeconds:clickFrom})[0].onsetAudioSeconds;
+    check(Math.abs(noteOn-(clickAnchor+clicks[0].onsetAudioSeconds))<1e-10,'click/music alignment');
+    const cc=new OfflineAudioContext(1,2*sr,sr);
+    const ca=createXenAudioEngine({createContext:()=>({state:'running',currentTime:0,sampleRate:sr,destination:cc.destination,createGain:cc.createGain.bind(cc),createOscillator:cc.createOscillator.bind(cc),createWaveShaper:cc.createWaveShaper.bind(cc)})});
+    await ca.prepare();
+    const ct=ca.scheduleFrequencyVoices(clicks.map(e=>({...e,onsetAudioSeconds:e.onsetAudioSeconds+clickAnchor,releaseAudioSeconds:e.releaseAudioSeconds+clickAnchor})),{groupId:'transport'});
+    check(ct.length===1,'click voice count');
+    const cp=(await cc.startRendering()).getChannelData(0);
+    const first=cp.findIndex(x=>Math.abs(x)>1e-7),clickErrorSamples=Math.abs(first-expectedClick*sr);
+    check(first>=0&&clickErrorSamples<=3,'native metronome onset error in samples: '+clickErrorSamples);
+    check(cp.slice(Math.ceil((expectedClick+.15)*sr)).every(x=>x===0),'metronome silent tail');
+    return {clickErrorSamples,clickMusicOnsetDifferenceSeconds:Math.abs(noteOn-(clickAnchor+clicks[0].onsetAudioSeconds)),sampleRate:sr,seekedGlideCycles:z.length-1,maxCurveErrorCents:worst,polyphony330:m330,polyphony550:m550,warpedGlideCycles:crossings.length-1,maxWarpedCurveErrorCents:warpWorst};
   },url);
   console.log('Model-to-PCM integration passed:',JSON.stringify(metrics));
 }finally{await browser.close();}

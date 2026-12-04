@@ -16,3 +16,10 @@ test('nonlinear projection chooses nearest in seconds, retains exact guide ident
  assert.equal(snapRhythmicTime(grid,map,(a.seconds+b.seconds)/2-.0001).beat,'1/3');
  assert.equal(snapRhythmicTime(grid,map,(a.seconds+b.seconds)/2+.0001).beat,'1/1');
 });
+
+test('linear-period projection and rational inverse use exact arithmetic where available',()=>{
+ const map=createTempoMap({startSeconds:0,points:[{beat:0,bpm:60,interpolation:'linear-period'},{beat:2,bpm:120,interpolation:'step'}]});
+ assert.equal(projectBeat(map,1).exactSeconds,'7/8');
+ assert.equal(inverseProjectedBeat(map,.875),'1/1');
+ assert.equal(projectBeat(map,2).exactSeconds,'3/2');
+});
