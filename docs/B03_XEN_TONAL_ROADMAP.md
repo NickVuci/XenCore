@@ -1,0 +1,22 @@
+# B.03 — Xen tonal reference structures (detailed roadmap)
+
+Approved to begin B.03.1 audit by user, 2026-12-04. Subsequent implementation stages proposed for sequential approval. Baseline B.02 closure e41f8b521b883bc8984ff673578170cfe315b689. See [audit](B03_1_PITCH_DOMAIN_AUDIT.md), [B.02 acceptance](B02_7_INTEGRATED_RHYTHM.md). All seven B.02 functional gates remain mandatory. No master merge/version bump or new runtime in B.03.1.
+
+| Stage | Deliverable | Acceptance gate |
+| --- | --- | --- |
+| B.03.1 | Source/API/test audit, mathematical counterexamples, dependency and compatibility contracts | Audit committed, baseline CI; no runtime changes |
+| B.03.2a | Exact symbolic interval value algebra, explicit evaluation and bounded comparison | Legacy structural keys unchanged; equivalent ED fractions/products, rational vs symbolic vs approximation, huge inputs bounded; independent exact/numeric oracle |
+| B.03.2b | Generalized periodic and finite tuning reference model; ED and JI constructors; exact periods and ordered qualified identities | 12edo, 22edo, 13edt, JI, finite inventory, near collisions and signed periods; deterministic serialization of reference data, no workstation schema yet |
+| B.03.2c | OD/UD construction and mapping substrate audit | Explicit arithmetic/reciprocal spacing definitions, endpoints, exact rational cases and no implicit period; independent tests; only supported cases |
+| B.03.2d | Regular temperament mapping and comma/kernel foundations | Explicit basis/rank/map orientation and generator tuning, integer linear map, comma maps to zero, reject malformed inputs; small meantone and ED fixtures; advanced optimization deferred |
+| B.03.3a | Generalized scale construction and ordered modes/generator chains | Exact ED modular arithmetic, JI and finite cases, no-unison wrap, preserve generator/degree provenance, distinguish cardinality from iterations |
+| B.03.3b | Scale interval spectra, MOS/well-formedness, adjacent variety, CS/propriety, equivalence | Independent full generic-spectrum oracle; LLss false MOS and JI triad CS; correct cyclic product; separate degenerate and approximate criteria; documented compatibility for legacy names |
+| B.03.3c | MOS pattern construction and tuning realization | 5–9 note representative MOS patterns, arbitrary L:s ratios and period, rotations, collapsed/equal step cases, exact integer-step fixtures and closure; no backwards MOS notation |
+| B.03.4 | Bounded multi-reference pitch projection, display/snap selectors, explicit retuning and contour-preserving edits | Exact qualified identities, coincident members, finite range and no target, tie policy, non-octave, complete curve and mixed time anchors preserved |
+| B.03.5 | Pitch anchoring/identity decision and integration design | Demonstrate frequency-lock vs degree-lock vs interval-lock semantics; optional identity extension only with explicit approval; migration/undo/redo/recovery requirements; no automatic retune |
+| B.03.6 | Minimal workstation integration and full acceptance | Actual browser editing and native PCM; 12edo/22edo/JI/MOS/non-octave/finite examples, rhythm regressions, backward file compatibility and portable engines; document objective vs hardware listening |
+
+Ordering rationale: the existing exact-rational-only algorithms cannot serve ED or many temperament workflows; fix substrate before general reference construction and scale algorithms. Reuse proven source modules rather than duplicate them. B.03.2a is the immediate next task. Validate exact and approximate paths explicitly, use independently constructed fixtures (not engine self-checks), record known limitations and performance caps. For B.03.2d do not claim an entire regular temperament library from elementary map operations. For B.03.3b do not silently reinterpret existing names used by callers; design transition and tests. No broad UI polish, automatic quantization, harmony/counterpoint generation, MIDI/MPE, notation or interchange format work during foundational stages. Later tasks may be reprioritized by user after audit. Preserve freeform pitch, complete trajectories, existing temporal model and one shared audio clock.
+
+## B.03.1 evidence
+Source inspection and direct browser-bundle diagnostics completed. Exact executable predecessor passed all mandatory B.02 CI. Closure rerun and new documentation-only CI status to be checked independently; no runtime differences. No claim of corrected tonal algorithms until their implementation stages.

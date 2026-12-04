@@ -14,3 +14,6 @@ Build the pitch-domain counterpart of the reference/event separation now establi
 6. **B.03.6 — Minimal workstation integration and verification.** Representative 12edo, 22edo, unequal MOS, JI and non-octave workflows as applicable; exact independent tests, actual browser gestures, native PCM pitch/curve accuracy, backward-compatible save/reload and portable release.
 
 Harmony, counterpoint, composition generation, notation, MIDI/MPE and full scale workshop UX are subsequent scopes, not prerequisites for this audit. Keep existing rhythmic tests mandatory. First task is B.03.1 only after approval; do not commit implementation as part of B.02 closure.
+
+## B.03.1 update
+User approved the initial audit. See [completed source audit](B03_1_PITCH_DOMAIN_AUDIT.md) and [detailed successor roadmap](B03_XEN_TONAL_ROADMAP.md); this original proposal remains historical. Next runtime work requires separate stage execution.
