@@ -11,3 +11,6 @@ Collection gestures prepare canonical document candidates, render realized previ
 
 ## Verification
 New document unit coverage: v4 roundtrip, v3 retention, strict incompatible schema rejection, empty collection, undo/redo, exact prepared nonlinear move and pitch shift, snapped curve endpoints. Existing browser test extended for promotion, independent selectors, grid identity, unchanged music, undo/redo, v4 reload and concurrent transport. Full CI and manual user acceptance pending. Further targeted browser tests and correction as required. B.02.7 remains integrated representative workflows, variable tempo editing, standalone metronome and physical playback review.
+
+### Extended regression coverage
+Added targeted browser checks for selected-grid beat drawing and exact resize, preview path identity after commit, nonlinear beat-group movement (preserved relative beats and pitch curve), and v4 local recovery restore. Added recovery-unit roundtrip and pending-slot protection using v4 exact beat/collection data. Initial implementation passed unified unit/build. Full corrective/extended regression CI pending.

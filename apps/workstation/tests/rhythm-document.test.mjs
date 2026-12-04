@@ -68,3 +68,16 @@ test('selected grid drawing uses exact captured guide and same realized preview'
  assert.equal(plan.next.anchored.events[0].startBeat,'1/3');assert.equal(plan.next.anchored.events[0].durationBeats,'1/3');
  assert.equal(commitPreparedCanvasEdit(initial,plan),plan.next);
 });
+
+test('v4 recovery is lossless and retains pending-slot protection',async()=>{
+ const {createRecovery,RECOVERY_KEY}=await import('../recovery.mjs');
+ const tempoMap=createConstantTempoMap(120),c=createPulseReferenceCollection({period:'3/2',origin:'-1/4',streams:[{id:'A',count:3},{id:'B',count:5,phase:'1/7'}]});
+ const event=createBeatEvent({anchor:'beats',id:'b',startBeat:'1/3',durationBeats:'2/3',amplitude:.2,pitchCurve:[{offsetBeats:0,pitch:9000},{offsetBeats:'2/3',pitch:9300}]});
+ const doc=createDocumentHistory(withCanonicalMusic({music:createProject(),reference:DEFAULT_REFERENCE},createAnchoredProject({tempoMap,events:[event]}),c)).snapshot().value;
+ const data=new Map(),storage={getItem:k=>data.get(k)??null,setItem:(k,v)=>data.set(k,v),removeItem:k=>data.delete(k)};
+ const options={storage,encode:encodeRhythmDocument,decode:decodeRhythmDocument,now:()=>42,setTimer:()=>1,clearTimer:()=>{}};
+ const r=createRecovery(options);r.queue(doc,true);assert.equal(r.flush(),true);const original=data.get(RECOVERY_KEY);
+ const next=createRecovery(options);assert.equal(next.hasPending(),true);next.queue(doc,false);assert.equal(next.flush(),false);assert.equal(data.get(RECOVERY_KEY),original);
+ const saved=next.read();assert.equal(saved.dirty,true);assert.equal(encodeRhythmDocument(saved.value),encodeRhythmDocument(doc));
+ assert.equal(next.resolve(),true);
+});

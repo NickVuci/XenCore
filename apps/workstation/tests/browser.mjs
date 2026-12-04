@@ -1072,6 +1072,69 @@ try{
   await rhythmPage.locator('#status').filter({hasText:'Project loaded.'}).waitFor();
   await rhythmPage.locator('#rhythm-click').check();await rhythmPage.locator('#rhythm-coincidence').selectOption('separate');
   await rhythmPage.locator('#play').click();await rhythmPage.locator('#stop').click();
+  async function selectTripleSnap(){
+    await rhythmPage.locator('#rhythm-snap').check();
+    for(const el of await rhythmPage.locator('[data-rhythm-target="snap"]').all())await el.uncheck();
+    await rhythmPage.locator('[data-grid-id="triples"][data-level-id="pulse"][data-rhythm-target="snap"]').check();
+  }
+  async function saveRhythm(){
+    const dl=rhythmPage.waitForEvent('download');await rhythmPage.locator('#save').click();
+    return JSON.parse(await readFile(await (await dl).path(),'utf8'));
+  }
+  async function coordinates(){
+    await rhythmPage.locator('#canvas').scrollIntoViewIfNeeded();
+    const box=await rhythmPage.locator('#canvas').boundingBox(),plot=await rhythmPage.locator('#plot-clip rect').evaluate(el=>({left:Number(el.getAttribute('x')),width:Number(el.getAttribute('width'))}));
+    const a=Number(await rhythmPage.locator('#view-start').inputValue()),b=Number(await rhythmPage.locator('#view-end').inputValue());
+    return {x:t=>box.x+(plot.left+(t-a)/(b-a)*plot.width)*box.width/1000,y:f=>box.y+(28+f*390)*box.height/440,dx:t=>t/(b-a)*plot.width*box.width/1000};
+  }
+  await selectTripleSnap();
+  await rhythmPage.locator('#rhythm-new-anchor').selectOption('beats');
+  await rhythmPage.locator('#reset-camera').click();await rhythmPage.locator('[data-tool=note]').click();
+  let xy=await coordinates();
+  await rhythmPage.mouse.move(xy.x(4.08),xy.y(.47));await rhythmPage.mouse.down();await rhythmPage.mouse.move(xy.x(4.62),xy.y(.47),{steps:6});
+  assert.equal(await rhythmPage.locator('#events .draft').count(),1);
+  const draftPath=await rhythmPage.locator('#events .draft').getAttribute('d');
+  await rhythmPage.mouse.up();
+  const drawn=await saveRhythm(),fresh=drawn.music.events.at(-1);
+  assert.equal(drawn.music.events.length,mf.music.events.length+1);
+  assert.equal(fresh.anchor,'beats');assert.equal(fresh.startBeat,'8/1');assert.equal(fresh.durationBeats,'4/3');
+  const eventPath=()=>rhythmPage.locator('[data-event-id="'+fresh.id+'"]');
+  assert.equal(await eventPath().getAttribute('d'),draftPath);
+  await rhythmPage.locator('[data-tool=select]').click();xy=await coordinates();
+  const grip=await rhythmPage.locator('[data-resize-id="'+fresh.id+'"]').boundingBox();
+  assert.ok(grip,'new beat note must remain selected for resize');
+  const beforeResize=await eventPath().getAttribute('d');
+  await rhythmPage.mouse.move(grip.x+grip.width/2,grip.y+grip.height/2);await rhythmPage.mouse.down();
+  await rhythmPage.mouse.move(grip.x+grip.width/2+xy.dx(5.03-4-2/3),grip.y+grip.height/2,{steps:6});
+  await rhythmPage.waitForFunction(({id,old})=>document.querySelector('[data-event-id="'+id+'"]').getAttribute('d')!==old,{id:fresh.id,old:beforeResize});
+  const resizePreview=await eventPath().getAttribute('d');await rhythmPage.mouse.up();
+  assert.equal(await eventPath().getAttribute('d'),resizePreview);
+  const resized=await saveRhythm();assert.equal(resized.music.events.at(-1).durationBeats,'2/1');
+  // A native beat-domain group move across a nonlinear tempo map. The second
+  // event has a real pitch trajectory. Compare the rendered preview to commit.
+  const fixture={...mf,music:{...mf.music,tempoMap:{format:'xen-tempo-map-v1',startSeconds:'0/1',points:[{beat:'0/1',bpm:'60/1',interpolation:'linear-bpm'},{beat:'4/1',bpm:'240/1',interpolation:'step'}]},events:[
+    {anchor:'beats',id:'move-a',startBeat:'1/2',durationBeats:'2/3',amplitude:.1,pitchCurve:[{offsetBeats:'0/1',pitch:9000}]},
+    {anchor:'beats',id:'move-b',startBeat:'5/6',durationBeats:'2/3',amplitude:.1,pitchCurve:[{offsetBeats:'0/1',pitch:9400},{offsetBeats:'2/3',pitch:9600}]}
+  ]}};
+  await rhythmPage.locator('#file').setInputFiles({name:'nonlinear-v4.json',mimeType:'application/json',buffer:Buffer.from(JSON.stringify(fixture))});
+  await rhythmPage.locator('#status').filter({hasText:'Project loaded.'}).waitFor();
+  await selectTripleSnap();await rhythmPage.locator('[data-tool=select]').click();await rhythmPage.locator('#select-all').click();
+  await rhythmPage.locator('#reset-camera').click();xy=await coordinates();
+  const firstPath=rhythmPage.locator('[data-event-id="move-a"]'),secondPath=rhythmPage.locator('[data-event-id="move-b"]');
+  const fbox=await firstPath.boundingBox(),oldSecond=await secondPath.getAttribute('d');
+  const t=beat=>4/3*Math.log1p(3*beat/4),dx=xy.dx(t(4/3)-t(.5));
+  await rhythmPage.mouse.move(fbox.x+fbox.width/2,fbox.y+fbox.height/2);await rhythmPage.mouse.down();
+  await rhythmPage.mouse.move(fbox.x+fbox.width/2+dx,fbox.y+fbox.height/2,{steps:8});
+  await rhythmPage.waitForFunction(old=>document.querySelector('[data-event-id="move-b"]').getAttribute('d')!==old,oldSecond);
+  const movePreview=await secondPath.getAttribute('d');await rhythmPage.mouse.up();
+  assert.equal(await secondPath.getAttribute('d'),movePreview,'native nonlinear move must commit the displayed preview');
+  const moved=await saveRhythm();assert.equal(moved.music.events[0].startBeat,'4/3');assert.equal(moved.music.events[1].startBeat,'5/3');
+  assert.deepEqual(moved.music.events[1].pitchCurve,fixture.music.events[1].pitchCurve);
+  // Save flushes the v4 recovery record. Reload and explicitly restore it.
+  await rhythmPage.reload();await rhythmPage.locator('#status').filter({hasText:'Ready.'}).waitFor();
+  await rhythmPage.locator('#recovery-menu summary').click();await rhythmPage.locator('#restore-recovery').click();
+  await rhythmPage.locator('#status').filter({hasText:'Working copy restored.'}).waitFor();
+  assert.deepEqual(await saveRhythm(),moved);
   await rhythmPage.close();
   console.log('PASS rhythm controls, exact quantization, undo, v3 export/reload and metronome transport.');
   }
