@@ -27,4 +27,6 @@ Source inspection and direct browser-bundle diagnostics completed. Exact executa
 - B.03.2a final evidence: [Core](https://github.com/NickVuci/XenCore/actions/runs/47432962374), [Music](https://github.com/NickVuci/XenCore/actions/runs/47432962454), [Workstation](https://github.com/NickVuci/XenCore/actions/runs/47432962398). Exact value algebra is additive; legacy structural APIs unchanged.
 
 - B.03.2a acceptance documentation Core passed (47433458471).
-- B.03.2b [generalized tuning references](B03_2B_TUNING_REFERENCES.md) implemented; full CI pending. No workstation changes.
+- B.03.2b [generalized tuning references](B03_2B_TUNING_REFERENCES.md) accepted at 88bac0a: all mandatory Core, Music and Workstation CI passed. No workstation changes. Next B.03.2c.
+
+- B.03.2b final verification: [Core](https://github.com/NickVuci/XenCore/actions/runs/47434233848), [Music](https://github.com/NickVuci/XenCore/actions/runs/47434234107), [Workstation](https://github.com/NickVuci/XenCore/actions/runs/47434233805). Tuning-reference JSON is independent of existing workstation project formats; exact aliases retained and numerical collisions rejected in bounded evaluation batches.
