@@ -3080,3 +3080,171 @@ function dvRationalTuning(spec,family){
 }
 export function createOtonalDivisionTuning(spec){return dvRationalTuning(spec,'OD');}
 export function createUtonalDivisionTuning(spec){return dvRationalTuning(spec,'UD');}
+
+// src/temperament/mapping.ts — bounded integer lattice maps
+
+export const TEMPERAMENT_LIMITS=Object.freeze({dimension:16,ambientPrimes:32,inputBits:128,intermediateBits:512,work:200000,members:512});
+function rtFail(message){throw new InvariantViolationError('Temperament: '+message);}
+function rtInt(x,bits=TEMPERAMENT_LIMITS.inputBits){
+ if(typeof x!=='bigint'||(x<0n?-x:x).toString(2).length>bits)rtFail('integer size limit exceeded or invalid integer.');
+ return x;
+}
+function rtTick(b,cost=1){b.work+=cost;if(b.work>TEMPERAMENT_LIMITS.work)rtFail('integer lattice work limit exceeded.');}
+function rtIntermediate(x,b){rtTick(b);return rtInt(x,TEMPERAMENT_LIMITS.intermediateBits);}
+function rtIdentity(n){return Array.from({length:n},(_,i)=>Array.from({length:n},(_,j)=>i===j?1n:0n));}
+function rtFreezeMatrix(m){return Object.freeze(m.map(row=>Object.freeze([...row])));}
+function rtVector(v,n){
+ if(!Array.isArray(v)||v.length!==n)rtFail('coordinate dimension mismatch.');
+ return Object.freeze(Array.from(v,x=>rtInt(x)));
+}
+function rtMultiply(m,v,b){
+ return m.map(row=>row.reduce((sum,x,i)=>rtIntermediate(sum+rtIntermediate(x*v[i],b),b),0n));
+}
+function rtDiagonalize(input,n,b){
+ const a=input.map(row=>[...row]),m=a.length,u=rtIdentity(m),v=rtIdentity(n),vi=rtIdentity(n);
+ const swapRows=(x,y)=>{if(x===y)return;rtTick(b,n+m);for(const z of [a,u]){const tmp=z[x];z[x]=z[y];z[y]=tmp;}};
+ const swapCols=(x,y)=>{if(x===y)return;rtTick(b,m+2*n);for(const z of [a,v])for(const row of z){const tmp=row[x];row[x]=row[y];row[y]=tmp;}const tmp=vi[x];vi[x]=vi[y];vi[y]=tmp;};
+ const rowAdd=(x,y,q)=>{for(const z of [a,u])for(let j=0;j<z[x].length;j++)z[x][j]=rtIntermediate(z[x][j]+rtIntermediate(q*z[y][j],b),b);};
+ const colAdd=(x,y,q)=>{for(const z of [a,v])for(const row of z)row[x]=rtIntermediate(row[x]+rtIntermediate(q*row[y],b),b);
+  // V <- V E, therefore V^-1 <- E^-1 V^-1.
+  for(let j=0;j<n;j++)vi[y][j]=rtIntermediate(vi[y][j]-rtIntermediate(q*vi[x][j],b),b);
+ };
+ let k=0;
+ for(;k<Math.min(m,n);k++){
+  let pivotRow=-1,pivotCol=-1;
+  for(let i=k;i<m&&pivotRow<0;i++)for(let j=k;j<n;j++){rtTick(b);if(a[i][j]!==0n){pivotRow=i;pivotCol=j;break;}}
+  if(pivotRow<0)break;
+  swapRows(k,pivotRow);swapCols(k,pivotCol);
+  // Euclidean reduction. Whenever a nonzero remainder occurs the pivot's
+  // absolute magnitude strictly decreases; swaps can reintroduce entries.
+  while(true){
+   rtTick(b);let restart=false;
+   for(let i=k+1;i<m;i++)if(a[i][k]!==0n){
+    rowAdd(i,k,-(a[i][k]/a[k][k]));
+    if(a[i][k]!==0n){swapRows(i,k);restart=true;break;}
+   }
+   if(restart)continue;
+   for(let j=k+1;j<n;j++)if(a[k][j]!==0n){
+    colAdd(j,k,-(a[k][j]/a[k][k]));
+    if(a[k][j]!==0n){swapCols(j,k);restart=true;break;}
+   }
+   if(!restart)break;
+  }
+  if(a[k][k]<0n){for(const z of [a,u])for(let j=0;j<z[k].length;j++)z[k][j]=rtIntermediate(-z[k][j],b);}
+ }
+ return {diagonal:a,left:u,right:v,rightInverse:vi,rank:k};
+}
+function rtSolve(d,target,b){
+ const y=rtMultiply(d.left,target,b),z=Array(d.right.length).fill(0n);
+ for(let i=0;i<y.length;i++){
+  if(i>=d.rank){if(y[i]!==0n)return null;}
+  else{const p=d.diagonal[i][i];if(y[i]%p!==0n)return null;z[i]=y[i]/p;}
+ }
+ return Object.freeze(rtMultiply(d.right,z,b).map(x=>rtInt(x)));
+}
+function rtIndex(d,b){
+ let result=1n;for(let i=0;i<d.rank;i++)result=rtIntermediate(result*d.diagonal[i][i],b);return result;
+}
+
+const rtSubgroups=new WeakMap(),rtMappings=new WeakMap(),rtTunings=new WeakSet();
+function rtSubgroupData(s){const d=rtSubgroups.get(s);if(!d)rtFail('expected validated subgroup.');return d;}
+function rtMappingData(m){const d=rtMappings.get(m);if(!d)rtFail('expected validated mapping.');return d;}
+function rtMonzo(value,primes){
+ intervalValueKey(value);
+ const out=Array(primes.length).fill(0n);
+ for(const t of value.terms){
+  if(t.exponent.den!==1n)return null;
+  const i=primes.indexOf(t.prime);if(i<0)return null;
+  out[i]=rtInt(t.exponent.num);
+ }
+ return out;
+}
+export function createTemperamentSubgroup(basis){
+ if(!Array.isArray(basis)||!basis.length||basis.length>TEMPERAMENT_LIMITS.dimension)rtFail('subgroup dimension limit or empty basis.');
+ const values=Array.from(basis,(v)=>{intervalValueKey(v);if(v.terms.some(t=>t.exponent.den!==1n))rtFail('subgroup basis must be rational JI intervals.');return v;});
+ const primes=Array.from(new Set(values.flatMap(v=>v.terms.map(t=>t.prime)))).sort((a,b)=>a<b?-1:a>b?1:0);
+ if(primes.length>TEMPERAMENT_LIMITS.ambientPrimes)rtFail('ambient prime dimension limit exceeded.');
+ const cols=values.map(v=>rtMonzo(v,primes)),embedding=primes.map((_,i)=>cols.map(c=>c[i]));
+ const d=rtDiagonalize(embedding,values.length,{work:0});
+ if(d.rank!==values.length)rtFail('subgroup basis is multiplicatively dependent.');
+ const s=Object.freeze({basis:Object.freeze(values),primes:Object.freeze(primes),embedding:rtFreezeMatrix(embedding),dimension:values.length});
+ rtSubgroups.set(s,d);return s;
+}
+export function createPrimeTemperamentSubgroup(primes){
+ if(!Array.isArray(primes)||!primes.length||primes.length>TEMPERAMENT_LIMITS.dimension)rtFail('prime basis dimension limit.');
+ let previous=1n;
+ const keys=Array.from(primes,p=>{rtInt(p);if(p<=previous)rtFail('prime basis must be strictly ascending.');previous=p;return p+':1/1';});
+ // Reuse bounded exact prime proofs rather than legacy unbounded factoring.
+ return createTemperamentSubgroup(parseIntervalValueKeys(keys));
+}
+export function subgroupCoordinates(s,value){
+ const d=rtSubgroupData(s),v=rtMonzo(value,s.primes);
+ return v===null?null:rtSolve(d,v,{work:0});
+}
+function rtCompose(basis,coordinates){
+ let out=normalizeIntervalValue(makeRationalExpr(BigRational.from(1n)));
+ for(let i=0;i<basis.length;i++)out=composeIntervalValues(out,powerIntervalValue(basis[i],BigRational.from(coordinates[i])));
+ return out;
+}
+export function intervalFromSubgroupCoordinates(s,coordinates){
+ rtSubgroupData(s);return rtCompose(s.basis,rtVector(coordinates,s.dimension));
+}
+export function createRegularTemperamentMapping(subgroup,matrix){
+ rtSubgroupData(subgroup);
+ if(!Array.isArray(matrix)||!matrix.length||matrix.length>subgroup.dimension)rtFail('mapping row count outside subgroup dimension.');
+ const rows=Array.from(matrix,(row)=>rtVector(row,subgroup.dimension));
+ const budget={work:0},d=rtDiagonalize(rows,subgroup.dimension,budget);
+ if(d.rank!==rows.length)rtFail('mapping must have full row rank.');
+ const imageIndex=rtIndex(d,budget);
+ // Nonprimitive map is retained as explicit coordinates in a containing
+ // lattice, not mislabeled as a basis of the image or silently defactored.
+ const result=Object.freeze({subgroup,matrix:Object.freeze(rows),rank:d.rank,nullity:subgroup.dimension-d.rank,imageIndex,primitive:imageIndex===1n});
+ rtMappings.set(result,d);return result;
+}
+export function mapSubgroupCoordinates(mapping,coordinates){
+ rtMappingData(mapping);return Object.freeze(rtMultiply(mapping.matrix,rtVector(coordinates,mapping.subgroup.dimension),{work:0}).map(x=>rtInt(x)));
+}
+export function mapTemperamentInterval(mapping,source){
+ rtMappingData(mapping);const coordinates=subgroupCoordinates(mapping.subgroup,source);
+ if(coordinates===null)rtFail('interval outside integer JI subgroup.');
+ return Object.freeze({mapping,source,subgroupCoordinates:coordinates,generatorCoordinates:mapSubgroupCoordinates(mapping,coordinates)});
+}
+export function temperamentKernelBasis(mapping){
+ const d=rtMappingData(mapping);
+ // D=U M V, so the final n-r columns of unimodular V generate the full
+ // integer kernel, not merely independent rational nullspace directions.
+ return rtFreezeMatrix(Array.from({length:mapping.nullity},(_,i)=>d.right.map(row=>rtInt(row[i+mapping.rank]))));
+}
+export function isTemperedComma(mapping,interval){
+ return mapTemperamentInterval(mapping,interval).generatorCoordinates.every(x=>x===0n);
+}
+export function validateTemperamentKernelBasis(mapping,commas){
+ const d=rtMappingData(mapping);
+ if(!Array.isArray(commas)||commas.length>mapping.nullity)rtFail('comma basis count exceeds nullity.');
+ const b={work:0};
+ const cols=Array.from(commas,(row)=>{
+  const v=rtVector(row,mapping.subgroup.dimension),z=rtMultiply(d.rightInverse,v,b);
+  if(z.slice(0,mapping.rank).some(x=>x!==0n))rtFail('comma is not in mapping kernel.');
+  return z.slice(mapping.rank);
+ });
+ const k=rtDiagonalize(Array.from({length:mapping.nullity},(_,i)=>cols.map(c=>c[i])),cols.length,b);
+ if(k.rank!==cols.length)rtFail('comma list is linearly dependent.');
+ const index=k.rank===mapping.nullity?rtIndex(k,b):null;
+ return Object.freeze({complete:index===1n,rank:k.rank,index});
+}
+export function createTemperamentGeneratorTuning(mapping,generators){
+ rtMappingData(mapping);
+ if(!Array.isArray(generators)||generators.length!==mapping.rank)rtFail('generator count must equal mapping rank.');
+ let terms=0;
+ const g=Array.from(generators,(v)=>{intervalValueKey(v);if((terms+=v.terms.length)>4096)rtFail('aggregate generator term limit exceeded.');return v;});
+ const t=Object.freeze({mapping,generators:Object.freeze(g)});rtTunings.add(t);return t;
+}
+export function realizeTemperamentCoordinates(tuning,coordinates){
+ if(!rtTunings.has(tuning))rtFail('expected validated generator tuning.');
+ return rtCompose(tuning.generators,rtVector(coordinates,tuning.mapping.rank));
+}
+export function realizeTemperamentInterval(tuning,source){
+ if(!rtTunings.has(tuning))rtFail('expected validated generator tuning.');
+ const mapped=mapTemperamentInterval(tuning.mapping,source);
+ return Object.freeze({...mapped,tuning,interval:realizeTemperamentCoordinates(tuning,mapped.generatorCoordinates)});
+}

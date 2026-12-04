@@ -35,3 +35,6 @@ Source inspection and direct browser-bundle diagnostics completed. Exact executa
 - B.03.2c [ED/OD/UD interval division model](B03_2C_INTERVAL_DIVISIONS.md) accepted at 4a5a41b: all mandatory Core, Music and Workstation CI passed. Arbitrary power-mean and irrational additive constructions deferred. Next B.03.2d.
 
 - B.03.2c final verification: [Core](https://github.com/NickVuci/XenCore/actions/runs/47437479821), [Music](https://github.com/NickVuci/XenCore/actions/runs/47437479910), [Workstation](https://github.com/NickVuci/XenCore/actions/runs/47437479872). No workstation changes. Exact directed division model, finite/periodic inventories and supported coordinate maps accepted.
+
+- B.03.2c acceptance documentation Core passed (47438119423).
+- B.03.2d [regular temperament mapping and integer kernel foundations](B03_2D_TEMPERAMENT_MAPPING.md) implemented; full CI pending. Next B.03.3a.
