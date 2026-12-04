@@ -10,3 +10,6 @@ Range is closed; span containment remains half-open. For each selected grid, cal
 
 ## Verification gate
 New Node test groups cover strict schema and stable identity, independent periods/origins and accents, qualified selection including none, exact directions/ties, aggregate preflight limits, huge indices and tiny rational separation, plus independent signed integer-tick enumeration of range, nearest and spans with multiple selection policies. Existing package tests are discovered automatically by the unified verifier. Full CI pending at initial commit. B.02.6b exact alignment/repetition mathematics, projected elapsed-time queries, UI, metronome and document integration remain separate milestones.
+
+## Final acceptance
+Verified commit 78885afd2adda4081714a514bba8ca872cd5b31a: [Core](https://github.com/NickVuci/xen-tun-core/actions/runs/47422420892) and [Workstation](https://github.com/NickVuci/xen-tun-core/actions/runs/47422420970) passed, including unified unit/build, browser, configured native audio and portable release. No outstanding mandatory failures. B.02.5b prerequisite [rerun](https://github.com/NickVuci/xen-tun-core/actions/runs/47421254882) also passed.

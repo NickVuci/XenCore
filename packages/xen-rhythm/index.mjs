@@ -4,3 +4,5 @@ export * from './tempo-map.mjs';
 export * from './editing.mjs';
 
 export * from './collection.mjs';
+
+export * from './alignment.mjs';

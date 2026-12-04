@@ -33,4 +33,6 @@ Dependency: Xen Rhythm -> Xen Math (arithmetic only). Xen Music and integration 
 
 - B.02.5b: [baseline consolidation and multi-grid architectural audit](B02_5B_BASELINE_AND_MULTI_GRID_AUDIT.md). Documentation-only closure on the accepted branch. B.02.6 must start from this closure or its verified descendant; no new runtime feature, no merge to master, no release-version bump.
 
-- B.02.6a: [concurrent reference collections](B02_6A_CONCURRENT_REFERENCES.md) implemented as an additive exact beat-domain API; CI acceptance pending. No UI or legacy format changes.
+- B.02.6a: [concurrent reference collections](B02_6A_CONCURRENT_REFERENCES.md) implemented as an additive exact beat-domain API; accepted at 78885af. No UI or legacy format changes.
+
+- B.02.6b: [exact phase and alignment mathematics](B02_6B_PHASE_ALIGNMENT.md) implemented; CI acceptance pending. No UI or legacy format changes.

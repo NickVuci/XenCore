@@ -70,6 +70,10 @@ function sources(input,selection='all'){
  }
  return [...byId.values()].filter(s=>selected.has(s.entry.id)).map(s=>({...s,levelIds:s.ids.filter(id=>selected.get(s.entry.id).has(id))}));
 }
+// Shared, immutable selector resolution for other beat-domain algorithms.
+export function collectionSelectedLevels(input,{selection='all'}={}){
+ return freeze(sources(input,selection).map(s=>freeze({gridId:s.entry.id,grid:s.entry.grid,levelIds:freeze([...s.levelIds])})));
+}
 function limit(n,max,label){if(!Number.isSafeInteger(n)||n<1||n>max)throw new RangeError('Invalid '+label+' limit.');}
 function qualified(s,g){
  return g.members.map(m=>freeze({gridId:s.entry.id,cycleIndex:g.cycleIndex,phase:g.phase,...m}));
