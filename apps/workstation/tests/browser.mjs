@@ -886,7 +886,7 @@ try{
       window.__touchExportTrace.push({name,target,trusted:e.isTrusted,pointer:e.pointerType??null});
     },{capture:true});
   });
-  let td;
+  let td,exportCount=0;const countExport=()=>exportCount++;touch.on('download',countExport);
   try{
     [td]=await Promise.all([touch.waitForEvent('download'),touch.locator('#save').tap()]);
     await touch.locator('#status').filter({hasText:'Project export requested.'}).waitFor();
@@ -894,8 +894,9 @@ try{
     console.log('Touch export diagnostic: '+JSON.stringify(await touch.evaluate(()=>({trace:window.__touchExportTrace,status:document.querySelector('#status').textContent,scrollY,active:document.activeElement?.id}))));
     throw error;
   }
-  assert.ok(await touch.evaluate(()=>window.__touchExportTrace.some(x=>x.name==='click'&&x.target==='save'&&x.trusted)),'export must be activated by a trusted touch click');
+  assert.ok(await touch.evaluate(()=>window.__touchExportTrace.some(x=>x.name==='pointerup'&&x.pointer==='touch'&&x.target==='save'&&x.trusted)),'export must be activated by a trusted touch release');
   const touchFile=JSON.parse(await readFile(await td.path(),'utf8'));
+  assert.equal(exportCount,1,'one tap must export exactly one file');touch.off('download',countExport);
   close(2**(touchFile.music.events.at(-1).pitchCurve[0].pitch/1200),220,1e-7);
   // Select all and additive toggle are available without a hardware keyboard.
   await touch.locator('#select-all').tap();

@@ -814,7 +814,7 @@ $('retune').addEventListener('click',()=>{
   try{assignProject(retuneEvent(project,selected,reference),'Retune event');render();editNotice('Selected event retuned to period guides.');}
   catch(err){status('Retune: '+err.message,true);}
 });
-$('save').addEventListener('click',()=>{
+function exportWorkingCopy(){
   abortGesture();
   const blob=new Blob([serializeWorkstation(project,reference)],{type:'application/json'});
   const url=URL.createObjectURL(blob),a=document.createElement('a');
@@ -827,6 +827,26 @@ $('save').addEventListener('click',()=>{
   setTimeout(()=>URL.revokeObjectURL(url),60000);
   history.markExported();updateDocumentUI();const h=history.snapshot();recovery?.queue(h.value,h.dirty);recovery?.flush();
   status('Project export requested.');
+}
+// A trusted touch pointerup is itself a user activation. Some mobile taps
+// deliver pointerup/touchend but suppress the compatibility click after scroll.
+const saveButton=$('save');
+let saveTouch=null,skipSaveClick=false;
+saveButton.addEventListener('pointerdown',e=>{
+  skipSaveClick=false;saveTouch=e.pointerType==='touch'&&e.isPrimary?{id:e.pointerId,x:e.clientX,y:e.clientY}:null;
+});
+saveButton.addEventListener('pointermove',e=>{
+  if(saveTouch?.id===e.pointerId&&Math.hypot(e.clientX-saveTouch.x,e.clientY-saveTouch.y)>10)saveTouch=null;
+});
+saveButton.addEventListener('pointercancel',()=>{saveTouch=null;});
+saveButton.addEventListener('pointerup',e=>{
+  const g=saveTouch;saveTouch=null;
+  if(!g||g.id!==e.pointerId||!e.isTrusted||Math.hypot(e.clientX-g.x,e.clientY-g.y)>10||!saveButton.contains(document.elementFromPoint(e.clientX,e.clientY)))return;
+  skipSaveClick=true;exportWorkingCopy();
+});
+saveButton.addEventListener('click',e=>{
+  if(skipSaveClick&&e.detail!==0){skipSaveClick=false;return;}
+  skipSaveClick=false;exportWorkingCopy();
 });
 $('load').addEventListener('click',()=>{$('file').click();});
 $('file').addEventListener('change',async()=>{
