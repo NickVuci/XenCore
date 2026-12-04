@@ -95,7 +95,7 @@ export function createTuningReference(spec: TuningReferenceSpec): TuningReferenc
  if(!Array.isArray(spec.members)||!spec.members.length||spec.members.length>TUNING_REFERENCE_LIMITS.members)trFail('member count limit or empty inventory.');
  const ids=new Set<string>();let terms=period?.terms.length??0,comparisons=0;
  const cmp=(a: ExactIntervalValue,b: ExactIntervalValue)=>{if(++comparisons>TUNING_REFERENCE_LIMITS.comparisons)trFail('comparison work limit exceeded.');return compareIntervalValues(a,b);};
- const members=Array.from(spec.members,m=>{
+ const members=Array.from(spec.members,(m:TuningMember)=>{
   trRecord(m,['id','interval'],['label']);
   const id=trId(m.id);if(ids.has(id))trFail('duplicate member identity.');ids.add(id);
   intervalValueKey(m.interval);
@@ -173,6 +173,10 @@ export function serializeTuningReference(t: TuningReference): string{
  trCheck(t);
  const json=JSON.stringify({format:TUNING_REFERENCE_FORMAT,id:t.id,rootHz:t.rootHz,period:t.period===null?null:intervalValueKey(t.period),members:t.members.map(m=>({id:m.id,interval:intervalValueKey(m.interval),...(m.label===undefined?{}:{label:m.label})}))});
  if(json.length>TUNING_REFERENCE_LIMITS.text)trFail('serialization text limit exceeded.');
+ // Do not emit an inventory whose collective prime proofs exceed the
+ // decoder's shared validation budget, even if its values were constructed
+ // independently under separate budgets.
+ parseIntervalValueKeys([...t.members.map(m=>intervalValueKey(m.interval)),...(t.period===null?[]:[intervalValueKey(t.period)])]);
  return json;
 }
 export function deserializeTuningReference(json: string): TuningReference{

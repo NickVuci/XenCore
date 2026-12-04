@@ -72,6 +72,13 @@ for(const [label,m] of [['source',source],['browser',browser]] as const){
    const huge=m.createEqualDivisionTuning({id:'huge',rootHz:440,period:v(2),divisions:12});
    expect(()=>m.evaluateTuningPosition(huge,{memberId:'step-0',periodIndex:2000n})).toThrow();
   });
+  it('serialization validates the aggregate decoder budget before emitting text',()=>{
+   // Independently proven large primes: each is cheap enough alone, but
+   // the aggregate proof exceeds the shared 100000 trial-division budget.
+   const primes=[1000000007n,1000000009n,998244353n,1004535809n,985661441n,1000000033n,1000000087n];
+   const t=m.createTuningReference({id:'proof-budget',rootHz:440,period:null,members:primes.map((p,i)=>({id:'p'+i,interval:v(p)}))});
+   expect(()=>m.serializeTuningReference(t)).toThrow(/factorization work limit/);
+  });
   it('strict key codec, schema validation and resource bounds',()=>{
    for(const k of ['4:1/2','2:2/4','2:0/1','3:1/1;2:1/1','2:1/1;2:1/1','02:1/1','2:1/0','2:1/01','1:1/1'])expect(()=>m.parseIntervalValueKey(k)).toThrow();
    expect(key(m.parseIntervalValueKey('2:-3/2;3:1/2'))).toBe('2:-3/2;3:1/2');

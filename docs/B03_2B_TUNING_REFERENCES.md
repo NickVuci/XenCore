@@ -12,3 +12,6 @@ Serialization independent of workstation files: xen-tuning-reference-v1 JSON, or
 
 ## Verification
 Source and checked-in bundle tests: 12edo/22edo/13edt signed residues against independent modular oracle; nonrational period; independent rational reduction enumeration; JI aliases and absolute frequency; finite inventory; numerical collision; strict schema and limits. Direct precommit ED oracle 470 cases passed. Browser bundle generated from same TS/JS annotated source template; CI esbuild regenerates and reruns parity. Full CI pending.
+
+### Corrective audit
+Initial CI failed TypeScript typechecking (member callback inferred unknown after schema validation). Explicit TuningMember callback typing corrects this without changing the runtime validation. Serialization now preflights aggregate prime proofs under the same decoder budget, so a successful export cannot fail solely because independently normalized values collectively exceed the proof budget. A new multi-prime test checks the rejection. No existing API changed. Corrective CI pending.

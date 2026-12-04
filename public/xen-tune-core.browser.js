@@ -2916,6 +2916,10 @@ export function serializeTuningReference(t){
  trCheck(t);
  const json=JSON.stringify({format:TUNING_REFERENCE_FORMAT,id:t.id,rootHz:t.rootHz,period:t.period===null?null:intervalValueKey(t.period),members:t.members.map(m=>({id:m.id,interval:intervalValueKey(m.interval),...(m.label===undefined?{}:{label:m.label})}))});
  if(json.length>TUNING_REFERENCE_LIMITS.text)trFail('serialization text limit exceeded.');
+ // Do not emit an inventory whose collective prime proofs exceed the
+ // decoder's shared validation budget, even if its values were constructed
+ // independently under separate budgets.
+ parseIntervalValueKeys([...t.members.map(m=>intervalValueKey(m.interval)),...(t.period===null?[]:[intervalValueKey(t.period)])]);
  return json;
 }
 export function deserializeTuningReference(json){
