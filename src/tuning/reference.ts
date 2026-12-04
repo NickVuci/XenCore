@@ -195,3 +195,6 @@ export function deserializeTuningReference(json: string): TuningReference{
  const values=parseIntervalValueKeys(keys);
  return createTuningReference({id:trId(raw.id),rootHz:raw.rootHz,period:raw.period===null?null:values[rows.length]!,members:rows.map((r,i)=>({...r,interval:values[i]!}))});
 }
+
+// Cheap validated-object guard for pure reference consumers.
+export function isTuningReference(value:unknown):value is TuningReference{return typeof value==='object'&&value!==null&&trKnown.has(value as TuningReference);}

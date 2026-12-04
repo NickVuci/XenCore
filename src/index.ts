@@ -68,3 +68,5 @@ export * from './convert/continuousPitch';
 export * from './core/intervalValue';
 
 export * from './tuning/reference';
+
+export * from './scales/exactScale';
