@@ -1,11 +1,10 @@
 import {createEditHistory,validateProject,projectPointCount,validateAnchoredProject} from '../../packages/xen-music/index.mjs';
-import {realizedMusic} from './rhythm-document.mjs';
-import {validateReferenceGrid} from '../../packages/xen-rhythm/index.mjs';
+import {realizedMusic,validateDocumentRhythm} from './rhythm-document.mjs';
 import {validateReference} from './reference.mjs';
 export const MAX_PROJECT_POINTS=250000;
 export function normalizeDocument(value){
   const anchored=value.anchored?validateAnchoredProject(value.anchored):null;
-  const rhythm=value.rhythm?validateReferenceGrid(value.rhythm):null;
+  const rhythm=value.rhythm?validateDocumentRhythm(value.rhythm):null;
   if(rhythm&&!anchored?.tempoMap)throw new RangeError('Rhythmic grid requires a tempo map.');
   const music=anchored?realizedMusic(anchored):validateProject(value.music);
   if(projectPointCount(music)>MAX_PROJECT_POINTS)throw new RangeError('Project exceeds 250,000 pitch points.');

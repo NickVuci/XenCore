@@ -39,4 +39,6 @@ Dependency: Xen Rhythm -> Xen Math (arithmetic only). Xen Music and integration 
 
 - B.02.6c: [generalized rhythmic pattern construction](B02_6C_PATTERN_CONSTRUCTION.md) accepted at 5ebbd58 with additive reusable constructors and transformations. No UI or legacy format changes.
 
-- B.02.6d: [selective editing and concurrent scheduling](B02_6D_SELECTIVE_EDITING_SCHEDULING.md) backend implemented; CI acceptance pending. Full document/UI integration deferred to B.02.6e.
+- B.02.6d: [selective editing and concurrent scheduling](B02_6D_SELECTIVE_EDITING_SCHEDULING.md) backend accepted at 09575c0. Full document/UI integration deferred to B.02.6e.
+
+- B.02.6e: [document and workstation integration](B02_6E_WORKSTATION_INTEGRATION.md) implemented; automated and manual acceptance pending.

@@ -1,8 +1,8 @@
 import test from 'node:test';import assert from 'node:assert/strict';
 import {createProject,createNote,createEvent,addEvent,createAnchoredProject,createBeatEvent,replaceEvent,shiftedEvent} from '../../../packages/xen-music/index.mjs';
-import {createReferenceGrid,createConstantTempoMap} from '../../../packages/xen-rhythm/index.mjs';
+import {createReferenceGrid,createConstantTempoMap,createTempoMap,createPulseReferenceCollection,withReferenceCollectionGrid,removeReferenceCollectionGrid,projectBeat} from '../../../packages/xen-rhythm/index.mjs';
 import {DEFAULT_REFERENCE} from '../reference.mjs';
-import {withCanonicalMusic,encodeRhythmDocument,decodeRhythmDocument,reconcileCanvasEdit} from '../rhythm-document.mjs';
+import {withCanonicalMusic,encodeRhythmDocument,decodeRhythmDocument,reconcileCanvasEdit,asReferenceCollection,prepareCanvasEdit,prepareCollectionMove,commitPreparedCanvasEdit} from '../rhythm-document.mjs';
 import {createDocumentHistory} from '../document.mjs';
 test('v3 grid and exact beat trajectory survive load, move and undo; legacy exports remain v1',()=>{
  const reference=DEFAULT_REFERENCE,legacy={music:createProject([createNote({id:'s',start:0,duration:.2,pitch:9000})]),reference};
@@ -28,4 +28,43 @@ test('new snapped beat curve retains rational boundaries rather than binary appr
  assert.equal(e.startBeat,'1/3');assert.equal(e.durationBeats,'2/3');assert.equal(e.pitchCurve.at(-1).offsetBeats,'2/3');
  assert.deepEqual(e.pitchCurve.map(p=>p.pitch),[9000,9300,9100]);
  assert.equal(initial.anchored.events.length,0);
+});
+
+test('v4 collection roundtrip, legacy v3 remains unchanged, atomic history and invalid migration',()=>{
+ const legacy={music:createProject(),reference:DEFAULT_REFERENCE},p=createAnchoredProject({tempoMap:createConstantTempoMap(120)});
+ const grid=createReferenceGrid({period:3}),v3=withCanonicalMusic(legacy,p,grid);
+ const collection=withReferenceCollectionGrid(asReferenceCollection(grid),'B',createReferenceGrid({period:'5/2',origin:'-1/3'}));
+ const h=createDocumentHistory(v3);h.commit(d=>withCanonicalMusic(d,p,collection),'Add grid');
+ const doc=h.snapshot().value,json=encodeRhythmDocument(doc),raw=JSON.parse(json);
+ assert.equal(raw.format,'xen-workstation-v4');assert.deepEqual(decodeRhythmDocument(json).rhythm,collection);
+ assert.equal(encodeRhythmDocument(decodeRhythmDocument(json)),json);
+ assert.throws(()=>decodeRhythmDocument(JSON.stringify({...raw,format:'xen-workstation-v3'})));
+ assert.throws(()=>decodeRhythmDocument(JSON.stringify({...raw,rhythm:grid})));
+ assert.throws(()=>decodeRhythmDocument(JSON.stringify({...raw,music:{...raw.music,tempoMap:null}})));
+ h.undo();assert.equal(JSON.parse(encodeRhythmDocument(h.snapshot().value)).format,'xen-workstation-v3');
+ h.redo();assert.equal(h.snapshot().value.rhythm,collection);
+ const empty=removeReferenceCollectionGrid(removeReferenceCollectionGrid(collection,'main'),'B');
+ h.commit(d=>withCanonicalMusic(d,p,empty),'Remove grids');assert.equal(decodeRhythmDocument(encodeRhythmDocument(h.snapshot().value)).rhythm.grids.length,0);
+ h.undo();assert.equal(h.snapshot().value.rhythm,collection);
+});
+test('collection native group preview and commit use identical nonlinear geometry and pitch shift',()=>{
+ const map=createTempoMap({points:[{beat:0,bpm:60,interpolation:'linear-bpm'},{beat:4,bpm:240,interpolation:'step'}]});
+ const beat=(id,startBeat)=>createBeatEvent({id,anchor:'beats',startBeat,durationBeats:'2/3',amplitude:.1,pitchCurve:[{offsetBeats:0,pitch:9000},{offsetBeats:'2/3',pitch:9400}]});
+ const p=createAnchoredProject({tempoMap:map,events:[beat('a','1/2'),beat('b','5/6')]});
+ const c=createPulseReferenceCollection({period:2,streams:[{id:'A',count:2},{id:'B',count:3}]});
+ const h=createDocumentHistory(withCanonicalMusic({music:createProject(),reference:DEFAULT_REFERENCE},p,c)),doc=h.snapshot().value;
+ const plan=prepareCollectionMove(doc,['a','b'],{targetSeconds:projectBeat(map,'4/3').seconds,deltaCents:100,snap:true,selection:[{gridId:'B',levelId:'pulse'}]});
+ assert.equal(plan.next.anchored.events[0].startBeat,'4/3');assert.equal(plan.next.anchored.events[1].startBeat,'5/3');
+ assert.deepEqual(plan.next.anchored.events[0].pitchCurve.map(k=>k.pitch),[9100,9500]);assert.equal(plan.next.anchored.events[0].durationBeats,'2/3');
+ h.commit(d=>commitPreparedCanvasEdit(d,plan),'Move group');assert.equal(h.snapshot().value.music,plan.next.music);
+ assert.throws(()=>commitPreparedCanvasEdit(h.snapshot().value,plan),/Stale/);
+ h.undo();assert.equal(h.snapshot().value,doc);
+});
+test('selected grid drawing uses exact captured guide and same realized preview',()=>{
+ const tempoMap=createConstantTempoMap(120),c=createPulseReferenceCollection({period:1,streams:[{id:'A',count:3},{id:'B',count:5}]});
+ const initial=withCanonicalMusic({music:createProject(),reference:DEFAULT_REFERENCE},createAnchoredProject({tempoMap}),c);
+ const event=createEvent({id:'x',start:1/6,duration:1/6,amplitude:.1,pitchCurve:[{offsetSeconds:0,pitch:9000},{offsetSeconds:1/6,pitch:9200}]});
+ const plan=prepareCanvasEdit(initial,addEvent(initial.music,event),{snap:true,newAnchor:'beats',selection:[{gridId:'A',levelId:'pulse'}],guideBeats:new Map([[1/6,'1/3'],[1/3,'2/3']])});
+ assert.equal(plan.next.anchored.events[0].startBeat,'1/3');assert.equal(plan.next.anchored.events[0].durationBeats,'1/3');
+ assert.equal(commitPreparedCanvasEdit(initial,plan),plan.next);
 });

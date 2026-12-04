@@ -128,6 +128,29 @@
               <button id="rhythm-seconds" type="button">Anchor to seconds</button>
               <button id="rhythm-quantize" type="button">Quantize group onset</button>
             </div>
+            <div class="rhythm-collection">
+              <h3>Independent grids</h3>
+              <p class="subtle">Add or replace a named grid. Period and origin are exact beats. Pulse weights partition the period; optional groups count pulses.</p>
+              <div class="rhythm-controls">
+                <label>Grid ID <input id="rhythm-grid-id" value="extra" maxlength="64"></label>
+                <label>Period <input id="rhythm-period" value="4"></label>
+                <label>Origin <input id="rhythm-origin" value="0"></label>
+                <label>Pulse weights <input id="rhythm-weights" value="1,1,1,1" placeholder="1,1,1"></label>
+                <label>Group counts (optional) <input id="rhythm-groups" value="" placeholder="2,2,3"></label>
+                <label>Subdivision weights <input id="rhythm-subweights" value="1,1"></label>
+                <button id="rhythm-grid-upsert" type="button">Add / replace grid</button>
+                <button id="rhythm-grid-remove" type="button">Remove named grid</button>
+              </div>
+              <div class="rhythm-controls">
+                <label>Parent level <input id="rhythm-parent" value="subdivision"></label>
+                <label>New level ID <input id="rhythm-level-id" value="nested"></label>
+                <label>Refinement weights <input id="rhythm-refinement" value="1,1,1"></label>
+                <button id="rhythm-level-add" type="button">Append subdivision</button>
+                <label>Coincident clicks <select id="rhythm-coincidence"><option value="merge">Merge</option><option value="separate">Separate</option></select></label>
+              </div>
+              <p class="subtle">Qualified levels: choose visibility, snap targets and click targets independently. Global toggles above enable each function. Clicks use one stream per grid.</p>
+              <div id="rhythm-targets"></div>
+            </div>
             <p class="subtle">New events use seconds unless Beats is selected. Anchor selection explicitly; quantization shifts the group without rounding its individual notes or curve knots. Set tempo replaces the map with a constant tempo.</p>
           </details>
           <section class="property-section" aria-label="Selection properties"><h2 id="properties-heading">Selection</h2>

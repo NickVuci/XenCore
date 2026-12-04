@@ -1046,7 +1046,33 @@ try{
   const tapEvent=tapSaved.music.events.at(-1).event;
   close(tapEvent.start,3.5,1e-8);close(tapEvent.duration,.25,1e-8);assert.equal(tapEvent.pitchCurve.length,1);
   await rhythmPage.locator('#rhythm-click').check();await rhythmPage.locator('#play').click();
-  await rhythmPage.locator('#stop').click();await rhythmPage.close();
+  await rhythmPage.locator('#stop').click();
+  // Explicit promotion of v3 to v4; existing grid and events must survive.
+  await rhythmPage.locator('#rhythm-grid-id').fill('triples');
+  await rhythmPage.locator('#rhythm-period').fill('2');
+  await rhythmPage.locator('#rhythm-weights').fill('1,1,1');
+  await rhythmPage.locator('#rhythm-subweights').fill('');
+  await rhythmPage.locator('#rhythm-grid-upsert').click();
+  assert.ok((await rhythmPage.locator('#rhythm-state').textContent()).includes('2 independent grids'));
+  await rhythmPage.locator('#rhythm-show').check();
+  assert.ok(await rhythmPage.locator('.rhythm-guide[data-grid-ids~="triples"]').count()>0);
+  const tripleView=rhythmPage.locator('[data-grid-id="triples"][data-rhythm-target="show"]');
+  for(const el of await tripleView.all())await el.uncheck();
+  assert.equal(await rhythmPage.locator('.rhythm-guide[data-grid-ids~="triples"]').count(),0);
+  assert.ok(await rhythmPage.locator('.rhythm-guide[data-grid-ids~="main"]').count()>0);
+  // Visibility must not disable snap or click selection.
+  assert.equal(await rhythmPage.locator('[data-grid-id="triples"][data-level-id="pulse"][data-rhythm-target="snap"]').isChecked(),true);
+  assert.equal(await rhythmPage.locator('[data-grid-id="triples"][data-level-id="pulse"][data-rhythm-target="click"]').isChecked(),true);
+  const multiDownload=rhythmPage.waitForEvent('download');await rhythmPage.locator('#save').click();
+  const mf=JSON.parse(await readFile(await (await multiDownload).path(),'utf8'));
+  assert.equal(mf.format,'xen-workstation-v4');assert.deepEqual(mf.rhythm.grids.map(g=>g.id),['main','triples']);assert.deepEqual(mf.music,tapSaved.music);
+  await rhythmPage.locator('#undo').click();assert.ok((await rhythmPage.locator('#rhythm-state').textContent()).includes('cycle 4/1'));
+  await rhythmPage.locator('#redo').click();assert.ok((await rhythmPage.locator('#rhythm-state').textContent()).includes('2 independent grids'));
+  await rhythmPage.locator('#file').setInputFiles({name:'v4.json',mimeType:'application/json',buffer:Buffer.from(JSON.stringify(mf))});
+  await rhythmPage.locator('#status').filter({hasText:'Project loaded.'}).waitFor();
+  await rhythmPage.locator('#rhythm-click').check();await rhythmPage.locator('#rhythm-coincidence').selectOption('separate');
+  await rhythmPage.locator('#play').click();await rhythmPage.locator('#stop').click();
+  await rhythmPage.close();
   console.log('PASS rhythm controls, exact quantization, undo, v3 export/reload and metronome transport.');
   }
   console.log('PASS: browser drawing, polyphony, curve audition, move, resize, delete, pan/zoom, save/load, invalid import, playback, seek, pause/stop, touch drawing/selection and cancellation.');
