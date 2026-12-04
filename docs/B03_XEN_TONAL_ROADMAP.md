@@ -32,4 +32,6 @@ Source inspection and direct browser-bundle diagnostics completed. Exact executa
 - B.03.2b final verification: [Core](https://github.com/NickVuci/XenCore/actions/runs/47434233848), [Music](https://github.com/NickVuci/XenCore/actions/runs/47434234107), [Workstation](https://github.com/NickVuci/XenCore/actions/runs/47434233805). Tuning-reference JSON is independent of existing workstation project formats; exact aliases retained and numerical collisions rejected in bounded evaluation batches.
 
 - B.03.2b acceptance documentation Core passed (47434942313).
-- B.03.2c [ED/OD/UD interval division model](B03_2C_INTERVAL_DIVISIONS.md) implemented; full CI acceptance pending. Arbitrary power-mean and irrational additive constructions deferred. Next B.03.2d.
+- B.03.2c [ED/OD/UD interval division model](B03_2C_INTERVAL_DIVISIONS.md) accepted at 4a5a41b: all mandatory Core, Music and Workstation CI passed. Arbitrary power-mean and irrational additive constructions deferred. Next B.03.2d.
+
+- B.03.2c final verification: [Core](https://github.com/NickVuci/XenCore/actions/runs/47437479821), [Music](https://github.com/NickVuci/XenCore/actions/runs/47437479910), [Workstation](https://github.com/NickVuci/XenCore/actions/runs/47437479872). No workstation changes. Exact directed division model, finite/periodic inventories and supported coordinate maps accepted.
