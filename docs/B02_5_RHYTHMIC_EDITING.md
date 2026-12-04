@@ -18,3 +18,5 @@ New Node tests cover projected unequal/variable-tempo guides, group preservation
 Corrective audit adds generic pulse-role selection (including custom IDs and cycle-only grids), exact linear-period projection and rational inverse, actual nonlinear metronome PCM onset and musical alignment gate, and browser tests for tempo changes and snapped drawing. CI must execute these gates before completion.
 
 New-event anchor selection is session-local and defaults to seconds. In beat drawing mode, snapped start and release store the exact guide fractions, with all inverse-warped internal knots proportionally preserved. Browser coverage includes both anchor modes.
+
+Initial integrated CI at 8f77603 passed unified unit/build but failed an existing browser test because its broad `#properties summary` selector became ambiguous with the new nested disclosure. Scoped to the direct Properties summary; same click and assertions retained. [Failed job](https://github.com/NickVuci/xen-tun-core/actions/runs/47410906351/job/145313826623). Corrective CI pending.

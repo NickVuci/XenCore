@@ -701,9 +701,9 @@ try{
     await page.locator('#select-all').click();assert.match(await page.locator('#selection-summary').textContent(),/2 events/);
     assert.equal(await page.locator('#add-option').isHidden(),true,'desktop must use Shift without a redundant checkbox');
     assert.equal(await page.locator('#inspector').isHidden(),true);
-    const prior=await box();await page.locator('#properties summary').click();
+    const prior=await box();await page.locator('#properties > summary').click();
     await page.waitForFunction(w=>document.querySelector('#canvas').getBoundingClientRect().width>w,prior.width);
-    await page.locator('#properties summary').click();
+    await page.locator('#properties > summary').click();
     await page.locator('#canvas').focus();await page.keyboard.press('Escape');
     assert.deepEqual(await saveDocument(),before);
     assert.equal(await page.locator('#undo').isDisabled(),true);
