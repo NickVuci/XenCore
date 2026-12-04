@@ -124,7 +124,7 @@ export function transposeExactScaleMode(mode: ExactScaleMode,interval: ExactInte
 // Exact cyclic/finite successive steps, no artificial unison. The wrap
 // interval is P*first/last (also P for a one-degree periodic scale).
 export function exactScaleSteps(input: ExactScale|ExactScaleMode): readonly SymbolicScaleStep[]{
- const mode=scModes.has(inputas ExactScaleMode),scale=mode?(inputas ExactScaleMode).scale:scCheck(inputas ExactScale);
+ const mode=scModes.has(input as ExactScaleMode),scale=mode?(input as ExactScaleMode).scale:scCheck(input as ExactScale);
  const degrees=input.degrees,steps: SymbolicScaleStep[]=[];let terms=0;
  for(let i=0;i<degrees.length;i++){
   const wrap=i===degrees.length-1;if(wrap&&scale.period===null)break;

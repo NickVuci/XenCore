@@ -16,3 +16,6 @@ exactScaleSteps returns adjacent interval ratios with explicit from/to IDs and w
 
 ## Verification
 Direct checked-in bundle before commit: 1548 ED generator/mode cases against independent signed integer residue and rotation oracle, closure checks. New source/browser parity tests cover explicit alias reduction, exact ED and tritave chains, repeated occurrences, independent JI iteration, tuning selection, re-root/transposition, finite/singleton, meantone alias provenance, corrected legacy wrap and invalid inputs. Full CI pending.
+
+### Corrective build audit
+Initial Core, Music and workstation CI rejected malformed TypeScript type-assertion whitespace (`inputas` rather than `input as`) in exactScaleSteps. Corrected source syntax only; browser runtime unchanged. Additional independent rational oracle passed 135 JI chains, 927 modes and 1215 original occurrences, including exact reduction index, step ratios and transposition. Corrective CI pending.
