@@ -1,7 +1,7 @@
 // B.01.8a: reusable seconds-based transport; no DOM, canvas or tuning policy.
 import {toAudioEvents,projectDuration} from '../xen-music/index.mjs';
-export {metronomeAudioEvents} from './metronome.mjs';
-import {metronomeAudioEvents} from './metronome.mjs';
+export {metronomeAudioEvents,collectionMetronomeAudioEvents} from './metronome.mjs';
+import {metronomeAudioEvents,collectionMetronomeAudioEvents} from './metronome.mjs';
 let sequence=0;
 const finite=(n,label,min=0)=>{if(!Number.isFinite(n)||n<min)throw new RangeError(label);return n;};
 
@@ -103,7 +103,9 @@ export function createXenTransport({
       if(metro){
         let prefix='metronome:';
         while(all.some(e=>e.voiceId.startsWith(prefix)))prefix='_'+prefix;
-        events=[...events,...metronomeAudioEvents(metro.grid,metro.tempoMap,from,end,{...metro.options,voicePrefix:prefix})].sort((a,b)=>a.onsetAudioSeconds-b.onsetAudioSeconds||(a.voiceId<b.voiceId?-1:a.voiceId>b.voiceId?1:0));
+        if(metro.grid&&metro.collection)throw new RangeError('Choose a single grid or collection metronome.');
+        const clicks=metro.collection?collectionMetronomeAudioEvents(metro.collection,metro.tempoMap,from,end,{...metro.options,voicePrefix:prefix}):metronomeAudioEvents(metro.grid,metro.tempoMap,from,end,{...metro.options,voicePrefix:prefix});
+        events=[...events,...clicks].sort((a,b)=>a.onsetAudioSeconds-b.onsetAudioSeconds||(a.voiceId<b.voiceId?-1:a.voiceId>b.voiceId?1:0));
       }
       next=0;
       const info=audio.getStatus();

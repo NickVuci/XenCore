@@ -126,3 +126,19 @@ test('metronome uses the musical transport anchor and cancellation generation',a
  close(next.find(e=>e.voiceId==='a').onsetAudioSeconds,next.find(e=>e.voiceId.startsWith('metronome:')).onsetAudioSeconds);
  f.transport.stop();assert.equal(f.timers.size,0);
 });
+
+test('concurrent clicks and music use one anchor, shared capacity and seek generation',async()=>{
+ const {createPulseReferenceCollection,createConstantTempoMap}=await import('../../xen-rhythm/index.mjs');
+ const collection=createPulseReferenceCollection({period:2,streams:[{id:'A',count:2},{id:'B',count:4}]}),tempoMap=createConstantTempoMap(120);
+ const getMetronome=()=>({collection,tempoMap,options:{coincidence:'separate'}});
+ const f=fixture({getMetronome}),p=createProject([note('metronome:collision',0,1)]);
+ assert.equal(await f.transport.play(p),true);
+ assert.equal(f.scheduled.length,3);assert.equal(new Set(f.scheduled.map(v=>v.voiceId)).size,3);
+ assert.ok(f.scheduled.every(v=>Math.abs(v.onsetAudioSeconds-10.05)<1e-9));
+ const rev=f.audio.groupRevision();await f.transport.seek(.5,p);
+ const next=f.scheduled.filter(v=>v.revision===f.audio.groupRevision());
+ assert.ok(f.audio.groupRevision()>rev);assert.equal(next.length,3);assert.ok(next.every(v=>Math.abs(v.onsetAudioSeconds-10.05)<1e-9));
+ f.transport.stop();assert.equal(f.timers.size,0);
+ const limited=fixture({getMetronome,maxBatch:2});
+ assert.equal(await limited.transport.play(p),false);assert.equal(limited.scheduled.length,0);assert.equal(limited.changes.at(-1).reason,'capacity');
+});

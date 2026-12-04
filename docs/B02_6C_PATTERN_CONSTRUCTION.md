@@ -28,3 +28,6 @@ Eight new test groups: additive/unequal, swing/nesting, polyrhythm vs polymetre,
 
 ## Direct verification and prerequisite closure
 All eight pattern, ten alignment and seven collection test groups passed direct execution of the committed source at `5ebbd5830998b0697751f9b5e36c7ccdad8a48dc` using the checked-in BigRational implementation (module imports and Node test assertions adapted for the isolated JavaScript runner). Full GitHub verification is independent of this check. B.02.6b full workstation CI subsequently passed; see its acceptance record. No new runtime changes in this documentation follow-up.
+
+## Final acceptance
+Executable commit 5ebbd58 passed [Core](https://github.com/NickVuci/xen-tun-core/actions/runs/47424243221) and [Workstation](https://github.com/NickVuci/xen-tun-core/actions/runs/47424243364); documentation head 687877d passed [Core](https://github.com/NickVuci/xen-tun-core/actions/runs/47424463789). No mandatory failures.

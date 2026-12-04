@@ -4,8 +4,8 @@ const playwright=process.env.PLAYWRIGHT_MODULE?await import(pathToFileURL(proces
 const bundled=await build({stdin:{contents:`
 export * from './index.mjs';
 export {hzToPitch} from '../../public/xen-tune-core.browser.js';
-export {createTempoMap,createReferenceGrid,projectBeat} from '../xen-rhythm/index.mjs';
-export {metronomeAudioEvents} from '../xen-transport/index.mjs';
+export {createTempoMap,createReferenceGrid,createPulseReferenceCollection,projectBeat} from '../xen-rhythm/index.mjs';
+export {metronomeAudioEvents,collectionMetronomeAudioEvents} from '../xen-transport/index.mjs';
 export {createXenAudioEngine} from '../xen-audio/index.mjs';
 `,resolveDir:process.cwd(),sourcefile:'integration-entry.js'},bundle:true,format:'esm',platform:'browser',write:false});
 const url='data:text/javascript;base64,'+Buffer.from(bundled.outputFiles[0].text).toString('base64');
@@ -15,7 +15,7 @@ try {
   const metrics=await page.evaluate(async url=>{
     const {createNote,createEvent,createProject,serializeProject,deserializeProject,toAudioEvents,
       hzToPitch,createXenAudioEngine,createTempoMap,createBeatEvent,createAnchoredProject,
-      serializeAnchoredProject,deserializeAnchoredProject,toAnchoredAudioEvents,createReferenceGrid,projectBeat,metronomeAudioEvents}=await import(url);
+      serializeAnchoredProject,deserializeAnchoredProject,toAnchoredAudioEvents,createReferenceGrid,createPulseReferenceCollection,projectBeat,metronomeAudioEvents,collectionMetronomeAudioEvents}=await import(url);
     const sr=48000;
     const check=(ok,msg)=>{if(!ok)throw Error(msg);};
     async function render(project,fromSeconds){
@@ -93,7 +93,46 @@ try {
     const first=cp.findIndex(x=>Math.abs(x)>1e-7),clickErrorSamples=Math.abs(first-expectedClick*sr);
     check(first>=0&&clickErrorSamples<=3,'native metronome onset error in samples: '+clickErrorSamples);
     check(cp.slice(Math.ceil((expectedClick+.15)*sr)).every(x=>x===0),'metronome silent tail');
-    return {clickErrorSamples,clickMusicOnsetDifferenceSeconds:Math.abs(noteOn-(clickAnchor+clicks[0].onsetAudioSeconds)),sampleRate:sr,seekedGlideCycles:z.length-1,maxCurveErrorCents:worst,polyphony330:m330,polyphony550:m550,warpedGlideCycles:crossings.length-1,maxWarpedCurveErrorCents:warpWorst};
+    // Concurrent native PCM, independent analytic onset oracle, both policies.
+    const multi=createPulseReferenceCollection({period:2,streams:[{id:'A',count:2},{id:'B',count:4}]});
+    const streams=[{id:'low',selection:[{gridId:'A',levelId:'pulse'}],frequencyHz:440},{id:'high',selection:[{gridId:'B',levelId:'pulse'}],frequencyHz:1600}];
+    async function renderClicks(events){
+      const ctx=new OfflineAudioContext(1,2*sr,sr);
+      const engine=createXenAudioEngine({createContext:()=>({state:'running',currentTime:0,sampleRate:sr,destination:ctx.destination,createGain:ctx.createGain.bind(ctx),createOscillator:ctx.createOscillator.bind(ctx),createWaveShaper:ctx.createWaveShaper.bind(ctx)})});
+      await engine.prepare();
+      const tokens=engine.scheduleFrequencyVoices(events.map(e=>({...e,onsetAudioSeconds:e.onsetAudioSeconds+clickAnchor,releaseAudioSeconds:e.releaseAudioSeconds+clickAnchor})),{groupId:'transport'});
+      check(tokens.length===events.length,'concurrent click voice count');
+      return (await ctx.startRendering()).getChannelData(0);
+    }
+    const separate=collectionMetronomeAudioEvents(multi,map,clickFrom,clickEnd,{streams,coincidence:'separate'});
+    const merged=collectionMetronomeAudioEvents(multi,map,clickFrom,clickEnd,{streams,coincidence:'merge'});
+    check(separate.length===4&&merged.length===3,'concurrent coincidence policy counts');
+    const expectedOnsets=[.5,1,1.5].map(b=>clickAnchor+2*Math.log1p(b/2)-clickFrom);
+    const separatePCM=await renderClicks(separate),mergedPCM=await renderClicks(merged);
+    let multiClickErrorSamples=0;
+    for(const signal of [separatePCM,mergedPCM]){
+      let prior=0;
+      for(const onset of expectedOnsets){
+        const expected=onset*sr,lo=Math.floor(expected)-8,hi=Math.ceil(expected)+8;
+        check(signal.slice(prior,lo).every(x=>x===0),'concurrent silence before click');
+        const hit=signal.slice(lo,hi).findIndex(x=>Math.abs(x)>1e-7);
+        check(hit>=0,'missing native concurrent onset');
+        multiClickErrorSamples=Math.max(multiClickErrorSamples,Math.abs(lo+hit-expected));
+        prior=Math.ceil((onset+.045)*sr);
+      }
+      check(signal.slice(prior).every(x=>x===0),'concurrent silent tail');
+    }
+    check(multiClickErrorSamples<=3,'concurrent onset error '+multiClickErrorSamples);
+    function component(signal,hz){
+      let re=0,im=0;const start=Math.ceil((expectedOnsets[1]+.01)*sr),end=Math.floor((expectedOnsets[1]+.03)*sr);
+      for(let i=start;i<end;i++){const p=2*Math.PI*hz*i/sr;re+=signal[i]*Math.cos(p);im+=signal[i]*Math.sin(p);}
+      return 2*Math.hypot(re,im)/(end-start);
+    }
+    const separateHigh=component(separatePCM,1600),mergedHigh=component(mergedPCM,1600),separateLow=component(separatePCM,440);
+    check(separateHigh>.003&&separateLow>.003&&separateHigh>4*mergedHigh,'concurrent timbres / merged winner');
+    const multiMusicOnsetDifferenceSeconds=Math.abs(noteOn-(clickAnchor+separate.find(e=>e.voiceId.endsWith(':1/1')).onsetAudioSeconds));
+    check(multiMusicOnsetDifferenceSeconds<1e-10,'concurrent music onset alignment');
+    return {multiClickErrorSamples,multiMusicOnsetDifferenceSeconds,separateHigh,mergedHigh,separateLow,clickErrorSamples,clickMusicOnsetDifferenceSeconds:Math.abs(noteOn-(clickAnchor+clicks[0].onsetAudioSeconds)),sampleRate:sr,seekedGlideCycles:z.length-1,maxCurveErrorCents:worst,polyphony330:m330,polyphony550:m550,warpedGlideCycles:crossings.length-1,maxWarpedCurveErrorCents:warpWorst};
   },url);
   console.log('Model-to-PCM integration passed:',JSON.stringify(metrics));
 }finally{await browser.close();}

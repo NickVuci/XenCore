@@ -8,3 +8,5 @@ export * from './collection.mjs';
 export * from './alignment.mjs';
 
 export * from './patterns.mjs';
+
+export * from './collection-editing.mjs';
