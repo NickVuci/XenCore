@@ -37,4 +37,6 @@ Source inspection and direct browser-bundle diagnostics completed. Exact executa
 - B.03.2c final verification: [Core](https://github.com/NickVuci/XenCore/actions/runs/47437479821), [Music](https://github.com/NickVuci/XenCore/actions/runs/47437479910), [Workstation](https://github.com/NickVuci/XenCore/actions/runs/47437479872). No workstation changes. Exact directed division model, finite/periodic inventories and supported coordinate maps accepted.
 
 - B.03.2c acceptance documentation Core passed (47438119423).
-- B.03.2d [regular temperament mapping and integer kernel foundations](B03_2D_TEMPERAMENT_MAPPING.md) implemented; full CI pending. Next B.03.3a.
+- B.03.2d [regular temperament mapping and integer kernel foundations](B03_2D_TEMPERAMENT_MAPPING.md) accepted at 0853d91; all mandatory Core, Music and Workstation CI passed. Next B.03.3a.
+
+- B.03.2d acceptance: Core 47438638101, Music 47438638149, Workstation 47438638127 all success.
