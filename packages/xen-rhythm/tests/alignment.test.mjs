@@ -15,7 +15,11 @@ test('generalized CRT: signed origins, rational offsets, incompatibility and hug
  assert.deepEqual(solve(3,0,4,0),{phase:'0/1',period:'12/1'});
  assert.deepEqual(solve(3,-1,4,1),{phase:'5/1',period:'12/1'});
  assert.equal(solve(2,0,4,1),null);
- assert.deepEqual(solve('3/2','1/4','5/4','-1/4'),{phase:'7/4',period:'15/2'});
+ // In quarter-beat units, 19 = 1 + 3*6 = -1 + 4*5.
+ const shifted=solve('3/2','1/4','5/4','-1/4');
+ assert.deepEqual(shifted,{phase:'19/4',period:'15/2'});
+ const units=Number(shifted.phase.split('/')[0]);
+ assert.equal((units-1)%6,0);assert.equal((units+1)%5,0);
  assert.equal(solve(1,0,1,'1/100000000000000000000000000000'),null);
  assert.deepEqual(intersectPeriodicPhases([{period:7,origin:-1}]),{phase:'6/1',period:'7/1'});
  assert.equal(intersectPeriodicPhases([]),null);
@@ -98,4 +102,25 @@ test('independent multi-grid phase-family and signed range oracle; no engine gui
    assert.equal(nearestGuideCoincidence(c,fraction(t),{selection,direction,tie})?.beat,want===undefined?undefined:fraction(want));
   }
  }
+});
+
+test('internal guides can coincide even when cycle starts never align',()=>{
+ const c=createReferenceCollection([grid('A',2,0,[equalReferenceLevel(2,2)]),grid('B',4,1,[equalReferenceLevel(4,4)])]);
+ assert.equal(cycleStartAlignment(c),null);
+ const f=guideCoincidenceFamilies(c);
+ assert.equal(f.period,'4/1');assert.deepEqual(f.families.map(v=>v.phase),['0/1','1/1','2/1','3/1']);
+ assert.deepEqual(guideCoincidencesInRange(c,-2,2).map(v=>v.beat),['-2/1','-1/1','0/1','1/1','2/1']);
+ assert.equal(nearestGuideCoincidence(c,'-1/2').beat,'-1/1');
+ assert.equal(nearestGuideCoincidence(c,'-1/2',{tie:'later'}).beat,'0/1');
+});
+test('intermediate integer-size bounds and three-source rational congruence',()=>{
+ const large=2n**3000n;
+ assert.throws(()=>commonRepetitionPeriod([large,large+1n]),/size limit/);
+ assert.throws(()=>intersectPeriodicPhases([{period:'1/'+large,origin:0},{period:'1/'+(large+1n),origin:0}]),/size limit/);
+ const phases=[{period:'3/2',origin:'1/4'},{period:'5/4',origin:'-1/4'},{period:'7/3',origin:'1/12'}];
+ // Independent enumeration in twelfth-beat units: periods 18,15,28; origins 3,-3,1.
+ let hit=null;for(let x=0;x<1260;x++)if((x-3)%18===0&&(x+3)%15===0&&(x-1)%28===0){hit=x;break;}
+ const expected=hit===null?null:{phase:fraction(hit,12),period:'105/1'};
+ assert.deepEqual(intersectPeriodicPhases(phases),expected);
+ assert.deepEqual(intersectPeriodicPhases([...phases].reverse()),expected);
 });

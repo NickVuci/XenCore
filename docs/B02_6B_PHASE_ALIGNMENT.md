@@ -15,3 +15,6 @@ Guide coincidences are union of selected level phases within each grid, then int
 
 ## Verification
 Eight new Node test groups cover rational repetition, generalized CRT, cycle alignment, guide families and identity, empty/incompatible cases, bounded queries, huge indices, exhaustive independent quarter-unit CRT enumeration, and independent three-grid phase/range/directional oracle. Full CI required; implementation commit initially pending. No new perceptual or playback claims. Next: B.02.6c generalized rhythmic pattern construction.
+
+### Independent fixture audit
+The initial hand-computed expected phase 7/4 was incorrect. For periods 3/2 and 5/4 with origins 1/4 and -1/4, the canonical common phase is 19/4: in quarter-beat units, 19 = 1 + 3*6 = -1 + 4*5. Corrected the fixture and added direct divisibility assertions without altering solver logic. Added tests for internal guide coincidence despite incompatible cycle starts, three-source rational CRT with an independent twelfth-beat oracle, and arithmetic size rejection. Ten new test groups in total; full CI pending.
