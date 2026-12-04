@@ -74,3 +74,5 @@ export * from './scales/exactScale';
 export * from './scales/analyze/spectra';
 
 export * from './scales/pattern/mos';
+
+export * from './tuning/collection';
