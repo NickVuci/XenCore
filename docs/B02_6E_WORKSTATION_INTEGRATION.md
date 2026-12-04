@@ -14,3 +14,6 @@ New document unit coverage: v4 roundtrip, v3 retention, strict incompatible sche
 
 ### Extended regression coverage
 Added targeted browser checks for selected-grid beat drawing and exact resize, preview path identity after commit, nonlinear beat-group movement (preserved relative beats and pitch curve), and v4 local recovery restore. Added recovery-unit roundtrip and pending-slot protection using v4 exact beat/collection data. Initial implementation passed unified unit/build. Full corrective/extended regression CI pending.
+
+### Exact left-edge resize audit
+Collection left-edge resize now preserves the untouched right boundary directly from the canonical beat event rather than inverting its rounded elapsed-time value. Added nonlinear fixture with non-grid release 22/21, snapped start 1/5 and exact new duration 89/105; preserves full pitch trajectory. Browser preview comparison waits for the queued animation frame, not an arbitrary delay. Full CI on this correction remains required.

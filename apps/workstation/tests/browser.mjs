@@ -1093,6 +1093,7 @@ try{
   let xy=await coordinates();
   await rhythmPage.mouse.move(xy.x(4.08),xy.y(.47));await rhythmPage.mouse.down();await rhythmPage.mouse.move(xy.x(4.62),xy.y(.47),{steps:6});
   assert.equal(await rhythmPage.locator('#events .draft').count(),1);
+  await rhythmPage.evaluate(()=>new Promise(resolve=>requestAnimationFrame(()=>resolve())));
   const draftPath=await rhythmPage.locator('#events .draft').getAttribute('d');
   await rhythmPage.mouse.up();
   const drawn=await saveRhythm(),fresh=drawn.music.events.at(-1);
@@ -1107,6 +1108,7 @@ try{
   await rhythmPage.mouse.move(grip.x+grip.width/2,grip.y+grip.height/2);await rhythmPage.mouse.down();
   await rhythmPage.mouse.move(grip.x+grip.width/2+xy.dx(5.03-4-2/3),grip.y+grip.height/2,{steps:6});
   await rhythmPage.waitForFunction(({id,old})=>document.querySelector('[data-event-id="'+id+'"]').getAttribute('d')!==old,{id:fresh.id,old:beforeResize});
+  await rhythmPage.evaluate(()=>new Promise(resolve=>requestAnimationFrame(()=>resolve())));
   const resizePreview=await eventPath().getAttribute('d');await rhythmPage.mouse.up();
   assert.equal(await eventPath().getAttribute('d'),resizePreview);
   const resized=await saveRhythm();assert.equal(resized.music.events.at(-1).durationBeats,'2/1');
@@ -1126,6 +1128,7 @@ try{
   await rhythmPage.mouse.move(fbox.x+fbox.width/2,fbox.y+fbox.height/2);await rhythmPage.mouse.down();
   await rhythmPage.mouse.move(fbox.x+fbox.width/2+dx,fbox.y+fbox.height/2,{steps:8});
   await rhythmPage.waitForFunction(old=>document.querySelector('[data-event-id="move-b"]').getAttribute('d')!==old,oldSecond);
+  await rhythmPage.evaluate(()=>new Promise(resolve=>requestAnimationFrame(()=>resolve())));
   const movePreview=await secondPath.getAttribute('d');await rhythmPage.mouse.up();
   assert.equal(await secondPath.getAttribute('d'),movePreview,'native nonlinear move must commit the displayed preview');
   const moved=await saveRhythm();assert.equal(moved.music.events[0].startBeat,'4/3');assert.equal(moved.music.events[1].startBeat,'5/3');

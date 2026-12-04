@@ -81,3 +81,18 @@ test('v4 recovery is lossless and retains pending-slot protection',async()=>{
  const saved=next.read();assert.equal(saved.dirty,true);assert.equal(encodeRhythmDocument(saved.value),encodeRhythmDocument(doc));
  assert.equal(next.resolve(),true);
 });
+
+test('left resize retains exact untouched release and curve under nonlinear tempo',async()=>{
+ const {resizeFromLeft}=await import('../precision.mjs');
+ const map=createTempoMap({points:[{beat:0,bpm:60,interpolation:'linear-bpm'},{beat:4,bpm:240,interpolation:'step'}]});
+ const e=createBeatEvent({anchor:'beats',id:'curve',startBeat:'1/3',durationBeats:'5/7',amplitude:.1,pitchCurve:[{offsetBeats:0,pitch:9000},{offsetBeats:'5/7',pitch:9400}]});
+ const collection=createPulseReferenceCollection({period:1,streams:[{id:'A',count:5},{id:'B',count:3}]});
+ const doc=withCanonicalMusic({music:createProject(),reference:DEFAULT_REFERENCE},createAnchoredProject({tempoMap:map,events:[e]}),collection);
+ const start=projectBeat(map,'1/5').seconds;
+ const resized=resizeFromLeft(doc.music.events[0],start);
+ const plan=prepareCanvasEdit(doc,replaceEvent(doc.music,'curve',resized),{snap:true,selection:[{gridId:'A',levelId:'pulse'}],guideBeats:new Map([[start,'1/5']]),resizeSide:'left'});
+ const result=plan.next.anchored.events[0];
+ assert.equal(result.startBeat,'1/5');assert.equal(result.durationBeats,'89/105');assert.equal(result.pitchCurve.at(-1).offsetBeats,'89/105');
+ assert.deepEqual(result.pitchCurve.map(k=>k.pitch),[9000,9400]);
+ assert.equal(commitPreparedCanvasEdit(doc,plan),plan.next);
+});

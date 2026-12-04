@@ -55,7 +55,7 @@ function coordinate(doc,seconds,snap,selection='all',guideBeats){
 }
 // Preserve untouched events by identity; beat events retain exact offsets and
 // durations on a move, and resize by a rational scale of every canonical knot.
-export function reconcileCanvasEdit(doc,next,{snap=false,groupMove=false,newAnchor='seconds',selection='all',guideBeats}={}){
+export function reconcileCanvasEdit(doc,next,{snap=false,groupMove=false,newAnchor='seconds',selection='all',guideBeats,resizeSide}={}){
  if(!['seconds','beats'].includes(newAnchor))throw new RangeError('Unknown new event anchor.');
  if(!doc.anchored){if(newAnchor==='beats')throw new RangeError('A tempo map is required.');return {...doc,music:next};}
  if(next===doc.music)return doc;
@@ -84,7 +84,9 @@ export function reconcileCanvasEdit(doc,next,{snap=false,groupMove=false,newAnch
   if(e.pitchCurve.length!==old.pitchCurve.length||e.pitchCurve.some((p,i)=>Math.abs(p.pitch-old.pitchCurve[i].pitch-delta)>1e-8))
    throw new RangeError('Edit beat-anchored pitch knots in their native coordinate or explicitly convert to seconds.');
   const startBeat=sharedDelta!==null?addBeats(canonical.startBeat,sharedDelta):e.start===old.start?canonical.startBeat:coordinate(doc,e.start,snap,selection,guideBeats);
-  const durationBeats=e.duration===old.duration?canonical.durationBeats:subtractBeats(coordinate(doc,e.start+e.duration,snap,selection,guideBeats),startBeat);
+  // A left-edge resize fixes the original right edge in the native domain.
+  // Do not invert its rounded seconds projection and lose its exact beat.
+  const durationBeats=e.duration===old.duration&&resizeSide!=='left'?canonical.durationBeats:subtractBeats(resizeSide==='left'?addBeats(canonical.startBeat,canonical.durationBeats):coordinate(doc,e.start+e.duration,snap,selection,guideBeats),startBeat);
   const factor=ratio(durationBeats,canonical.durationBeats);
   return createBeatEvent({...canonical,startBeat,durationBeats,amplitude:e.amplitude,pitchCurve:canonical.pitchCurve.map(p=>({offsetBeats:scaleBeats(p.offsetBeats,factor),pitch:p.pitch+delta}))});
  });

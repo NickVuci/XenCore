@@ -549,7 +549,7 @@ function prepareGesture(g){
  const opts={snap:timeSnapEnabled(),selection:rhythmSelection('snap'),guideBeats:g.guideBeats};
  if(g.draft)g.prepared=prepareCanvasEdit(doc,addEvent(project,g.draft),{...opts,newAnchor:$('rhythm-new-anchor').value});
  else if(g.previewEvent){
-  g.prepared=prepareCanvasEdit(doc,replaceEvent(project,g.id,g.previewEvent),opts);
+  g.prepared=prepareCanvasEdit(doc,replaceEvent(project,g.id,g.previewEvent),{...opts,resizeSide:g.side});
   g.previewEvent=findEvent(g.prepared.next.music,g.id);
  }else if(g.previewEvents){
   if(!g.prepared)g.prepared=prepareCanvasEdit(doc,replaceEvents(project,[...g.previewEvents.values()]),{...opts,groupMove:true});
