@@ -114,3 +114,15 @@ test('10,000-event stress workload schedules incrementally without duplicate voi
   assert.ok(f.transport.snapshot().statistics.peakBatch<=6);
   assert.equal(f.transport.snapshot().state,'finished');
 });
+
+test('metronome uses the musical transport anchor and cancellation generation',async()=>{
+ const {createReferenceGrid,createConstantTempoMap}=await import('../../xen-rhythm/index.mjs');
+ const grid=createReferenceGrid({period:4,levels:[{id:'pulse',role:'pulse',steps:[1,1,1,1]}]});
+ const f=fixture({getMetronome:()=>({grid,tempoMap:createConstantTempoMap(120)})}),p=createProject([note('a',0,2)]);
+ await f.transport.play(p);const a=f.scheduled.find(e=>e.voiceId==='a'),click=f.scheduled.find(e=>e.voiceId.startsWith('metronome:'));
+ close(a.onsetAudioSeconds,click.onsetAudioSeconds);const rev=f.audio.groupRevision();
+ await f.transport.seek(.5,p);assert.ok(f.audio.groupRevision()>rev);
+ const next=f.scheduled.filter(e=>e.revision===f.audio.groupRevision());
+ close(next.find(e=>e.voiceId==='a').onsetAudioSeconds,next.find(e=>e.voiceId.startsWith('metronome:')).onsetAudioSeconds);
+ f.transport.stop();assert.equal(f.timers.size,0);
+});

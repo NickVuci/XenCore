@@ -1,10 +1,12 @@
 // B.01.8a: reusable seconds-based transport; no DOM, canvas or tuning policy.
 import {toAudioEvents,projectDuration} from '../xen-music/index.mjs';
+export {metronomeAudioEvents} from './metronome.mjs';
+import {metronomeAudioEvents} from './metronome.mjs';
 let sequence=0;
 const finite=(n,label,min=0)=>{if(!Number.isFinite(n)||n<min)throw new RangeError(label);return n;};
 
 export function createXenTransport({
-  audio, groupId='transport-'+(++sequence), lookaheadSeconds=.25, pumpMilliseconds=25,
+  audio, getMetronome=()=>null, groupId='transport-'+(++sequence), lookaheadSeconds=.25, pumpMilliseconds=25,
   leadSeconds=.05, maxBatch=256, setTimer=(fn,ms)=>setTimeout(fn,ms),
   clearTimer=id=>clearTimeout(id), onChange=()=>{}, onNotice=()=>{}
 }={}){
@@ -97,6 +99,12 @@ export function createXenTransport({
       // Convert once per run before establishing the audio anchor. No nodes are
       // allocated for distant future events; the adapter clips seeked curves.
       events=from===0?all:toAudioEvents(project,{fromSeconds:from});
+      const metro=getMetronome();
+      if(metro){
+        let prefix='metronome:';
+        while(all.some(e=>e.voiceId.startsWith(prefix)))prefix='_'+prefix;
+        events=[...events,...metronomeAudioEvents(metro.grid,metro.tempoMap,from,end,{...metro.options,voicePrefix:prefix})].sort((a,b)=>a.onsetAudioSeconds-b.onsetAudioSeconds||(a.voiceId<b.voiceId?-1:a.voiceId>b.voiceId?1:0));
+      }
       next=0;
       const info=audio.getStatus();
       if(info.state!=='running')throw Error('Audio context is not running.');
