@@ -1,5 +1,5 @@
 # B.03.5c — Reference Dependency Transactions and Atomic Retuning
-Status: implementation complete; final integrated acceptance pending. Predecessor B.03.5b accepted on ed4c60e (record 1c34b9b).
+Status: FINAL ACCEPTANCE — corrected code passed all three mandatory gates. Predecessor B.03.5b accepted on ed4c60e (record 1c34b9b).
 
 ## In-memory contract
 The transaction session owns immutable context + native event snapshots and a monotonic revision. Indexes enumerate event dependencies by stable root, reference, qualified nominal member and signed position; absolute events have no dependency. Exact aliases are not merged. A replacement of a reference object with the same ID requires explicit nominal continuity (retainReferenceIds); this is a caller assertion, not inferred from acoustic similarity. Root association changes require explicit per-event action even if frequencies coincide. Removed roots/references/members or invalid period indices reject unless handled explicitly. Reference changes without affected events are permitted. A caller can supply a complete validated target context; construction of tuning/scale references remains in the mathematical core.
@@ -25,6 +25,6 @@ Additional audit found a simultaneous root/interval change could hide numerical 
 The first corrective run exposed a fixture construction error: a deliberately huge denominator exceeded the tuning inventory's exact comparison expansion budget before reaching the transaction. Replaced that fixture with direct symbolic interval identities to exercise the actual precision guard without weakening limits. No production behavior changed in this fixture correction.
 
 ## Corrected precision audit verification
-Code commit 13d68933b5db9b7a3179da75195005cd8bfdfff5. Core [47449903401](https://github.com/NickVuci/XenCore/actions/runs/47449903401): success; 351 tests twice. Music [47449903440](https://github.com/NickVuci/XenCore/actions/runs/47449903440): success; 52 Music tests twice, 15 Audio tests, near-compensation regression executed and passed. Native PCM maximum degree transaction error 0.016054874139551846 cents and detached seconds error 0.001314169701347879 cents. Workstation [47449903342](https://github.com/NickVuci/XenCore/actions/runs/47449903342): in_progress.
+Code commit 13d68933b5db9b7a3179da75195005cd8bfdfff5. Core [47449903401](https://github.com/NickVuci/XenCore/actions/runs/47449903401): success; 351 tests twice. Music [47449903440](https://github.com/NickVuci/XenCore/actions/runs/47449903440): success; 52 Music tests twice, 15 Audio tests, near-compensation regression executed and passed. Native PCM maximum degree transaction error 0.016054874139551846 cents and detached seconds error 0.001314169701347879 cents. Workstation [47449903342](https://github.com/NickVuci/XenCore/actions/runs/47449903342): success.
 
-Final acceptance withheld pending corrected workstation browser/release gate.
+FINAL ACCEPTANCE — all three mandatory gates passed on corrected code 13d6893.
