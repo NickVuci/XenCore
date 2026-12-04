@@ -90,3 +90,5 @@ no permission bypass or automatic retry is attempted. Output timestamps more
 than one second away from the current performance clock are rejected in favor of
 reported latency. A native real-time audio prerequisite probe runs before the
 unified browser suite; Linux CI provisions a virtual PulseAudio output device.
+
+The audible clock conservatively selects the earlier of a valid output-timestamp projection and the processing clock minus reported base/output buffering. No latency is deducted twice. Timestamp age outside -100 to +250 ms falls back to reported buffering. `setAdditionalOutputDelayMs(0..1000)` adjusts only `audibleTime()`, not `currentTime()` or scheduled sound. Default zero; consumers should change calibration only while stopped/paused. Real device delay may differ from browser estimates.

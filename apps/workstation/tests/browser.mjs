@@ -62,7 +62,14 @@ try{
     let counter=0;
     class TracedContext extends Native{
       constructor(...args){super(...args);window.__testAudio=this;}
+      get baseLatency(){return window.__testReportedDelay!==undefined?0:super.baseLatency;}
+      get outputLatency(){return window.__testReportedDelay??super.outputLatency;}
       getOutputTimestamp(){
+        if(window.__testReportedDelay!==undefined){
+          // Reproduce native Firefox: extrapolation cancels reported delay.
+          const delay=window.__testReportedDelay;
+          return {contextTime:Math.max(0,this.currentTime-delay),performanceTime:performance.now()-delay*1000};
+        }
         if(window.__testOutputDelay!==undefined){
           return {contextTime:Math.max(0,this.currentTime-window.__testOutputDelay),performanceTime:performance.now()};
         }
@@ -183,7 +190,33 @@ try{
   assert.ok(alignment.processing-alignment.shown>.15,'playhead must not use processing clock');
   console.log('PASS playhead follows synthetic output-clock lag: '+JSON.stringify(alignment));
   await page.locator('#stop').click();
-  await page.evaluate(()=>{delete window.__testOutputDelay;__trace.length=0;});
+  await page.evaluate(()=>{delete window.__testOutputDelay;window.__testReportedDelay=.23;__trace.length=0;});
+  // Native oscillator scheduling with the misleading (but fresh) timestamp.
+  await page.locator('#play').click();await page.locator('#playback-status').filter({hasText:'Playing.'}).waitFor();
+  const readSync=()=>page.evaluate(()=>{
+    const anchor=__trace.find(x=>x.method==='start').args[0],clip=document.querySelector('#plot-clip rect'),line=document.querySelector('#cursor .playhead');
+    const left=Number(clip.getAttribute('x')),width=Number(clip.getAttribute('width'));
+    const start=Number(document.querySelector('#view-start').value),end=Number(document.querySelector('#view-end').value);
+    return {processing:__testAudio.currentTime-anchor,shown:start+(Number(line.getAttribute('x1'))-left)/width*(end-start)};
+  });
+  await page.waitForFunction(()=>{const start=__trace.find(x=>x.method==='start');return start&&__testAudio.currentTime-start.args[0]>.26;});
+  const early=await readSync();close(early.shown,Math.max(0,early.processing-.23),.075);
+  assert.ok(early.processing-early.shown>.15,'fresh timestamp must not erase reported buffering');
+  await page.waitForFunction(()=>{const start=__trace.find(x=>x.method==='start');return start&&__testAudio.currentTime-start.args[0]>.85;});
+  const corrected=await readSync();close(corrected.shown,corrected.processing-.23,.075);
+  await page.locator('#stop').click();
+  await page.locator('#audio-sync summary').click();await page.locator('#sync-delay').fill('150');await page.locator('#apply-sync').click();
+  assert.match(await page.locator('#sync-info').textContent(),/Extra delay: 150 ms/);
+  await page.locator('#audio-sync summary').click();await page.evaluate(()=>{__trace.length=0;});
+  await page.locator('#play').click();await page.locator('#playback-status').filter({hasText:'Playing.'}).waitFor();
+  assert.equal(await page.locator('#sync-delay').isDisabled(),true);
+  await page.waitForFunction(()=>{const start=__trace.find(x=>x.method==='start');return start&&__testAudio.currentTime-start.args[0]>1;});
+  const calibrated=await readSync();close(calibrated.shown,calibrated.processing-.38,.075);
+  await page.locator('#stop').click();await page.locator('#audio-sync summary').click();await page.locator('#reset-sync').click();
+  assert.equal(await page.locator('#sync-delay').inputValue(),'0');await page.locator('#audio-sync summary').click();
+  assert.deepEqual(await save(),fixture,'device calibration must not alter project timing');
+  console.log('PASS reported buffering cannot be erased by output timestamp; actual SVG playhead and extra delay: '+JSON.stringify({early,corrected,calibrated}));
+  await page.evaluate(()=>{delete window.__testReportedDelay;__trace.length=0;});
   await page.locator('#play').click();
   await page.locator('#playback-status').filter({hasText:'Playing.'}).waitFor();
   await page.waitForFunction(()=>__trace.filter(x=>x.method==='start').length>=2);

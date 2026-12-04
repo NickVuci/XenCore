@@ -31,20 +31,25 @@ export function audibleContextTime(context, performanceMs) {
   if (!context || context.state !== 'running' ||
       !Number.isFinite(context.currentTime) || context.currentTime < 0) return null;
   const processing = context.currentTime;
+  // Conservative lower bound on delay: timestamp extrapolation can erase
+  // a nonzero device queue (observed in the native Firefox probe).
+  // These are alternative estimates, not additive compensations.
+  const latency = value => Number.isFinite(value) && value >= 0 ? value : 0;
+  const buffered = Math.max(0, processing - latency(context.baseLatency) - latency(context.outputLatency));
   let timestamp;
   try { timestamp = context.getOutputTimestamp?.(); } catch { /* fallback below */ }
   if (timestamp && Number.isFinite(timestamp.contextTime) &&
       timestamp.contextTime >= 0 && timestamp.contextTime <= processing &&
       Number.isFinite(timestamp.performanceTime) && timestamp.performanceTime > 0 &&
       Number.isFinite(performanceMs) &&
-      Math.abs(performanceMs - timestamp.performanceTime) <= 1000) {
+      performanceMs - timestamp.performanceTime <= 250 &&
+      timestamp.performanceTime - performanceMs <= 100) {
     const estimate = timestamp.contextTime + (performanceMs - timestamp.performanceTime) / 1000;
     if (Number.isFinite(estimate))
-      return Math.max(0, Math.min(processing, estimate));
+      return Math.max(0, Math.min(buffered, estimate));
   }
   // Base latency covers graph-to-host buffering; output latency covers host-to-device.
-  const latency = value => Number.isFinite(value) && value >= 0 ? value : 0;
-  return Math.max(0, processing - latency(context.baseLatency) - latency(context.outputLatency));
+  return buffered;
 }
 
 export function createAudioEngine({
@@ -63,6 +68,7 @@ export function createAudioEngine({
     revision = 0,
     clockRevision = 0, protector, master, masterVolume = 1, stateListener, disposed = false, disposal;
   let resumePromise = null;
+  let additionalOutputDelayMs = 0;
   const voices = new Set();
   const pendingHeld = new Set();
   // Voice groups ('live', 'preview', 'transport', ...) let one source cancel its own
@@ -585,7 +591,18 @@ export function createAudioEngine({
     getStatus: () => ({state: disposed ? 'disposed' : context?.state ?? 'none',
       clockRevision, activeVoices: voices.size, maxVoices}),
     currentTime: () => context?.currentTime ?? null,
-    audibleTime: () => audibleContextTime(context, globalThis.performance?.now?.() ?? NaN),
+    /** Additional device delay for position reporting only; never changes scheduled sound. */
+    setAdditionalOutputDelayMs(value) {
+      if (!Number.isFinite(value) || value < 0 || value > 1000)
+        throw new RangeError('Additional output delay must be 0–1000 ms.');
+      if (disposed) throw Error('Audio engine is disposed.');
+      additionalOutputDelayMs = value;
+    },
+    getAdditionalOutputDelayMs: () => additionalOutputDelayMs,
+    audibleTime: () => {
+      const t = audibleContextTime(context, globalThis.performance?.now?.() ?? NaN);
+      return t === null ? null : Math.max(0, t - additionalOutputDelayMs / 1000);
+    },
     startVoiceHz,
     scheduleFrequencyVoices,
     groupRevision: groupId => groupState(checkGroup(groupId)).revision,

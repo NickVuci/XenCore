@@ -332,7 +332,25 @@ function render(){drawGrid();drawEvents();drawCursor();refreshGridTooltip();}
 function transportActive(){return ['playing','starting'].includes(transport.snapshot().state);}
 function syncTransportControls(active=transportActive()){
   $('play').disabled=active;$('pause').disabled=!active;
+  for(const id of ['sync-delay','apply-sync','reset-sync'])$(id).disabled=active;
+  updateSyncInfo();
 }
+function updateSyncInfo(){
+  const reported=audio.outputLatency();
+  $('sync-info').textContent=(Number.isFinite(reported)?'Browser buffering: '+Math.round(reported)+' ms. ':'Audio not initialized. ')+'Extra delay: '+audio.getAdditionalOutputDelayMs()+' ms.';
+}
+function applySyncDelay(value){
+  if(transportActive())return;
+  try{audio.setAdditionalOutputDelayMs(value);$('sync-delay').value=String(value);updateSyncInfo();}
+  catch(error){status('Audio sync: '+error.message,true);$('sync-delay').value=String(audio.getAdditionalOutputDelayMs());}
+}
+$('audio-sync').addEventListener('toggle',updateSyncInfo);
+$('apply-sync').addEventListener('click',()=>applySyncDelay($('sync-delay').valueAsNumber));
+$('reset-sync').addEventListener('click',()=>applySyncDelay(0));
+$('sync-delay').addEventListener('keydown',e=>{
+ if(e.key==='Enter'){e.preventDefault();applySyncDelay($('sync-delay').valueAsNumber);}
+ else if(e.key==='Escape'){e.preventDefault();$('sync-delay').value=String(audio.getAdditionalOutputDelayMs());}
+});
 function transportChanged(info){
   position=info.position;
   const active=info.state==='playing'||info.state==='starting';

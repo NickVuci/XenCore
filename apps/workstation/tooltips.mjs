@@ -24,6 +24,9 @@ const help={
  'center-playhead':'Center the time view on the playhead without changing playback position.',
  'master-volume':'Adjust the master listening volume; does not change saved event gains.',
  'follow-playhead':'Keep the moving playhead within the visible time range.',
+ 'sync-delay':'Additional device delay in milliseconds. Delays the audible playhead estimate, not the notes. Apply while stopped or paused.',
+ 'apply-sync':'Apply extra device-delay compensation.',
+ 'reset-sync':'Return to automatic audio synchronization only.',
  'select-all':'Select every event, including offscreen events · Ctrl/Cmd+A',
  delete:'Delete the selected events in one undoable edit · Delete or Backspace',
  'cycle-selection':'Cycle through overlapping events at the last selection point.',
@@ -81,6 +84,7 @@ export function installControlHelp(overlay,{delay=400}={}){
  for(const el of document.querySelectorAll('[data-tool]'))set(el,tools[el.dataset.tool]);
  for(const [selector,description] of [
   ['#recovery-menu summary','Inspect local recovery status, or restore/discard a previous working copy.'],
+  ['#audio-sync summary','Inspect reported audio buffering and calibrate additional device delay.'],
   ['#properties summary','Expand or collapse the reference and selected-event properties.'],
   ['#shortcuts summary','Show the workstation keyboard shortcut reference.'],
   ['#time-navigator','Time viewport: click outside the window to center it.'],
