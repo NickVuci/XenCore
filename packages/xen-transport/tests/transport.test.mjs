@@ -142,3 +142,30 @@ test('concurrent clicks and music use one anchor, shared capacity and seek gener
  const limited=fixture({getMetronome,maxBatch:2});
  assert.equal(await limited.transport.play(p),false);assert.equal(limited.scheduled.length,0);assert.equal(limited.changes.at(-1).reason,'capacity');
 });
+
+test('standalone click-only transport has explicit finite extent, no placeholder notes and same clock',async()=>{
+ const {createReferenceGrid,createConstantTempoMap}=await import('../../xen-rhythm/index.mjs');
+ const grid=createReferenceGrid({period:4,levels:[{id:'pulse',role:'pulse',steps:[1,1,1,1]}]}),tempoMap=createConstantTempoMap(120);
+ const f=fixture({getMetronome:()=>({grid,tempoMap,standaloneEndSeconds:1.1})}),p=createProject();
+ assert.equal(await f.transport.play(p),true);assert.equal(f.transport.snapshot().duration,1.1);
+ assert.equal(f.scheduled.length,1);assert.equal(f.scheduled[0].voiceId,'metronome:0/1');close(f.scheduled[0].onsetAudioSeconds,10.05);
+ for(let i=0;i<24;i++)f.advance(.05);
+ assert.deepEqual(f.scheduled.map(e=>e.voiceId),['metronome:0/1','metronome:1/1','metronome:2/1']);
+ assert.equal(f.transport.snapshot().state,'finished');assert.equal(f.timers.size,0);close(f.transport.currentPosition(),1.1);
+ assert.equal(p.events.length,0);assert.equal(await f.transport.play(p),true);close(f.transport.currentPosition(),0);
+ f.transport.stop();
+});
+test('click-only ignores existing notes, seeks and cancels preparation; bad extent/empty target reject',async()=>{
+ const {createPulseReferenceCollection,createConstantTempoMap}=await import('../../xen-rhythm/index.mjs');
+ const collection=createPulseReferenceCollection({period:1,streams:[{id:'a',count:2},{id:'b',count:3}]}),tempoMap=createConstantTempoMap(120);
+ let options={coincidence:'separate'},end=2;
+ const f=fixture({getMetronome:()=>({collection,tempoMap,standaloneEndSeconds:end,options})}),p=createProject([note('music',0,4)]);
+ await f.transport.play(p);assert.ok(f.scheduled.length>=2);assert.ok(f.scheduled.every(e=>e.voiceId.startsWith('metronome:')));
+ const rev=f.audio.groupRevision();await f.transport.seek(.5,p);assert.ok(f.audio.groupRevision()>rev);
+ assert.ok(f.scheduled.filter(e=>e.revision===f.audio.groupRevision()).every(e=>e.voiceId.startsWith('metronome:')));
+ f.transport.pause();assert.equal(f.timers.size,0);f.transport.stop();
+ let resolve;f.setPrepare(()=>new Promise(r=>resolve=r));const first=f.transport.play(p),r1=resolve,second=f.transport.seek(.5,p),r2=resolve;
+ r1();r2();assert.equal(await first,false);assert.equal(await second,true);f.transport.stop();f.setPrepare(()=>Promise.resolve());
+ end=3601;assert.equal(await f.transport.play(p),false);assert.match(f.changes.at(-1).error.message,/3600/);
+ end=2;options={streams:[]};assert.equal(await f.transport.play(p),false);assert.match(f.changes.at(-1).error.message,/eligible clicks/);
+});

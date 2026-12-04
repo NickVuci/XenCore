@@ -128,6 +128,22 @@
               <button id="rhythm-seconds" type="button">Anchor to seconds</button>
               <button id="rhythm-quantize" type="button">Quantize group onset</button>
             </div>
+            <div class="rhythm-collection tempo-editor">
+              <h3>Variable tempo map</h3>
+              <p class="subtle">One row per point: beat, BPM, interpolation (step, linear-bpm, linear-period). Use exact integers or fractions. Final row must be step. Start seconds anchors the first point.</p>
+              <label>Start seconds <input id="rhythm-tempo-origin" type="text" value="0"></label>
+              <label for="rhythm-tempo-points">Tempo points</label>
+              <textarea id="rhythm-tempo-points" rows="4" spellcheck="false">0 120 step</textarea>
+              <div class="rhythm-controls"><button id="rhythm-map-apply" type="button">Apply tempo map</button><button id="rhythm-map-reset" type="button">Reset fields</button></div>
+            </div>
+            <div class="rhythm-collection">
+              <h3>Metronome playback</h3>
+              <div class="rhythm-controls">
+                <label><input id="rhythm-click-only" type="checkbox"> Click only (no notes)</label>
+                <label>End time (seconds) <input id="rhythm-click-end" type="number" min="0.001" max="3600" step="any" value="60"></label>
+              </div>
+              <p class="subtle">Enable Metronome above and choose click targets. Click-only mode uses the normal Play, Pause, Seek and Stop controls; it ends at the specified time and never adds events to the project.</p>
+            </div>
             <div class="rhythm-collection">
               <h3>Independent grids</h3>
               <p class="subtle">Add or replace a named grid. Period and origin are exact beats. Pulse weights partition the period; optional groups count pulses.</p>

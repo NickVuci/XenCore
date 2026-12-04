@@ -2,6 +2,7 @@
 import {toAudioEvents,projectDuration} from '../xen-music/index.mjs';
 export {metronomeAudioEvents,collectionMetronomeAudioEvents} from './metronome.mjs';
 import {metronomeAudioEvents,collectionMetronomeAudioEvents} from './metronome.mjs';
+export const MAX_STANDALONE_METRONOME_SECONDS=3600;
 let sequence=0;
 const finite=(n,label,min=0)=>{if(!Number.isFinite(n)||n<min)throw new RangeError(label);return n;};
 
@@ -81,6 +82,13 @@ export function createXenTransport({
       timer=setTimer(()=>pump(request),pumpMilliseconds);
     }catch(error){halt('error',error);}
   }
+  function standaloneEnd(metro){
+    if(metro?.standaloneEndSeconds===undefined)return null;
+    const value=metro.standaloneEndSeconds;
+    if(!Number.isFinite(value)||value<=0||value>MAX_STANDALONE_METRONOME_SECONDS)
+      throw new RangeError('Click-only duration must be greater than zero and at most 3600 seconds.');
+    return value;
+  }
   async function play(project){
     if(disposed)throw Error('Transport is disposed.');
     if(state==='playing'||state==='starting')return false;
@@ -91,20 +99,21 @@ export function createXenTransport({
     try{
       await audio.prepare({retryResume:true});
       if(request!==revision)return false;
-      const all=toAudioEvents(project);
-      end=all.reduce((max,e)=>Math.max(max,e.releaseAudioSeconds),0);
+      const metro=getMetronome(),standalone=standaloneEnd(metro);
+      const all=standalone===null?toAudioEvents(project):[];
+      end=standalone??all.reduce((max,e)=>Math.max(max,e.releaseAudioSeconds),0);
       if(!end){state='idle';notify('empty');return false;}
       if(position>=end)position=0;
       from=position;
       // Convert once per run before establishing the audio anchor. No nodes are
       // allocated for distant future events; the adapter clips seeked curves.
-      events=from===0?all:toAudioEvents(project,{fromSeconds:from});
-      const metro=getMetronome();
+      events=from===0||standalone!==null?all:toAudioEvents(project,{fromSeconds:from});
       if(metro){
         let prefix='metronome:';
         while(all.some(e=>e.voiceId.startsWith(prefix)))prefix='_'+prefix;
         if(metro.grid&&metro.collection)throw new RangeError('Choose a single grid or collection metronome.');
         const clicks=metro.collection?collectionMetronomeAudioEvents(metro.collection,metro.tempoMap,from,end,{...metro.options,voicePrefix:prefix}):metronomeAudioEvents(metro.grid,metro.tempoMap,from,end,{...metro.options,voicePrefix:prefix});
+        if(standalone!==null&&!clicks.length)throw new RangeError('No eligible clicks in the remaining click-only interval.');
         events=[...events,...clicks].sort((a,b)=>a.onsetAudioSeconds-b.onsetAudioSeconds||(a.voiceId<b.voiceId?-1:a.voiceId>b.voiceId?1:0));
       }
       next=0;
@@ -126,7 +135,7 @@ export function createXenTransport({
     if(disposed)throw Error('Transport is disposed.');
     finite(seconds,'Invalid seek position');
     const resume=state==='playing'||state==='starting';
-    const oldEnd=state==='starting'?projectDuration(project):end;
+    const oldEnd=state==='starting'?(standaloneEnd(getMetronome())??projectDuration(project)):end;
     cancel();position=seconds;state='paused';notify('seek');
     // While preparing, the duration is not yet known: play will validate it.
     if(resume&&seconds<oldEnd)return play(project);

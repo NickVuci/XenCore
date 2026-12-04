@@ -42,3 +42,5 @@ Dependency: Xen Rhythm -> Xen Math (arithmetic only). Xen Music and integration 
 - B.02.6d: [selective editing and concurrent scheduling](B02_6D_SELECTIVE_EDITING_SCHEDULING.md) backend accepted at 09575c0. Full document/UI integration deferred to B.02.6e.
 
 - B.02.6e: [document and workstation integration](B02_6E_WORKSTATION_INTEGRATION.md) accepted at 5a198c2: all mandatory CI and 18/18 objective browser-driven checklist cases passed (user-requested substitute for manual interaction). Physical listening not performed.
+
+- B.02.7: [integrated rhythm milestone](B02_7_INTEGRATED_RHYTHM.md) variable tempo editor and finite click-only transport implemented; expanded browser/native PCM acceptance pending. User explicitly authorized tempo ramps and standalone playback beyond the initial exclusion.
