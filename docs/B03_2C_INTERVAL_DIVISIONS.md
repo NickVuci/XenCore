@@ -24,3 +24,5 @@ Source and checked-in browser bundle parity tests include independent integer ra
 
 ### Verification fixture audit
 Corrected the aggregate factoring test to use a valid ascending span 1000000009/1000000007 and require the specific factorization-work-limit error. The initial fixture inverted the span and would reject before exercising the intended shared proof budget. Direct execution confirmed the corrected fixture reaches the intended bound. No runtime change.
+
+Initial Core and unified workstation compilation failed TS2322 because Object.freeze inferred Readonly<BigRational>, which omits private class fields in its structural type. Freeze the existing instance as a separate statement and return the original typed reference. Runtime immutability and semantics unchanged. Corrective CI required.

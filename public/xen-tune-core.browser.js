@@ -2998,7 +2998,7 @@ export function buildIntervalDivisionPoints(spec){
   // One proof budget for the whole rational progression, including endpoints.
   values=normalizeIntervalValues(coordinates.map(t=>makeRationalExpr(dvRatioAt(family,end,t))));
  }
- return Object.freeze(coordinates.map((coordinate,index)=>Object.freeze({index,coordinate:Object.freeze(coordinate),interval:values[index]})));
+ return Object.freeze(coordinates.map((coordinate,index)=>{Object.freeze(coordinate);return Object.freeze({index,coordinate,interval:values[index]});}));
 }
 function dvInSpan(s,value){
  const end=dvEnd(s),ascending=s.direction==='ascending';
@@ -3027,7 +3027,8 @@ function dvExactCoordinate(s,value){
 }
 export function exactDivisionCoordinate(spec,value){
  const t=dvExactCoordinate(createIntervalDivision(spec),value);
- return t===null?null:Object.freeze(t);
+ if(t!==null)Object.freeze(t);
+ return t;
 }
 // Explicit approximate inverse, independent of exact identity. Cents used
 // for logarithmic positions; expm1 avoids subtracting two near-unison ratios.
