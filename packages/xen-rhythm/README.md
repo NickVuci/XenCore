@@ -28,3 +28,22 @@ evaluateRhythmValue(beatsToSecondsExact("7/3",120)); // approximate seconds
 - serializeRhythmCycle, deserializeRhythmCycle: versioned cycle JSON.
 
 Run `npm --prefix packages/xen-rhythm test`. See the B.02 roadmap. No changes to the workstation UI or saved project schema.
+
+## B.02.2 — Reference grids
+
+The public entry still exports the B.02.1 API. createReferenceGrid({period,origin?,levels?}) constructs immutable recurring layers. Each level has {id,role,steps,parentId?,accents?}; role is meter, group, pulse or subdivision. Steps exactly sum to period; parent, if supplied, must precede child and its boundaries must be preserved. The implicit cycle layer is reserved. Accent values are optional nonnegative exact weights, not sounded amplitudes.
+
+```js
+import {createReferenceGrid,equalReferenceLevel,subdivideReferenceLevel,referenceGuidesInRange,nearestReferenceGuide,referenceSpansAt} from './index.mjs';
+const base=createReferenceGrid({period:7,levels:[
+ {id:'group',role:'group',steps:[2,2,3],accents:[3,2,2]},
+ equalReferenceLevel(7,7,{parentId:'group'})
+]});
+const swing=subdivideReferenceLevel(base,'pulse',{id:'swing',weights:[2,1]});
+const grid=createReferenceGrid({period:7,levels:[...base.levels,swing]});
+referenceGuidesInRange(grid,0,2,{levelIds:['pulse','swing']});
+nearestReferenceGuide(grid,'1/3',{tie:'later'}); // beat 2/3
+referenceSpansAt(grid,'13/3');
+```
+
+API: createReferenceGrid, validateReferenceGrid, serializeReferenceGrid, deserializeReferenceGrid, equalReferenceLevel, subdivideReferenceLevel (weights or weightsByStep), referencePhases, referenceGuidesInRange, nearestReferenceGuide, referenceSpansAt. Guide ranges closed; spans half-open; nearest ties default earlier. Max 32 levels, 256 steps/level, 4096 guides default and 65536 maximum. Exact count checked before allocation. No automatic accents or quantization. Read [research and design](../../docs/B02_2_RHYTHMIC_REFERENCE.md).

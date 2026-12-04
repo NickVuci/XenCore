@@ -19,3 +19,5 @@ Branch from f3bf85b49dd8d59a74a3f4aaca554cb9fb5c0224 (verified v0.1.1 workstatio
 First milestone excludes metrical accent assumptions, rhythm generators, tempo ramps, symbolic irrational durations, notation, MIDI ticks and event schema changes. These can be introduced explicitly when requirements justify them. No universal beat unit, mandatory fixed tick resolution or automatic quantization.
 
 Dependency: Xen Rhythm -> Xen Math (arithmetic only). Xen Music and integration adapters may consume Rhythm later; Xen Transport schedules seconds; Xen Audio owns output and clock. Separate interpretation, user preferences, display and scheduling from mathematics. All exact and approximate paths explicit.
+
+- B.02.2: implemented exact layered reference grid engine; [research and acceptance gate](B02_2_RHYTHMIC_REFERENCE.md). CI acceptance pending. No workstation UI integration.
