@@ -18,3 +18,6 @@ Eight new Node test groups cover rational repetition, generalized CRT, cycle ali
 
 ### Independent fixture audit
 The initial hand-computed expected phase 7/4 was incorrect. For periods 3/2 and 5/4 with origins 1/4 and -1/4, the canonical common phase is 19/4: in quarter-beat units, 19 = 1 + 3*6 = -1 + 4*5. Corrected the fixture and added direct divisibility assertions without altering solver logic. Added tests for internal guide coincidence despite incompatible cycle starts, three-source rational CRT with an independent twelfth-beat oracle, and arithmetic size rejection. Ten new test groups in total; full CI pending.
+
+## Final acceptance
+Verified corrective commit `dd510af86a1453aad1e98c7a6e66baf8c4187350`: [Core](https://github.com/NickVuci/xen-tun-core/actions/runs/47423580970) and [Workstation](https://github.com/NickVuci/xen-tun-core/actions/runs/47423580917) passed. No outstanding mandatory failures. Ten alignment and seven collection test groups passed direct execution; an additional independent mixed-denominator enumeration of 300 cases agreed with the solver (63 compatible, 237 incompatible).
