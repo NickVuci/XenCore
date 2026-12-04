@@ -18,3 +18,5 @@ Verification: npm run verify (with installed browser tooling); --unit and --brow
 ## B.02 Xen Rhythm
 
 Pure additive temporal mathematics reuses Xen Math's rational substrate. See [B.02 roadmap](B02_XEN_RHYTHM_ROADMAP.md). No change to seconds-based event, transport or audio interfaces in B.02.1.
+
+B.02.4 introduces Xen Music anchored project and realization interfaces consuming Xen Rhythm tempo maps. The existing v1 seconds model and audio adapter remain the playback boundary. Explicit v2 document migration is separate from the v1 workstation UI. No new scheduling or editing UI in this milestone.

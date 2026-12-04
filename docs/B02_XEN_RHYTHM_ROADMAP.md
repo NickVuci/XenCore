@@ -23,3 +23,5 @@ Dependency: Xen Rhythm -> Xen Math (arithmetic only). Xen Music and integration 
 - B.02.2: implemented exact layered reference grid engine; [research and acceptance gate](B02_2_RHYTHMIC_REFERENCE.md). CI acceptance pending. No workstation UI integration.
 
 - B.02.3: implemented [tempo maps and temporal transformations](B02_3_TEMPO_MAPPING.md), exact and numerical APIs; CI acceptance pending. B.02.2 audit retry tracked in the design record. No workstation integration.
+
+- B.02.4: implemented [mixed temporal anchoring, complete curve realization and versioned document migration](B02_4_MUSICAL_EVENT_INTEGRATION.md); full acceptance pending. B.02.5 will consume these interfaces.
