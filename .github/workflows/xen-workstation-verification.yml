@@ -53,6 +53,6 @@ jobs:
         run: PLAYWRIGHT_MODULE="$RUNNER_TEMP/xen-workstation-browser/node_modules/playwright/index.mjs" npm run verify -- --browser
       - uses: actions/upload-artifact@v4
         with:
-          name: xen-workstation-v0.1.0
+          name: xen-workstation-v0.1.1
           path: dist/workstation/
           if-no-files-found: error

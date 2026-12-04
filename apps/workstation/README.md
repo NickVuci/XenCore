@@ -1,11 +1,11 @@
-# Xen Workstation — v0.1.0 (B.01.7)
+# Xen Workstation — v0.1.1 (B.01.9e)
 
 Minimal browser editor using the existing Xen Math, Xen Music and Xen Audio
 packages. No build step or new runtime dependencies.
 
 ## Run the portable release
 
-Download the `xen-workstation-v0.1.0` artifact from a successful workstation CI run, extract it, and open `index.html` directly. The generated release embeds the shared engine code and CSS, and requires no server or internet connection. For a local build, run `npm ci` and `node apps/workstation/scripts/build-release.mjs` at repository root; open `dist/workstation/index.html`.
+Download the `xen-workstation-v0.1.1` artifact from a successful workstation CI run, extract it, and open `index.html` directly. The generated release embeds the shared engine code and CSS, and requires no server or internet connection. For a local build, run `npm ci` and `node apps/workstation/scripts/build-release.mjs` at repository root; open `dist/workstation/index.html`.
 
 ## Run from source
 
@@ -167,3 +167,7 @@ Hover the pitch-time grid to see the live pointer time (seconds) and frequency (
 
 The high and low frequency inputs replace the duplicate endpoint tick labels, aligned to the plot boundaries in the frequency gutter. The vertical navigator spans the plot height. Time start/end inputs flank the horizontal viewport navigator and zoom controls in one compact axis strip, with only interior ruler labels below. The full timeline extent is labelled separately; period guides at the pitch endpoints retain their identities without repeating the frequency. Apply bounds and Cancel appear only while there are uncommitted range edits. Enter and Escape remain available. Desktop panning uses the navigator/arrow keys; touch panning retains directional controls. No musical data, coordinate transform or navigation semantics change.
 Pitch zoom and fit controls share the existing view strip at the left of the canvas, eliminating a separate footer row. The full timeline extent is shown only when it differs from the visible bounds, so fitting the entire timeline does not repeat the same numbers.
+
+## Foundation checkpoint
+
+B.01.9e implementation passed all required automated acceptance checks on `5d61d64fa51b2f863f1b8ea8a99903d57a54a8b9`. See [B.01.9e acceptance](../../docs/B01_9E_ACCEPTANCE.md) and [rolling UX backlog](../../docs/WORKSTATION_UX_BACKLOG.md). The subsequent v0.1.1 version-label update changes packaging metadata only and requires its own successful release workflow. Future work prioritizes musical capabilities over stand-alone piano-roll polish. Physical-device testing remains outstanding.

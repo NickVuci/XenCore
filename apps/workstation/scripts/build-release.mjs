@@ -19,5 +19,5 @@ const standalone=html.replace('<link rel="stylesheet" href="./style.css">','<sty
 await mkdir(out,{recursive:true});
 await writeFile(new URL('index.html',out),standalone);
 await writeFile(new URL('LICENSE.txt',out),license);
-await writeFile(new URL('README.txt',out),'Xen Workstation v0.1.0\nOpen index.html in a modern browser. No server, network, or installation required.\nSave projects as JSON. Source: https://github.com/NickVuci/xen-tun-core\n');
+await writeFile(new URL('README.txt',out),'Xen Workstation v0.1.1\nOpen index.html in a modern browser. No server, network, or installation required.\nSave projects as JSON. Source: https://github.com/NickVuci/xen-tun-core\n');
 console.log('Built dist/workstation/index.html ('+Buffer.byteLength(standalone)+' bytes).');
