@@ -2938,3 +2938,144 @@ export function deserializeTuningReference(json){
  const values=parseIntervalValueKeys(keys);
  return createTuningReference({id:trId(raw.id),rootHz:raw.rootHz,period:raw.period===null?null:values[rows.length],members:rows.map((r,i)=>({...r,interval:values[i]}))});
 }
+
+// src/equaldiv/common.ts — unified division model
+// Equal division in three coordinate systems. Direction is relative to
+// the starting reference frequency, not the sorted inventory order.
+
+const dvOne=BigRational.from(1n),dvZero=BigRational.from(0n);
+const dvUnison=normalizeIntervalValue(makeRationalExpr(dvOne));
+export const INTERVAL_DIVISION_LIMITS=Object.freeze({divisions:TUNING_REFERENCE_LIMITS.members,coordinateBits:INTERVAL_VALUE_LIMITS.exponentBits,ratioBits:INTERVAL_VALUE_LIMITS.inputBits});
+function dvFail(message){throw new InvariantViolationError('Interval division: '+message);}
+function dvRecord(obj,fields){
+ if(!obj||typeof obj!=='object'||Array.isArray(obj)||Object.keys(obj).length!==fields.length||fields.some(k=>!Object.prototype.hasOwnProperty.call(obj,k)))dvFail('invalid specification fields.');
+}
+function dvRat(r,bits){
+ if(!(r instanceof BigRational)||typeof r.num!=='bigint'||typeof r.den!=='bigint'||r.den<=0n||(r.num<0n?-r.num:r.num).toString(2).length>bits||r.den.toString(2).length>bits)dvFail('rational size limit or invalid rational.');
+ return r;
+}
+function dvCoordinate(t){
+ dvRat(t,INTERVAL_DIVISION_LIMITS.coordinateBits);
+ if(t.cmp(dvZero)<0||t.cmp(dvOne)>0)dvFail('coordinate outside closed division span.');
+ return t;
+}
+function dvEnd(s){return s.direction==='ascending'?s.span:invertIntervalValue(s.span);}
+function dvRationalEnd(s){
+ // Reject irrational additive spans explicitly instead of approximating.
+ const r=dvRat(intervalValueToRational(s.span),INTERVAL_DIVISION_LIMITS.ratioBits);
+ return s.direction==='ascending'?r:r.inv();
+}
+export function createIntervalDivision(spec){
+ dvRecord(spec,['family','span','divisions','direction']);
+ if(spec.family!=='ED'&&spec.family!=='OD'&&spec.family!=='UD')dvFail('unsupported family.');
+ if(spec.direction!=='ascending'&&spec.direction!=='descending')dvFail('invalid direction.');
+ if(!Number.isSafeInteger(spec.divisions)||spec.divisions<1||spec.divisions>INTERVAL_DIVISION_LIMITS.divisions)dvFail('division count limit exceeded.');
+ if(compareIntervalValues(spec.span,dvUnison)<=0)dvFail('span must exceed unison.');
+ if(spec.family!=='ED')dvRationalEnd(spec);
+ return Object.freeze({family:spec.family,span:spec.span,divisions:spec.divisions,direction:spec.direction});
+}
+function dvRatioAt(family,end,t){
+ const r=family==='OD'?dvOne.add(t.mul(end.sub(dvOne))):dvOne.add(t.mul(end.inv().sub(dvOne))).inv();
+ return dvRat(r,INTERVAL_DIVISION_LIMITS.ratioBits);
+}
+function dvAt(s,t){
+ if(s.family==='ED')return powerIntervalValue(dvEnd(s),t);
+ return normalizeIntervalValue(makeRationalExpr(dvRatioAt(s.family,dvRationalEnd(s),t)));
+}
+export function intervalAtDivisionCoordinate(spec,coordinate){
+ return dvAt(createIntervalDivision(spec),dvCoordinate(coordinate));
+}
+// Points include both endpoints; array is traversal order, never pitch sorted.
+export function buildIntervalDivisionPoints(spec){
+ const s=createIntervalDivision(spec),coordinates=Array.from({length:s.divisions+1},(_,k)=>BigRational.from(BigInt(k),BigInt(s.divisions)));
+ let values;
+ if(s.family==='ED'){
+  const end=dvEnd(s);
+  if(end.terms.length*coordinates.length>4096)dvFail('aggregate term limit exceeded.');
+  values=coordinates.map(t=>powerIntervalValue(end,t));
+ }else{
+  const end=dvRationalEnd(s),family=s.family;
+  // One proof budget for the whole rational progression, including endpoints.
+  values=normalizeIntervalValues(coordinates.map(t=>makeRationalExpr(dvRatioAt(family,end,t))));
+ }
+ return Object.freeze(coordinates.map((coordinate,index)=>Object.freeze({index,coordinate:Object.freeze(coordinate),interval:values[index]})));
+}
+function dvInSpan(s,value){
+ const end=dvEnd(s),ascending=s.direction==='ascending';
+ if(compareIntervalValues(value,ascending?dvUnison:end)<0||compareIntervalValues(value,ascending?end:dvUnison)>0)dvFail('interval outside closed division span.');
+}
+function dvExactCoordinate(s,value){
+ dvInSpan(s,value);
+ if(s.family==='ED'){
+  if(value.terms.length===0)return BigRational.from(0n);
+  const end=dvEnd(s);
+  if(value.terms.length!==end.terms.length)return null;
+  const first=value.terms[0],p=end.terms[0];
+  if(first.prime!==p.prime)return null;
+  const t=first.exponent.div(p.exponent);
+  for(let i=0;i<end.terms.length;i++){
+   const a=value.terms[i],b=end.terms[i];
+   if(a.prime!==b.prime||!a.exponent.eq(b.exponent.mul(t)))return null;
+  }
+  return dvCoordinate(t);
+ }
+ // For rational endpoints the additive inverse coordinate is rational iff
+ // the input ratio is rational. Distinguish unsupported from out-of-domain.
+ if(value.terms.some(t=>t.exponent.den!==1n))return null;
+ const r=dvRat(intervalValueToRational(value),INTERVAL_DIVISION_LIMITS.ratioBits),end=dvRationalEnd(s);
+ return dvCoordinate(s.family==='OD'?r.sub(dvOne).div(end.sub(dvOne)):r.inv().sub(dvOne).div(end.inv().sub(dvOne)));
+}
+export function exactDivisionCoordinate(spec,value){
+ const t=dvExactCoordinate(createIntervalDivision(spec),value);
+ return t===null?null:Object.freeze(t);
+}
+// Explicit approximate inverse, independent of exact identity. Cents used
+// for logarithmic positions; expm1 avoids subtracting two near-unison ratios.
+export function approximateDivisionCoordinate(spec,value){
+ const s=createIntervalDivision(spec);dvInSpan(s,value);
+ if(equalIntervalValues(value,dvUnison))return 0;
+ if(equalIntervalValues(value,dvEnd(s)))return 1;
+ const a=evaluateIntervalValueCents(value)/1200*Math.LN2,b=evaluateIntervalValueCents(dvEnd(s))/1200*Math.LN2;
+ const t=s.family==='ED'?a/b:s.family==='OD'?Math.expm1(a)/Math.expm1(b):Math.expm1(-a)/Math.expm1(-b);
+ if(!Number.isFinite(t)||!(t>0&&t<1))dvFail('numerical coordinate outside interior precision.');
+ return t;
+}
+// Preserve traversal coordinate, not degree index, frequency or pitch.
+// Null means no rational coordinate in the supported exact algebra.
+export function mapIntervalDivisionCoordinate(source,target,value){
+ const a=createIntervalDivision(source),b=createIntervalDivision(target),t=dvExactCoordinate(a,value);
+ return t===null?null:dvAt(b,t);
+}
+export function dualIntervalDivision(spec){
+ const s=createIntervalDivision(spec);
+ return createIntervalDivision({...s,family:s.family==='OD'?'UD':s.family==='UD'?'OD':'ED'});
+}
+export function reflectIntervalDivisionValue(spec,value){
+ const s=createIntervalDivision(spec);dvInSpan(s,value);return divideIntervalValues(dvEnd(s),value);
+}
+export function refineIntervalDivision(spec,factor){
+ const s=createIntervalDivision(spec);
+ if(!Number.isSafeInteger(factor)||factor<1||factor>Math.floor(INTERVAL_DIVISION_LIMITS.divisions/s.divisions))dvFail('refinement count limit exceeded.');
+ return createIntervalDivision({...s,divisions:s.divisions*factor});
+}
+export function createIntervalDivisionTuning(spec){
+ dvRecord(spec,['id','rootHz','division','repetition']);
+ if(spec.repetition!=='finite'&&spec.repetition!=='periodic')dvFail('invalid repetition policy.');
+ const s=createIntervalDivision(spec.division),periodic=spec.repetition==='periodic';
+ if(!periodic&&s.divisions+1>TUNING_REFERENCE_LIMITS.members)dvFail('finite member count limit exceeded.');
+ const points=buildIntervalDivisionPoints(s);
+ // Finite keeps the actual signed interval from starting Hz; periodic
+ // inventory uses [1,P), with descending interior representatives lifted
+ // by one P. Step ID is traversal index, not acoustic sorted index.
+ const members=(periodic?points.slice(0,-1):points).map(p=>({
+  id:'step-'+p.index,interval:periodic&&s.direction==='descending'&&p.index!==0?composeIntervalValues(p.interval,s.span):p.interval
+ }));
+ return createTuningReference({id:spec.id,rootHz:spec.rootHz,period:periodic?s.span:null,members});
+}
+function dvRationalTuning(spec,family){
+ dvRecord(spec,['id','rootHz','span','divisions','direction','repetition']);
+ const span=normalizeIntervalValue(makeRationalExpr(dvRat(spec.span,INTERVAL_DIVISION_LIMITS.ratioBits)));
+ return createIntervalDivisionTuning({id:spec.id,rootHz:spec.rootHz,repetition:spec.repetition,division:{family,span,divisions:spec.divisions,direction:spec.direction}});
+}
+export function createOtonalDivisionTuning(spec){return dvRationalTuning(spec,'OD');}
+export function createUtonalDivisionTuning(spec){return dvRationalTuning(spec,'UD');}

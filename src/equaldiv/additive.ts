@@ -1,2 +1,4 @@
-// TODO: Define additive equal-division contracts.
+// Legacy interface; implementation shared by common.ts.
 export interface EqualDivAdditiveSpec {}
+
+export { createOtonalDivisionTuning } from './common';

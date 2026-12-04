@@ -30,3 +30,6 @@ Source inspection and direct browser-bundle diagnostics completed. Exact executa
 - B.03.2b [generalized tuning references](B03_2B_TUNING_REFERENCES.md) accepted at 88bac0a: all mandatory Core, Music and Workstation CI passed. No workstation changes. Next B.03.2c.
 
 - B.03.2b final verification: [Core](https://github.com/NickVuci/XenCore/actions/runs/47434233848), [Music](https://github.com/NickVuci/XenCore/actions/runs/47434234107), [Workstation](https://github.com/NickVuci/XenCore/actions/runs/47434233805). Tuning-reference JSON is independent of existing workstation project formats; exact aliases retained and numerical collisions rejected in bounded evaluation batches.
+
+- B.03.2b acceptance documentation Core passed (47434942313).
+- B.03.2c [ED/OD/UD interval division model](B03_2C_INTERVAL_DIVISIONS.md) implemented; full CI acceptance pending. Arbitrary power-mean and irrational additive constructions deferred. Next B.03.2d.
