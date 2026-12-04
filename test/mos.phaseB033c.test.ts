@@ -44,7 +44,10 @@ for(const [label,m] of [['source',source],['browser',browser]] as const){
     const w=p.degrees.slice(0,p.primitiveLength),N=(2*a+n-a)/p.repetitions;
     let k=0;const coords=w.map(d=>{const x=k;k+=d.outgoing==='L'?2:1;return x;});
     const expected=Array.from({length:N-1},(_,i)=>i+1).filter(g=>coords.some(x=>{
-     const chain=Array.from({length:w.length},(_,i)=>(x+i*g)%N);return new Set(chain).size===w.length&&chain.every(z=>coords.includes(z));
+     const chain=Array.from({length:w.length},(_,i)=>(x+i*g)%N);
+     if(new Set(chain).size!==w.length||!chain.every(z=>coords.includes(z)))return false;
+     const distances=chain.slice(1).map((z,i)=>(coords.indexOf(z)-coords.indexOf(chain[i]!)+w.length)%w.length);
+     return distances.every(d=>d===distances[0]);
     }));
     const recovered=r.generators.map(g=>g.nominal.largeSteps*2+g.nominal.smallSteps).sort((a,b)=>a-b);
     expect(recovered).toEqual(expected);
