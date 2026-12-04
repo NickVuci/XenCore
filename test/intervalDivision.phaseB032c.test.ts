@@ -121,7 +121,7 @@ for(const [label,m] of [['source',source],['browser',browser]] as const){
    expect(()=>m.createIntervalDivisionTuning({id:'bad',rootHz:440,division:spec('ED',v(2),512),repetition:'finite'})).toThrow(/member count/);
    expect(()=>m.createIntervalDivisionTuning({id:'bad',rootHz:440,division:s,repetition:'implicit' as source.IntervalDivisionRepetition})).toThrow(/policy/);
    // Aggregate factoring limit: a long sequence with a large denominator.
-   expect(()=>m.buildIntervalDivisionPoints(spec('OD',v(1000000007n,1000000009n),16))).toThrow();
+   expect(()=>m.buildIntervalDivisionPoints(spec('OD',v(1000000009n,1000000007n),16))).toThrow(/factorization work limit/);
   });
  });
 }

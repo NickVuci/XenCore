@@ -21,3 +21,6 @@ The generalized weighted power mean is M_alpha(t)=(1-t+t B^alpha)^(1/alpha) for 
 
 ## Verification
 Source and checked-in browser bundle parity tests include independent integer ratio formulas, all directions, exact ED powers, reciprocal/difference spacing, inversion/refinement, coordinate maps, nonrational inverse, finite vs periodic endpoint and identity, roundtrip, existing ED parity, and invalid limits. Direct precommit bundle check: 2700 point cases, across five spans, three families, both directions, counts 1–12, plus periodic roundtrips. Full CI pending.
+
+### Verification fixture audit
+Corrected the aggregate factoring test to use a valid ascending span 1000000009/1000000007 and require the specific factorization-work-limit error. The initial fixture inverted the span and would reject before exercising the intended shared proof budget. Direct execution confirmed the corrected fixture reaches the intended bound. No runtime change.
