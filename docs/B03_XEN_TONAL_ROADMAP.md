@@ -41,4 +41,4 @@ Source inspection and direct browser-bundle diagnostics completed. Exact executa
 
 - B.03.2d acceptance: Core 47438638101, Music 47438638149, Workstation 47438638127 all success.
 
-- B.03.3a [generalized exact scales and ordered modes](B03_3A_EXACT_SCALES.md) implemented; CI acceptance pending. Legacy cyclic wrap corrected; legacy MOS/CS semantics still deferred to B.03.3b.
+- B.03.3a [generalized exact scales and ordered modes](B03_3A_EXACT_SCALES.md) accepted at 24feead; Core 47439800973, Music 47439800861, Workstation 47439800904 all passed. Legacy cyclic wrap corrected; legacy MOS/CS semantics still deferred to B.03.3b.
