@@ -47,3 +47,15 @@ referenceSpansAt(grid,'13/3');
 ```
 
 API: createReferenceGrid, validateReferenceGrid, serializeReferenceGrid, deserializeReferenceGrid, equalReferenceLevel, subdivideReferenceLevel (weights or weightsByStep), referencePhases, referenceGuidesInRange, nearestReferenceGuide, referenceSpansAt. Guide ranges closed; spans half-open; nearest ties default earlier. Max 32 levels, 256 steps/level, 4096 guides default and 65536 maximum. Exact count checked before allocation. No automatic accents or quantization. Read [research and design](../../docs/B02_2_RHYTHMIC_REFERENCE.md).
+
+## B.02.3 — tempo mapping
+
+See [research and design](../../docs/B02_3_TEMPO_MAPPING.md). Create a constant or piecewise tempo map with signed anchor and explicit step, linear-bpm or linear-period interpolation. Map beat positions to seconds and back. Exact forward/inverse/local-duration methods reject non-rational results; numerical methods explicitly evaluate finite Numbers. Reference structures and events remain independent.
+
+```js
+import {createTempoMap,beatToSecondsExact,secondsToBeatExact,beatToSeconds} from './index.mjs';
+const map=createTempoMap({points:[{beat:0,bpm:60,interpolation:'linear-period'},{beat:4,bpm:120,interpolation:'step'}]});
+beatToSecondsExact(map,2); // "7/4"
+secondsToBeatExact(map,"7/4"); // "2/1"
+beatToSeconds(map,4); // 3
+```
