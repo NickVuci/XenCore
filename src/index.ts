@@ -64,3 +64,5 @@ export * from './export/tun';
 export * from './export/mts';
 
 export * from './convert/continuousPitch';
+
+export * from './core/intervalValue';
