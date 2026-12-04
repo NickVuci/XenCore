@@ -78,3 +78,5 @@ export * from './scales/pattern/mos';
 export * from './tuning/collection';
 
 export * from './tuning/projection';
+
+export * from './tuning/identity';
