@@ -3,7 +3,7 @@ export interface TemperamentMappingSpec {}
 import {BigRational} from '../core/bigRational';
 import {InvariantViolationError} from '../core/errors';
 import {makeRationalExpr} from '../core/types';
-import {ExactIntervalValue,intervalValueKey,parseIntervalValueKeys,normalizeIntervalValue,composeIntervalValues,powerIntervalValue} from '../core/intervalValue';
+import {chargeSymbolicDocumentWork,ExactIntervalValue,intervalValueKey,parseIntervalValueKeys,normalizeIntervalValue,composeIntervalValues,powerIntervalValue} from '../core/intervalValue';
 type RtMatrix = bigint[][];
 type RtReadonlyMatrix=readonly (readonly bigint[])[];
 type RtBudget={work:number};
@@ -14,7 +14,7 @@ function rtInt(x: bigint,bits: number=TEMPERAMENT_LIMITS.inputBits): bigint{
  if(typeof x!=='bigint'||(x<0n?-x:x).toString(2).length>bits)rtFail('integer size limit exceeded or invalid integer.');
  return x;
 }
-function rtTick(b: RtBudget,cost: number=1){b.work+=cost;if(b.work>TEMPERAMENT_LIMITS.work)rtFail('integer lattice work limit exceeded.');}
+function rtTick(b: RtBudget,cost: number=1){chargeSymbolicDocumentWork('latticeWork',cost);b.work+=cost;if(b.work>TEMPERAMENT_LIMITS.work)rtFail('integer lattice work limit exceeded.');}
 function rtIntermediate(x: bigint,b: RtBudget){rtTick(b);return rtInt(x,TEMPERAMENT_LIMITS.intermediateBits);}
 function rtIdentity(n: number): RtMatrix{return Array.from({length:n},(_,i)=>Array.from({length:n},(_,j)=>i===j?1n:0n));}
 function rtFreezeMatrix(m: RtReadonlyMatrix){return Object.freeze(m.map(row=>Object.freeze([...row])));}

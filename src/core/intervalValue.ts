@@ -10,6 +10,29 @@ type IVTerms = Map<bigint, BigRational>;
 type IVBudget = { work: number; nodes: number; };
 export const INTERVAL_VALUE_LIMITS=Object.freeze({inputBits:4096,exponentBits:256,depth:64,nodes:2048,terms:256,factorWork:100000,expandedBits:65536});
 const ivValues=new WeakSet<ExactIntervalValue>();
+// Synchronous, document-scoped accounting for persistence reconstruction.
+// Local constructor limits remain in force. No asynchronous work may escape.
+export const SYMBOLIC_DOCUMENT_LIMITS=Object.freeze({keys:16384,terms:131072,keyChars:8388608,factorWork:2000000,comparisons:1000000,expandedBits:134217728,latticeWork:4000000,termWork:4000000});
+type SymbolicWork= 'factorWork'|'comparisons'|'expandedBits'|'latticeWork'|'termWork';
+type SymbolicBudget={work:Record<SymbolicWork,number>;keys:Set<string>;terms:number;chars:number;proven:Set<bigint>};
+let symbolicBudget:SymbolicBudget|null=null;
+export function withSymbolicDocumentBudget<T>(operation:()=>T):T{
+ if(symbolicBudget||typeof operation!=='function')ivFail('invalid or nested document budget.');
+ symbolicBudget={work:{factorWork:0,comparisons:0,expandedBits:0,latticeWork:0,termWork:0},keys:new Set(),terms:0,chars:0,proven:new Set()};
+ try{const result=operation();if(result&&typeof (result as {then?:unknown}).then==='function')ivFail('document budget must be synchronous.');return result;}
+ finally{symbolicBudget=null;}
+}
+export function chargeSymbolicDocumentWork(kind:SymbolicWork,cost:number){
+ if(!symbolicBudget)return;
+ if(!Number.isSafeInteger(cost)||cost<0||!Object.hasOwn(symbolicBudget.work,kind))ivFail('invalid document work charge.');
+ if((symbolicBudget.work[kind]+=cost)>SYMBOLIC_DOCUMENT_LIMITS[kind])ivFail('document '+kind+' budget exceeded.');
+}
+function ivDocumentKey(key:string,count:number){
+ const b=symbolicBudget;if(!b||b.keys.has(key))return;
+ if(b.keys.size>=SYMBOLIC_DOCUMENT_LIMITS.keys||(b.terms+=count)>SYMBOLIC_DOCUMENT_LIMITS.terms||(b.chars+=key.length)>SYMBOLIC_DOCUMENT_LIMITS.keyChars)ivFail('document interval key budget exceeded.');
+ b.keys.add(key);
+}
+
 function ivFail(message: string): never{throw new InvariantViolationError('Interval value: '+message);}
 function ivBits(n: bigint){return (n<0n?-n:n).toString(2).length;}
 function ivInt(n: bigint,limit: number){
@@ -22,6 +45,7 @@ function ivRat(r: BigRational,limit: number){
 }
 function ivExponent(e: BigRational){ivRat(e,INTERVAL_VALUE_LIMITS.exponentBits);return e;}
 function ivPut(out: IVTerms,p: bigint,e: BigRational){
+ chargeSymbolicDocumentWork('termWork',1);
  const sum=ivExponent((out.get(p)??BigRational.from(0n)).add(e));
  if(sum.num===0n)out.delete(p);
  else out.set(p,sum);
@@ -41,7 +65,7 @@ function ivCheck(v: ExactIntervalValue){
 function ivFactor(n: bigint,weight: BigRational,out: IVTerms,budget: IVBudget){
  // Deterministic trial division with one shared budget across the entire AST.
  // Never accept a probable prime as a proof of exact value identity.
- const tick=()=>{if(++budget.work>INTERVAL_VALUE_LIMITS.factorWork)ivFail('factorization work limit exceeded.');};
+ const tick=()=>{chargeSymbolicDocumentWork('factorWork',1);if(++budget.work>INTERVAL_VALUE_LIMITS.factorWork)ivFail('factorization work limit exceeded.');};
  let d=2n;
  while(d*d<=n){
   tick();
@@ -113,6 +137,7 @@ function ivExpand(value: ExactIntervalValue,denominator: bigint): BigRational{
   if(bits>BigInt(INTERVAL_VALUE_LIMITS.expandedBits))ivFail('expanded integer size limit exceeded.');
   return {prime:t.prime,k};
  });
+ chargeSymbolicDocumentWork('expandedBits',Number(bits));
  let num=1n,den=1n;
  for(const {prime,k} of powers){
   if(k>0n)num*=prime**k;else den*=prime**(-k);
@@ -124,6 +149,7 @@ export function intervalValueToRational(value: ExactIntervalValue): BigRational{
 }
 function ivGcd(a: bigint,b: bigint): bigint{while(b){const r=a%b;a=b;b=r;}return a;}
 export function compareIntervalValues(a: ExactIntervalValue,b: ExactIntervalValue): -1|0|1{
+ chargeSymbolicDocumentWork('comparisons',1);
  if(equalIntervalValues(a,b))return 0;
  const q=divideIntervalValues(a,b);let common=1n;
  for(const t of q.terms){
@@ -158,13 +184,14 @@ export function evaluateIntervalValueRatio(value: ExactIntervalValue): number{
 // Canonical value codec: share prime proofs and factor budget across a batch.
 export function parseIntervalValueKeys(keys: readonly string[]): readonly ExactIntervalValue[]{
  if(!Array.isArray(keys)||keys.length>513)ivFail('value key batch limit exceeded.');
- const budget={work:0,nodes:0},proven=new Set<bigint>(),values: ExactIntervalValue[]=[];
+ const budget={work:0,nodes:0},proven=symbolicBudget?.proven??new Set<bigint>(),values: ExactIntervalValue[]=[];
  let total=0,chars=0;
  for(const key of keys){
   if(typeof key!=='string'||(chars+=key.length)>1048576)ivFail('value key text limit exceeded.');
   const out=new Map<bigint,BigRational>();
   const parts=key===''?[]:key.split(';');
   if(parts.length>INTERVAL_VALUE_LIMITS.terms||(total+=parts.length)>4096)ivFail('value key term limit exceeded.');
+  ivDocumentKey(key,parts.length);
   let previous=1n;
   for(const part of parts){
    const match=/^([1-9][0-9]{0,1233}):(-?[1-9][0-9]{0,77})\/([1-9][0-9]{0,77})$/.exec(part);

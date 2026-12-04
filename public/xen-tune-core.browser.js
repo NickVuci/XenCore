@@ -2578,6 +2578,27 @@ export function periodGuidesInRange(
 
 export const INTERVAL_VALUE_LIMITS=Object.freeze({inputBits:4096,exponentBits:256,depth:64,nodes:2048,terms:256,factorWork:100000,expandedBits:65536});
 const ivValues=new WeakSet();
+// Synchronous, document-scoped accounting for persistence reconstruction.
+// Local constructor limits remain in force. No asynchronous work may escape.
+export const SYMBOLIC_DOCUMENT_LIMITS=Object.freeze({keys:16384,terms:131072,keyChars:8388608,factorWork:2000000,comparisons:1000000,expandedBits:134217728,latticeWork:4000000,termWork:4000000});
+let symbolicBudget=null;
+export function withSymbolicDocumentBudget(operation){
+ if(symbolicBudget||typeof operation!=='function')ivFail('invalid or nested document budget.');
+ symbolicBudget={work:{factorWork:0,comparisons:0,expandedBits:0,latticeWork:0,termWork:0},keys:new Set(),terms:0,chars:0,proven:new Set()};
+ try{const result=operation();if(result&&typeof result.then==='function')ivFail('document budget must be synchronous.');return result;}
+ finally{symbolicBudget=null;}
+}
+export function chargeSymbolicDocumentWork(kind,cost){
+ if(!symbolicBudget)return;
+ if(!Number.isSafeInteger(cost)||cost<0||!Object.hasOwn(symbolicBudget.work,kind))ivFail('invalid document work charge.');
+ if((symbolicBudget.work[kind]+=cost)>SYMBOLIC_DOCUMENT_LIMITS[kind])ivFail('document '+kind+' budget exceeded.');
+}
+function ivDocumentKey(key,count){
+ const b=symbolicBudget;if(!b||b.keys.has(key))return;
+ if(b.keys.size>=SYMBOLIC_DOCUMENT_LIMITS.keys||(b.terms+=count)>SYMBOLIC_DOCUMENT_LIMITS.terms||(b.chars+=key.length)>SYMBOLIC_DOCUMENT_LIMITS.keyChars)ivFail('document interval key budget exceeded.');
+ b.keys.add(key);
+}
+
 function ivFail(message){throw new InvariantViolationError('Interval value: '+message);}
 function ivBits(n){return (n<0n?-n:n).toString(2).length;}
 function ivInt(n,limit){
@@ -2590,6 +2611,7 @@ function ivRat(r,limit){
 }
 function ivExponent(e){ivRat(e,INTERVAL_VALUE_LIMITS.exponentBits);return e;}
 function ivPut(out,p,e){
+ chargeSymbolicDocumentWork('termWork',1);
  const sum=ivExponent((out.get(p)??BigRational.from(0n)).add(e));
  if(sum.num===0n)out.delete(p);
  else out.set(p,sum);
@@ -2609,7 +2631,7 @@ function ivCheck(v){
 function ivFactor(n,weight,out,budget){
  // Deterministic trial division with one shared budget across the entire AST.
  // Never accept a probable prime as a proof of exact value identity.
- const tick=()=>{if(++budget.work>INTERVAL_VALUE_LIMITS.factorWork)ivFail('factorization work limit exceeded.');};
+ const tick=()=>{chargeSymbolicDocumentWork('factorWork',1);if(++budget.work>INTERVAL_VALUE_LIMITS.factorWork)ivFail('factorization work limit exceeded.');};
  let d=2n;
  while(d*d<=n){
   tick();
@@ -2681,6 +2703,7 @@ function ivExpand(value,denominator){
   if(bits>BigInt(INTERVAL_VALUE_LIMITS.expandedBits))ivFail('expanded integer size limit exceeded.');
   return {prime:t.prime,k};
  });
+ chargeSymbolicDocumentWork('expandedBits',Number(bits));
  let num=1n,den=1n;
  for(const {prime,k} of powers){
   if(k>0n)num*=prime**k;else den*=prime**(-k);
@@ -2692,6 +2715,7 @@ export function intervalValueToRational(value){
 }
 function ivGcd(a,b){while(b){const r=a%b;a=b;b=r;}return a;}
 export function compareIntervalValues(a,b){
+ chargeSymbolicDocumentWork('comparisons',1);
  if(equalIntervalValues(a,b))return 0;
  const q=divideIntervalValues(a,b);let common=1n;
  for(const t of q.terms){
@@ -2727,13 +2751,14 @@ export function evaluateIntervalValueRatio(value){
 // Canonical value codec: share prime proofs and factor budget across a batch.
 export function parseIntervalValueKeys(keys){
  if(!Array.isArray(keys)||keys.length>513)ivFail('value key batch limit exceeded.');
- const budget={work:0,nodes:0},proven=new Set(),values=[];
+ const budget={work:0,nodes:0},proven=symbolicBudget?.proven??new Set(),values=[];
  let total=0,chars=0;
  for(const key of keys){
   if(typeof key!=='string'||(chars+=key.length)>1048576)ivFail('value key text limit exceeded.');
   const out=new Map();
   const parts=key===''?[]:key.split(';');
   if(parts.length>INTERVAL_VALUE_LIMITS.terms||(total+=parts.length)>4096)ivFail('value key term limit exceeded.');
+  ivDocumentKey(key,parts.length);
   let previous=1n;
   for(const part of parts){
    const match=/^([1-9][0-9]{0,1233}):(-?[1-9][0-9]{0,77})\/([1-9][0-9]{0,77})$/.exec(part);
@@ -3105,7 +3130,7 @@ function rtInt(x,bits=TEMPERAMENT_LIMITS.inputBits){
  if(typeof x!=='bigint'||(x<0n?-x:x).toString(2).length>bits)rtFail('integer size limit exceeded or invalid integer.');
  return x;
 }
-function rtTick(b,cost=1){b.work+=cost;if(b.work>TEMPERAMENT_LIMITS.work)rtFail('integer lattice work limit exceeded.');}
+function rtTick(b,cost=1){chargeSymbolicDocumentWork('latticeWork',cost);b.work+=cost;if(b.work>TEMPERAMENT_LIMITS.work)rtFail('integer lattice work limit exceeded.');}
 function rtIntermediate(x,b){rtTick(b);return rtInt(x,TEMPERAMENT_LIMITS.intermediateBits);}
 function rtIdentity(n){return Array.from({length:n},(_,i)=>Array.from({length:n},(_,j)=>i===j?1n:0n));}
 function rtFreezeMatrix(m){return Object.freeze(m.map(row=>Object.freeze([...row])));}
