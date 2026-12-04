@@ -154,3 +154,48 @@ export function evaluateIntervalValueRatio(value: ExactIntervalValue): number{
  if(!Number.isFinite(ratio)||ratio<=0||ratio===1&&cents!==0)ivFail('ratio outside numerical range or precision.');
  return ratio;
 }
+
+// Canonical value codec: share prime proofs and factor budget across a batch.
+export function parseIntervalValueKeys(keys: readonly string[]): readonly ExactIntervalValue[]{
+ if(!Array.isArray(keys)||keys.length>513)ivFail('value key batch limit exceeded.');
+ const budget={work:0,nodes:0},proven=new Set<bigint>(),values: ExactIntervalValue[]=[];
+ let total=0,chars=0;
+ for(const key of keys){
+  if(typeof key!=='string'||(chars+=key.length)>1048576)ivFail('value key text limit exceeded.');
+  const out=new Map<bigint,BigRational>();
+  const parts=key===''?[]:key.split(';');
+  if(parts.length>INTERVAL_VALUE_LIMITS.terms||(total+=parts.length)>4096)ivFail('value key term limit exceeded.');
+  let previous=1n;
+  for(const part of parts){
+   const match=/^([1-9][0-9]{0,1233}):(-?[1-9][0-9]{0,77})\/([1-9][0-9]{0,77})$/.exec(part);
+   if(!match)ivFail('invalid canonical value key.');
+   const p=BigInt(match[1]!),n=BigInt(match[2]!),d=BigInt(match[3]!);
+   ivInt(p,INTERVAL_VALUE_LIMITS.inputBits);
+   const e=ivExponent(BigRational.from(n,d));
+   if(p<=previous||e.num!==n||e.den!==d)ivFail('noncanonical value key.');
+   previous=p;
+   if(!proven.has(p)){
+    const proof=new Map<bigint,BigRational>();ivFactor(p,BigRational.from(1n),proof,budget);
+    if(proof.size!==1||proof.get(p)?.num!==1n)ivFail('value key base is not prime.');
+    proven.add(p);
+   }
+   ivPut(out,p,e);
+  }
+  values.push(ivFinish(out));
+ }
+ return Object.freeze(values);
+}
+export function parseIntervalValueKey(key: string): ExactIntervalValue{
+ return parseIntervalValueKeys([key])[0]!;
+}
+// Batch normalization for inventories: no per-member reset of expensive work.
+export function normalizeIntervalValues(expressions: readonly IntervalExpr[]): readonly ExactIntervalValue[]{
+ if(!Array.isArray(expressions)||expressions.length>513)ivFail('normalization batch limit exceeded.');
+ const budget={work:0,nodes:0};let total=0;
+ const values=Array.from(expressions,expr=>{
+  const out=new Map<bigint,BigRational>();ivVisit(expr,BigRational.from(1n),out,budget,0);
+  if((total+=out.size)>4096)ivFail('normalization batch term limit exceeded.');
+  return ivFinish(out);
+ });
+ return Object.freeze(values);
+}

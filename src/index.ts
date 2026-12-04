@@ -66,3 +66,5 @@ export * from './export/mts';
 export * from './convert/continuousPitch';
 
 export * from './core/intervalValue';
+
+export * from './tuning/reference';
