@@ -1141,6 +1141,161 @@ try{
   await rhythmPage.close();
   console.log('PASS rhythm controls, exact quantization, undo, v3 export/reload and metronome transport.');
   }
+  // B.02.6e user acceptance: exercise the actual form and native browser
+  // transport, supplementing the earlier v3/v4 and nonlinear gesture cases.
+  {
+    const p=await browser.newPage({viewport:{width:1100,height:850},acceptDownloads:true});
+    p.on('dialog',d=>d.accept());
+    const errors=[];p.on('pageerror',e=>errors.push(e.message));
+    await p.addInitScript(()=>{
+      const Native=window.AudioContext;
+      window.__rhythmStarts=[];
+      class ObservedContext extends Native{
+        createOscillator(){
+          const o=super.createOscillator(),start=o.start.bind(o),set=o.frequency.setValueAtTime.bind(o.frequency);
+          let hz=null;
+          o.frequency.setValueAtTime=(value,time)=>{if(hz===null)hz=value;return set(value,time);};
+          o.start=(...args)=>{window.__rhythmStarts.push({hz:hz??o.frequency.value,at:args[0],now:this.currentTime});return start(...args);};
+          return o;
+        }
+      }
+      window.AudioContext=ObservedContext;
+    });
+    await p.goto(url);await p.locator('#status').filter({hasText:'Ready.'}).waitFor();
+    await p.locator('#rhythm-panel summary').click();
+    const q=id=>p.locator('#'+id);
+    async function save(){
+      const dl=p.waitForEvent('download');await q('save').click();
+      return JSON.parse(await readFile(await (await dl).path(),'utf8'));
+    }
+    async function load(data){
+      await q('file').setInputFiles({name:'acceptance.json',mimeType:'application/json',buffer:Buffer.from(JSON.stringify(data))});
+      await q('status').filter({hasText:'Project loaded.'}).waitFor();
+    }
+    async function grid(id,period,origin,weights,groups,sub){
+      for(const [key,value] of Object.entries({'grid-id':id,period,origin,weights,groups,subweights:sub}))await q('rhythm-'+key).fill(value);
+      await q('rhythm-grid-upsert').click();
+      assert.equal(await q('status').getAttribute('data-error'),'false');
+    }
+    const target=(id,level,kind)=>p.locator('[data-grid-id="'+id+'"][data-level-id="'+level+'"][data-rhythm-target="'+kind+'"]');
+    async function only(kind,choices){
+      for(const el of await p.locator('[data-rhythm-target="'+kind+'"]').all())await el.uncheck();
+      for(const [id,level] of choices)await target(id,level,kind).check();
+    }
+    async function xy(){
+      await q('canvas').scrollIntoViewIfNeeded();
+      const r=await q('canvas').boundingBox(),plot=await p.locator('#plot-clip rect').evaluate(e=>({left:Number(e.getAttribute('x')),width:Number(e.getAttribute('width'))}));
+      const start=Number(await q('view-start').inputValue()),end=Number(await q('view-end').inputValue());
+      return {x:t=>r.x+(plot.left+(t-start)/(end-start)*plot.width)*r.width/1000,y:f=>r.y+(28+390*f)*r.height/440,dx:t=>t/(end-start)*plot.width*r.width/1000};
+    }
+    const frame=()=>p.evaluate(()=>new Promise(resolve=>requestAnimationFrame(()=>resolve())));
+    const log=(n,label)=>console.log('ACCEPTANCE B02.6e '+n+' PASS '+label);
+    await q('rhythm-tempo-apply').click();
+    await grid('duples','4','0','1,1,1,1','','1,1');
+    await grid('triples','4','0','1,1,1','','');
+    await grid('additive','7/2','0','1,1,1,1,1,1,1','2,2,3','2,1');
+    await q('rhythm-show').check();
+    let config=await save();
+    assert.equal(config.format,'xen-workstation-v4');
+    assert.deepEqual(config.rhythm.grids.map(e=>e.id),['duples','triples','additive']);
+    assert.deepEqual(config.rhythm.grids.map(e=>e.grid.period),['4/1','4/1','7/2']);log(2,'three independent grids');
+    const additive=config.rhythm.grids[2].grid;
+    assert.deepEqual(additive.levels.find(e=>e.id==='group').steps,['1/1','1/1','3/2']);log(5,'additive 2+2+3 groups');
+    assert.deepEqual(additive.levels.find(e=>e.id==='subdivision').steps,Array.from({length:7},()=>['1/3','1/6']).flat());log(6,'unequal 2:1 subdivisions');
+    await q('rhythm-level-add').click();
+    config=await save();
+    const nested=config.rhythm.grids[2].grid.levels.find(e=>e.id==='nested');
+    assert.equal(nested.parentId,'subdivision');assert.deepEqual(nested.steps,Array.from({length:7},()=>['1/9','1/9','1/9','1/18','1/18','1/18']).flat());log(7,'nested exact refinement');
+    // Change only visibility, keeping hidden pulse targets eligible.
+    for(const el of await p.locator('[data-grid-id="triples"][data-rhythm-target="show"]').all())await el.uncheck();
+    assert.equal(await p.locator('.rhythm-guide[data-grid-ids~="triples"]').count(),0);
+    assert.ok(await p.locator('.rhythm-guide[data-grid-ids~="duples"]').count()>0);
+    assert.equal(await target('triples','pulse','snap').isChecked(),true);assert.equal(await target('triples','pulse','click').isChecked(),true);log(3,'independent visibility');
+    await q('rhythm-snap').uncheck();await q('rhythm-new-anchor').selectOption('seconds');await q('reset-camera').click();
+    await p.locator('[data-tool=note]').click();
+    let pos=await xy();
+    for(const [a,b,y] of [[.17,.49,.55],[.91,1.27,.4]]){
+      await p.mouse.move(pos.x(a),pos.y(y));await p.mouse.down();await p.mouse.move(pos.x(b),pos.y(y),{steps:6});await p.mouse.up();
+    }
+    await p.locator('[data-tool=curve]').click();pos=await xy();
+    await p.mouse.move(pos.x(1.43),pos.y(.65));await p.mouse.down();await p.mouse.move(pos.x(1.79),pos.y(.3),{steps:8});await p.mouse.up();
+    const free=await save();assert.equal(free.music.events.length,3);
+    assert.ok(free.music.events.every(e=>e.anchor==='seconds'));
+    assert.ok(Math.abs(free.music.events[0].event.start-.17)<.03);
+    assert.ok(free.music.events[2].event.pitchCurve.length>2);log(1,'freeform notes and curves in v4');
+    await only('snap',[['triples','pulse']]);await q('rhythm-snap').check();
+    await p.locator('[data-tool=select]').click();await q('select-all').click();await q('rhythm-quantize').click();
+    const quantized=await save(),delta=free.music.events[0].event.start;
+    assert.equal(quantized.music.events[0].event.start,0);
+    for(let i=0;i<free.music.events.length;i++){
+      const a=free.music.events[i].event,b=quantized.music.events[i].event;
+      close(b.start,a.start-delta,1e-10);assert.equal(b.duration,a.duration);assert.deepEqual(b.pitchCurve,a.pitchCurve);
+    }
+    log(11,'native group quantization preserves spacing and curves');
+    await q('rhythm-new-anchor').selectOption('beats');await p.locator('[data-tool=curve]').click();pos=await xy();
+    await p.mouse.move(pos.x(2.08),pos.y(.7));await p.mouse.down();
+    await p.mouse.move(pos.x(2.13),pos.y(.62));await p.mouse.move(pos.x(2.62),pos.y(.3),{steps:8});await frame();
+    const preview=await p.locator('#events .draft').getAttribute('d');
+    await p.mouse.up();
+    const drawn=await save(),curve=drawn.music.events.at(-1);
+    assert.equal(curve.anchor,'beats');assert.equal(curve.startBeat,'4/1');assert.equal(curve.durationBeats,'4/3');
+    assert.equal(curve.pitchCurve[0].offsetBeats,'0/1');assert.equal(curve.pitchCurve.at(-1).offsetBeats,'4/3');
+    assert.ok(curve.pitchCurve[1].pitch>curve.pitchCurve[0].pitch+100);
+    assert.equal(await p.locator('[data-event-id="'+curve.id+'"]').getAttribute('d'),preview);
+    assert.equal(await p.locator('.rhythm-guide[data-grid-ids~="triples"]').count(),0);
+    log(4,'snap to hidden qualified pulse only');log(8,'beat-anchored curve and exact preview');
+    await p.locator('[data-tool=select]').click();pos=await xy();
+    const grip=await p.locator('[data-left-resize-id="'+curve.id+'"]').boundingBox();
+    assert.ok(grip,'left handle for new curve');
+    await p.mouse.move(grip.x+grip.width/2,grip.y+grip.height/2);await p.mouse.down();
+    await p.mouse.move(grip.x+grip.width/2+pos.dx(1.35-2),grip.y+grip.height/2,{steps:8});await frame();
+    const leftPreview=await p.locator('[data-event-id="'+curve.id+'"]').getAttribute('d');await p.mouse.up();
+    const resized=await save(),left=resized.music.events.at(-1);
+    assert.equal(left.startBeat,'8/3');assert.equal(left.durationBeats,'8/3');assert.equal(left.pitchCurve.at(-1).offsetBeats,'8/3');
+    assert.deepEqual(left.pitchCurve.map(k=>k.pitch),curve.pitchCurve.map(k=>k.pitch));
+    assert.equal(await p.locator('[data-event-id="'+curve.id+'"]').getAttribute('d'),leftPreview);log(10,'exact left resize; right resize covered by preceding case');
+    // Structural replacement and removal must never alter musical data.
+    await grid('additive','7/2','1/7','1,1,1,1,1,1,1','2,2,3','2,1');
+    const replaced=await save();assert.equal(replaced.rhythm.grids[2].grid.origin,'1/7');assert.deepEqual(replaced.music,resized.music);
+    await q('undo').click();assert.deepEqual(await save(),resized);
+    await q('redo').click();assert.deepEqual(await save(),replaced);
+    await q('rhythm-grid-remove').click();const removed=await save();assert.equal(removed.rhythm.grids.length,2);assert.deepEqual(removed.music,resized.music);
+    await q('undo').click();assert.deepEqual(await save(),replaced);
+    await q('redo').click();assert.deepEqual(await save(),removed);
+    log(16,'replace/remove/undo/redo are atomic and preserve music');
+    await load(removed);assert.deepEqual(await save(),removed);log(17,'v4 load and re-export');
+    // Observe real oscillator starts made by the normal workstation transport.
+    // The existing offline PCM fixture separately verifies their actual waveforms.
+    const audioFixture={...removed,music:{...removed.music,events:[{anchor:'seconds',event:{id:'held',start:0,duration:4,amplitude:.14,pitchCurve:[{offsetSeconds:0,pitch:9000}]}}]}};
+    await load(audioFixture);await only('click',[['duples','pulse'],['triples','pulse']]);await q('rhythm-click').check();
+    async function begin(policy){
+      await q('stop').click();await q('rhythm-coincidence').selectOption(policy);
+      await p.evaluate(()=>{window.__rhythmStarts.length=0;});
+      await q('play').click();await q('playback-status').filter({hasText:'Playing.'}).waitFor();
+      await p.waitForFunction(()=>window.__rhythmStarts.some(v=>v.hz===660));
+      return p.evaluate(()=>window.__rhythmStarts.filter(v=>[660,770].includes(v.hz)));
+    }
+    let trace=await begin('separate');
+    assert.ok(trace.some(v=>v.hz===770),'second independent voice scheduled');
+    const aa=trace.find(v=>v.hz===660),bb=trace.find(v=>v.hz===770);close(aa.at,bb.at,1e-9);
+    await q('pause').click();await q('playback-status').filter({hasText:'Paused.'}).waitFor();
+    await q('seek').fill('0.5');await q('seek').press('Enter');await q('playback-status').filter({hasText:'Position set.'}).waitFor();
+    close(Number.parseFloat(await q('position').textContent()),.5,.02);
+    await q('play').click();await q('playback-status').filter({hasText:'Playing.'}).waitFor();
+    await p.waitForFunction(()=>Number.parseFloat(document.querySelector('#position').textContent)>.5);
+    await q('stop').click();assert.equal(await q('position').textContent(),'0.00 s');
+    log(15,'concurrent transport play pause seek stop');
+    trace=await begin('merge');assert.ok(trace.some(v=>v.hz===660));assert.ok(!trace.some(v=>v.hz===770),'coincident losing stream not allocated');
+    await q('stop').click();log(13,'separate coincident starts vs merged winner; native PCM gate measures timbres');
+    await target('triples','pulse','click').uncheck();
+    assert.equal(await target('triples','pulse','show').isChecked(),true);
+    trace=await begin('separate');assert.ok(!trace.some(v=>v.hz===770));
+    await q('stop').click();log(12,'click selection independent of visibility; muted stream not allocated');
+    assert.deepEqual(await save(),audioFixture);
+    assert.deepEqual(errors,[]);
+    await p.close();
+    console.log('ACCEPTANCE B02.6e 9,14,18 PASS preceding nonlinear preview and v4 recovery browser assertions');
+  }
   console.log('PASS: browser drawing, polyphony, curve audition, move, resize, delete, pan/zoom, save/load, invalid import, playback, seek, pause/stop, touch drawing/selection and cancellation.');
 }finally{
   if(browser)await browser.close();
