@@ -36,11 +36,14 @@ for(const name of engines){
     const box=await page.locator('#canvas').boundingBox(),plot=await page.locator('#plot-clip rect').evaluate(el=>({left:Number(el.getAttribute('x')),width:Number(el.getAttribute('width'))}));
     const point=(t,p)=>({x:box.x+(plot.left+t*plot.width)*box.width/1000,y:box.y+(28+p*390)*box.height/440});
     const a=point(.1,.5),b=point(.4,.5);
-    await page.mouse.move(a.x,a.y);await page.mouse.down();
+    await page.mouse.move(a.x,a.y);await page.locator('#grid-tooltip').waitFor();
+    assert.match(await page.locator('#tooltip-hz').textContent(),/Hz$/);assert.match(await page.locator('#tooltip-time').textContent(),/s$/);
+    await page.mouse.down();
     await page.mouse.move(b.x,b.y,{steps:10});await page.mouse.up();
     assert.equal(await page.locator('#events .event:not(.draft)').count(),1);
     for(const [id,value] of [['view-start',0],['view-end',8],['view-low',110],['view-high',880]])await page.locator('#'+id).fill(String(value));
     await page.locator('#apply-view').click();assert.match(await page.locator('#view').textContent(),/0–8 s/);
+    await page.locator('#play').hover();await page.locator('#control-tooltip').filter({hasText:'Space'}).waitFor();
     await page.locator('#play').click();
     const sample=()=>page.evaluate(()=>window.__xenAudioContexts.map(ctx=>{
       let timestamp;try{timestamp=ctx.getOutputTimestamp?.()}catch(e){timestamp={error:String(e)}}

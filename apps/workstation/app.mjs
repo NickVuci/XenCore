@@ -13,6 +13,7 @@ import {resizeFromLeft,numericalEdit,anchoredView,segmentDistance} from './preci
 import {selectionRect,marqueeIds,groupBounds,groupShift,previewGroup} from './selection.mjs';
 import {viewportFromRanges,viewportRanges,fitEvents} from './viewport.mjs';
 import {navigatorDomain,navigatorInterval,dragInterval,intervalView,intervalFractions} from './navigator.mjs';
+import {tooltipPosition,installControlHelp} from './tooltips.mjs';
 
 const $=id=>document.getElementById(id);
 const svg=$('canvas'),grid=$('grid'),events=$('events'),cursor=$('cursor');
@@ -43,7 +44,7 @@ function updateDocumentUI(){
   for(const [id,label] of [['undo',h.undoLabel],['redo',h.redoLabel]]){
     const verb=id==='undo'?'Undo':'Redo';
     const name=label?verb+': '+label:verb;
-    $(id).title=name;$(id).setAttribute('aria-label',name);
+    $(id).dataset.help=name+' · '+(id==='undo'?'Ctrl/Cmd+Z':'Ctrl/Cmd+Shift+Z or Ctrl/Cmd+Y');$(id).setAttribute('aria-label',name);
   }
   $('edit-action').textContent=h.lastAction??'No editing actions';$('action-status').textContent=$('edit-action').textContent;
   $('document-state').textContent=h.dirty?'Unsaved changes':'No changes since export/load';
@@ -124,7 +125,7 @@ function changeReference(next,includeDraft=true){
   const validated=validateReference(next);
   abortGesture();
   if(history.commit(doc=>({...doc,reference:validated}),'Pitch reference'))applyHistory({sync:false});
-  syncReference(includeDraft);drawGrid();drawEvents();
+  syncReference(includeDraft);drawGrid();drawEvents();refreshGridTooltip();
   editNotice('Reference updated; existing pitches unchanged.');
 }
 function updatePlot(){
@@ -284,13 +285,32 @@ function hitCandidates(p){
   candidates.sort((a,b)=>a.dist-b.dist||(Number(selectedIds.has(b.id))-Number(selectedIds.has(a.id))));
   return candidates.map(c=>c.id);
 }
+function insidePlot(p){return p.x>=plot.left&&p.x<=plot.right&&p.y>=plot.top&&p.y<=plot.bottom;}
+function effectivePitch(raw){const g=gesture;return g?.tool==='note'?g.startPitch:(g?.previewEvents?.get(g.id)?.pitchCurve[0].pitch??g?.previewEvent?.pitchCurve[0].pitch??(reference.snapEnabled&&['note','curve'].includes(tool)?snapPitch(raw,reference):raw)??raw);}
 function readout(p){
-  if(p.x<plot.left||p.x>plot.right||p.y<plot.top||p.y>plot.bottom)return;
-  const raw=pitchAtY(p.y),t=timeAt(p.x),g=gesture;
-  const pitch=g?.tool==='note'?g.startPitch:(g?.previewEvents?.get(g.id)?.pitchCurve[0].pitch??g?.previewEvent?.pitchCurve[0].pitch??(reference.snapEnabled&&['note','curve'].includes(tool)?snapPitch(raw,reference):raw)??raw);
+  if(!insidePlot(p))return;
+  const raw=pitchAtY(p.y),t=timeAt(p.x),g=gesture,pitch=effectivePitch(raw);
   const event=g?.draft??g?.previewEvents?.get(g.id)??g?.previewEvent;
   $('pointer-readout').textContent=t.toFixed(4)+' s · '+hz(pitch).toFixed(4)+' Hz · '+(pitch-hzToPitch(reference.rootHz)).toFixed(3)+' cents from root'+(event?' · Duration '+event.duration.toFixed(4)+' s':'');
 }
+// The floating tooltip uses literal pointer coordinates; if the active tool
+// draws or moves at a different pitch, show that effective pitch separately.
+let gridPointer=null;
+function hideGridTooltip(){gridPointer=null;$('grid-tooltip').hidden=true;}
+function refreshGridTooltip(){
+ if(!gridPointer)return;
+ const p=point(gridPointer),overlay=$('grid-tooltip');
+ if(!insidePlot(p)||!svg.contains(document.elementFromPoint(gridPointer.clientX,gridPointer.clientY))){hideGridTooltip();return;}
+ const raw=pitchAtY(p.y),effective=effectivePitch(raw);
+ $('tooltip-time').textContent=timeAt(p.x).toFixed(4)+' s';
+ $('tooltip-hz').textContent=hz(raw).toFixed(4)+' Hz';
+ const extra=$('tooltip-effective');extra.hidden=Math.abs(raw-effective)<1e-7;
+ if(!extra.hidden)extra.textContent=(gesture?.tool==='move'||gesture?.tool==='resize'?'Event: ':'Draw: ')+hz(effective).toFixed(4)+' Hz';
+ overlay.hidden=false;
+ const where=tooltipPosition({x:gridPointer.clientX,y:gridPointer.clientY},{width:overlay.offsetWidth,height:overlay.offsetHeight},{width:innerWidth,height:innerHeight},{gap:gridPointer.pointerType==='touch'?24:14});
+ overlay.style.left=where.x+'px';overlay.style.top=where.y+'px';
+}
+function trackGridPointer(e){gridPointer={clientX:e.clientX,clientY:e.clientY,pointerType:e.pointerType};refreshGridTooltip();}
 function queueEvents(){if(!pendingPaint)pendingPaint=requestAnimationFrame(()=>{pendingPaint=0;drawEvents();});}
 function drawCursor(){
   cursor.replaceChildren();
@@ -303,7 +323,7 @@ function drawCursor(){
   if(!seekDraft)$('seek').value=String(Number(position.toFixed(4)));
   updateNavigatorMarker();
 }
-function render(){drawGrid();drawEvents();drawCursor();}
+function render(){drawGrid();drawEvents();drawCursor();refreshGridTooltip();}
 function transportActive(){return ['playing','starting'].includes(transport.snapshot().state);}
 function syncTransportControls(active=transportActive()){
   $('play').disabled=active;$('pause').disabled=!active;
@@ -466,7 +486,14 @@ svg.addEventListener('pointerdown',e=>{
   }
   svg.setPointerCapture(e.pointerId);drawEvents();
 });
-svg.addEventListener('pointermove',e=>{if(panPointers.has(e.pointerId))movePan(e);else if(gesture)updateGesture(e);else readout(point(e));});
+svg.addEventListener('pointermove',e=>{if(panPointers.has(e.pointerId))movePan(e);else if(gesture)updateGesture(e);else readout(point(e));trackGridPointer(e);});
+svg.addEventListener('pointerdown',trackGridPointer);
+svg.addEventListener('pointerup',e=>{if(e.pointerType==='touch')hideGridTooltip();else trackGridPointer(e);});
+for(const type of ['pointerleave','pointercancel','lostpointercapture'])svg.addEventListener(type,hideGridTooltip);
+window.addEventListener('scroll',hideGridTooltip,true);
+window.addEventListener('blur',hideGridTooltip);
+document.addEventListener('visibilitychange',hideGridTooltip);
+document.addEventListener('pointerdown',e=>{if(!svg.contains(e.target))hideGridTooltip();},true);
 svg.addEventListener('pointerup',e=>{
   if(panPointers.has(e.pointerId)){endPan(e);return;}
   if(!gesture||gesture.pointer!==e.pointerId)return;
@@ -508,7 +535,7 @@ function setTool(next){
   endNavigator(false);abortGesture();clearPan();tool=next;overlapIds=[];svg.classList.toggle('select',tool==='select');svg.classList.toggle('pan',tool==='pan');
   for(const button of document.querySelectorAll('[data-tool]'))button.setAttribute('aria-pressed',String(button.dataset.tool===tool));
   updateToolHint();
-  drawEvents();
+  drawEvents();refreshGridTooltip();
 }
 function deleteSelected(){
   abortGesture();if(!selectedIds.size)return;
@@ -799,6 +826,7 @@ document.addEventListener('visibilitychange',()=>{
 });
 new ResizeObserver(()=>{render();}).observe(svg);
 syncReference();render();updateDocumentUI();syncTransportControls();updateToolHint();
+installControlHelp($('control-tooltip'));
 let storage;
 try{storage=window.localStorage;}catch{}
 recovery=createRecovery({storage,encode:doc=>serializeWorkstation(doc.music,doc.reference),
@@ -806,7 +834,7 @@ recovery=createRecovery({storage,encode:doc=>serializeWorkstation(doc.music,doc.
     $('recovery-status').textContent=info.message;$('recovery-status').dataset.state=info.state;
     $('recovery-message').textContent=info.message;
     $('recovery-indicator').textContent=info.state==='pending'?'•':(['error','conflict','unavailable'].includes(info.state)?'!':'');
-    $('recovery-menu').title=info.message;
+    $('recovery-menu').querySelector('summary').dataset.help='Local recovery: '+info.message+' Open for recovery options.';
   }});
 function recoveryControls(){
   const pending=recovery.hasPending();$('restore-recovery').hidden=$('discard-recovery').hidden=!pending;

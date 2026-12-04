@@ -683,6 +683,47 @@ try{
     assert.equal(await page.locator('#undo').isDisabled(),true);
     console.log('PASS focus canvas, shortcut reference, input cancel, preserved selection and non-disruptive selection during playback.');
   }
+  // B.01.9e live grid coordinates and non-intercepting contextual help.
+  {
+    await load(distant);await page.locator('#stop').click();
+    await page.locator('[data-tool=note]').click();
+    await page.locator('#canvas').scrollIntoViewIfNeeded();
+    const before=await saveDocument();
+    const read=async id=>Number(await page.locator('#'+id).inputValue());
+    const s=await read('view-start'),end=await read('view-end'),lo=await read('view-low'),hi=await read('view-high');
+    await page.locator('#canvas').scrollIntoViewIfNeeded();
+    const p=await pt(.35,.5);await page.mouse.move(p.x,p.y);
+    await page.locator('#grid-tooltip').waitFor();
+    close(Number.parseFloat(await page.locator('#tooltip-time').textContent()),s+(end-s)*.35,.04);
+    close(Number.parseFloat(await page.locator('#tooltip-hz').textContent()),Math.sqrt(lo*hi),3);
+    const geometry=await page.locator('#grid-tooltip').evaluate(el=>{
+      const r=el.getBoundingClientRect();return {left:r.left,top:r.top,right:r.right,bottom:r.bottom,width:innerWidth,height:innerHeight,pointerEvents:getComputedStyle(el).pointerEvents};
+    });
+    assert.ok(geometry.left>=0&&geometry.top>=0&&geometry.right<=geometry.width+.5&&geometry.bottom<=geometry.height+.5);
+    assert.equal(geometry.pointerEvents,'none');
+    const second=await pt(.7,.25);await page.mouse.move(second.x,second.y);
+    assert.ok(Number.parseFloat(await page.locator('#tooltip-time').textContent())>s+(end-s)*.6);
+    await page.locator('#play').hover();await page.locator('#grid-tooltip').waitFor({state:'hidden'});
+    await page.locator('#control-tooltip').waitFor();
+    assert.match(await page.locator('#control-tooltip').textContent(),/Play or resume.*Space/);
+    await page.locator('#stop').hover();
+    await page.locator('#control-tooltip').filter({hasText:'Home'}).waitFor();
+    await page.locator('[data-tool=select]').hover();
+    await page.locator('#control-tooltip').filter({hasText:'Shift'}).waitFor();
+    await page.keyboard.press('Escape');await page.locator('#control-tooltip').waitFor({state:'hidden'});
+    // Keyboard-accessible descriptions, without changing the control's name.
+    await page.locator('#play').focus();await page.keyboard.press('Tab');
+    await page.locator('#control-tooltip').filter({hasText:'Home'}).waitFor();
+    assert.equal(await page.locator('#stop').getAttribute('aria-describedby'),'control-tooltip');
+    await page.locator('#canvas').scrollIntoViewIfNeeded();
+    const nearEdge=await pt(.99,.98);await page.mouse.move(nearEdge.x,nearEdge.y);
+    await page.locator('#grid-tooltip').waitFor();
+    const hit=await page.evaluate(({x,y})=>document.querySelector('#canvas').contains(document.elementFromPoint(x,y)),nearEdge);
+    assert.equal(hit,true);
+    await page.locator('#stop').click();
+    assert.deepEqual(await saveDocument(),before);assert.deepEqual(errors,[]);
+    console.log('PASS live frequency/time pointer tooltip, viewport bounds, control hover help, shortcut descriptions and keyboard focus.');
+  }
   // Touch-only browser: actual touch events, no mouse emulation.
   const touch=await browser.newPage({viewport:{width:390,height:844},isMobile:true,hasTouch:true,deviceScaleFactor:2,acceptDownloads:true});
   const touchErrors=[];touch.on('pageerror',e=>touchErrors.push(e.message));
