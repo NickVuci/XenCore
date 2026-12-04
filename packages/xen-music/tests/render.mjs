@@ -4,7 +4,7 @@ const playwright=process.env.PLAYWRIGHT_MODULE?await import(pathToFileURL(proces
 const bundled=await build({stdin:{contents:`
 export * from './index.mjs';
 export {hzToPitch} from '../../public/xen-tune-core.browser.js';
-export {createTempoMap,createReferenceGrid} from '../xen-rhythm/index.mjs';
+export {createTempoMap,createReferenceGrid,projectBeat} from '../xen-rhythm/index.mjs';
 export {metronomeAudioEvents} from '../xen-transport/index.mjs';
 export {createXenAudioEngine} from '../xen-audio/index.mjs';
 `,resolveDir:process.cwd(),sourcefile:'integration-entry.js'},bundle:true,format:'esm',platform:'browser',write:false});
@@ -15,7 +15,7 @@ try {
   const metrics=await page.evaluate(async url=>{
     const {createNote,createEvent,createProject,serializeProject,deserializeProject,toAudioEvents,
       hzToPitch,createXenAudioEngine,createTempoMap,createBeatEvent,createAnchoredProject,
-      serializeAnchoredProject,deserializeAnchoredProject,toAnchoredAudioEvents,createReferenceGrid,metronomeAudioEvents}=await import(url);
+      serializeAnchoredProject,deserializeAnchoredProject,toAnchoredAudioEvents,createReferenceGrid,projectBeat,metronomeAudioEvents}=await import(url);
     const sr=48000;
     const check=(ok,msg)=>{if(!ok)throw Error(msg);};
     async function render(project,fromSeconds){
@@ -77,7 +77,7 @@ try {
     // onset against an independent analytic integral, and the same beat's
     // musical adapter onset. No click before the seek or at project end.
     const clickGrid=createReferenceGrid({period:2,levels:[{id:'custom-pulse',role:'pulse',steps:[1,1]}]});
-    const clickFrom=.2,clickEnd=2*Math.log(2),clickAnchor=.1;
+    const clickFrom=.2,clickEnd=projectBeat(map,2).seconds,clickAnchor=.1;
     const clicks=metronomeAudioEvents(clickGrid,map,clickFrom,clickEnd);
     check(clicks.length===1,'metronome seek/end boundary');
     const expectedClick=clickAnchor+2*Math.log(1.5)-clickFrom;

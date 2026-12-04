@@ -1,5 +1,5 @@
 // The canvas is a seconds projection, not the canonical storage of beat events.
-import {createAnchoredProject,validateAnchoredProject,upgradeLegacyProject,realizeAnchoredProject,createBeatEvent,createSecondsEvent,anchoredEventId,toAudioEvents} from '../../packages/xen-music/index.mjs';
+import {createAnchoredProject,validateAnchoredProject,upgradeLegacyProject,realizeAnchoredProject,createBeatEvent,createSecondsEvent,anchorEventToBeats,anchoredEventId,toAudioEvents} from '../../packages/xen-music/index.mjs';
 import {validateReferenceGrid,inverseProjectedBeat,snapRhythmicTime,subtractBeats,addBeats,scaleBeats} from '../../packages/xen-rhythm/index.mjs';
 import {deserializeWorkstation,serializeWorkstation} from './project-file.mjs';
 import {deserializeAnchoredWorkstation,serializeAnchoredWorkstation} from './anchored-file.mjs';
@@ -42,8 +42,9 @@ function coordinate(doc,seconds,snap){
 }
 // Preserve untouched events by identity; beat events retain exact offsets and
 // durations on a move, and resize by a rational scale of every canonical knot.
-export function reconcileCanvasEdit(doc,next,{snap=false,groupMove=false}={}){
- if(!doc.anchored)return {...doc,music:next};
+export function reconcileCanvasEdit(doc,next,{snap=false,groupMove=false,newAnchor='seconds'}={}){
+ if(!['seconds','beats'].includes(newAnchor))throw new RangeError('Unknown new event anchor.');
+ if(!doc.anchored){if(newAnchor==='beats')throw new RangeError('A tempo map is required.');return {...doc,music:next};}
  if(next===doc.music)return doc;
  const originals=new Map(doc.music.events.map(e=>[e.id,e]));
  const source=new Map(doc.anchored.events.map(e=>[anchoredEventId(e),e]));
@@ -55,7 +56,16 @@ export function reconcileCanvasEdit(doc,next,{snap=false,groupMove=false}={}){
  }
  const events=next.events.map(e=>{
   const old=originals.get(e.id),canonical=source.get(e.id);
-  if(!canonical||canonical.anchor==='seconds')return old===e&&canonical?canonical:createSecondsEvent(e);
+  if(!canonical){
+   const wrapped=createSecondsEvent(e);
+   if(newAnchor==='seconds')return wrapped;
+   const converted=anchorEventToBeats(wrapped,doc.anchored.tempoMap,{mode:'numerical'});
+   if(!snap)return converted;
+   const startBeat=coordinate(doc,e.start,true),endBeat=coordinate(doc,e.start+e.duration,true);
+   const durationBeats=subtractBeats(endBeat,startBeat),factor=ratio(durationBeats,converted.durationBeats);
+   return createBeatEvent({...converted,startBeat,durationBeats,pitchCurve:converted.pitchCurve.map(p=>({...p,offsetBeats:scaleBeats(p.offsetBeats,factor)}))});
+  }
+  if(canonical.anchor==='seconds')return old===e?canonical:createSecondsEvent(e);
   if(old===e)return canonical;
   const delta=e.pitchCurve[0].pitch-old.pitchCurve[0].pitch;
   if(e.pitchCurve.length!==old.pitchCurve.length||e.pitchCurve.some((p,i)=>Math.abs(p.pitch-old.pitchCurve[i].pitch-delta)>1e-8))

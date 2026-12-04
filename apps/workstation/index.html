@@ -122,12 +122,13 @@
               <label><input id="rhythm-snap" type="checkbox"> Snap time</label>
               <label><input id="rhythm-click" type="checkbox"> Metronome</label>
               <p id="rhythm-density" class="subtle"></p>
+              <label>New events <select id="rhythm-new-anchor"><option value="seconds">Seconds</option><option value="beats">Beats</option></select></label>
               <p id="rhythm-anchor-state" class="subtle"></p>
               <button id="rhythm-beats" type="button">Anchor to beats</button>
               <button id="rhythm-seconds" type="button">Anchor to seconds</button>
               <button id="rhythm-quantize" type="button">Quantize group onset</button>
             </div>
-            <p class="subtle">New events use seconds. Anchor selection explicitly; quantization shifts the group without rounding its individual notes or curve knots. Set tempo replaces the map with a constant tempo.</p>
+            <p class="subtle">New events use seconds unless Beats is selected. Anchor selection explicitly; quantization shifts the group without rounding its individual notes or curve knots. Set tempo replaces the map with a constant tempo.</p>
           </details>
           <section class="property-section" aria-label="Selection properties"><h2 id="properties-heading">Selection</h2>
             <p id="selection-summary" class="subtle">No events selected.</p>

@@ -64,7 +64,7 @@ function applyHistory({sync=true}={}){
   recovery?.queue(h.value,h.dirty);
 }
 function assignProject(next,label='Edit'){
-  if(!history.commit(doc=>reconcileCanvasEdit(doc,next,{snap:timeSnapEnabled(),groupMove:label.startsWith('Move ')}),label))return false;
+  if(!history.commit(doc=>reconcileCanvasEdit(doc,next,{snap:timeSnapEnabled(),groupMove:label.startsWith('Move '),newAnchor:label==='Draw event'?$('rhythm-new-anchor').value:'seconds'}),label))return false;
   applyHistory({sync:false});return true;
 }
 function changeHistory(direction){
@@ -151,6 +151,7 @@ function syncRhythm(){
  $('rhythm-state').textContent=m?(m.points.length===1?'Tempo: '+m.points[0].bpm+' BPM':'Variable tempo map · '+m.points.length+' points')+(d.rhythm?' · cycle '+d.rhythm.period+' beats':' · no guide grid'):'Free time · no tempo map';
  for(const id of ['rhythm-show','rhythm-snap','rhythm-click']){const el=$(id);el.disabled=!d.rhythm;if(!d.rhythm)el.checked=false;}
  $('rhythm-grid-apply').disabled=!m;
+ $('rhythm-new-anchor').disabled=!m;if(!m)$('rhythm-new-anchor').value='seconds';
 }
 function syncRhythmSelection(){
  const d=history.snapshot().value,chosen=d.anchored?.events.filter(e=>selectedIds.has(anchoredEventId(e)))??[];
@@ -174,6 +175,7 @@ $('rhythm-grid-apply').addEventListener('click',()=>rhythmicEdit('Set reference 
 }));
 $('rhythm-show').addEventListener('change',drawGrid);
 $('rhythm-snap').addEventListener('change',()=>{abortGesture();drawEvents();});
+$('rhythm-new-anchor').addEventListener('change',()=>{abortGesture();drawEvents();});
 $('rhythm-click').addEventListener('change',()=>{stopPlayback();playbackStatus('Metronome setting applied to next playback.');});
 for(const [id,anchor] of [['rhythm-beats','beats'],['rhythm-seconds','seconds']])$(id).addEventListener('click',()=>rhythmicEdit('Anchor to '+anchor,d=>withCanonicalMusic(d,changeTemporalAnchor(canonicalMusic(d),[...selectedIds],anchor,{mode:'numerical'}))));
 $('rhythm-quantize').addEventListener('click',()=>rhythmicEdit('Quantize group onset',d=>withCanonicalMusic(d,quantizeAnchoredOnsets(canonicalMusic(d),[...selectedIds],d.rhythm))));
