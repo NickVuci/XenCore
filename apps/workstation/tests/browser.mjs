@@ -307,13 +307,34 @@ try{
   await page.locator('#pitch-lock').check();
   // Locked horizontal move/selection must not retune a pre-existing off-grid note.
   await page.locator('[data-tool=select]').click();
-  const b2=await box(),unlockedPoint=await guidePoint(0,.75,11);
+  const unlockedId=unrestricted.events.at(-1).id;
+  // Saving and inspector visibility can change layout. Resolve the actual
+  // rendered note center immediately before each gesture instead of reusing
+  // a guide-derived coordinate across toolbar changes.
+  async function unlockedCenter(){
+    await page.locator('#canvas').scrollIntoViewIfNeeded();
+    return page.locator('[data-event-id]').evaluateAll((paths,id)=>{
+      const p=paths.find(el=>el.dataset.eventId===id);
+      const q=p.getPointAtLength(p.getTotalLength()/2);
+      const xy=new DOMPoint(q.x,q.y).matrixTransform(p.getScreenCTM());
+      const hit=document.elementFromPoint(xy.x,xy.y);
+      return {x:xy.x,y:xy.y,hit:hit?.dataset.hitId??hit?.dataset.eventId??null};
+    },unlockedId);
+  }
+  let unlockedPoint=await unlockedCenter();
+  console.log('Locked movement target diagnostic: '+JSON.stringify(unlockedPoint));
+  assert.equal(unlockedPoint.hit,unlockedId,'expected rendered note hit');
   await page.mouse.click(unlockedPoint.x,unlockedPoint.y);
+  assert.equal(await page.locator('.event.selected').getAttribute('data-event-id'),unlockedId);
   assert.deepEqual(await save(),unrestricted);
-  await drag(unlockedPoint,{x:unlockedPoint.x+b2.width*b2.plotWidth/1000*.025,y:unlockedPoint.y});
+  unlockedPoint=await unlockedCenter();
+  const b2=await box(),dx=b2.width*b2.plotWidth/1000*.025;
+  await drag(unlockedPoint,{x:unlockedPoint.x+dx,y:unlockedPoint.y});
   const horizontal=await save();
+  assert.ok(horizontal.events.at(-1).start>unrestricted.events.at(-1).start,'horizontal move must actually move the note');
   assert.equal(horizontal.events.at(-1).pitchCurve[0].pitch,unrestricted.events.at(-1).pitchCurve[0].pitch);
-  const m2={x:unlockedPoint.x+b2.width*b2.plotWidth/1000*.025,y:unlockedPoint.y};
+  const m2=await unlockedCenter();
+  assert.equal(m2.hit,unlockedId);
   await drag(m2,{x:m2.x,y:m2.y-20});
   const movedLocked=await save();
   const movedK=(movedLocked.events.at(-1).pitchCurve[0].pitch-1200*Math.log2(432))/1200;
