@@ -28,3 +28,5 @@ Dependency: Xen Rhythm -> Xen Math (arithmetic only). Xen Music and integration 
 
 - B.02.4: automated acceptance complete at 4ea3004; native tempo-warped PCM gate passed (0.01584 cent maximum).
 - B.02.5: [rhythmic editing and scheduling](B02_5_RHYTHMIC_EDITING.md) implemented on separate branch; CI acceptance pending.
+
+- B.02.5: user manual acceptance 13/13 passed on 2026-12-04; forward-snap initialization defect found by browser CI corrected; automated acceptance pending.

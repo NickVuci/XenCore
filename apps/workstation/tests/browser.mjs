@@ -1017,15 +1017,18 @@ try{
   // onset must survive, and an earlier snapped onset must not prepend a hold.
   await rhythmPage.locator('#rhythm-new-anchor').selectOption('seconds');
   await rhythmPage.locator('[data-tool=curve]').click();
+  let expectedEventCount=3;
   for(const [rawStart,rawEnd,expectedStart] of [[2.08,2.53,2],[2.42,2.95,2.5]]){
     await rhythmPage.locator('#canvas').scrollIntoViewIfNeeded();
     const cb=await rhythmPage.locator('#canvas').boundingBox(),cp=await rhythmPage.locator('#plot-clip rect').evaluate(el=>({left:Number(el.getAttribute('x')),width:Number(el.getAttribute('width'))}));
     const cx=t=>cb.x+(cp.left+(t-vs)/(ve-vs)*cp.width)*cb.width/1000,cy=f=>cb.y+(28+f*390)*cb.height/440;
     await rhythmPage.mouse.move(cx(rawStart),cy(.7));await rhythmPage.mouse.down();
+    assert.equal(await rhythmPage.locator('#events .draft').count(),1,'Snapping forward must not reject the initial gesture');
     await rhythmPage.mouse.move(cx(rawStart+.045),cy(.62));
     await rhythmPage.mouse.move(cx(rawEnd),cy(.3),{steps:8});await rhythmPage.mouse.up();
     const download=rhythmPage.waitForEvent('download');await rhythmPage.locator('#save').click();
     const saved=JSON.parse(await readFile(await (await download).path(),'utf8'));
+    assert.equal(saved.music.events.length,++expectedEventCount,'Each gesture must create a new event');
     const curve=saved.music.events.at(-1).event;
     close(curve.start,expectedStart,1e-8);close(curve.duration,.5,1e-8);
     assert.equal(curve.pitchCurve[0].offsetSeconds,0);
@@ -1033,6 +1036,15 @@ try{
     assert.ok(curve.pitchCurve[1].pitch>curve.pitchCurve[0].pitch+100,'First segment must change pitch immediately');
     close(curve.pitchCurve.at(-1).offsetSeconds,curve.duration,1e-10);
   }
+  // A tap just before a guide must produce the minimum snapped span, not fail.
+  await rhythmPage.locator('#canvas').scrollIntoViewIfNeeded();
+  const tapBox=await rhythmPage.locator('#canvas').boundingBox(),tapPlot=await rhythmPage.locator('#plot-clip rect').evaluate(el=>({left:Number(el.getAttribute('x')),width:Number(el.getAttribute('width'))}));
+  await rhythmPage.mouse.click(tapBox.x+(tapPlot.left+(3.42-vs)/(ve-vs)*tapPlot.width)*tapBox.width/1000,tapBox.y+(28+.5*390)*tapBox.height/440);
+  const tapDownload=rhythmPage.waitForEvent('download');await rhythmPage.locator('#save').click();
+  const tapSaved=JSON.parse(await readFile(await (await tapDownload).path(),'utf8'));
+  assert.equal(tapSaved.music.events.length,++expectedEventCount);
+  const tapEvent=tapSaved.music.events.at(-1).event;
+  close(tapEvent.start,3.5,1e-8);close(tapEvent.duration,.25,1e-8);assert.equal(tapEvent.pitchCurve.length,1);
   await rhythmPage.locator('#rhythm-click').check();await rhythmPage.locator('#play').click();
   await rhythmPage.locator('#stop').click();await rhythmPage.close();
   console.log('PASS rhythm controls, exact quantization, undo, v3 export/reload and metronome transport.');

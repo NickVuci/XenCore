@@ -473,7 +473,10 @@ function createDraft(g){
   // Sample the actual gesture, then map its entire trajectory onto the snapped
   // interval. Moving the onset earlier/later must not insert a held pitch or
   // discard the part drawn before the snapped onset.
-  const min=g.startTime+MIN_DURATION,end=snapTime(g.rawStartTime+last.offsetSeconds,{minSeconds:min});
+  const min=g.startTime+MIN_DURATION;
+  // When onset snaps forward, the raw pointer may still precede it. Query
+  // at least the minimum release time so the next eligible guide exists.
+  const end=snapTime(Math.max(min,g.rawStartTime+last.offsetSeconds),{minSeconds:min});
   const duration=end-g.startTime;
   const pitchCurve=last.offsetSeconds===0?g.points:g.points.map((p,i)=>({
     offsetSeconds:i===g.points.length-1?duration:(p.offsetSeconds/last.offsetSeconds)*duration,pitch:p.pitch
