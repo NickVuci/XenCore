@@ -41,3 +41,6 @@ Direct independent ED/tritave brute-force oracle before commit: 400 ranges, 1200
 
 ### B.03.4b precision audit
 Direct boundary search found a reproducible distinct successor collapsed at the inclusive upper boundary: root 1 Hz, origin 2/1, period 2^(1/5000000000000000), indices -8 and -7 both evaluate to 1199.9999999999982 cents, while -9 evaluates lower. Original bracket inspected preceding but not succeeding neighbor in one return branch, and returned only -8. Require strict ordering on both sides of the first >= target candidate (where supported). New source/browser regression tests require explicit precision failure for projection and snapping. No epsilon-based merging or tolerance changes. Corrected executable CI required.
+
+## B.03.4b final acceptance
+Corrected executable 1be3cc154b8d40fcf3163332bdbe31642bf47949 accepted. Core 47445106464 (343 tests twice), Music 47445106598, Workstation 47445106575 all passed. All rhythm acceptance groups, native PCM and Chromium/Firefox/WebKit portable tests passed. Direct oracle: 400 ED ranges, 1200 snaps, 300 JI ranges, 900 snaps, 55 boundaries, 110 collapsed MOS guide cases. No outstanding mandatory failures.
