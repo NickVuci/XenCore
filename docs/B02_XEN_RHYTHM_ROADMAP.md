@@ -36,3 +36,5 @@ Dependency: Xen Rhythm -> Xen Math (arithmetic only). Xen Music and integration 
 - B.02.6a: [concurrent reference collections](B02_6A_CONCURRENT_REFERENCES.md) implemented as an additive exact beat-domain API; accepted at 78885af. No UI or legacy format changes.
 
 - B.02.6b: [exact phase and alignment mathematics](B02_6B_PHASE_ALIGNMENT.md) implemented; CI acceptance pending. No UI or legacy format changes.
+
+- B.02.6c: [generalized rhythmic pattern construction](B02_6C_PATTERN_CONSTRUCTION.md) implemented with additive reusable constructors and transformations; CI acceptance pending. No UI or legacy format changes.
