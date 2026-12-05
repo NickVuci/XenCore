@@ -39,7 +39,7 @@ Criteria from [XENSOUND_PLAN.md](XENSOUND_PLAN.md#b052--fundamental-synthesis-an
 | 5 | Cost per preset in OVE; atomic budget preflight | See §4. Preflight rejects the whole batch; tested | Met |
 | 6 | Ten presets plus the neutral reference, each with a recorded normalisation factor and measured RMS | See §3. The reference sine is one of the ten (the legacy voice), so there are ten presets in total, not eleven | Met, with that reading |
 | 7 | Lab works served over http and as the portable single file in CI Chromium, Firefox and WebKit | 16/16 checks, served and portable, in all three engines (CI). Real-time checks use a virtual PulseAudio sink, as the workstation suite does | Met |
-| 8 | CI green; acceptance record written | XenSound, Core, Xen Audio, Xen Music green on 092a050; Xen Workstation green on 30fcb9e (later commits changed only XenSound tests and CI); this record | Met |
+| 8 | CI green; acceptance record written | All workflows green on 092a050 on both branches, Xen Workstation included (47477602801, 47477600279); this record | Met |
 
 ### 2.1 Other engines (CI)
 
