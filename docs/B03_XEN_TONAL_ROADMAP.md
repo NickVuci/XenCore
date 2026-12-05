@@ -54,4 +54,6 @@ Source inspection and direct browser-bundle diagnostics completed. Exact executa
 - B.03.4c accepted at 9260021 (all three CI gates); B.03.4d session adapter implemented, CI pending. B.03.5 pitch identity and persistence decision next.
 
 - B.03.5 final integrated acceptance recorded at a3cd4a7 (executable aa8b9de): Core 47455208805, Music 47455208798, Workstation 47455208762 passed, actual capacity, native PCM and three-engine recovery/release logs reviewed. See [integrated audit](B03_5E_INTEGRATED_AUDIT.md).
-- B.03.6 [detailed workstation architecture and UX proposal](B03_6_WORKSTATION_INTEGRATION_PROPOSAL.md) — awaiting explicit user approval. No runtime/UI changes; staged 6a–6g.
+- B.03.6 [detailed workstation architecture and UX proposal](B03_6_WORKSTATION_INTEGRATION_PROPOSAL.md) — approved A–I on 2026-12-04. Staged 6a–6g.
+
+- B.03.6a finally accepted d1014ce; B.03.6b finally accepted 2922536 (corrected Firefox inspector precision and all three browser engines). B.03.6c [file and recovery integration](B03_6C_FILE_RECOVERY.md) implemented; acceptance subject to final corrected CI.
