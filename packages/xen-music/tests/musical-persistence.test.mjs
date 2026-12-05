@@ -122,3 +122,17 @@ test('representative 10k events / 100k native knots benchmark',t=>{
  assert.equal(d.project.events.length,10000);assert.equal(d.project.events.reduce((n,e)=>n+e.event.pitchCurve.length,0),100000);
  t.diagnostic('PERSISTENCE_BENCHMARK '+JSON.stringify({events:10000,knots:100000,bytes:Buffer.byteLength(text),decodeMs:Math.round(elapsed),heapDeltaMiB:Math.round((after-before)/1048576*10)/10,processMaxRSSKiB:process.resourceUsage().maxRSS,node:process.version,platform:process.platform,arch:process.arch}));
 });
+
+test('non-null empty context is not a lossless legacy export',()=>{
+ const c=m.createPitchIdentityContext([],m.createPitchReferenceCollection(),[]);
+ const d=createPitchDocument({project:createPitchContourProject({context:c})});
+ const report=analyzeLegacyExport(d,'xen-workstation-v1');
+ assert.equal(report.pitchContextOmitted,true);assert.equal(report.lossless,false);
+ assert.throws(()=>exportLegacyCopy(d,'xen-workstation-v1'),/flatten:true/);
+ assert.equal(decodePitchDocument(exportLegacyCopy(d,'xen-workstation-v1',{flatten:true}).text).project.context,null);
+});
+test('legacy aggregate native point limit is rejected before reconstruction',()=>{
+ const knots=Array.from({length:15626},(_,i)=>({offsetSeconds:i,pitch:10000}));
+ const events=Array.from({length:16},(_,i)=>({id:'a'+i,start:0,duration:15626,amplitude:.1,pitchCurve:knots}));
+ assert.throws(()=>decodePitchDocument(JSON.stringify({format:'xen-music-v1',events})),/native point count exceeded/);
+});

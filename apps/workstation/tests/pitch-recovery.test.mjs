@@ -160,3 +160,31 @@ test('recovery acknowledgment clears pre-restore queued state but retains edits 
  const recovered=decodePitchDocument(JSON.parse(store.raw()).current.document);
  assert.equal(recovered.project.events[0].event.pitchCurve[0].pitch,10006);
 });
+
+test('overlapping save completions obey request ordering even at identical revision',()=>{
+ const h=createPitchDocumentSession(doc(0,'xen-workstation-v1'),{initiallyDirty:true});
+ const old=h.beginSave(),newer=h.beginSave({upgrade:true});
+ assert.equal(h.completeSave(old,{success:true}),false);
+ assert.equal(h.snapshot().dirty,true);
+ assert.equal(h.completeSave(newer,{success:true}),true);
+ assert.equal(h.snapshot().saveFormat,'xen-workstation-v5');
+ assert.equal(h.snapshot().dirty,false);
+});
+test('discard retains newer queued edits during transaction',async()=>{
+ const store=storeFixture(),a=await open(store);a.queue(doc(1),true);await a.flush();
+ const b=await open(store),release=store.pause();b.queue(doc(2),true);
+ const discarding=b.discard({confirmed:true});
+ await new Promise(r=>setImmediate(r));b.queue(doc(3),true);release();
+ assert.equal(await discarding,true);assert.equal(await b.flush(),true);
+ assert.equal(decodePitchDocument(JSON.parse(store.raw()).current.document).project.events[0].event.pitchCurve[0].pitch,10003);
+});
+test('save baseline changes during acknowledgment are recovered even without an edit revision',async()=>{
+ const store=storeFixture(),a=await open(store);a.queue(doc(1),true);await a.flush();
+ const b=await open(store),h=createPitchDocumentSession(doc(9)),release=store.pause();
+ const restoring=restorePitchRecovery(h,b,'current');
+ for(let i=0;i<20&&h.snapshot().revision===0;i++)await new Promise(r=>setImmediate(r));
+ assert.equal(h.snapshot().dirty,true);
+ const save=h.beginSave();assert.equal(h.completeSave(save,{success:true}),true);release();
+ assert.equal((await restoring).acknowledged,true);assert.equal(await b.flush(),true);
+ assert.equal(JSON.parse(store.raw()).current.dirty,false);
+});
