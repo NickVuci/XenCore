@@ -1,0 +1,34 @@
+# XenSound (B.05) — generalized musical sound engine
+
+XenSound extends `packages/xen-audio` with a tuning-independent instrument and synthesis framework. This directory holds its development record.
+
+| Document | Purpose |
+|---|---|
+| [XENSOUND_PLAN.md](XENSOUND_PLAN.md) | Stages, B.04 relationship, exit and acceptance criteria |
+| [PROGRESS.md](PROGRESS.md) | Authoritative progress tracker and verification log |
+| [DECISIONS.md](DECISIONS.md) | Decision log (recorded / proposed / accepted) |
+| [B05_1A_AUDIO_AUDIT.md](B05_1A_AUDIO_AUDIT.md) | Existing engine audit and quantitative baseline |
+| [B05_1B_SYNTHESIS_RESEARCH.md](B05_1B_SYNTHESIS_RESEARCH.md) | Synthesis, instrument and tuning–timbre research |
+| [B05_1CDE_ARCHITECTURE_PROPOSAL.md](B05_1CDE_ARCHITECTURE_PROPOSAL.md) | Architecture proposal for approval |
+| [baseline-chromium.json](baseline-chromium.json) | Raw baseline measurements |
+
+Re-run the baseline (needs Playwright with Chromium):
+
+```
+node packages/xen-audio/bench/baseline.mjs --out docs/xensound/baseline-chromium.json
+# or PLAYWRIGHT_MODULE=/path/to/playwright/index.mjs node packages/xen-audio/bench/baseline.mjs
+```
+
+## Branch point
+
+| Item | Value |
+|---|---|
+| Authoritative source branch | `claude/gifted-thompson-kif4ek` |
+| Branch point (its tip on 2026-12-05) | `4fcbdf85…` "B.04.1: run reproducibility, project generation and Chromium evidence gates" |
+| Accepted executable contained | `ff0037eee3df777a91a971b5e6da9694161d6bf5` (B03.6g) — verified ancestor |
+| Acceptance record contained | `60d2591f8931e1f642f6af66a7c631efbad23918` — verified ancestor |
+| Commits after the accepted record | 4 B.04.1 commits; files changed: `.github/workflows/b04-release-evidence.yml`, `apps/workstation/tests/b04-chromium-probe.mjs`, `apps/workstation/tests/generate-mvp-projects.mjs`, `docs/B04_1_RELEASE_CANDIDATE_AUDIT.md`. **No product code changed** |
+| master | `e52a23d`; ancestor of the branch point (unchanged) |
+| XenSound branches | `feature/xen-sound` (requested by the brief) and `claude/friendly-shannon-xni1sc` (session branch), same commits |
+
+The B.04 evidence workflow triggers only on pushes to `claude/gifted-thompson-kif4ek`, so it does not run on XenSound branches.
