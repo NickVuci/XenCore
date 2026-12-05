@@ -149,7 +149,7 @@ test('seconds group translation, exact guide selection and unrelated settings ch
  const free=move.document.project.events[1],fixed=free.event.start+free.event.duration;
  const resized=act(h,{kind:'resize',id:'free',side:'left',edge:2.25}).document.project.events[1];
  assert.equal(resized.event.start+resized.event.duration,fixed);near(resized.event.pitchCurve[1].offsetSeconds,resized.event.duration/2);
- assert.throws(()=>h.prepare({kind:'tempo',tempoMap:{...map,startSeconds:'1/'+'9'.repeat(2000)}}),/rational/);
+ assert.throws(()=>h.prepare({kind:'tempo',tempoMap:{...map,startSeconds:'1/'+'9'.repeat(2000)}}),{code:'INTEGER'});
  assert.throws(()=>h.configure({pitchTargets:undefined}),{code:'TYPE'});
  const p=h.prepare({kind:'move-rhythm',ids:['glide'],targetSeconds:0,snap:false});assert.equal(h.commit(p),false);
  h.configure({pitchTargets:[{referenceId:'ref',memberId:'b'}],snapSource:'tonal'});
@@ -158,4 +158,21 @@ test('seconds group translation, exact guide selection and unrelated settings ch
  assert.equal(h.commit(removal),true);assert.equal(h.snapshot().settings.pitchTargets.length,0);
  assert.equal(h.undo(),true);assert.equal(h.snapshot().settings.pitchTargets.length,0);
  assert.throws(()=>h.prepare({kind:'quantize-pitch',ids:['free'],anchor:{eventId:'free',knotIndex:0}}),/no eligible/);
+});
+
+test('legacy absolute project remains lossless, save upgrade explicit and effect failures separate from commit',()=>{
+ const legacy=decodePitchDocument(JSON.stringify({format:'xen-workstation-v1',music:{format:'xen-music-v1',events:[]},reference:{rootHz:220,periodCents:1200,showGuides:true,snapEnabled:true}}));
+ let effects=0,errors=0;const h=createPitchWorkstationSession(legacy,{onChange:()=>{effects++;throw Error('host effect');},onEffectError:()=>errors++});
+ assert.equal(h.snapshot().settings.snapSource,'legacy');
+ assert.throws(()=>h.prepare({kind:'draw',event:abs('\ud800',0)}),{code:'STRING'});
+ assert.equal(effects,0);
+ act(h,{kind:'draw',event:abs('free',0,cents(222)),snap:true});
+ assert.equal(effects,1);assert.equal(errors,1);near(h.snapshot().value.project.events[0].event.pitchCurve[0].pitch,cents(220));
+ const save=h.beginSave();assert.equal(JSON.parse(save.text).format,'xen-workstation-v1');
+ assert.equal(h.completeSave(save,{success:true}),true);assert.equal(h.snapshot().dirty,false);
+ const ctx=context();const plan=h.prepareReference(ctx);assert.equal(h.commit(plan),true);
+ assert.throws(()=>h.beginSave(),/flatten:true/);
+ const copy=h.exportLegacyCopy('xen-workstation-v1',{flatten:true});assert.equal(copy.report.pitchContextOmitted,true);assert.equal(h.snapshot().dirty,true);
+ const upgrade=h.beginSave({upgrade:true});assert.equal(JSON.parse(upgrade.text).format,'xen-workstation-v5');
+ assert.equal(h.completeSave(upgrade,{success:true}),true);assert.equal(h.snapshot().saveFormat,'xen-workstation-v5');
 });

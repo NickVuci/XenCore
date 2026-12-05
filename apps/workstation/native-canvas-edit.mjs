@@ -2,7 +2,7 @@
 import * as math from '../../packages/xen-math/index.mjs';
 import * as music from '../../packages/xen-music/index.mjs';
 import * as rhythm from '../../packages/xen-rhythm/index.mjs';
-import {rationalString,record,PERSISTENCE_LIMITS} from '../../packages/xen-music/strict-json.mjs';
+import {rationalString,record,string,PERSISTENCE_LIMITS} from '../../packages/xen-music/strict-json.mjs';
 import {createPitchDocument,assertPitchDocument} from './pitch-document.mjs';
 import {asReferenceCollection,validateDocumentRhythm} from './rhythm-document.mjs';
 import {MIN_PITCH,MAX_PITCH,snapPitch,validateReference} from './reference.mjs';
@@ -41,9 +41,14 @@ function replaceNative(e,context,{start,duration,amplitude,curve}={}){
  const spec={...n,[s]:nextStart,[d]:nextDuration,amplitude:nextAmp,pitchCurve:ks};
  return seconds?music.createSecondsEvent(spec):music.createBeatEvent(spec);
 }
+function checkNativeTimes(e){
+ if(e.anchor==='beats'){const n=native(e);beat(n.startBeat);beat(n.durationBeats);for(const k of points(e))beat(k.offsetBeats);}
+}
 function finish(doc,events,{tempoMap=doc.project.tempoMap,rhythmGrid=doc.rhythm,reference=doc.reference}={}){
  const p=doc.project;
  if(events.length===p.events.length&&events.every((e,i)=>e===p.events[i])&&tempoMap===p.tempoMap&&rhythmGrid===doc.rhythm&&reference===doc.reference)return doc;
+ const original=new Set(p.events);
+ for(const e of events)if(!original.has(e))checkNativeTimes(e);
  const project=events.length===p.events.length&&events.every((e,i)=>e===p.events[i])&&tempoMap===p.tempoMap?p:music.createPitchContourProject({context:p.context,tempoMap,events});
  return createPitchDocument({...doc,project,rhythm:rhythmGrid,reference});
 }
@@ -178,6 +183,7 @@ function draw(doc,settings,op){
   for(const k of op.event.pitchCurve)beat(k.offsetBeats);
  }
  let e=music.validateAnchoredEvent(op.event);
+ string(native(e).id,PERSISTENCE_LIMITS.eventIdBytes,'$.event.id');
  if(new TextEncoder().encode(native(e).id).length>PERSISTENCE_LIMITS.eventIdBytes)fail('event ID exceeds persistence limit.');
  if(op.snap===true){
   const n=native(e),curve=n.pitchCurve.map(k=>({...k,pitch:snapGuide(doc,settings,k.pitch).pitch}));
