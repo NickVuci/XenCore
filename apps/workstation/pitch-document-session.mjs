@@ -5,9 +5,9 @@ const freeze=Object.freeze;
 function fail(code,message){const e=new Error(message);e.code=code;throw e;}
 export function createPitchDocumentSession(initial,{initiallyDirty=false,limit=64,onReplace=()=>{},onEffectError=()=>{}}={}){
  let history=createEditHistory(assertPitchDocument(initial),{normalize:assertPitchDocument,initiallyDirty,limit});
- let generation=0,revision=0,busy=false;
+ let generation=0,revision=0,busy=false,saveFormat=initial.preferredFormat;
  const loads=new WeakMap(),candidates=new WeakMap(),saves=new WeakMap();
- const snapshot=()=>freeze({...history.snapshot(),generation,revision});
+ const snapshot=()=>freeze({...history.snapshot(),generation,revision,saveFormat});
  function locked(fn){if(busy)fail('REENTRANT','Reentrant document operation.');busy=true;try{return fn();}finally{busy=false;}}
  function changed(fn){return locked(()=>{const result=fn();if(result)revision++;return result;});}
  function beginLoad(){return locked(()=>{const token=freeze({});loads.set(token,{generation:++generation,revision});return token;});}
@@ -26,7 +26,7 @@ export function createPitchDocumentSession(initial,{initiallyDirty=false,limit=6
    const before=snapshot();
    // Candidate and fresh history validated before the swap; no effects on failure.
    const next=createEditHistory(candidate.value,{normalize:assertPitchDocument,limit,initiallyDirty:candidate.dirty});
-   history=next;revision++;generation++;candidates.delete(candidate);
+   history=next;saveFormat=candidate.value.preferredFormat;revision++;generation++;candidates.delete(candidate);
    const after=snapshot();
    try{onReplace(after,before);}catch(e){try{onEffectError(e);}catch{}}
    return after;
@@ -35,14 +35,14 @@ export function createPitchDocumentSession(initial,{initiallyDirty=false,limit=6
  function cancelLoad(token){return locked(()=>{const base=loads.get(token)??candidates.get(token);if(!current(base))return false;
   loads.delete(token);candidates.delete(token);generation++;return true;});}
  function beginSave({upgrade=false}={}){
-  return locked(()=>{const value=history.snapshot().value,text=encodeWorkingPitchDocument(value,{upgrade});
-   const token=freeze({text});saves.set(token,{revision,value});return token;});
+  return locked(()=>{const value=history.snapshot().value,text=encodeWorkingPitchDocument(value,{upgrade:upgrade===true||saveFormat==='xen-workstation-v5'});
+   const token=freeze({text});saves.set(token,{revision,value,upgrade:upgrade===true});return token;});
  }
  // Caller reports successful export request or confirmed write; not a claim of disk durability.
  function completeSave(token,{success=false}={}){
   return locked(()=>{const base=saves.get(token);saves.delete(token);
    if(!base||success!==true||base.revision!==revision||base.value!==history.snapshot().value)return false;
-   history.markExported();return true;
+   history.markExported();if(base.upgrade)saveFormat='xen-workstation-v5';return true;
   });
  }
  function edit(transform,label='Edit'){return changed(()=>history.commit(transform,label));}
