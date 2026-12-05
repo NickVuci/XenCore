@@ -17,3 +17,8 @@ Expanded PCM fixture initially had duplicate local identifiers and a raw legacy 
 - Xen Music verification [47463291342](https://github.com/NickVuci/XenCore/actions/runs/47463291342): success
 - Core verification [47463291349](https://github.com/NickVuci/XenCore/actions/runs/47463291349): success
 Actual Music job 145493817790 passed 71 Music twice, 15 Audio, 48 kHz authored 13edt absolute snap PCM 0.002052816862288086 cents max error, after root change and v5 reopen. Recovered symbolic contour PCM remains 0.04454631885538259 cents, onset one sample, shared click/music zero. Final three-engine host and portable tonal fixture acceptance requires actual current executable logs.
+
+Expanded executable 2693d93, Workstation 47463008085 job 145492856666: actual 78/78 workstation unit tests and full old browser regressions; new tonal host workflow passed Chromium, Firefox and WebKit, including direct member chooser, independent roots and targets, snapped curves/group motion, alias inspection, shared root preview and loaded temperament recovery. Benchmark 29 nominal members, 40 samples: projection median 2.464369 ms, p95 3.820155 ms; snap median 1.237852 ms, p95 1.755525 ms. That run failed later in the PCM harness due to duplicate expectedHz declaration; corrected scoped harness passed Music 47463291342. Final executable aa24cfb5d10db4f3b55152eef3d94e54c911a628 unified unit/build: success.
+- Xen Workstation verification [47463292204](https://github.com/NickVuci/XenCore/actions/runs/47463292204): in_progress
+- Xen Music verification [47463291342](https://github.com/NickVuci/XenCore/actions/runs/47463291342): success
+- Core verification [47463291349](https://github.com/NickVuci/XenCore/actions/runs/47463291349): success
