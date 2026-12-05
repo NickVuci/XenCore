@@ -80,6 +80,26 @@ for(const name of engines){
     assert.equal(refDoc.pitchContext.references[0].source.period,'3:1/1');assert.equal(refDoc.pitchContext.references[0].source.members.length,13);
     assert.deepEqual(refDoc.music,data.music);assert.deepEqual(errors,[]);assert.deepEqual(network,[]);
     console.log('PASS portable offline tonal reference authoring: '+name);
+    await page.locator('[data-tool=select]').click();
+    await page.locator('#select-all').click();
+    await page.locator('#identity-controls > summary').click();
+    await page.locator('#identity-target-kind').selectOption('degree');
+    await page.locator('#identity-target-reference').selectOption('tritave');
+    await page.locator('#identity-target-member').selectOption('step-7');
+    await page.locator('#identity-preview-bind').click();await page.locator('#identity-preview').waitFor();
+    await page.locator('#identity-apply').click();
+    const boundDownload=page.waitForEvent('download');await page.locator('#save').click();
+    const boundDoc=JSON.parse(await readFile(await (await boundDownload).path(),'utf8'));
+    assert.deepEqual(boundDoc.music.events[0].pitch.anchor,{kind:'degree',referenceId:'tritave',memberId:'step-7',periodIndex:'0'});
+    assert.deepEqual(boundDoc.music.events[0].time,refDoc.music.events[0].time);
+    assert.equal(boundDoc.music.events[0].pitch.knots.length,refDoc.music.events[0].pitch.knots.length);
+    await page.locator('#identity-preview-detach').click();await page.locator('#identity-preview').waitFor();await page.locator('#identity-apply').click();
+    const detachedDownload=page.waitForEvent('download');await page.locator('#save').click();
+    const detached=JSON.parse(await readFile(await (await detachedDownload).path(),'utf8'));
+    assert.equal(detached.music.events[0].pitch.kind,'absolute');assert.deepEqual(detached.music.events[0].time,refDoc.music.events[0].time);
+    for(let i=0;i<detached.music.events[0].pitch.knots.length;i++)assert.ok(Math.abs(detached.music.events[0].pitch.knots[i].pitch-refDoc.music.events[0].pitch.knots[i].pitch)<1e-8);
+    assert.deepEqual(errors,[]);assert.deepEqual(network,[]);
+    console.log('PASS portable offline identity bind/detach: '+name);
     // Exercise the actual self-contained file release with storage denied.
     const fallback=await browser.newPage({viewport:{width:1100,height:850},acceptDownloads:true});
     try{
