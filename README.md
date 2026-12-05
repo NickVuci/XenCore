@@ -1,23 +1,36 @@
-# xen-tune-core
+# XenCore — xenharmonic workstation MVP
 
-TypeScript library for exact and numerical xenharmonic interval, tuning and scale mathematics.
+XenCore provides exact and numerical xenharmonic mathematics, musical event models, rhythm, audio and transport, and a browser-based freeform polyphonic workstation. The first MVP (milestones B.01–B.04) merged to `master` on 2026-12-05. B.01–B.03 have integrated acceptance on executable `ff0037e`, and B.04 release consolidation is closed. Physical-device acceptance (B.04.2) is still open, and this is not a versioned release. XenSound (B.05) merges next; see [branches](docs/BRANCHES.md).
 
-## Scripts
+## Run the workstation
 
-- `npm run build`
-- `npm run typecheck`
-- `npm run lint`
-- `npm run test`
+Install Node.js 22 and Python 3. From the repository root:
 
-## Simple webform playground
+```sh
+npm ci
+npm run build:web
+python apps/workstation/serve.py
+```
 
-1. Build the browser bundle:
-   - `npm run build:web`
-2. Serve the repository root with a local static server:
-   - `python -m http.server 8000`
-3. Open:
-   - `http://localhost:8000/public/index.html`
+Open the printed local URL (normally http://127.0.0.1:8000/apps/workstation/). On Windows, use `py` if needed. For an offline portable workstation, build with `npm run release:workstation` and open `dist/workstation/index.html` in a browser that supports local HTML execution, or download the workstation artifact from a successful Actions run. The listening lab is read-only; the workstation is required for editing.
 
-## Workstation continuous pitch
+## Capabilities
 
-See [B.01.2 — Continuous pitch foundation](docs/CONTINUOUS_PITCH.md) for the numerical pitch, period-guide and snapping API.
+Freeform continuous pitch drawing, polyphony, native note and contour editing, selection, history, transport and numerical precision; concurrent rhythm reference grids, phase and variable tempo; exact equal divisions, just intervals, generator chains, finite references, scales and MOS, shared/independent roots and explicit event-level symbolic interval and qualified degree identity; transactional retuning, group transformations, v5 JSON persistence, legacy import and IndexedDB recovery. No per-knot anchoring, expanded XenSound instruments or new release version is included.
+
+## Verification and documentation
+
+- [Workstation guide](apps/workstation/README.md)
+- [Integrated acceptance](docs/B03_6G_INTEGRATED_ACCEPTANCE.md)
+- [Release audit and known limitations](docs/B04_1_RELEASE_CANDIDATE_AUDIT.md)
+- [Physical and musical test checklist](docs/B04_2_MANUAL_ACCEPTANCE.md)
+
+Run `npm run verify -- --unit` for unified unit/build checks. The full browser verification additionally requires separately installed Playwright browsers and `PLAYWRIGHT_MODULE`; see the workstation guide. The historical math playground remains available at `/public/index.html` when serving the repository root.
+
+The shipped browser application has no npm runtime dependencies. Development tooling is subject to a separate advisory audit; use locked installs, do not expose development test servers or run untrusted code, and see the release audit for residual risks. Local recovery is not a backup: export durable JSON files. Physical mobile and Safari acceptance remains outstanding.
+
+## Library scripts
+
+`npm run build`, `npm run typecheck`, `npm run lint`, `npm run test`, `npm run build:web`.
+
+[Continuous pitch foundation](docs/CONTINUOUS_PITCH.md).

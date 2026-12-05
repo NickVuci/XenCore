@@ -1,11 +1,16 @@
 name: B.04 release candidate evidence
 on:
   push:
-    branches: ['claude/gifted-thompson-kif4ek']
+    branches: ['master']
     paths:
       - '.github/workflows/b04-release-evidence.yml'
       - 'apps/workstation/tests/generate-mvp-projects.mjs'
       - 'apps/workstation/tests/b04-chromium-probe.mjs'
+      - 'apps/workstation/tests/tonal-host-browser.mjs'
+      - 'package*.json'
+      - 'apps/workstation/tests/build-mobile-listener.mjs'
+      - 'apps/workstation/tests/verify-mvp-projects.mjs'
+      - 'apps/workstation/scripts/build-release.mjs'
   workflow_dispatch:
 permissions:
   contents: read
@@ -19,7 +24,7 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: '22.23.5'
-      - name: Two independent clean builds of accepted executable
+      - name: Two independent clean candidate builds and accepted executable comparison
         shell: bash
         run: |
           set -euo pipefail
@@ -28,7 +33,7 @@ jobs:
           mkdir -p "$RUNNER_TEMP/build-a" "$RUNNER_TEMP/build-b" dist/b04-evidence
           for name in a b; do
             dir="$RUNNER_TEMP/build-$name"
-            git archive "$baseline" | tar -x -C "$dir"
+            git archive HEAD | tar -x -C "$dir"
             (
               cd "$dir"
               npm ci
@@ -41,12 +46,20 @@ jobs:
           diff -u "$RUNNER_TEMP/build-a.sha256" "$RUNNER_TEMP/build-b.sha256"
           cp "$RUNNER_TEMP/build-a.sha256" dist/b04-evidence/portable-sha256.txt
           diff -u public/xen-tune-core.browser.js "$RUNNER_TEMP/build-a/public/xen-tune-core.browser.js"
+          mkdir -p "$RUNNER_TEMP/b04-baseline"
+          git archive "$baseline" | tar -x -C "$RUNNER_TEMP/b04-baseline"
+          (cd "$RUNNER_TEMP/b04-baseline" && npm ci && npm run build:web && npm run release:workstation)
+          cmp "$RUNNER_TEMP/b04-baseline/dist/workstation/index.html" "$RUNNER_TEMP/build-a/dist/workstation/index.html"
+          cmp "$RUNNER_TEMP/b04-baseline/dist/workstation/LICENSE.txt" "$RUNNER_TEMP/build-a/dist/workstation/LICENSE.txt"
+          # Candidate README is intentionally updated; candidate-to-candidate hash still checked.
           node --version
           npm --version
       - name: Dependency advisory evidence (triage required for nonzero)
         shell: bash
         run: |
           set +e
+          npm audit --omit=dev --json > dist/b04-evidence/npm-audit-production.json
+          echo "$?" > dist/b04-evidence/npm-audit-production-exit.txt
           npm audit --json > dist/b04-evidence/npm-audit.json
           result=$?
           echo "$result" > dist/b04-evidence/npm-audit-exit.txt
@@ -56,6 +69,9 @@ jobs:
           npm ci
           npm run build:web
           node apps/workstation/tests/generate-mvp-projects.mjs
+          node apps/workstation/tests/verify-mvp-projects.mjs
+      - name: Build standalone mobile listening page
+        run: node apps/workstation/tests/build-mobile-listener.mjs
       - uses: actions/upload-artifact@v4
         if: always()
         with:
@@ -63,6 +79,7 @@ jobs:
           path: |
             dist/b04-evidence/
             dist/mvp-test-projects/
+            dist/mobile-listener/
           if-no-files-found: error
   chromium-fixture:
     runs-on: ubuntu-24.04
@@ -96,3 +113,33 @@ jobs:
           name: b04-chromium-${{ matrix.playwright }}
           path: dist/b04-chromium/
           if-no-files-found: warn
+
+  dependency-candidate:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22.23.5'
+      - name: Evaluate non-forced compatible lockfile remediation
+        shell: bash
+        run: |
+          mkdir -p dist/b04-dependency-candidate
+          npm audit fix --package-lock-only --ignore-scripts > dist/b04-dependency-candidate/fix.log 2>&1 || echo "Residual advisories require review"
+          cp package.json package-lock.json dist/b04-dependency-candidate/
+          git diff -- package.json package-lock.json > dist/b04-dependency-candidate/changes.diff
+          npm audit --json > dist/b04-dependency-candidate/audit.json || true
+          npm audit --omit=dev --json > dist/b04-dependency-candidate/audit-production.json
+      - name: Test candidate tooling without modifying the release branch
+        run: |
+          npm ci
+          npm run verify -- --unit
+          git diff --exit-code -- public/xen-tune-core.browser.js
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: b04-dependency-candidate
+          path: dist/b04-dependency-candidate/
+          if-no-files-found: error

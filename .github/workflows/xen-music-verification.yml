@@ -2,6 +2,8 @@ name: Xen Music verification
 on:
   push:
     paths:
+      - 'package-lock.json'
+      - 'package.json'
       - 'apps/workstation/pitch-adapter.mjs'
       - 'apps/workstation/tests/pitch-adapter.test.mjs'
       - 'packages/xen-music/**'
@@ -11,6 +13,8 @@ on:
       - '.github/workflows/xen-music-verification.yml'
   pull_request:
     paths:
+      - 'package-lock.json'
+      - 'package.json'
       - 'apps/workstation/pitch-adapter.mjs'
       - 'apps/workstation/tests/pitch-adapter.test.mjs'
       - 'packages/xen-music/**'

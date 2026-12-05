@@ -1,5 +1,5 @@
 # B.04.1 — Release candidate consolidation and repository audit
-Status: OPEN — scope frozen; no final release approval. Authoritative branch: `claude/gifted-thompson-kif4ek`. Executable baseline ff0037eee3df777a91a971b5e6da9694161d6bf5; accepted docs head 60d2591f8931e1f642f6af66a7c631efbad23918. B.04 changes are verification and documentation only unless a demonstrated release blocker warrants a reviewed minimal correction.
+Status: CLOSED for the MVP merge to master (2026-12-05; see the final section). B.04.2 physical acceptance is still open. Former authoritative branch: `claude/gifted-thompson-kif4ek`, now retired. Executable baseline ff0037eee3df777a91a971b5e6da9694161d6bf5; accepted docs head 60d2591f8931e1f642f6af66a7c631efbad23918. B.04 changes are verification and documentation only unless a demonstrated release blocker warrants a reviewed minimal correction.
 
 ## Repository and ancestry
 GitHub compare against master e52a23d773d95ed82a9a7f638110932be3ad1d79: 212 ahead, zero behind. Baseline to accepted docs: one commit, only B03_6G_INTEGRATED_ACCEPTANCE.md and B03_XEN_TONAL_ROADMAP.md changed. All 56 enumerated branches compared: RC itself, 48 ancestors (including master), seven divergent. Preserve every branch. Divergent-only changes:
@@ -43,3 +43,69 @@ Ten v5 JSON files and manifest under dist/mvp-test-projects, produced via existi
 
 ## Release gate
 OPEN: reproduce newer Chromium issue; independently verify reproducibility and dependency findings; verify fixture generation, load and musical checks; reconcile documentation and divergent accepted evidence; physical acceptance in B.04.2. Existing accepted executable must remain unchanged except approved minimal release-blocker fixes. No merge, tag, publication, version bump, branch deletion or architecture redesign. Final release approval is separate.
+
+## B.04.1 corrective follow-up — 2026-12-05
+
+**Status OPEN.** Earlier sections describe the initial audit and are retained as history.
+
+- Chromium failure: strict 1.63.0 runs reproduced empty options immediately after opening the details element. The editor populates them on asynchronous `toggle`; test-only commit [94dbcb6](https://github.com/NickVuci/XenCore/commit/94dbcb65f2da62c33d6aaec52524f1d94c2ede12) waits for the exact expected 300.0000 Hz option (attached), retaining the length, frequency and qualified-member assertions. [Evidence 47517724153](https://github.com/NickVuci/XenCore/actions/runs/47517724153) passed both Playwright versions; 1.63.0 three isolated plus three ordered runs on Chromium 153.0.8010.12 passed. This supports a synchronization diagnosis. No runtime change. Core 47517547534 and workstation 47517547517 passed on 94dbcb6.
+- Reproducibility: two original executable builds passed, including browser bundle comparison. [Evidence artifact](https://github.com/NickVuci/XenCore/actions/runs/47517724153/artifacts/15931029583) contains generated projects, listening lab and audit outputs.
+- Pages: repository is now public, but GitHub reports has_pages=false; [deployment run 47473733463](https://github.com/NickVuci/XenCore/actions/runs/47473733463), attempt 2, failed again with HTTP 404 on creating deployment. Owner must enable Pages with GitHub Actions and allow the specific candidate branch in the Pages environment if restricted. No new elevated credentials added. Hosted playback remains unverified. The standalone downloaded HTML was independently executed using Chromium 144.0.7559.96 at a 390×844 emulated mobile viewport; all ten tracks loaded, playback started and advanced, and original downloads were byte-identical to the ten CI JSON files, with no page errors. Local file navigation was blocked by the evaluation environment; the same HTML was loaded into a page directly. This is a smoke check, not physical listening or full-duration playback.
+- Project audit: the canonical generator passed in CI. Independent inspection confirmed 10 v5 files: freeform overlaps/glides; 12edo and 22edo expected scale and chord steps; 240/300/360/420 Hz JI; 5L 2s MOS 4:1 weights and rotation matching the realized degrees 0,4,8,12,13,17,21,22; 13edt 240→720 Hz; independent R/S and T; explicit degree/interval and absolute pitch plus beat/seconds anchoring; 2+2+3 and phase-shifted 3:4 grids and both tempo interpolation modes; 200 events, 2000 knots, 40 anchored events. Physical editing/listening remains B.04.2.
+- Documentation reconciled: root/workstation current-state guides, historical milestone labels, canonical repository URL in portable README and [manual checklist](B04_2_MANUAL_ACCEPTANCE.md); no version bump.
+
+### Dependency advisory triage
+
+Audit 47517724153 artifact: 26 affected package entries (13 moderate, 10 high, 3 critical), all in the development dependency tree (222 packages, no external production dependencies). Explicit `npm audit --omit=dev --json` reports zero. This does not certify first-party runtime or generated code security. The shipped HTML has no npm runtime dependencies; build and developer tooling still matter.
+
+| Scope | Original affected package entries | Handling |
+|---|---|---|
+| Lint/config/file matching | @typescript-eslint/eslint-plugin, @typescript-eslint/parser, @typescript-eslint/type-utils, @typescript-eslint/utils, eslint, file-entry-cache, flat-cache, glob, rimraf, ajv, brace-expansion, cross-spawn, flatted, js-yaml, minimatch, picomatch | Non-forced lock updates where compatible; residual lint chain requires major upgrades. Avoid untrusted configs, paths, patterns and Windows shell commands. |
+| Build/test toolchain | esbuild, @vitest/mocker, vitest, tinypool, vite, vite-node, nanoid, postcss, rollup, source-map-js | No test/dev servers exposed, use trusted repo inputs and locked dependencies; compatible updates applied. Residual critical test worker and mock/server risks require explicit review. |
+ 
+[Isolated compatible remediation artifact](https://github.com/NickVuci/XenCore/actions/runs/47517724153/artifacts/15932000681) used `npm audit fix --package-lock-only --ignore-scripts` without force; unified unit/build and identical browser bundle passed. The exact tested lockfile blob 535ba0ba1d04bf3996f7cbbc58cbf8a95e11a44b (SHA-256 94c33270f9b6093e8ac485711a7fecdefc5b92263d1c5bbcb4ce026289d1bfb3) is applied with this follow-up. No manifest change. Updated 46 existing package entries (including root metadata), added one optional Rollup platform package. Candidate audit reports 17 remaining (14 moderate, 1 high, 2 critical); production audit zero. Residual critical: Vitest and Tinypool. High: Vite. Moderate: esbuild, @vitest/mocker, vite-node, ESLint/config chain including @typescript-eslint/typescript-estree and minimatch. Audit recommends potentially breaking upgrades (Vitest 5.1.2, esbuild 0.28.2, ESLint 10.16.0 and typescript-eslint 8.74.0). Do not run force upgrades on frozen MVP. Owner risk disposition or separately verified tooling remediation required before final closure. Use only trusted sources and no publicly exposed test servers; development installs and CI are not declared risk-free. Fresh candidate reproducibility and mandatory CI required after applying lock.
+
+### Divergent branch reconciliation
+
+Compared against pinned RC 8cd8aef. Original 56-branch survey plus two new identical XenSound branch tips (58 total). Four historical documentation-only branches (B.03.5a, 5c, 5d1, 6e) have all unique added nonblank acceptance lines verbatim in RC. B.03.6d final acceptance paragraph differs in wording, but executable aa24cfb, Core/Music/Workstation IDs, counts, three-browser/portable tests, PCM and benchmark values agree with the condensed RC record. B.02.2 touch export changes are present: attached Blob anchor, delayed 60s revocation, Save touch-action, trusted primary pointer release with movement/target checks and click dedup; actual touch test asserts trusted pointerup, exactly one download, and correct pitch. Related historical correction text is in B.02.3. Actual physical touch remains open. No divergent accepted documentation needs merging into RC. 
+The old phase-8a-temperament branch remains a separate 17-file math/catalog/approximation implementation with unique changes; not safe to retire or merge blindly. Preserve as a post-MVP reconciliation branch, not an MVP scope expansion. The two XenSound branches `feature/xen-sound` and `claude/friendly-shannon-xni1sc` had identical tips at comparison and remain intentionally separate from RC. Master is an ancestor, 222 commits behind 8cd8aef. No branches deleted or merged.
+
+### Exit gate
+
+New lockfile regression/reproducibility verification, residual development advisory disposition, successful Pages deployment and hosted smoke are pending. Do not declare B.04.1 accepted until these are recorded; B.04.2 prepared but not executed. Physical acceptance and final release authorization are separate. All corrections limited to test/build tooling, documentation and dependency lock; no musical runtime changes.
+
+### Verification snapshot on corrected candidate 54b2a40 (2026-12-05)
+
+| Workflow | Actual GitHub state at recording |
+|---|---|
+| [Xen Workstation verification](https://github.com/NickVuci/XenCore/actions/runs/47518586882) | in_progress — no final result yet |
+| [Xen Audio verification](https://github.com/NickVuci/XenCore/actions/runs/47518586804) | completed / success |
+| [Core verification](https://github.com/NickVuci/XenCore/actions/runs/47518586807) | completed / success |
+| [Xen Music verification](https://github.com/NickVuci/XenCore/actions/runs/47518586810) | completed / success |
+| [B.04 release candidate evidence](https://github.com/NickVuci/XenCore/actions/runs/47518586883) | completed / success |
+
+B.04 evidence jobs: dependency-candidate: success; reproducibility: success; chromium-fixture (1.63.0): success; chromium-fixture (1.51.1): success.
+The reproducibility job 145669595375 passed two clean candidate builds, comparison to the original accepted executable HTML and LICENSE, and independent wire-level assertions for all ten projects. The actual installed candidate reports 17 development advisory entries (14 moderate, 1 high, 2 critical), down from 26; no runtime claim is inferred from audit. All generated projects and listening lab were also compared byte-for-byte between the earlier two successful evidence artifacts; the portable workstation artifact 15932160365 had HTML SHA-256 c73ab7f838481874fb5ce6701d76685c571073280ef0219ca20ef7d43b1b60fb matching the accepted baseline. New candidate reproducibility confirms that same executable content. Artifact README is intentionally corrected, not a version bump.
+
+Additional phase-8a-temperament reconciliation: old branch has unique catalog and approximate tuning modules (Weil-Euclidean, constrained Weil-Euclidean, prime least-squares and generator form), integer matrix utilities, comma/mapping constructors, val and monzo notation parsing/formatting, and separate tests. RC has its newer exact, general subgroup regular-temperament mapping, kernel validation and realization APIs, but does not contain those old catalog/approximation/notation modules (catalog, linalg and approx/tuning paths absent; commas and notation stubs). This is distinct post-MVP functionality, not evidence of failure of the accepted B.03 scope. Preserve the branch for a deliberate API and numerical reconciliation; no blind merge.
+
+Status remains OPEN: Pages is not enabled, hosted smoke is not performed, residual development-tool advisories need an explicit disposition, and any pending workflow results must be checked before acceptance. B.04.2 checklist prepared; no actual hardware sign-off. The snapshot is a documentation-only record of the pinned tested candidate, not a change to executable code.
+
+## MVP closure and merge to master — 2026-12-05
+
+**Status: CLOSED for the MVP merge.** The owner set the goal of finishing the first MVP, merging it to master and cleaning up branches before XenSound (B.05) merges. That goal authorizes the merge and branch cleanup that earlier sections ruled out. Earlier sections stay as history. The pinned executable is unchanged. This closure changes only workflow triggers and documentation.
+
+### Gates
+
+| Gate | Result |
+|---|---|
+| Mandatory CI on corrected candidate 54b2a40 | All succeeded: [Workstation 47518586882](https://github.com/NickVuci/XenCore/actions/runs/47518586882) (in progress in the snapshot above, now success), [Core 47518586807](https://github.com/NickVuci/XenCore/actions/runs/47518586807), [Music 47518586810](https://github.com/NickVuci/XenCore/actions/runs/47518586810), [Audio 47518586804](https://github.com/NickVuci/XenCore/actions/runs/47518586804), [B.04 evidence 47518586883](https://github.com/NickVuci/XenCore/actions/runs/47518586883). |
+| Docs head 2a0811f | Changes only this file. [Core 47518825583](https://github.com/NickVuci/XenCore/actions/runs/47518825583) succeeded. |
+| Independent local rerun | `npm ci` then `npm run verify -- --unit` on 2a0811f (Node 22.23.5, Linux x64) passed every unit and build step, including 95/95 workstation units and all six persistence capacity tiers. The rebuilt `public/xen-tune-core.browser.js` was byte-identical to the committed file. The browser stage was not rerun locally; the CI Workstation run covers it. |
+| Development advisories | **Disposition for this merge: accepted and deferred.** All 17 remaining entries are in development tooling (Vitest, Tinypool, Vite, esbuild, the ESLint chain). The production audit reports zero, and the shipped HTML has no npm runtime dependencies. The major upgrades the audit suggests (Vitest 5, esbuild 0.28, ESLint 10, typescript-eslint 8.74) are post-MVP tooling work and need their own verification. Until then the usage limits above apply: locked installs, trusted inputs only, no exposed dev or test servers. |
+| GitHub Pages | Pages is now enabled (`has_pages: true`). The deploy workflow was pinned to the RC branch and to commit 6e17f72, and that branch is now retired. This closure retargets it to pushes on `master`, building the pushed commit. The B.04 evidence workflow is also retargeted to `master`. The hosted listening-lab smoke test runs after the first master deploy and is not yet recorded. |
+| B.04.2 physical acceptance | **Not performed.** It moves to a post-merge owner task; see [B.04.2](B04_2_MANUAL_ACCEPTANCE.md). No physical, Safari or mobile pass is claimed. |
+
+### Branch reconciliation outcome
+
+This closure confirms the divergent-branch survey above. Six divergent branches had only content that the RC already contains: B.02.2 touch export fixes (reapplied in B.02.3), plus the B.03.5a, 5c, 5d1, 6d and 6e acceptance records. Those branches are kept as `archive/<branch>` branches so every commit stays reachable. The original names are retired. The 48 ancestor branches are fully contained in master after the merge and are retired without archives. Deleting the retired refs is an owner step (see BRANCHES.md). `phase-8a-temperament` holds unique catalog, approximate-tuning and notation work and is **kept** for post-MVP reconciliation. `claude/friendly-shannon-xni1sc` had the same tip as `feature/xen-sound` (5d700d9) and is retired; `feature/xen-sound` is the one XenSound branch and the next to merge. See [BRANCHES.md](BRANCHES.md).

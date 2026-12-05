@@ -66,6 +66,9 @@ export async function verifyTonalHost(browser,url){
   await add('independent','duplicate',{'root-choice':'','new-root-id':'S','new-root-hz':240,source:'ji'});
   assert.ok(await page.locator('.tonal-guide[data-tonal-coincidence=numeric]').count()>0);
   await menu('tonal-coincidences');
+  // HTML details dispatches toggle asynchronously; wait for the actual expected
+  // projection option, not a timeout, before retaining every original assertion.
+  await q('tonal-coincidence-choice').locator('option').filter({hasText:'300.0000 Hz'}).waitFor({state:'attached'});
   const opts=await q('tonal-coincidence-choice').locator('option').allTextContents();
   assert.ok(opts.length>0);
   const coincidence=opts.findIndex(x=>x.includes('300.0000 Hz'));
