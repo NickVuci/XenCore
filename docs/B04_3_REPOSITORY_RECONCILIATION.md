@@ -170,7 +170,7 @@ Candidate: this milestone's head. Environment: Node 22.23.5, npm 10.9.9, Linux x
 | Reproducible builds | Two independent clean installs/builds (separate worktrees): `dist/workstation`, `dist/mvp-test-projects` and `dist/mobile-listener` identical. Portable `index.html` SHA-256 **`c73ab7f838481874fb5ce6701d76685c571073280ef0219ca20ef7d43b1b60fb`**, the same as the accepted B.04.1 baseline |
 | Pages layout smoke (staged exactly as `b04-mobile-pages.yml`, served locally, 390×844) | Listening lab: 10 tracks, playback advances. `/workstation/`: "Ready.". Projects served as `xen-workstation-v5`. No page errors |
 | Hosted Pages | Deploy job success on `7d8b03c`. **Not smoke-tested against the live URL**: the sandbox blocks `nickvuci.github.io` and artifact downloads |
-| Firefox and WebKit | **Not run locally.** Covered by the candidate's CI run on push (Workstation workflow, three engines). Results are recorded in §7.1 |
+| Firefox and WebKit | Not run locally. **Passed in candidate CI** (§7.1) |
 | Physical devices / Safari / listening | **Not performed** (B.04.2 remains open) |
 
 Compared with the accepted baseline, every count and PCM metric is equal. The one exception is Transport, which rises 12 → 17 because of C1. No regressions.
@@ -210,4 +210,17 @@ Prerequisites:
 
 ## B.04.3 CI evidence
 
-Pending: filled in after the candidate push.
+Candidate `0731a2e` (the next commit adds only this section). All workflows triggered by the change succeeded:
+
+- [Core 47527442650](https://github.com/NickVuci/XenCore/actions/runs/47527442650): typecheck, build, tests before and after `build:web`, and the new **`npm run lint`** step.
+- [Xen Music 47527442655](https://github.com/NickVuci/XenCore/actions/runs/47527442655).
+- [Xen Workstation 47527442620](https://github.com/NickVuci/XenCore/actions/runs/47527442620), job 145697017881, Playwright 1.51.1. Log reviewed, 0 `not ok`:
+  - Unit: Music 72, Audio 15, **Transport 17**, Rhythm 60, Workstation 95.
+  - Firefox and WebKit: IndexedDB, native canvas, file/recovery, tonal, identity, transform and integrated-workflow hosts verified.
+  - Native audio: Chromium, Firefox and WebKit pass.
+  - Native PCM: Audio curve max 0.0350 cents. Music model-to-PCM passed.
+  - Portable offline file startup/draw/audio/save-load: pass in all three engines.
+  - Interaction latency, Firefox: viewport p95 15 ms, 0 frame misses, gesture p95 9 ms.
+  - Interaction latency, WebKit: viewport p95 18 ms, 60 frame misses, gesture p95 15 ms. This matches the WebKit shared-runner figure already recorded in B.04.1 and is not a regression or hardware certification.
+
+Xen Audio, XenSound, B.04 evidence and Pages workflows were not triggered: no path matched, or the branch is not `master`. Xen Audio files are unchanged. Pages and B.04 evidence will run when this merges to `master`.
