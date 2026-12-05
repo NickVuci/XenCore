@@ -62,6 +62,14 @@ export async function verifyFileRecoveryHost(browser,url){
   await q(a,'status').filter({hasText:'Load:'}).waitFor();assert.equal(await a.locator('[data-event-id="bound"]').getAttribute('d'),shape);
   assert.equal(await q(a,'undo').isEnabled(),true);assert.match(await q(a,'document-state').textContent(),/Unsaved/);assert.deepEqual(await readSlot(a),edited);
   assert.equal(await q(a,'pause').isEnabled(),true,'invalid load must not stop active transport');await q(a,'stop').click();
+  // A malformed UTF-8 string that File.text() would silently repair is
+  // rejected by the same strict byte decoder used for all real imports.
+  const malformed=Buffer.from(JSON.stringify(legacy).replace('"legacy"','"BADUTF8"'));
+  const marker=malformed.indexOf(Buffer.from('BADUTF8'));malformed[marker]=0xff;
+  await q(a,'file').setInputFiles({name:'invalid-utf8.json',mimeType:'application/json',buffer:malformed});
+  await q(a,'status').filter({hasText:'Load:'}).waitFor();
+  assert.equal(await a.locator('[data-event-id="bound"]').getAttribute('d'),shape);
+  assert.deepEqual(await readSlot(a),edited);
   // Restore prior generation through the actual disclosure, no automatic load.
   await a.reload();await ready(a);await state(a,'restore');assert.equal(await a.locator('[data-event-id]').count(),0);
   await openMenu(a,'recovery-menu');await q(a,'recovery-source').selectOption('previous');await q(a,'restore-recovery').click();
@@ -85,7 +93,7 @@ export async function verifyFileRecoveryHost(browser,url){
   // intervening inspector edit. It must not replace the newer document.
   await q(a,'discard-recovery').click();await q(a,'restore-recovery').waitFor({state:'hidden'});
   await selectBound(a);
-  await a.evaluate(()=>{const read=File.prototype.text;File.prototype.text=function(){const file=this;return new Promise(resolve=>{window.__releaseProjectRead=()=>resolve(read.call(file));});};});
+  await a.evaluate(()=>{const read=File.prototype.arrayBuffer;File.prototype.arrayBuffer=function(){const file=this;return new Promise(resolve=>{window.__releaseProjectRead=()=>resolve(read.call(file));});};});
   await q(a,'file').setInputFiles({name:'delayed.json',mimeType:'application/json',buffer:Buffer.from(JSON.stringify(legacy))});
   await a.waitForFunction(()=>typeof window.__releaseProjectRead==='function');
   await q(a,'event-gain').fill('.7');await q(a,'event-gain').press('Enter');

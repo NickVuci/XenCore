@@ -113,10 +113,6 @@ function changeHistory(direction){
   abortGesture();stopPlayback();
   if(history[direction]()){applyHistory();render();editNotice(history.snapshot().lastAction+'.');}
 }
-function decodeWorkingCopy(json){
- if(typeof json!=='string'||json.length>MAX_FILE_BYTES)throw new RangeError('Project exceeds recovery size limit.');
- return decodePitchDocument(json);
-}
 function afterReplacement({queue=true}={}){
  const next=canonical();
  abortGesture();stopPlayback(true);audio.stopAll();setSelection([]);overlapIds=[];
@@ -1104,11 +1100,14 @@ $('file').addEventListener('change',async()=>{
   status('Loading project…');
   try{
     if(file.size>MAX_FILE_BYTES)throw new RangeError('Project file exceeds 32 MiB.');
-    const next=decodeWorkingCopy(await file.text());
+    const bytes=new Uint8Array(await file.arrayBuffer());
     if(request!==loadingRevision)return;
     if(host.snapshot().revision!==baseVersion){host.cancelLoad(token);status('Load cancelled; document changed while reading.');return;}
-    if(!allowReplacement()){host.cancelLoad(token);status('Load cancelled; current project unchanged.');return;}
-    replaceWorkingCopy(next,{token});void flushRecovery();status('Project loaded.');
+    // Preserve original bytes: File.text() silently replaces malformed UTF-8.
+    const candidate=host.prepareLoad(token,bytes);
+    if(!allowReplacement()){host.cancelLoad(candidate);status('Load cancelled; current project unchanged.');return;}
+    try{host.commitLoad(candidate,{discardDirty:true});}catch(e){host.cancelLoad(candidate);throw e;}
+    afterReplacement();void flushRecovery();status('Project loaded.');
   }catch(e){host.cancelLoad(token);if(request===loadingRevision)status('Load: '+e.message,true);}
 });
 window.addEventListener('blur',()=>{endNavigator(true);abortGesture();clearPan();});
