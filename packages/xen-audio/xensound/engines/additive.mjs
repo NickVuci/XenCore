@@ -11,18 +11,33 @@ import {envelopeStage, discard, phaseWave, RETUNE_TIME_CONSTANT} from './common.
 import {loadWorklets, requireWorklets} from '../worklets.mjs';
 
 /**
- * Cost model in OVE (one basic oscillator voice = 1). Upper bounds of the B.05.3 Chromium measurements
- * (bench/xensound-cost.mjs; docs/xensound/b05-3-xensound-cost-chromium.json): native ≈ 1.05–1.22 OVE
- * per partial, worklet ≈ 1.2 + 0.21 OVE per partial. Every partial counts, including partials a
- * particular voice will skip because they lie above the taper for its whole trajectory.
+ * Cost model in OVE (one basic oscillator voice = 1), D-034: upper bounds of every measurement in
+ * Chromium, Firefox and WebKit (bench/xensound-cost.mjs; CI JSON docs/xensound/b05-xensound-cost-ci-*.json).
+ * - worklet: base + linear + quadratic term, because Firefox's cost grows faster than linearly
+ *   (128 partials: 161.9 OVE measured, 165.6 modelled; Chromium 36.4, WebKit 34.7).
+ * - native: up to NATIVE_FIREFOX_PARTIAL_LIMIT partials, 4 OVE per partial bounds Firefox (16 partials:
+ *   64.0 measured); beyond that, only Chromium and WebKit allow native voices (1.35 per further partial
+ *   bounds both). Firefox native cost is superlinear (32 partials: 318.5 OVE), so no linear model can
+ *   bound it: native voices above the limit are refused in Firefox with an explicit message.
+ * Every partial counts, including partials a voice skips because they lie above the taper.
  */
-export const ADDITIVE_COST = Object.freeze({nativeBase: 0.6, nativePartial: 1.35, nativeDecay: 0.5, workletBase: 1.5, workletPartial: 0.3});
+export const ADDITIVE_COST = Object.freeze({nativeBase: 0.6, nativePartial: 4, nativePartialBeyond: 1.35, nativeDecay: 0.5,
+  workletBase: 1.5, workletPartial: 0.45, workletQuadratic: 0.0065});
+export const NATIVE_FIREFOX_PARTIAL_LIMIT = 16;
 
-export function additiveCost(values) {
+/** Partial limit of the native runtime in the running browser (Infinity unless it is Firefox, D-034). */
+export function nativePartialLimit(userAgent = globalThis.navigator?.userAgent ?? '') {
+  return /\bFirefox\/\d/.test(userAgent) ? NATIVE_FIREFOX_PARTIAL_LIMIT : Infinity;
+}
+
+export function additiveCost(values, {userAgent} = {}) {
   checkNyquist(values);
-  const partials = values.spectrum.partials;
-  if (values.runtime === 'worklet') return ADDITIVE_COST.workletBase + ADDITIVE_COST.workletPartial * partials.length;
-  return ADDITIVE_COST.nativeBase + partials.reduce((s, p) => s + ADDITIVE_COST.nativePartial + (p.decay > 0 ? ADDITIVE_COST.nativeDecay : 0), 0);
+  const partials = values.spectrum.partials, n = partials.length;
+  if (values.runtime === 'worklet') return ADDITIVE_COST.workletBase + ADDITIVE_COST.workletPartial * n + ADDITIVE_COST.workletQuadratic * n * n;
+  const limit = nativePartialLimit(userAgent);
+  if (n > limit) throw new RangeError('Native additive voices are limited to ' + limit + ' partials in this browser (its cost grows faster than the budget can bound); use the worklet runtime. This spectrum has ' + n + '.');
+  const decays = partials.filter(p => p.decay > 0).length, first = Math.min(n, NATIVE_FIREFOX_PARTIAL_LIMIT);
+  return ADDITIVE_COST.nativeBase + ADDITIVE_COST.nativePartial * first + ADDITIVE_COST.nativePartialBeyond * (n - first) + ADDITIVE_COST.nativeDecay * decays;
 }
 
 function buildNative(v) {

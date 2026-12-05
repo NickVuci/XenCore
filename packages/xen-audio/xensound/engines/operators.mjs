@@ -15,9 +15,10 @@ import {taperPlan, scheduleTrajectory, applyPlan, trajectoryEnd, taperGain, nomi
 import {envelopeStage, discard, RETUNE_TIME_CONSTANT} from './common.mjs';
 import {loadWorklets, requireWorklets} from '../worklets.mjs';
 
-// Upper bounds of the B.05.4 Chromium measurements (bench/xensound-cost.mjs): FM 2.4–4.6 OVE for 2–4
-// operators (native nodes); PM 5.1–6.7 OVE (one AudioWorklet node per voice).
-export const OPERATOR_COST = Object.freeze({fmBase: 1, fmOperator: 1.6, pmBase: 4.5, pmOperator: 0.9});
+// Upper bounds of every measurement in Chromium, Firefox and WebKit (D-034; bench/xensound-cost.mjs):
+// FM 2.4–4.9 OVE for 2–4 operators (native nodes); PM up to 7.8 / 10.5 / 13.3 OVE for 2 / 3 / 4
+// operators (Firefox; one AudioWorklet node per voice).
+export const OPERATOR_COST = Object.freeze({fmBase: 1, fmOperator: 1.6, pmBase: 2.4, pmOperator: 2.75});
 
 const usedOps = values => operatorTable(values).ops.filter(o => o.used);
 

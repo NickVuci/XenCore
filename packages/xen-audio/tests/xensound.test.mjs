@@ -283,7 +283,7 @@ test('mix validation, feedback limits, pitch-altering labels, latency and tails'
   assert.equal(r.buses[1].latencySeconds, 0.006);
   const fx = [...mix.buses.flatMap(b => b.inserts), ...mix.returns.map(x => x.effect)];
   assert.equal(r.costOVE, fx.reduce((t, e) => t + X.effectCost(e), 0));
-  assert.equal(X.effectCost({type: 'reverb', seconds: 2.5}), 17.5, 'measured 15.2 OVE in Chromium: the model is an upper bound');
+  assert.equal(X.effectCost({type: 'reverb', seconds: 2.5}), 22.5, 'measured at most 22.2 OVE (WebKit): the model is an upper bound in three engines (D-034)');
   assert.ok(Math.abs(X.effectTail({type: 'delay', time: 0.25, feedback: 0.5}) - 0.25 * 20) < 1e-12, '0.5^20 < 1e-6');
   assert.equal(r.tailSeconds, Math.max(2.52, r.buses[1].tailSeconds));
   const ir = X.reverbImpulse(48000, 1, 'seed');
@@ -327,7 +327,7 @@ test('registry: idempotent for the same object, rejects a different object under
 test('additive native voice: one phase-offset oscillator per partial on the exact trajectory, taper plan, atomic budget', async () => {
   const f = fixture({budget: 40}); await f.audio.prepare();
   const spectrum = X.validateSpectrum({partials: [{ratio: 1, amplitude: 1}, {ratio: 2.5, amplitude: 0.5, phase: Math.PI / 2}, {ratio: 200, amplitude: 0.1}]});
-  const inst = additive(spectrum);
+  const inst = additive(spectrum, {runtime: 'native'});
   const glide = {pitchCurve: [{offsetSeconds: 0, hz: 110}, {offsetSeconds: 1, hz: 220}]};
   delete glide.frequencyHz;
   const tokens = f.audio.scheduleInstrumentVoices([{...event('g', inst), frequencyHz: undefined, ...glide}].map(e => { delete e.frequencyHz; return e; }), {groupId: 't'});
@@ -337,7 +337,7 @@ test('additive native voice: one phase-offset oscillator per partial on the exac
   assert.deepEqual(oscs[1].frequency.events.map(e => e.slice(0, 2)), [['set', 275], ['exp', 550]], 'partial 2.5 follows the nominal glide x 2.5');
   assert.ok(Math.abs(oscs[1].wave.real[1] - 1) < 1e-7 && Math.abs(oscs[1].wave.imag[1]) < 1e-7, 'phase pi/2: cos');
   assert.equal(f.audio.getStatus().budgetUsed, X.additiveCost(inst.values));
-  const big = additive(X.harmonicSpectrum(64));
+  const big = additive(X.harmonicSpectrum(64), {runtime: 'native'});
   const before = f.nodes.length;
   assert.throws(() => f.audio.scheduleInstrumentVoices([event('a', inst), event('b', big)], {groupId: 't'}), /budget/);
   assert.equal(f.nodes.length, before, 'rejected atomically before any node');
@@ -403,4 +403,44 @@ test('mixer Stop: old chains are discarded on the audio clock (timer source end)
   timer.onended();
   assert.ok(oldInput.disconnected, 'old chain discarded when the timer ends');
   mixer.dispose();
+});
+
+test('D-034: cost models bound every Chromium, Firefox and WebKit CI measurement; worklet is the additive default', async () => {
+  const {readFile} = await import('node:fs/promises');
+  const docs = new URL('../../../docs/xensound/', import.meta.url);
+  const modelOf = row => {
+    const n = Number(row.label.match(/^(\d+)/)?.[1]);
+    switch (row.group) {
+      case 'additive-native': return X.additiveCost({...X.getXensoundPreset('xs.additive-harmonic').values, runtime: 'native',
+        spectrum: X.validateSpectrum({partials: Array.from({length: n}, (_, i) => ({ratio: i + 1, amplitude: 1, decay: row.label.includes('decaying') ? 0.5 : 0}))})}, {userAgent: ''});
+      case 'additive-worklet': return X.additiveCost({...X.getXensoundPreset('xs.additive-harmonic').values, runtime: 'worklet',
+        spectrum: X.validateSpectrum({partials: Array.from({length: n}, (_, i) => ({ratio: i + 1, amplitude: 1}))})});
+      default: return row.modelOVE;
+    }
+  };
+  for (const engine of ['chromium', 'firefox', 'webkit']) {
+    const data = JSON.parse(await readFile(new URL('b05-xensound-cost-ci-' + engine + '.json', docs), 'utf8'));
+    for (const row of data.rows) {
+      if (engine === 'firefox' && row.group === 'additive-native' && Number(row.label.match(/^(\d+)/)[1]) > X.NATIVE_FIREFOX_PARTIAL_LIMIT) continue; // refused in Firefox
+      let model = modelOf(row);
+      if (row.group === 'fm' || row.group === 'pm') {
+        const ops = new Set(row.label.match(/\d/g)).size;
+        model = row.group === 'fm' ? X.OPERATOR_COST.fmBase + X.OPERATOR_COST.fmOperator * ops : X.OPERATOR_COST.pmBase + X.OPERATOR_COST.pmOperator * ops;
+      }
+      if (row.group === 'sample') model = X.SAMPLE_COST[row.label];
+      if (row.group === 'mixer') {
+        const effect = {'eq (3 bands)': {type: 'eq', bands: [1, 2, 3]}, delay: {type: 'delay'}, 'chorus (3 voices)': {type: 'chorus', voices: 3},
+          compressor: {type: 'compressor'}, 'reverb 2.5 s (send)': {type: 'reverb', seconds: 2.5}}[row.label];
+        if (!effect) continue;
+        model = X.effectCost(effect);
+      }
+      assert.ok(model >= row.measuredOVE, engine + ' ' + row.group + ' ' + row.label + ': model ' + model + ' < measured ' + row.measuredOVE);
+    }
+  }
+  const values = X.getXensoundPreset('xs.additive-harmonic').values;
+  assert.equal(values.runtime, 'worklet', 'additive default runtime (D-027, D-034)');
+  const wide = {...values, runtime: 'native', spectrum: X.harmonicSpectrum(32)};
+  assert.throws(() => X.additiveCost(wide, {userAgent: 'Mozilla/5.0 (X11; Linux x86_64; rv:135.0) Gecko/20100101 Firefox/135.0'}), /limited to 16 partials.*worklet/);
+  assert.ok(X.additiveCost(wide, {userAgent: 'Mozilla/5.0 AppleWebKit/537.36 HeadlessChrome/134'}) > 0);
+  assert.ok(X.additiveCost({...wide, spectrum: X.harmonicSpectrum(16)}, {userAgent: 'Firefox/135.0'}) > 0, '16 native partials stay allowed in Firefox');
 });

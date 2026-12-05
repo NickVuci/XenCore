@@ -306,6 +306,7 @@ async function run(engine) {
         Object.defineProperty(adapter, 'currentTime', {get: () => now ?? ctx.currentTime});
         const engine = createXenAudioEngine({createContext: () => adapter, maxVoices: 64, budget: 1e6});
         await engine.prepare();
+        await engine.prepareInstruments([blip.instrument]);
         X.createMixer(engine, {buses: [{busId: 'd', inserts: [{type: 'delay', time: 0.3, feedback: 0.9, mix: 0.5}]}], returns: []});
         engine.scheduleInstrumentVoices([blip], group);
         now = 0.6; engine.stopAll(); now = null;

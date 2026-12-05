@@ -33,7 +33,9 @@ export const EFFECT_TYPES = freeze({
  * compressor 2.31, reverb 15.2 for a 2.5 s impulse). Reported by mixReport; the voice budget
  * (OVE preflight) covers voices only, so a transport should add report.costOVE to its estimate.
  */
-export const EFFECT_COST = freeze({eqBand: 0.5, delay: 1.5, chorusVoice: 1, compressor: 3, reverbPerSecond: 7});
+// Upper bounds of every measurement in Chromium, Firefox and WebKit (D-034): EQ 3 bands ≤ 1.39, delay ≤ 2.13,
+// chorus 3 voices ≤ 4.27, compressor ≤ 10.7, reverb 2.5 s ≤ 22.2 OVE.
+export const EFFECT_COST = freeze({eqBand: 0.5, delay: 2.5, chorusVoice: 1.5, compressor: 11, reverbPerSecond: 9});
 export function effectCost(e) {
   switch (e.type) {
     case 'eq': return EFFECT_COST.eqBand * e.bands.length;

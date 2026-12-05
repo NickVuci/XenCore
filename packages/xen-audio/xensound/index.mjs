@@ -12,7 +12,7 @@ export * from './modulation.mjs';
 export * from './mixer.mjs';
 export * from './assets.mjs';
 export {WORKLET_SOURCE, WORKLET_PROCESSORS, loadWorklets, workletsReady} from './worklets.mjs';
-export {ADDITIVE_COST, additiveCost} from './engines/additive.mjs';
+export {ADDITIVE_COST, NATIVE_FIREFOX_PARTIAL_LIMIT, nativePartialLimit, additiveCost} from './engines/additive.mjs';
 export {OPERATOR_COST, fmCost, pmCost, carsonBandwidth, aliasFreeLimitHz} from './engines/operators.mjs';
 export {SAMPLE_COST, sampleCost} from './engines/sample.mjs';
 export {XENSOUND_PRESETS, getXensoundPreset} from './presets.mjs';

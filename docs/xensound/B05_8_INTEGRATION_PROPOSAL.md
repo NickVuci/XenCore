@@ -1,13 +1,8 @@
 # B.05.8 — Lab audit and workstation integration proposal
 
-Status: **Proposal: awaiting owner approval.** Nothing in this document is implemented. Under D-023:
-- no persistence schema is written;
-- no workstation code imports `packages/xen-audio/xensound/`;
-- the workstation still plays every event with the basic oscillator path.
+Status: **Approved as recommended** (owner, 2026-12-05: "approve all recommendations, proceed with B.05.8"; D-035). Every §12 recommendation was accepted, Q9 being D-034. Implementation follows the §13 sequence (B.05.8a–e); progress and evidence are in [PROGRESS](PROGRESS.md).
 
-B.05.9 integrated acceptance starts only after this proposal is approved, possibly with changes.
-
-The questions for the owner are in [§12](#12-decisions-requested). The recommended answers come first.
+The audit below describes the state at the time of the proposal (before any integration).
 
 ## 1. What exists today (audit)
 

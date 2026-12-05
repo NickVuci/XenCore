@@ -23,7 +23,7 @@ const nyquist = () => [
   p({path: 'nyquist.end', label: 'Nyquist taper end (fraction of sample rate)', unit: 'normalized', range: [0.31, 0.5], default: 0.45})
 ];
 const output = () => p({path: 'output.level', label: 'Output level (loudness normalisation)', unit: 'gain', range: [0, 8], default: 1});
-const runtime = (label = 'Runtime') => p({path: 'runtime', label, unit: 'enum', enumValues: ['native', 'worklet'], default: 'native'});
+const runtime = (label = 'Runtime', fallback = 'native') => p({path: 'runtime', label, unit: 'enum', enumValues: ['native', 'worklet'], default: fallback});
 
 /** Cross-parameter checks shared by engines; called from the engines' cost functions (atomic preflight). */
 export function checkNyquist(values) {
@@ -42,7 +42,8 @@ export const ADDITIVE = definition({
   description: 'Sum of partials at arbitrary ratios to the nominal pitch: harmonic, tuning-derived, inharmonic or measured spectra.',
   parameters: [
     p({path: 'spectrum', label: 'Spectrum (partials)', unit: 'data', validate: validateSpectrum, default: harmonicSpectrum(8)}),
-    runtime('Runtime (native oscillators or worklet sine bank)'),
+    // Default worklet (D-027, D-034): cheaper than native above one partial in every measured engine.
+    runtime('Runtime (native oscillators or worklet sine bank)', 'worklet'),
     ...envelope('amp', 'Amplitude', {attack: 0.01, decay: 0.2, sustain: 1, release: 0.15}),
     ...nyquist(), output()
   ]

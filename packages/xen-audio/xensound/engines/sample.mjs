@@ -11,7 +11,8 @@ import {envelopeStage, discard, RETUNE_TIME_CONSTANT} from './common.mjs';
 import {loadWorklets, requireWorklets, storeBuffer} from '../worklets.mjs';
 
 // Upper bounds of the B.05.5 Chromium measurements (bench/xensound-cost.mjs): native 0.72, worklet 3.95 OVE.
-export const SAMPLE_COST = Object.freeze({native: 1.3, worklet: 4.8});
+// Upper bounds of every measurement in Chromium, Firefox and WebKit (D-034): native ≤ 3.87, worklet ≤ 7.17 OVE.
+export const SAMPLE_COST = Object.freeze({native: 4, worklet: 7.5});
 
 function requireAssets(values) {
   for (const z of values.zones) if (!getSampleAsset(z.assetId))
