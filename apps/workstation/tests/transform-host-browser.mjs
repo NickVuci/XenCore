@@ -12,7 +12,7 @@ export async function verifyTransformHost(browser,url){
  const q=id=>page.locator('#'+id),menu=async id=>{if(!await q(id).evaluate(e=>e.open))await q(id).locator(':scope > summary').click();};
  const choice=(id,v)=>q('transform-'+id).selectOption(v),fill=(id,v)=>q('transform-'+id).fill(v);
  async function save(){const p=page.waitForEvent('download');await q('save').click();return JSON.parse(await readFile(await (await p).path(),'utf8'));}
- async function preview(){await q('transform-prepare').click();await q('transform-preview').waitFor();}
+ async function preview(){await q('transform-prepare').click();const error=await q('transform-error').textContent();assert.ok(await q('transform-preview').isVisible(),`Preview failed: ${error}; operation=${await q('transform-kind').inputValue()}; source=${await q('transform-source-state').textContent()}; event=${await q('transform-event').inputValue()}; knot=${await q('transform-knot').inputValue()}`);}
  async function apply(){await q('transform-apply').click();await q('transform-preview').waitFor({state:'hidden'});}
  try{
   const c=proposeTonalContext(null,{kind:'create',spec:{kind:'ratios',referenceId:'ji',rootId:'R',newRoot:true,rootHz:240,period:'2/1',members:'a 1/1\nb 5/4\nc 10/8'}}).context;
