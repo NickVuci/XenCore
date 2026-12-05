@@ -70,3 +70,10 @@ test('representative native gesture planning benchmark, 200 events / 2000 knots'
  }
  times.sort((a,b)=>a-b);console.log('CANVAS_HOST_CAPACITY '+JSON.stringify({events:200,knots:2000,selection:20,samples:times.length,p50Ms:times[19],p95Ms:times[37],node:process.version}));
 });
+
+test('legacy v2 without a tempo map retains format; bound movement does not silently clamp time',()=>{
+ const d=fixture(),h=createPitchWorkstationSession(d),e=h.snapshot().realized.events[0];
+ assert.throws(()=>moveCommand(d,[e],e.pitchCurve[0].pitch,groupBounds([e]),-2,0,d.reference),/canvas origin/);
+ const old=decodePitchDocument(JSON.stringify({format:'xen-music-v2',tempoMap:null,events:[]}));
+ assert.equal(legacyHostTarget(old),'xen-workstation-v2');
+});

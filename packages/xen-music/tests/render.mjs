@@ -4,6 +4,8 @@ const playwright=process.env.PLAYWRIGHT_MODULE?await import(pathToFileURL(proces
 const bundled=await build({stdin:{contents:`
 export * from './index.mjs';
 export {createPitchWorkstationSession} from '../../apps/workstation/pitch-workstation-session.mjs';
+export {resizeCommand,moveCommand} from '../../apps/workstation/canvas-host.mjs';
+export {groupBounds} from '../../apps/workstation/selection.mjs';
 export {createPitchDocument,encodePitchDocument,decodePitchDocument} from '../../apps/workstation/pitch-document.mjs';
 export {hzToPitch,intervalPitchIdentity,normalizeIntervalValue,makeRationalExpr,BigRational,createPitchIdentityContext,createPitchReferenceCollection,createTuningReference,createTuningPitchReference,degreePitchIdentity} from '../../public/xen-tune-core.browser.js';
 export {createTempoMap,createReferenceGrid,createPulseReferenceCollection,projectBeat} from '../xen-rhythm/index.mjs';
@@ -161,11 +163,13 @@ try {
     const displaced=reconstructPitchContour({anchor:'beats',id:'displaced',startBeat:'0/1',durationBeats:'1/1',amplitude:.2,
       pitchAnchor:degree('a'),knotIndex:1,displacementCents:0,
       offsets:[{offsetBeats:'0/1',cents:-600},{offsetBeats:'1/2',cents:0},{offsetBeats:'3/4',cents:300}]},d3);
-    const {createPitchWorkstationSession}=await import(url);
-    const host=createPitchWorkstationSession(createPitchDocument({project:createPitchContourProject({context:d3,tempoMap:map,events:[displaced]})}));
-    const resizePlan=host.prepare({kind:'resize',id:'displaced',side:'right',edge:'2/1'});
+    const {createPitchWorkstationSession,resizeCommand,moveCommand,groupBounds}=await import(url);
+    const host=createPitchWorkstationSession(createPitchDocument({project:createPitchContourProject({context:d3,tempoMap:map,events:[displaced]}),rhythm:createReferenceGrid({period:2,levels:[]})}));
+    const original=host.snapshot().realized.events[0],duration=2*Math.log(2);
+    const resizePlan=host.prepare(resizeCommand(host.snapshot().value,original,'right',{...original,duration},{snap:true,guideBeats:new Map([[duration,'2/1']])}));
     check(host.commit(resizePlan)&&host.snapshot().realized===resizePlan.realized,'coordinator resize preview parity');
-    const movePlan=host.prepare({kind:'move',ids:['displaced'],deltaCents:12.5});
+    const movedOriginal=host.snapshot().realized.events[0];
+    const movePlan=host.prepare(moveCommand(host.snapshot().value,[movedOriginal],movedOriginal.pitchCurve[0].pitch,groupBounds([movedOriginal]),0,12.5,host.snapshot().value.reference,{horizontal:false}));
     check(host.commit(movePlan)&&host.snapshot().value===movePlan.document,'coordinator displacement preview parity');
     check(host.undo()&&host.redo()&&host.snapshot().value===movePlan.document,'coordinator single history PCM state');
     const nativeSave=host.beginSave();
@@ -273,7 +277,7 @@ try {
     check(standalonePCM.slice(prior).every(v=>v===0),'standalone silent tail');
     check(component(standalonePCM,440)>.003&&component(standalonePCM,1600)>.003,'standalone concurrent native frequencies');
     check(emptyProject.events.length===0,'standalone does not modify project');
-    return {coordinatorNativePitchWorst:persistedDisplacementWorst,persistedDisplacementWorst,persistedOnsetErrorSamples,degreeTransactionWorst,detachedTransactionWorst,anchoredContourWorst,absoluteContourWorst,pitchEditWorst,standaloneErrorSamples,multiClickErrorSamples,multiMusicOnsetDifferenceSeconds,separateHigh,mergedHigh,separateLow,clickErrorSamples,clickMusicOnsetDifferenceSeconds:Math.abs(noteOn-(clickAnchor+clicks[0].onsetAudioSeconds)),sampleRate:sr,seekedGlideCycles:z.length-1,maxCurveErrorCents:worst,polyphony330:m330,polyphony550:m550,warpedGlideCycles:crossings.length-1,maxWarpedCurveErrorCents:warpWorst};
+    return {canvasHostNativePitchWorst:persistedDisplacementWorst,coordinatorNativePitchWorst:persistedDisplacementWorst,persistedDisplacementWorst,persistedOnsetErrorSamples,degreeTransactionWorst,detachedTransactionWorst,anchoredContourWorst,absoluteContourWorst,pitchEditWorst,standaloneErrorSamples,multiClickErrorSamples,multiMusicOnsetDifferenceSeconds,separateHigh,mergedHigh,separateLow,clickErrorSamples,clickMusicOnsetDifferenceSeconds:Math.abs(noteOn-(clickAnchor+clicks[0].onsetAudioSeconds)),sampleRate:sr,seekedGlideCycles:z.length-1,maxCurveErrorCents:worst,polyphony330:m330,polyphony550:m550,warpedGlideCycles:crossings.length-1,maxWarpedCurveErrorCents:warpWorst};
   },url);
   console.log('Model-to-PCM integration passed:',JSON.stringify(metrics));
 }finally{await browser.close();}

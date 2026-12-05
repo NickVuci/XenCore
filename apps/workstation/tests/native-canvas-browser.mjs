@@ -36,6 +36,7 @@ export async function verifyNativeCanvas(browser,url){
   assert.deepEqual(a.pitch.knots.map(k=>k.cents),old.pitch.knots.map(k=>k.cents));assert.notEqual(a.time.durationBeats,old.time.durationBeats);
   // Native onset shift under nonlinear tempo; the displayed curve changes
   // geometry, but its native pitch offsets and selected anchor do not.
+  await q('canvas').scrollIntoViewIfNeeded();
   const moveHit=await path().evaluate(el=>{const p=el.getPointAtLength(el.getTotalLength()/2).matrixTransform(el.getScreenCTM());return {x:p.x,y:p.y};});
   await page.mouse.move(moveHit.x,moveHit.y);await page.mouse.down();await page.mouse.move(moveHit.x+20,moveHit.y,{steps:8});
   await page.waitForFunction(old=>document.querySelector('[data-event-id="bound"]').getAttribute('d')!==old,preview);

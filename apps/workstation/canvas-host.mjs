@@ -9,8 +9,7 @@ import {MIN_PITCH,MAX_PITCH} from './reference.mjs';
 import {groupShift} from './selection.mjs';
 import {numericalEdit} from './precision.mjs';
 import {isReferenceCollection} from './rhythm-document.mjs';
-import {exportLegacyCopy,encodePitchDocument} from './pitch-document.mjs';
-const n=e=>isPitchAnchoredContour(e)||e.anchor==='beats'?e:e.event;
+import {exportLegacyCopy} from './pitch-document.mjs';
 export function findNative(doc,id){return doc.project.events.find(e=>nativeEventId(e)===id);}
 export function canvasBeat(doc,seconds,{snap=false,selection='all',guideBeats}={}){
  if(!doc.project.tempoMap)throw RangeError('A tempo map is required.');
@@ -40,6 +39,7 @@ export function moveCommand(doc,originals,anchor,bounds,deltaSeconds,deltaCents,
  if(native.some(e=>!e))throw RangeError('Unknown selected event.');
  const mixed=native.some(e=>e.anchor!==native[0].anchor),strict=mixed||native.some(isPitchAnchoredContour);
  if(strict&&(deltaCents<MIN_PITCH-bounds.low||deltaCents>MAX_PITCH-bounds.high))throw RangeError('Requested translation exceeds complete contour bounds.');
+ if(strict&&horizontal&&deltaSeconds< -bounds.start)throw RangeError('Requested time translation precedes the canvas origin.');
  const shift=groupShift(bounds,anchor,deltaSeconds,deltaCents,reference,vertical);
  if(!horizontal||shift.deltaSeconds===0)return {kind:'move',ids,deltaCents:shift.deltaCents};
  if(mixed)throw RangeError('Move same temporal-anchor groups separately.');
@@ -71,7 +71,7 @@ export function inspectorCommand(doc,original,fields,options){
 // v1-v4 when a user creates tempo/rhythm. Never flatten a v5 context.
 export function legacyHostTarget(doc){
  if(doc.rhythm)return isReferenceCollection(doc.rhythm)?'xen-workstation-v4':'xen-workstation-v3';
- return doc.project.tempoMap?'xen-workstation-v2':'xen-workstation-v1';
+ return doc.project.tempoMap||doc.preferredFormat==='xen-workstation-v2'?'xen-workstation-v2':'xen-workstation-v1';
 }
 export function legacyRecoveryText(doc){
  if(doc.preferredFormat==='xen-workstation-v5'||doc.project.context!==null)throw RangeError('v5 recovery deferred; save a project file manually.');

@@ -245,6 +245,9 @@ function syncRhythm(){
  for(const id of ['rhythm-grid-upsert','rhythm-grid-remove','rhythm-level-add'])$(id).disabled=!m;
  $('rhythm-coincidence').disabled=!c;
  $('rhythm-new-anchor').disabled=!m;if(!m)$('rhythm-new-anchor').value='seconds';
+ // A legacy single grid has no per-level selector; its explicit global
+ // snap/view controls retain the existing all-level semantics.
+ if(d.rhythm&&!c)host.configure({rhythmTargets:'all',rhythmVisible:'all'});
  syncRhythmTargets(d);syncTempoEditor(m??null);syncClickOnly();
 }
 function syncRhythmSelection(){
@@ -652,7 +655,7 @@ function updateGesture(e){
       g.previewEvent=e.clientX===g.clientX?null:(g.side==='left'?resizeFromLeft(original,target,MIN_DURATION):stretchedEvent(original,Math.max(min,target-original.start)));
     }
     prepareGesture(g);if(g.tool==='move'&&g.previewEvents)retune(g,g.previewEvents.get(g.id).pitchCurve[0].pitch);g.error=null;readout(p);queueEvents();
-  }catch(err){g.error=err;g.prepared=null;g.previewEvent=null;g.previewEvents=null;status(err.message,true);queueEvents();}
+  }catch(err){if(g.prepared)host.cancel(g.prepared);g.error=err;g.prepared=null;g.previewEvent=null;g.previewEvents=null;status(err.message,true);queueEvents();}
 }
 svg.addEventListener('pointerdown',e=>{
   if(e.button!==0)return;
