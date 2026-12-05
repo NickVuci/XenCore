@@ -1,5 +1,5 @@
 # B.03.6d — Tonal reference controls
-Status: implementation candidate. B.03.6c finally accepted c41ca88 (corrected c6f5411), all mandatory CI including three-engine actual file/recovery host and portable storage-denied tests. Approved A–I. No per-knot or event-binding controls, new file schema, temperament matrix editor, master merge or version bump.
+Status: FINAL ACCEPTANCE. B.03.6c finally accepted c41ca88 (corrected c6f5411), all mandatory CI including three-engine actual file/recovery host and portable storage-denied tests. Approved A–I. No per-knot or event-binding controls, new file schema, temperament matrix editor, master merge or version bump.
 
 ## Architecture and interface
 - tonal-reference.mjs constructs immutable proposed contexts under existing shared rational and symbolic resource budgets. No second mutable tuning state or new math engine. Input exact positive integer/fraction (128-bit ratio components) or explicitly prefixed canonical key, bounded ID/label/list/string limits; invalid periodic member outside [1,period) rejected, not reduced. Root registry explicit existing/new independent ID, finite positive numerical Hz. Duplicate exact source to new reference ID on chosen root. Root-Hz replacement reconstructs live tuning with same ID, inventory, exact origin and period; historical scale-source tuning/temperament object reused unchanged. Remove reference/root only after coordinator dependency validation; dependent removals rejected until 6e explicit action controls. No arbitrary same-ID inventory replacement/rebinding UI; create independent new reference and remove unreferenced old one instead. 
@@ -22,3 +22,6 @@ Expanded executable 2693d93, Workstation 47463008085 job 145492856666: actual 78
 - Xen Workstation verification [47463292204](https://github.com/NickVuci/XenCore/actions/runs/47463292204): in_progress
 - Xen Music verification [47463291342](https://github.com/NickVuci/XenCore/actions/runs/47463291342): success
 - Core verification [47463291349](https://github.com/NickVuci/XenCore/actions/runs/47463291349): success
+
+## Final acceptance
+Corrected executable aa24cfb5d10db4f3b55152eef3d94e54c911a628: Core 47463291349, Music 47463291342, Workstation 47463292204 all success. Executed job 145493822418: 78/78 workstation, 71 Music, 15 Audio, 12 Transport, 60 Rhythm. Tonal host and portable offline tonal authoring passed Chromium, Firefox, WebKit. Native 13edt absolute snap 0.002052816862288086 cents, recovered symbolic PCM 0.04454631885538259 cents, one-sample onset. Guide projection p50/p95 2.365973/4.51964 ms; snap 0.896296/2.103903 ms (29 nominal members, 40 samples). All documented limitations remain. Accepted.
