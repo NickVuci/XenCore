@@ -31,3 +31,25 @@ jobs:
         with:
           name: xensound-baseline-chromium
           path: ${{ runner.temp }}/baseline-chromium-ci.json
+  xensound-cost:
+    # B.05.3–B.05.7: measured OVE of additive (native/worklet), FM/PM, sample voices and effects. Non-gating numbers.
+    strategy:
+      fail-fast: false
+      matrix:
+        browser: [chromium, firefox, webkit]
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Install browser test tooling
+        run: |
+          npm install --prefix "$RUNNER_TEMP/xensound-bench" --no-package-lock playwright@1.51.1
+          "$RUNNER_TEMP/xensound-bench/node_modules/.bin/playwright" install --with-deps ${{ matrix.browser }}
+      - name: Measure xensound costs
+        run: PLAYWRIGHT_MODULE="$RUNNER_TEMP/xensound-bench/node_modules/playwright/index.mjs" node packages/xen-audio/bench/xensound-cost.mjs --browser ${{ matrix.browser }} --out "$RUNNER_TEMP/xensound-cost-${{ matrix.browser }}.json"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: xensound-cost-${{ matrix.browser }}
+          path: ${{ runner.temp }}/xensound-cost-${{ matrix.browser }}.json

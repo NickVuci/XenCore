@@ -1,5 +1,6 @@
 name: XenSound verification
-# B.05.2: instrument PCM verification and the lab, in Chromium, Firefox and WebKit.
+# B.05.2–B.05.7: instrument and xensound-layer PCM verification, the lab and the spectral studio,
+# in Chromium, Firefox and WebKit (served and portable file:// pages).
 # Gating: any failed check fails the job. Metrics are printed in the log.
 on:
   push:
@@ -7,11 +8,15 @@ on:
     paths:
       - 'package-lock.json'
       - 'packages/xen-audio/**'
+      - 'packages/xen-math/**'
+      - 'public/xen-tune-core.browser.js'
       - '.github/workflows/xensound-verification.yml'
   pull_request:
     paths:
       - 'package-lock.json'
       - 'packages/xen-audio/**'
+      - 'packages/xen-math/**'
+      - 'public/xen-tune-core.browser.js'
       - '.github/workflows/xensound-verification.yml'
   workflow_dispatch:
 permissions:
@@ -50,6 +55,17 @@ jobs:
           PLAYWRIGHT_MODULE: ${{ runner.temp }}/xensound/node_modules/playwright/index.mjs
           XEN_BROWSERS: ${{ matrix.browser }}
         run: node packages/xen-audio/tests/render-instruments.mjs
+      - name: xensound layer PCM verification (additive, FM/PM, sample, modulation, mixer)
+        env:
+          PLAYWRIGHT_MODULE: ${{ runner.temp }}/xensound/node_modules/playwright/index.mjs
+          XEN_BROWSERS: ${{ matrix.browser }}
+        run: node packages/xen-audio/tests/render-xensound.mjs
+      - name: Spectral studio, served and portable (worklets from a file origin)
+        env:
+          PLAYWRIGHT_MODULE: ${{ runner.temp }}/xensound/node_modules/playwright/index.mjs
+          XEN_BROWSERS: ${{ matrix.browser }}
+          XEN_STUDIO_PORTABLE: dist/xensound-lab/studio.html
+        run: node packages/xen-audio/tests/studio.mjs
       - name: Lab, served and portable
         env:
           PLAYWRIGHT_MODULE: ${{ runner.temp }}/xensound/node_modules/playwright/index.mjs
@@ -60,4 +76,6 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: xensound-lab-portable
-          path: dist/xensound-lab/index.html
+          path: |
+            dist/xensound-lab/index.html
+            dist/xensound-lab/studio.html

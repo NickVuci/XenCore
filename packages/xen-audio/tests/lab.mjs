@@ -25,7 +25,7 @@ async function check(engine, mode) {
     page.on('pageerror', e => errors.push('pageerror: ' + e.message));
     page.on('console', m => { if (m.type() === 'error' && !/fonts\.(googleapis|gstatic)/.test(m.text()) && !/ERR_FAILED|net::/.test(m.text())) errors.push('console: ' + m.text()); });
     await page.route(/fonts\.(googleapis|gstatic)\.com/, r => r.abort());   // offline: fall back to system faces
-    if (mode === 'served') { await servePackage(page); await page.goto(ORIGIN + '/lab/index.html'); }
+    if (mode === 'served') { await page.goto((await servePackage(page)) + 'lab/index.html'); }
     else await page.goto(pathToFileURL(portable).href);
     await page.waitForFunction(() => globalThis.xensoundLab && document.querySelectorAll('#preset option').length > 0);
 
