@@ -84,7 +84,10 @@ presetGroup.label = 'Presets';
 for (const p of X.XENSOUND_PRESETS) presetGroup.append(new Option(p.name, 'preset:' + p.presetId));
 $('source').append(presetGroup);
 for (const a of Object.keys(X.ALGORITHMS)) $('algorithm').append(new Option(a, a));
-for (const [id, m] of Object.entries(X.DISSONANCE_MODELS)) $('model').append(new Option(m.label, id));
+// Short option text (model and weighting); the full model label is in the caption under the curve (D-014).
+// Long option text widened the page in WebKit, which lays a select out at its longest option.
+const SHORT_MODEL = {'sethares1993-product': 'Sethares 1993 · product a1·a2', 'sethares-min': 'Sethares · min(a1, a2)'};
+for (const [id, m] of Object.entries(X.DISSONANCE_MODELS)) { const o = new Option(SHORT_MODEL[id] ?? m.label, id); o.title = m.label; $('model').append(o); }
 const FIELDS = ['engine', 'source', 'count', 'rolloff', 'pseudo', 'tuning', 'temperament', 'inharm', 'runtime', 'algorithm', 'op2-ratio', 'op2-index',
   'tracking', 'feedback', 'model', 'diss-f0', 'targets', 'ref', 'interval', 'compare', 'duration', 'vibrato', 'swell', 'reverb', 'delay'];
 for (const id of FIELDS) { const saved = store.get(id); if (saved !== null) $(id).value = saved; }
