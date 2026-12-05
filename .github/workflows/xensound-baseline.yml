@@ -2,7 +2,11 @@ name: XenSound baseline measurements
 # B.05.1a: measurement only (non-gating numbers); the script fails only if rendering fails.
 on:
   push:
-    branches: ['feature/xen-sound', 'claude/friendly-shannon-xni1sc']
+    branches: ['master', 'feature/xen-sound']
+    paths:
+      - 'packages/xen-audio/**'
+      - '.github/workflows/xensound-baseline.yml'
+  pull_request:
     paths:
       - 'packages/xen-audio/**'
       - '.github/workflows/xensound-baseline.yml'

@@ -17,7 +17,7 @@ Scope: [proposal §13](B05_1CDE_ARCHITECTURE_PROPOSAL.md#13-proposed-b052-increm
 | Shared helper | `packages/xen-audio/offline-context.mjs` | OfflineAudioContext adapter used by tests, benches and the lab. |
 | Tests | `tests/sound.test.mjs` (9), `tests/instrument.test.mjs` (11), `tests/render-instruments.mjs` (native PCM), `tests/lab.mjs` (browser) | Mocked-graph tests run under `npm --prefix packages/xen-audio test`. |
 | Bench | `bench/instrument-cost.mjs` → [b05-2-instrument-cost-chromium.json](b05-2-instrument-cost-chromium.json) | |
-| CI | `.github/workflows/xensound-verification.yml` | Chromium, Firefox and WebKit matrix; runs only on the XenSound branches. |
+| CI | `.github/workflows/xensound-verification.yml` | Chromium, Firefox and WebKit matrix; runs on pushes to `master` and `feature/xen-sound` and on pull requests that touch `packages/xen-audio`. |
 
 ## 2. Exit criteria
 

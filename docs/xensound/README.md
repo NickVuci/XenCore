@@ -31,6 +31,6 @@ node packages/xen-audio/bench/baseline.mjs --out docs/xensound/baseline-chromium
 | Acceptance record contained | `60d2591f8931e1f642f6af66a7c631efbad23918` — verified ancestor |
 | Commits after the accepted record | 4 B.04.1 commits; files changed: `.github/workflows/b04-release-evidence.yml`, `apps/workstation/tests/b04-chromium-probe.mjs`, `apps/workstation/tests/generate-mvp-projects.mjs`, `docs/B04_1_RELEASE_CANDIDATE_AUDIT.md`. **No product code changed** |
 | master | `e52a23d`; ancestor of the branch point (unchanged) |
-| XenSound branches | `feature/xen-sound` (requested by the brief) and `claude/friendly-shannon-xni1sc` (session branch), same commits |
+| XenSound branch | `feature/xen-sound`. The mirror `claude/friendly-shannon-xni1sc` had the same commits and was retired at the B.04 MVP merge (2026-12-05). XenSound merges into `master` by pull request. |
 
 The B.04 evidence workflow triggers only on pushes to `claude/gifted-thompson-kif4ek`, so it does not run on XenSound branches.

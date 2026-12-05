@@ -3,7 +3,11 @@ name: XenSound verification
 # Gating: any failed check fails the job. Metrics are printed in the log.
 on:
   push:
-    branches: ['feature/xen-sound', 'claude/friendly-shannon-xni1sc']
+    branches: ['master', 'feature/xen-sound']
+    paths:
+      - 'packages/xen-audio/**'
+      - '.github/workflows/xensound-verification.yml'
+  pull_request:
     paths:
       - 'packages/xen-audio/**'
       - '.github/workflows/xensound-verification.yml'
