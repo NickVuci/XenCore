@@ -1,0 +1,58 @@
+name: Xen Workstation verification
+on:
+  push:
+    paths:
+      - 'apps/workstation/**'
+      - 'packages/**'
+      - 'public/xen-tune-core.browser.js'
+      - 'src/**'
+      - 'test/**'
+      - 'scripts/verify.mjs'
+      - 'package*.json'
+      - '.github/workflows/xen-workstation-verification.yml'
+  pull_request:
+    paths:
+      - 'apps/workstation/**'
+      - 'packages/**'
+      - 'public/xen-tune-core.browser.js'
+      - 'src/**'
+      - 'test/**'
+      - 'scripts/verify.mjs'
+      - 'package*.json'
+      - '.github/workflows/xen-workstation-verification.yml'
+  workflow_dispatch:
+jobs:
+  verify:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+      - run: npm ci
+      - name: Unified unit and build verification
+        run: npm run verify -- --unit
+      - name: Install browser test tooling
+        run: |
+          npm install --prefix "$RUNNER_TEMP/xen-workstation-browser" --no-package-lock playwright@1.51.1
+          "$RUNNER_TEMP/xen-workstation-browser/node_modules/.bin/playwright" install --with-deps chromium firefox webkit
+      - name: Diagnose unconfigured native audio
+        run: PLAYWRIGHT_MODULE="$RUNNER_TEMP/xen-workstation-browser/node_modules/playwright/index.mjs" node apps/workstation/tests/native-audio-probe.mjs --report-only
+      - name: Provide a real-time virtual output device for headless Linux
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y pulseaudio pulseaudio-utils gstreamer1.0-pulseaudio
+          pulseaudio --start --exit-idle-time=-1
+          pactl info
+          pactl load-module module-null-sink sink_name=xen_ci rate=48000
+          pactl set-default-sink xen_ci
+          pactl list short sinks
+          echo "PULSE_SINK=xen_ci" >> "$GITHUB_ENV"
+      - name: Unified browser and release verification
+        run: PLAYWRIGHT_MODULE="$RUNNER_TEMP/xen-workstation-browser/node_modules/playwright/index.mjs" npm run verify -- --browser
+      - uses: actions/upload-artifact@v4
+        with:
+          name: xen-workstation-v0.1.1
+          path: dist/workstation/
+          if-no-files-found: error

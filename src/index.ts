@@ -62,3 +62,21 @@ export * from './export/scl';
 export * from './export/kbm';
 export * from './export/tun';
 export * from './export/mts';
+
+export * from './convert/continuousPitch';
+
+export * from './core/intervalValue';
+
+export * from './tuning/reference';
+
+export * from './scales/exactScale';
+
+export * from './scales/analyze/spectra';
+
+export * from './scales/pattern/mos';
+
+export * from './tuning/collection';
+
+export * from './tuning/projection';
+
+export * from './tuning/identity';

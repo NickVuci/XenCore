@@ -87,9 +87,13 @@ export function analyzeConstantStructure(scale: SymbolicScale): ConstantStructur
     });
   }
 
-  const isConstantStructure = byDistance.every(
-    (summary) => summary.distinctSpecificIntervalCount === 1,
-  );
+  const seenSpecific = new Set<string> ();
+  const isConstantStructure = byDistance.every(summary => summary.specificIntervalsAsc.every(interval => {
+    const key = interval.toFractionString();
+    if (seenSpecific.has(key)) return false;
+    seenSpecific.add(key);
+    return true;
+  }));
 
   return {
     isConstantStructure,

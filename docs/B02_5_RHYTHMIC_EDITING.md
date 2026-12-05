@@ -1,0 +1,40 @@
+# B.02.5 — Rhythmic editing and scheduling
+
+## Baseline verification
+B.02.4 commit 4ea3004c5c9b54486db702a72f2b97d4923f6a3e passed Core, Music and Workstation workflows. Native model-to-PCM integration at 48 kHz: 328 warped-glide cycles, maximum error 0.0158405015601518 cents (<0.5 cents). [Job log](https://github.com/NickVuci/xen-tun-core/actions/runs/47404502941/job/145291340324). All configured Chromium, Firefox and WebKit output probes passed. Unconfigured Firefox remains report-only. No physical device verification.
+
+## Design
+- Xen Rhythm projects exact reference positions to seconds, using exact arithmetic wherever the tempo map provides an exact result and explicitly numerical mapping otherwise. Projection and snapping never edit music; nearest-time snapping uses elapsed time, exact guide identity, bounded enumeration, earlier tie and explicit bounds.
+- Explicit group quantization translates the earliest onset to a guide in its native anchor domain. Beat groups preserve exact relative onsets, duration, pitch knots and amplitude; seconds groups preserve seconds spacing (binary64). Mixed-anchor groups must be quantized separately because one displacement cannot generally preserve both domains under variable tempo.
+- Explicit anchor conversion uses B.02.4 complete curve transformation. Drawn notes default to seconds; a separate new-event anchor control opts into beat anchoring. Beat canonical data is retained through save/load, history, tempo changes, and direct group moves. Beat resize scales every canonical offset rationally; retune operates on canonical pitch points. Canvas is a seconds projection. Mixed-anchor free drag uses the seconds projection for each onset; beat offsets and durations remain native. A homogeneous beat group moves by one beat displacement.
+- Time snap is optional, operates on draw boundaries, common group move onset and resize edges, not internal freeform curve points; curve drawing stretches the complete curve to the snapped release. Numerical inspector edits are explicit and not automatically rounded. New notes remain seconds-anchored by default; opting into beat drawing uses complete inverse curve transformation and exact snapped boundary identities. Guide visibility, snap, and metronome are independent session controls. Dense display is bounded; no pitch quantization implied.
+- Metronome events share the same lookahead, audio origin, cancellation and seek generation as musical voices. No clicks preceding seek, no project duration extension, no persistence in score. Clicks are short sine tones, accent at cycle boundary or explicit weight >1. Current UI offers equal subdivisions and a constant-tempo replacement; arbitrary/unequal grids and variable maps supported by reusable APIs and imported documents. Concurrent grids deferred to B.02.6.
+- New v3 workstation envelope includes v2 anchored music plus validated reference grid. Existing v1 exports remain v1 until rhythm/tempo explicitly introduced; v1 and v2 imports accepted. History and recovery store canonical source. Existing legacy UI layout retained with one collapsed property section.
+- Tempo/grid/anchor/quantization edits and click toggle pause playback before altering timing or scheduling; playback must be explicitly resumed. No separate live scheduling clock. Metronome currently requires nonempty music and has a bounded whole-pass guide list; long/dense schedules fail explicitly rather than dropping clicks.
+
+## Acceptance
+New Node tests cover projected unequal/variable-tempo guides, group preservation, anchor conversion, metronome seek/tail and transport cancellation, v3 history and exact serialization. Browser test exercises optional controls, anchor/quantize, undo, v3 save/reload and playback. All mandatory existing CI gates and physical-device testing remain to be verified for B.02.5. No comprehensive UX phase.
+
+Corrective audit adds generic pulse-role selection (including custom IDs and cycle-only grids), exact linear-period projection and rational inverse, actual nonlinear metronome PCM onset and musical alignment gate, and browser tests for tempo changes and snapped drawing. CI must execute these gates before completion.
+
+New-event anchor selection is session-local and defaults to seconds. In beat drawing mode, snapped start and release store the exact guide fractions, with all inverse-warped internal knots proportionally preserved. Browser coverage includes both anchor modes.
+
+Initial integrated CI at 8f77603 passed unified unit/build but failed an existing browser test because its broad `#properties summary` selector became ambiguous with the new nested disclosure. Scoped to the direct Properties summary; same click and assertions retained. [Failed job](https://github.com/NickVuci/xen-tun-core/actions/runs/47410906351/job/145313826623). Corrective CI pending.
+
+### Manual acceptance feedback: note caps and snapped curves
+
+- Visible event strokes use butt caps, so adjacent notes no longer extend past their time boundaries. Rounded internal joins and selection hit areas remain unchanged.
+- Snapped curve gestures retain raw pointer-relative time for all pitch samples, then map the complete curve to snapped onset and release. No artificial onset hold, no lost initial segment when snapping forward, no artificial release hold for a multi-point snapped gesture. Freeform curves retain their existing minimum-duration behavior.
+- Browser acceptance now checks cap style and saved curve endpoints and initial pitch motion for starts on either side of a guide. Scope the rhythm browser fixture separately to fix the prior duplicate variable declaration. CI verification pending at commit.
+
+### Manual acceptance — 2026-12-04
+
+User reported PASS on all 13 checks: freeform composition, time snapping, square note appearance, snapped curves, guide independence, temporal anchoring, pitch trajectory, group quantization, metronome, audio synchronization, transport, undo/redo, save/reload. Device/browser configuration not specified for this report. Manual acceptance is distinct from full automated acceptance.
+
+CI at a4778c8 passed Core and unified unit/build, but the browser test exposed a real forward-snap initialization defect: the raw start at 2.42 s snapped to 2.5 s, then the first release query looked before the minimum allowed release, so neither bracketing guide was eligible. The rejected gesture left the earlier curve at 2 s as the last saved event. Corrected release query to clamp the requested time to the minimum before selecting an eligible guide. No changes to the exact snap API or unsnapped drawing. Added explicit draft and event-count checks, plus forward-snapped single-point tap regression. [Previous failed job](https://github.com/NickVuci/xen-tun-core/actions/runs/47415089500/job/145328549102). Full CI must pass before closing B.02.5.
+
+## Final acceptance — 2026-12-04
+
+Verified executable baseline: `e6e206319d0d041563837a8138e6051f0e2d6a1e`. [Core verification](https://github.com/NickVuci/xen-tun-core/actions/runs/47419719908) and [workstation verification](https://github.com/NickVuci/xen-tun-core/actions/runs/47419719924) both completed successfully. [Full job log](https://github.com/NickVuci/xen-tun-core/actions/runs/47419719924/job/145344749742): unified unit/build and browser suites passed; required configured native Chromium, Firefox and WebKit probes passed; all three portable offline browser checks and artifact upload passed. The unconfigured Firefox probe is diagnostic/report-only, not a waived mandatory gate.
+
+Native model-to-PCM integration at 48 kHz: metronome onset error 1.3496216162238852 samples (0.028117 ms), same-onset click/music difference 0 s, max nonlinear warped-glide error 0.0158405015601518 cents (328 cycles), max seeked-glide error 0.02112732786878924 cents (486 cycles). These are measured fixture results, not device-independent latency or accuracy guarantees. User manual acceptance 13/13 passed. No outstanding mandatory acceptance failure. See [B.02.5b closure](B02_5B_BASELINE_AND_MULTI_GRID_AUDIT.md) for scope limits and subsequent multi-grid requirements.

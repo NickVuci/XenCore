@@ -1,0 +1,30 @@
+# B.03.5c — Reference Dependency Transactions and Atomic Retuning
+Status: FINAL ACCEPTANCE — corrected code passed all three mandatory gates. Predecessor B.03.5b accepted on ed4c60e (record 1c34b9b).
+
+## In-memory contract
+The transaction session owns immutable context + native event snapshots and a monotonic revision. Indexes enumerate event dependencies by stable root, reference, qualified nominal member and signed position; absolute events have no dependency. Exact aliases are not merged. A replacement of a reference object with the same ID requires explicit nominal continuity (retainReferenceIds); this is a caller assertion, not inferred from acoustic similarity. Root association changes require explicit per-event action even if frequencies coincide. Removed roots/references/members or invalid period indices reject unless handled explicitly. Reference changes without affected events are permitted. A caller can supply a complete validated target context; construction of tuning/scale references remains in the mathematical core.
+
+Actions: detach realizes the old native contour as absolute; reassign requires a validated target identity and explicit preserve (keep sounded pitch via displacement) or follow (keep displacement and move with anchor). Both reuse the original immutable offsets rather than reconstructing them from rounded numerical coordinates. Retained events follow the same symbolic identity; all events, including absolute ones, remain in native time. Exact coincidences are valid, but distinct exact anchors under a shared root resolving to identical binary64 anchor pitch reject. No nearest-member fallback or silent clamping.
+
+Preview validates all dependencies, complete trajectories, numerical precision, timing, tempo mapping, and audio representability before exposing a candidate. Commit checks session-owned plan token, source snapshot, context and monotonic history version; consumed plans, cross-session plans, undo/redo ABA, and intervening musical/tempo edits reject. Undo/redo restore the context and native events together. Ordinary edit transactions cannot change context. The existing pure B.03.5b retune helper remains available for compatibility; consumers needing reference-change policy/history must use this session. No UI or persistence changes.
+
+Tests: independent ratio/tempo oracle (2,001 samples), nominal collapse/separation, exact signed positions, removal and reassignment policies, multiple roots, mixed anchors, failed atomic edits, stale/forged/consumed/cross-session plans, ABA, undo/redo. Native Chromium PCM fixture now commits, undoes and redoes a root retune before exact transposition and rendering a variable-tempo beat glide and independent absolute seconds note. Executed CI results are recorded below.
+
+Additional adversarial audit: reject reentrant transactions from edit callbacks, explicitly test distinct exact anchors that collapse to the same binary64 coordinate, and allow compensating root/degree changes. Native PCM also covers degree collapse, separation, explicit interval reassignment and reference removal with seconds-event detachment.
+
+## Executed CI evidence — 2026-12-04
+Initial implementation b879c481a71b15101c550c19352364991564ccb2: Core [47449258092](https://github.com/NickVuci/XenCore/actions/runs/47449258092) passed; Music [47449258079](https://github.com/NickVuci/XenCore/actions/runs/47449258079) passed 48 tests twice, 15 Audio tests and native Chromium PCM. Maximum anchored contour error 0.016054874139551846 cents, independent absolute note error 0.001672367577523338 cents. The native fixture exercised atomic commit, undo, redo and variable tempo. The independent 2,001-position mathematical oracle passed.
+
+Hardened implementation 28f744a5d6d083ddaa1be846c25b2ba2643134f1:
+- Core [47449356597](https://github.com/NickVuci/XenCore/actions/runs/47449356597): success, 351 tests twice.
+- Music [47449356654](https://github.com/NickVuci/XenCore/actions/runs/47449356654): success. 51 Music tests passed before and after rebuilding the browser bundle, including all 8 new dependency test groups; 15 Audio tests passed. Native PCM at 48 kHz passed: degree transaction maximum error 0.016054874139551846 cents; detached seconds event maximum error 0.001314169701347879 cents; interval transaction maximum error 0.016054874139551846 cents; independent absolute note maximum error 0.001672367577523338 cents. All below 0.5 cents.
+- Workstation [47449356638](https://github.com/NickVuci/XenCore/actions/runs/47449356638): success; all three mandatory gates passed on 28f744a.
+
+Additional audit found a simultaneous root/interval change could hide numerical collapse. Corrected both retune paths: when the realized pitch is unchanged, prove exact compensation with the normalized interval quotient and exact dyadic root ratio. Reject irrational or unprovable compensation. Added a near-cancellation regression. Corrective CI pending; previous green code is not evidence for this correction.
+
+The first corrective run exposed a fixture construction error: a deliberately huge denominator exceeded the tuning inventory's exact comparison expansion budget before reaching the transaction. Replaced that fixture with direct symbolic interval identities to exercise the actual precision guard without weakening limits. No production behavior changed in this fixture correction.
+
+## Corrected precision audit verification
+Code commit 13d68933b5db9b7a3179da75195005cd8bfdfff5. Core [47449903401](https://github.com/NickVuci/XenCore/actions/runs/47449903401): success; 351 tests twice. Music [47449903440](https://github.com/NickVuci/XenCore/actions/runs/47449903440): success; 52 Music tests twice, 15 Audio tests, near-compensation regression executed and passed. Native PCM maximum degree transaction error 0.016054874139551846 cents and detached seconds error 0.001314169701347879 cents. Workstation [47449903342](https://github.com/NickVuci/XenCore/actions/runs/47449903342): success.
+
+FINAL ACCEPTANCE — all three mandatory gates passed on corrected code 13d6893.

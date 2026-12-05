@@ -1,0 +1,94 @@
+# Xen Audio — B.01.3
+
+Standalone ES-module audio library, extracted from [TemperamentExplorer audio.mjs](https://github.com/NickVuci/TemperamentExplorer/blob/fa84853aaddf9c396231ef6693a50e31c973d109/src/ui/audio.mjs).
+No runtime dependencies, DOM UI, MIDI, tuning core dependency, or workstation schema.
+It uses Web Audio and accepts physical frequency and audio-clock seconds.
+
+```js
+import {createXenAudioEngine} from './packages/xen-audio/index.mjs';
+const audio = createXenAudioEngine({onError: console.error});
+// Call from a user gesture, e.g. Play.
+await audio.prepare();
+const held = audio.startVoiceHz(317.25, {groupId:'draw', wave:'sine', gain:.12});
+held.retuneHz(440.17);
+held.release();
+
+const t = audio.currentTime() + .05;
+audio.scheduleFrequencyVoices([
+  {voiceId:'flat', frequencyHz:330, onsetAudioSeconds:t, releaseAudioSeconds:t+1},
+  {voiceId:'curve', onsetAudioSeconds:t, releaseAudioSeconds:t+2,
+   pitchCurve:[{offsetSeconds:0,hz:220},{offsetSeconds:1,hz:440},{offsetSeconds:2,hz:330}]}
+], {groupId:'transport'});
+// audio.cancelGroup('transport'); or audio.stopAll();
+```
+
+## Contract
+
+- `prepare()`: resolve after the context is ready. One shared audio context per instance;
+  inject createContext for testing. Default uses interactive browser AudioContext.
+- `startVoiceHz(hz, {groupId='live', wave='sine', gain=.14})`: returns a handle
+  with retuneHz, release and cancel. Retunes the existing oscillator with an 8 ms
+  time constant. Release/cancel are idempotent. Pending context starts are invalidated
+  by release, group/revision cancellation or global Stop.
+- `scheduleFrequencyVoices(events, {groupId, revision?})`: schedules polyphonic
+  sustained events using the audio clock. Supply a single frequencyHz OR a pitchCurve,
+  beginning at offset 0 with strictly increasing seconds within the event's duration;
+  the final value holds until release. Each segment is exponential in Hz (linear in
+  logarithmic pitch/cents), using native AudioParam ramps. Already expired events are
+  skipped; partially elapsed events start at their interpolated position.
+  Returns individual cancellation tokens. Entire batch is validated before scheduling.
+- `currentTime()`: audio seconds, null before context creation.
+  `getClockSnapshot()`, `outputLatency()`: inherited clock/latency information.
+- `groupRevision(id)`, `cancelGroup(id)`, `cancelRevision(id, revision)`:
+  isolated cancellation; callers can capture groupRevision and pass it when scheduling
+  to reject stale work. cancelRevision cancels existing/pending matching voices, not
+  subsequent scheduling; use cancelGroup to invalidate a scheduler.
+- `stopAll()` / `stop()`: cancels all groups, including pending resumes.
+  Sounding voices fade for 60 ms; future voices are silent. Normal notes sustain
+  until release time and then fade, so envelope tails are not part of the pitch curve.
+- Four built-in oscillator waves, gain in [0,1] before the inherited protected output.
+  Frequency bounds 15–16000 Hz (and below Nyquist when sample rate is known).
+  Bounds are engineering policy inherited from the donor, not musical quantization.
+  Curve point limit 16384; no fixed semitone, scale, tonic, period or MIDI assumption.
+- Original cents-based createAudioEngine, startVoice, scheduleVoices and preview APIs
+  remain for later migration; new clients should use the Hz interface.
+
+## Verification
+
+`npm --prefix packages/xen-audio test` runs extracted donor audio and composition
+audio regression tests plus direct-Hz contract tests. The donor-specific HexBoard UI
+integration tests are not copied. `npm --prefix packages/xen-audio run test:render`
+runs native Chromium OfflineAudioContext PCM tests with Playwright installed separately
+(or PLAYWRIGHT_MODULE pointing at its index.mjs). The CI workflow runs both.
+Tests cover off-grid frequency accuracy, exponential curves, live retuning,
+32 simultaneous voices, output protection, short notes, cancellation and silence.
+
+## Scope
+
+The donor application is untouched. This package is a candidate shared library;
+consumer migration, real-device listening/latency measurements, transport and
+canvas are separate milestones. Browser/device audio output may differ from
+offline rendering. No new production dependency or audio effects added.
+
+## B.01.8a lifecycle
+
+`getStatus()` reports context state, clock revision, allocated voice count and
+capacity. `dispose()` permanently invalidates pending work, disconnects graphs
+and closes the context; repeated calls return the same promise. Resume requests
+share one promise; a running context that becomes suspended/interrupted/closed
+invalidates groups and disconnects all voices. `maxVoices` defaults to 512,
+configurable from 1 to 4096; scheduled Hz batches preflight capacity and reject
+rather than silently steal voices. Allocated voices include scheduled and fading
+voices until cleanup. Failed Hz scheduling rolls back created graphs. The default
+synthesis envelopes, gains, waves and frequency policy are unchanged.
+
+Master volume: setMasterVolume(value) / getMasterVolume() use a separate post-protection gain in [0,1], default 1. Changes are smoothed with an 8 ms time constant and do not modify voice amplitudes or project data.
+
+Audio preparation has a configurable resumeTimeoutMs (default 5000 ms). A blocked
+browser resume fails visibly and a subsequent explicit user gesture can retry;
+no permission bypass or automatic retry is attempted. Output timestamps more
+than one second away from the current performance clock are rejected in favor of
+reported latency. A native real-time audio prerequisite probe runs before the
+unified browser suite; Linux CI provisions a virtual PulseAudio output device.
+
+The audible clock conservatively selects the earlier of a valid output-timestamp projection and the processing clock minus reported base/output buffering. No latency is deducted twice. Timestamp age outside -100 to +250 ms falls back to reported buffering. `setAdditionalOutputDelayMs(0..1000)` adjusts only `audibleTime()`, not `currentTime()` or scheduled sound. Default zero; consumers should change calibration only while stopped/paused. Real device delay may differ from browser estimates.

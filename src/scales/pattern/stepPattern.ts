@@ -98,7 +98,7 @@ export function buildExactScaleStepPattern(scale: SymbolicScale): ExactScaleStep
       }
       stepSize = right.div(left);
     } else {
-      stepSize = period.div(left);
+      stepSize = period.mul(membersAscending[0]!).div(left);
     }
 
     cyclicSteps.push({
