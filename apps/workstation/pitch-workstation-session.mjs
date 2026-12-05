@@ -63,7 +63,7 @@ export function createPitchWorkstationSession(initial,{initiallyDirty=false,limi
     return {dependency,preview,document};
    }));
    if(document!==base.value&&document.project.context!==base.value.project.context)music.encodePitchContext(document.project.context);
-   return tokenFor(base,{document,realized:music.realizePitchContourProject(document.project),details:freeze({report:preview.report,dependencies:preview.dependencies})},'reference',{dependency,preview});
+   return tokenFor(base,{document,realized:music.realizePitchContourProject(document.project),details:freeze({report:preview.report,dependencies:preview.dependencies})},'reference',{dependency,preview,continuity:options.retainReferenceIds??[]});
   });
  }
  function checkPlan(plan){
@@ -77,7 +77,10 @@ export function createPitchWorkstationSession(initial,{initiallyDirty=false,limi
    const before=snapshot(),next=plan.document;
    // Precompute next session settings before any commit. Temporary
    // dependency history is private and discarded; only session owns undo.
-   const nextSettings=reconcile(settings,next,{legacyChanged:next.reference.snapEnabled!==before.value.reference.snapEnabled});
+   let nextSettings=reconcile(settings,next,{legacyChanged:next.reference.snapEnabled!==before.value.reference.snapEnabled});
+   if(p.dependency){const old=before.value.project.context,now=next.project.context,retain=new Set(p.dependency.continuity),unrelated=new Set();for(const r of old?.collection.references??[]){const found=now?.collection.references.find(x=>x.id===r.id);if(found&&found!==r&&!retain.has(r.id))unrelated.add(r.id);}
+    if(unrelated.size)nextSettings=freeze({...nextSettings,pitchVisible:freeze(nextSettings.pitchVisible.filter(x=>!unrelated.has(x.referenceId))),pitchTargets:freeze(nextSettings.pitchTargets.filter(x=>!unrelated.has(x.referenceId)))});
+   }
    if(p.dependency){p.dependency.dependency.commit(p.dependency.preview,label);
     if(p.dependency.dependency.snapshot().value!==next.project)fail('INVARIANT','Dependency preview mismatch.');
    }else if(next.project.context!==before.value.project.context)fail('INVARIANT','Context changes require reference transaction.');

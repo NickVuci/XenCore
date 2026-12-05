@@ -127,6 +127,8 @@
             </details>
             <details id="tonal-create"><summary>Add reference</summary>
               <form id="tonal-create-form" class="tonal-fields">
+                <label>Operation <select id="tonal-operation"><option value="create">Add new reference</option><option value="replace">Replace reference</option></select></label>
+                <label id="tonal-continuity-label" class="tonal-wide" hidden><input id="tonal-continuity" type="checkbox"> Explicitly retain nominal IDs on the same stable root</label>
                 <label>Reference ID <input id="tonal-reference-id" value="ref1" maxlength="64" required></label>
                 <label>Construction <select id="tonal-kind"><option value="equal">Equal division</option><option value="ratios">Ratio list / finite</option><option value="scale">Scale from tuning</option><option value="generator">Generator chain</option><option value="mos">MOS (aL bs)</option><option value="duplicate">Duplicate reference</option></select></label>
                 <label>Root <select id="tonal-root-choice"><option value="">New independent root</option></select></label>
@@ -155,6 +157,7 @@ fifth 3/2</textarea></label>
                 <button type="submit" id="tonal-preview-create">Preview reference</button>
               </form>
             </details>
+            <section id="tonal-dependencies" hidden aria-label="Dependency choices"><p id="tonal-dependency-summary" role="status"></p><div id="tonal-dependency-rows"></div><button type="button" id="tonal-dependency-prev">Previous events</button><button type="button" id="tonal-dependency-next">Next events</button><button type="button" id="tonal-dependency-follow">Follow all retainable</button><button type="button" id="tonal-dependency-preserve">Preserve all retainable</button><button type="button" id="tonal-dependency-detach">Detach all</button><button type="button" id="tonal-dependency-preview">Validate choices and preview</button><button type="button" id="tonal-dependency-cancel">Cancel</button></section>
             <section id="tonal-preview" hidden aria-label="Reference transaction preview">
               <p id="tonal-preview-summary" role="status"></p><div id="tonal-preview-events"></div>
               <button type="button" id="tonal-commit">Apply preview</button><button type="button" id="tonal-cancel">Cancel</button>
@@ -233,6 +236,25 @@ fifth 3/2</textarea></label>
       <button id="retune" type="button" disabled>Retune selected</button>
       <span id="event-relative" class="subtle"></span>
     </form>
+    <section id="identity-panel" class="identity-panel" hidden aria-label="Musical pitch identity">
+      <p id="identity-summary" class="subtle"></p>
+      <details id="identity-controls"><summary>Pitch identity</summary>
+        <p class="subtle">Binding is optional. Choose a specific root or nominal member, not the nearest guide.</p>
+        <div id="identity-single">
+          <div id="identity-target"></div>
+          <label id="identity-knot-label">Native anchor knot <select id="identity-knot"></select></label>
+          <label>Sound behavior <select id="identity-mode"><option value="preserve">Preserve sound</option><option value="align">Align knot</option></select></label>
+          <button id="identity-preview-bind" type="button">Preview binding</button>
+        </div>
+        <button id="identity-preview-detach" type="button">Preview detach</button>
+        <section id="identity-preview" hidden aria-label="Identity edit preview">
+          <p id="identity-preview-summary" role="status"></p><div id="identity-preview-events"></div>
+          <button id="identity-apply" type="button">Apply preview</button><button id="identity-cancel" type="button">Cancel</button>
+        </section>
+        <p id="identity-error" role="status" class="subtle"></p>
+      </details>
+    </section>
+
           </section>
         </div>
       </details>
