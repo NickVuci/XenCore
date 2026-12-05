@@ -145,7 +145,7 @@ export function stableGroups(guide,context){
  return freeze({...guide,exactGroups,coincidence:guide.members.length===1?'single':exactGroups.length===1?'exact':'numeric'});
 }
 
-function snapGuide(doc,settings,target,min=MIN_PITCH,max=MAX_PITCH){
+export function snapGuide(doc,settings,target,min=MIN_PITCH,max=MAX_PITCH){
  if(settings.snapSource==='off')fail('pitch snapping is off.');
  if(settings.snapSource==='legacy'){
   const pitch=snapPitch(target,doc.reference,min,max);if(pitch===null)fail('no eligible pitch guide.');

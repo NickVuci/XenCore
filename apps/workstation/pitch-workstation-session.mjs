@@ -5,7 +5,7 @@ import * as music from '../../packages/xen-music/index.mjs';
 import {collectionSelectedLevels} from '../../packages/xen-rhythm/index.mjs';
 import {createPitchDocumentSession} from './pitch-document-session.mjs';
 import {assertPitchDocument,createPitchDocument,exportLegacyCopy,analyzeLegacyExport} from './pitch-document.mjs';
-import {prepareNativeEdit,stableGroups} from './native-canvas-edit.mjs';
+import {prepareNativeEdit,stableGroups,snapGuide} from './native-canvas-edit.mjs';
 import {createPitchAdapter,projectAdapterGuides,projectLegacyPitchGuides} from './pitch-adapter.mjs';
 import {asReferenceCollection} from './rhythm-document.mjs';
 import {record} from '../../packages/xen-music/strict-json.mjs';
@@ -106,7 +106,8 @@ export function createPitchWorkstationSession(initial,{initiallyDirty=false,limi
   const tonal=projectAdapterGuides(view,min,max,limit);
   return freeze({legacy:freeze({...legacy,guides:freeze(legacy.guides.map(g=>freeze(g)))}),tonal:freeze({...tonal,guides:freeze(tonal.guides.map(g=>stableGroups(g,c)))})});
  }
- return freeze({snapshot,configure,prepare,prepareReference,commit,cancel,guides,
+ function snap(pitch,min,max){if(settings.snapSource==='off')return null;return snapGuide(session.snapshot().value,settings,pitch,min,max);}
+ return freeze({snapshot,configure,prepare,prepareReference,commit,cancel,guides,snap,
   undo:()=>step('undo'),redo:()=>step('redo'),
   beginLoad:()=>guard(session.beginLoad),prepareLoad:(...a)=>guard(()=>session.prepareLoad(...a)),
   prepareValidatedLoad:(...a)=>guard(()=>session.prepareValidatedLoad(...a)),commitLoad,cancelLoad:t=>guard(()=>session.cancelLoad(t)),

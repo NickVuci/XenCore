@@ -34,13 +34,22 @@ export function drawCommand(doc,draft,anchor,options){
  const factor=ratio(durationBeats,converted.durationBeats);
  return {kind:'draw',event:createBeatEvent({...converted,startBeat,durationBeats,pitchCurve:converted.pitchCurve.map(p=>({...p,offsetBeats:scaleBeats(p.offsetBeats,factor)}))})};
 }
-export function moveCommand(doc,originals,anchor,bounds,deltaSeconds,deltaCents,reference,{vertical=true,horizontal=true,snap=false}={}){
+export function moveCommand(doc,originals,anchor,bounds,deltaSeconds,deltaCents,reference,{vertical=true,horizontal=true,snap=false,pitchSource=reference.snapEnabled?'legacy':'off',pitchSnap}={}){
  const ids=originals.map(e=>e.id),native=ids.map(id=>findNative(doc,id));
  if(native.some(e=>!e))throw RangeError('Unknown selected event.');
  const mixed=native.some(e=>e.anchor!==native[0].anchor),strict=mixed||native.some(isPitchAnchoredContour);
  if(strict&&(deltaCents<MIN_PITCH-bounds.low||deltaCents>MAX_PITCH-bounds.high))throw RangeError('Requested translation exceeds complete contour bounds.');
  if(strict&&horizontal&&deltaSeconds< -bounds.start)throw RangeError('Requested time translation precedes the canvas origin.');
- const shift=groupShift(bounds,anchor,deltaSeconds,deltaCents,reference,vertical);
+ let shift;
+ if(pitchSource==='tonal'){
+  const min=MIN_PITCH-bounds.low,max=MAX_PITCH-bounds.high;
+  const cents=vertical?Math.max(min,Math.min(max,deltaCents)):0;
+  if(vertical&&typeof pitchSnap!=='function')throw RangeError('Tonal snap requires selected targets.');
+  const snapped=vertical?pitchSnap(anchor+cents,anchor+min,anchor+max):anchor;
+  if(!Number.isFinite(snapped))throw RangeError('No tonal guide can accommodate this selection.');
+  shift={deltaSeconds:Math.max(-bounds.start,deltaSeconds)||0,deltaCents:snapped-anchor};
+ }else if(pitchSource==='legacy'||pitchSource==='off')shift=groupShift(bounds,anchor,deltaSeconds,deltaCents,{...reference,snapEnabled:pitchSource==='legacy'},vertical);
+ else throw RangeError('Unknown pitch source.');
  if(!horizontal||shift.deltaSeconds===0)return {kind:'move',ids,deltaCents:shift.deltaCents};
  if(mixed)throw RangeError('Move same temporal-anchor groups separately.');
  if(native[0].anchor==='beats'||snap)return {kind:'move-rhythm',ids,targetSeconds:bounds.start+shift.deltaSeconds,snap,deltaCents:shift.deltaCents};
