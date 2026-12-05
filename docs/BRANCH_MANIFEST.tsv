@@ -1,0 +1,67 @@
+branch	head_sha	ahead	behind	classification	action
+archive/b02-2-rhythm-reference-grids	b950154d7bb26b0a360ae2129286d4ac30f8f7da	2	193	Superseded (correction reapplied in B.02.3)	tag + delete
+archive/b03-5a-pitch-identity	1182efa6da887715d49666d593ee3166c9b1f876	1	132	Documentation-only divergence (reconciled)	tag + delete
+archive/b03-5c-reference-transactions	023c7856bcbef6c147b6055fef4a8e5b4fc0517f	2	123	Documentation-only divergence (reconciled)	tag + delete
+archive/b03-5d1-symbolic-persistence	6c2d31fd631d514244499883406e18f7d72168e1	1	114	Documentation-only divergence (reconciled)	tag + delete
+archive/b03-6d-tonal-references	7a7b996f9b68b4ee26ad2c591d4317d64e828187	1	44	Documentation-only divergence (reconciled)	tag + delete
+archive/b03-6e-event-identity	5ebdc952658abf72c97f69ea68d75eca1bfb861f	1	31	Documentation-only divergence (reconciled)	tag + delete
+b01-2-continuous-pitch	78c050b35b758d21e86da350294be628b78585b9	0	229	Fully integrated	tag + delete
+b01-3-audio-foundation	16b708768c5ca82d09045bfabe6227c0c6206df4	0	227	Fully integrated	tag + delete
+b01-4-musical-data-model	9096a17453fb183e4d4caaebdb6b339c58efb8f8	0	226	Fully integrated	tag + delete
+b01-5-freeform-canvas	cd25a3d3572e90d6ace4e2f82dc500e858848249	0	224	Fully integrated	tag + delete
+b01-6-root-period	39aca0ced139fab8e685c854f4b7508a5f45385c	0	223	Fully integrated	tag + delete
+b01-7-integration-release	2e674423afa0f38d635e5cb9bce9c64ef70386db	0	221	Fully integrated	tag + delete
+b01-8a-transport-audio	16531fafdfebac2ce6770fbca5f6f8a1d387befa	0	220	Fully integrated	tag + delete
+b01-8b-editing-integrity	f3bfa6a0c7093332f51b948c2cefbac7227639db	0	219	Fully integrated	tag + delete
+b01-8c-canvas-precision	fc9e58c1f5658fb0238336c6ab598c50fe11dedb	0	218	Fully integrated	tag + delete
+b01-8d-stable-release	5ee2a8c2ad71e539e0a7def213e90f92628b2173	0	214	Fully integrated	tag + delete
+b01-9a-selection-workflow	2cb6a8c26be87f503ae6db12e62f22e0144f0a08	0	209	Fully integrated	tag + delete
+b01-9b-layout-navigation	d283834ae857ce95f3e612740fbec3b19975508f	0	207	Fully integrated	tag + delete
+b01-9c-d-ux-organization	944d962d19518ee15393e8b6e7d66bd63d86a7e5	0	205	Fully integrated	tag + delete
+b01-9e-usability-refinement	f3bf85b49dd8d59a74a3f4aaca554cb9fb5c0224	0	197	Fully integrated	tag + delete
+b02-1-xen-rhythm-foundation	482eb7d9066b155bb30e121c599c86fe7bf57c2b	0	195	Fully integrated	tag + delete
+b02-2-rhythm-reference-grids	b950154d7bb26b0a360ae2129286d4ac30f8f7da	2	193	Superseded (correction reapplied in B.02.3)	tag + delete
+b02-3-tempo-mapping	26070d158e14381584fcfe973d43372bd3c6ff4a	0	190	Fully integrated	tag + delete
+b02-4-musical-event-integration	4ea3004c5c9b54486db702a72f2b97d4923f6a3e	0	188	Fully integrated	tag + delete
+b02-5-rhythmic-editing-scheduling	83de8c3ca6e684f621433dc61dcc3c09ac90bd8d	0	180	Fully integrated	tag + delete
+b02-6a-concurrent-reference-structures	78885afd2adda4081714a514bba8ca872cd5b31a	0	179	Fully integrated	tag + delete
+b02-6b-phase-alignment	dd510af86a1453aad1e98c7a6e66baf8c4187350	0	177	Fully integrated	tag + delete
+b02-6c-rhythmic-patterns	687877d73e8a376f2b8b6c87ba01e72c740b1437	0	175	Fully integrated	tag + delete
+b02-6d-selective-editing-scheduling	09575c06f8b1194be093ac3fe531709942df4fb4	0	173	Fully integrated	tag + delete
+b02-6e-workstation-integration	877e534e2c5b441b38c61f73dd421ed07d53ace2	0	168	Fully integrated	tag + delete
+b02-7-integrated-rhythm	e41f8b521b883bc8984ff673578170cfe315b689	0	165	Fully integrated	tag + delete
+b03-1-pitch-domain-audit	2c34fc30675b19bb28a1650a86d34b03bea4ccb4	0	164	Fully integrated	tag + delete
+b03-2a-symbolic-interval-algebra	55e4c4349438fa5c4dbafab1b7b89fdbddde307a	0	162	Fully integrated	tag + delete
+b03-2b-tuning-reference-models	808c1c24de059666afdd4c8e4cd2ce9ba22061fe	0	159	Fully integrated	tag + delete
+b03-2c-interval-divisions	fc86bf3e342c17ceaf181de66fe666320ab2eb28	0	155	Fully integrated	tag + delete
+b03-2d-temperament-mapping	01ac8c46778e70b97fdfd18baeb7dba08ec45f55	0	153	Fully integrated	tag + delete
+b03-3a-generalized-scales	31966c248ccc908cf594794f8e82aed4b0f57532	0	150	Fully integrated	tag + delete
+b03-3b-scale-analysis	c3be6b6cf61613cbe7dc77362d812a0b72ad51b9	0	148	Fully integrated	tag + delete
+b03-3c-mos-realization	761df1ccb4d274340a547b7ff1b117d63da67901	0	145	Fully integrated	tag + delete
+b03-4a-pitch-reference-collection	0b21759af441371cb2801f0e8e90d31c87a28395	0	143	Fully integrated	tag + delete
+b03-4b-pitch-projection	08ce86dbb25d86963daba0d3794da147a5239ca5	0	140	Fully integrated	tag + delete
+b03-4c-canonical-pitch-editing	5356248f34c222dbdfcf21581f83a0f47547d05f	0	138	Fully integrated	tag + delete
+b03-4d-workstation-pitch-adapter	bf6c79755357f555fa18d0d3330510972e3b03a6	0	134	Fully integrated	tag + delete
+b03-5a-pitch-identity	1182efa6da887715d49666d593ee3166c9b1f876	1	132	Documentation-only divergence (reconciled)	tag + delete
+b03-5b-anchored-contours	1c34b9bc9029ebb30d6841dd4af74747fb89351d	0	129	Fully integrated	tag + delete
+b03-5c-reference-transactions	023c7856bcbef6c147b6055fef4a8e5b4fc0517f	2	123	Documentation-only divergence (reconciled)	tag + delete
+b03-5d-persistence-proposal	fba890a4d3eaedd2726e9a4fcb8cc33da3bb52a2	0	119	Fully integrated	tag + delete
+b03-5d1-symbolic-persistence	6c2d31fd631d514244499883406e18f7d72168e1	1	114	Documentation-only divergence (reconciled)	tag + delete
+b03-5d2-musical-persistence	7466f0bb26947729f2c6524917f68f2320980c26	0	107	Fully integrated	tag + delete
+b03-5d3-atomic-recovery	412527b23c56b773b8bcee9694f7fd396bb9983f	0	98	Fully integrated	tag + delete
+b03-5d4-persistence-audit	283f8cc818668e8e63d1534698b0a66a723194c7	0	92	Fully integrated	tag + delete
+b03-5e-integrated-audit	a3cd4a7afe9454bd61a202f4332f3a3ff7d75e97	0	86	Fully integrated	tag + delete
+b03-6-workstation-proposal	af5a3978678eab5d8dd1da0022af97174dadbeaf	0	84	Fully integrated	tag + delete
+b03-6a-native-coordinator	d1014ce90f0844f61016697c449b66f433f92864	0	76	Fully integrated	tag + delete
+b03-6b-canvas-migration	292253605cc5a8902037b9279b0df0ca47c14038	0	67	Fully integrated	tag + delete
+b03-6c-file-recovery	c41ca8839715923a1dc030fbe34023cecae5dd03	0	57	Fully integrated	tag + delete
+b03-6d-tonal-references	7a7b996f9b68b4ee26ad2c591d4317d64e828187	1	44	Documentation-only divergence (reconciled)	tag + delete
+b03-6e-event-identity	5ebdc952658abf72c97f69ea68d75eca1bfb861f	1	31	Documentation-only divergence (reconciled)	tag + delete
+b03-6f-exact-transformations	1e2941bb607e032cc460230d5b9f29fcec236469	0	22	Fully integrated	tag + delete
+claude/friendly-shannon-xni1sc	5d700d927070f5e6c5d6b671ecd2389671161d40	7	14	Duplicate (ancestor of feature/xen-sound)	tag + delete
+claude/gifted-thompson-kif4ek	2a0811f7af35f33cee5e228b3ff143d7750fbc75	0	6	Fully integrated	tag + delete
+docs/branch-cleanup	ded055b227b47d8d50e8f01e896bf6dbea9a638b	0	3	Fully integrated	tag + delete
+feature/xen-sound	fb16cf52bca7db72f0dd13056046b08e87a3d2a6	11	2	Active development	retain
+master	7d8b03c4d940e11a47cb43f511096fe17575406d	0	0	Authoritative	retain
+phase-8a-temperament	6493598afd1d4ac076eb4f76043f57acf10dcc1c	1	232	Unique valuable functionality	retain + safety tag
+release/b04-mvp	13d885b67a77b656528cc38d7532e7ee5c5ea3cb	0	5	Fully integrated	tag + delete

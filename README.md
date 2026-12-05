@@ -12,7 +12,7 @@ npm run build:web
 python apps/workstation/serve.py
 ```
 
-Open the printed local URL (normally http://127.0.0.1:8000/apps/workstation/). On Windows, use `py` if needed. For an offline portable workstation, build with `npm run release:workstation` and open `dist/workstation/index.html` in a browser that supports local HTML execution, or download the workstation artifact from a successful Actions run. The listening lab is read-only; the workstation is required for editing.
+Open the printed local URL (normally http://127.0.0.1:8000/apps/workstation/). Pushes to `master` also deploy to GitHub Pages: the read-only listening lab at the site root, and the complete workstation under `/workstation/`. On Windows, use `py` if needed. For an offline portable workstation, build with `npm run release:workstation` and open `dist/workstation/index.html` in a browser that supports local HTML execution, or download the workstation artifact from a successful Actions run. The listening lab is read-only; the workstation is required for editing.
 
 ## Capabilities
 
@@ -20,12 +20,15 @@ Freeform continuous pitch drawing, polyphony, native note and contour editing, s
 
 ## Verification and documentation
 
+- [Documentation index](docs/README.md): current documents versus historical records
+- [Roadmap and repository status](docs/ROADMAP.md)
+- [B.04.3 repository audit and verification](docs/B04_3_REPOSITORY_RECONCILIATION.md)
 - [Workstation guide](apps/workstation/README.md)
 - [Integrated acceptance](docs/B03_6G_INTEGRATED_ACCEPTANCE.md)
 - [Release audit and known limitations](docs/B04_1_RELEASE_CANDIDATE_AUDIT.md)
 - [Physical and musical test checklist](docs/B04_2_MANUAL_ACCEPTANCE.md)
 
-Run `npm run verify -- --unit` for unified unit/build checks. The full browser verification additionally requires separately installed Playwright browsers and `PLAYWRIGHT_MODULE`; see the workstation guide. The historical math playground remains available at `/public/index.html` when serving the repository root.
+Run `npm run lint` and `npm run verify -- --unit` for unified unit/build checks. The full browser verification additionally requires separately installed Playwright browsers and `PLAYWRIGHT_MODULE`; see the workstation guide. The historical math playground remains available at `/public/index.html` when serving the repository root.
 
 The shipped browser application has no npm runtime dependencies. Development tooling is subject to a separate advisory audit; use locked installs, do not expose development test servers or run untrusted code, and see the release audit for residual risks. Local recovery is not a backup: export durable JSON files. Physical mobile and Safari acceptance remains outstanding.
 
