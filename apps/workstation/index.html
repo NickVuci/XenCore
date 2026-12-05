@@ -13,12 +13,13 @@
       <section class="document-controls" aria-label="Document management">
         <div class="buttons document-buttons">
           <button id="save" type="button">Save</button><button id="load" type="button">Load</button>
+          <details id="file-options"><summary>File options</summary><div class="recovery-panel"><p id="save-format" class="subtle"></p><button id="save-v5" type="button">Save as v5</button><label>Legacy copy <select id="copy-format"><option value="xen-workstation-v1">v1 — seconds</option><option value="xen-workstation-v2">v2 — native timing</option><option value="xen-workstation-v3">v3 — single grid</option><option value="xen-workstation-v4">v4 — multiple grids</option></select></label><p id="copy-loss" class="subtle" role="status"></p><button id="export-copy" type="button">Export separate copy</button></div></details>
           <input id="file" type="file" accept=".json,application/json" hidden>
           <button id="undo" type="button" disabled title="Ctrl/Command+Z">Undo</button><button id="redo" type="button" disabled title="Ctrl/Command+Shift+Z">Redo</button>
           <span id="document-state" class="subtle">No changes since export/load</span>
           <details id="recovery-menu"><summary>Recovery <span id="recovery-indicator"></span></summary>
             <div class="recovery-panel"><p id="recovery-message"></p>
-              <button id="restore-recovery" type="button" hidden>Restore working copy</button><button id="discard-recovery" type="button" hidden>Discard recovery</button>
+              <label id="recovery-source-label" hidden>Recovery copy <select id="recovery-source"></select></label><button id="restore-recovery" type="button" hidden>Restore working copy</button><button id="discard-recovery" type="button" hidden>Discard recovery</button><button id="export-recovery-raw" type="button" hidden>Export raw recovery record</button><button id="reopen-recovery" type="button" hidden>Reconnect recovery</button>
             </div>
           </details>
           <span id="recovery-status" class="sr-only" role="status">No recovery copy yet.</span>

@@ -34,7 +34,7 @@ function decodeEntry(entry){
  const e=readEntry(entry),d=decodePitchDocument(e.document);
  return freeze({value:createPitchDocument({...d,preferredFormat:e.preferredFormat}),dirty:e.dirty,savedAt:e.savedAt});
 }
-function decodeLegacy(raw){
+export function decodeLegacyRecovery(raw){
  if(typeof raw!=='string'||raw.length>maxLegacy)fail('CORRUPT','Invalid or oversized legacy recovery.');
  let r;try{r=strictParseRecoveryJSON(raw);}catch{fail('CORRUPT','Malformed legacy recovery.');}
  if(!closed(r,['format','savedAt','dirty','document'])||r.format!=='xen-recovery-v1'||typeof r.document!=='string'||
@@ -109,7 +109,7 @@ export async function createTransactionalRecovery({store,legacyStorage=null,lega
  function read(source='current'){return serialize(async()=>{
   if(!pending)return null;await ensureCurrent();
   let saved;
-  if(source==='legacy'){if(legacy===null)fail('MISSING','No legacy recovery.');saved=decodeLegacy(legacy);}
+  if(source==='legacy'){if(legacy===null)fail('MISSING','No legacy recovery.');saved=decodeLegacyRecovery(legacy);}
   else if(['current','previous'].includes(source)){const r=parseRecord(expected);if(r[source]===null)fail('MISSING','Recovery source missing.');saved=decodeEntry(r[source]);}
   else fail('TYPE','Unknown recovery source.');
   const ticket=freeze({...saved,source});tokens.set(ticket,{expected,legacy,latest});return ticket;
@@ -138,7 +138,7 @@ export async function createTransactionalRecovery({store,legacyStorage=null,lega
   catch{return false;}
   pending=false;if(latest===oldLatest)latest=null;report(latest?'pending':'empty',latest?'Newer recovery write pending.':'Recovery discarded.');return true;
  });}
- function rawCopies(){return serialize(async()=>{await ensureCurrent();return freeze({indexed:expected,legacy});});}
+ function rawCopies(){return serialize(async()=>freeze({indexed:typeof expected==='string'?expected:null,legacy:typeof legacy==='string'?legacy:null}));}
  function externalChange(){return serialize(async()=>{try{await ensureCurrent();return true;}catch{return false;}});}
  function dispose(){disposed=true;}
  return freeze({snapshot:info,queue,flush,read,acknowledge,discard,rawCopies,externalChange,dispose});

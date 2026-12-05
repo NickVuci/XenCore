@@ -13,8 +13,11 @@ import {formatTempoEditor,parseTempoEditor} from './tempo-editor.mjs';
 import {createPitchDocument,decodePitchDocument} from './pitch-document.mjs';
 import {createPitchWorkstationSession} from './pitch-workstation-session.mjs';
 import {nativeEventId} from './native-canvas-edit.mjs';
-import {findNative,drawCommand,moveCommand,resizeCommand,inspectorCommand,legacyHostTarget,legacyRecoveryText} from './canvas-host.mjs';
-import {createRecovery,RECOVERY_KEY} from './recovery.mjs';
+import {findNative,drawCommand,moveCommand,resizeCommand,inspectorCommand,legacyHostTarget} from './canvas-host.mjs';
+import {RECOVERY_KEY} from './recovery.mjs';
+import {openRecoveryDatabase,createIndexedRecoveryStore} from './indexed-recovery-store.mjs';
+import {createTransactionalRecovery,decodeLegacyRecovery} from './transactional-recovery.mjs';
+import {queuePitchRecovery,restorePitchRecovery} from './pitch-recovery-session.mjs';
 import {resizeFromLeft,anchoredView,segmentDistance} from './precision.mjs';
 import {selectionRect,marqueeIds,groupBounds} from './selection.mjs';
 import {viewportFromRanges,viewportRanges,fitEvents} from './viewport.mjs';
@@ -41,23 +44,28 @@ let panBase=null, overlapIds=[], inspectorEvent=null, inspectorReference=null, i
 let handles,draftLayer;
 let loadingRevision=0, durationCache=0, pendingPaint=0;
 const MAX_FILE_BYTES=32*1024*1024;
-const host=createPitchWorkstationSession(createPitchDocument({project:createPitchContourProject(),reference,preferredFormat:'xen-workstation-v1'}));
+const host=createPitchWorkstationSession(createPitchDocument({project:createPitchContourProject(),reference,preferredFormat:'xen-workstation-v5'}));
 // All snapshots below are immutable derived views; no independent history.
 const history=Object.freeze({snapshot(){const h=host.snapshot();return {...h,version:h.revision,value:Object.freeze({music:h.realized,anchored:h.value.project,reference:h.value.reference,rhythm:h.value.rhythm})};},
  undo:host.undo,redo:host.redo});
 const canonical=()=>host.snapshot().value;
-function legacyRecoveryEligible(){const d=canonical();return d.preferredFormat!=='xen-workstation-v5'&&d.project.context===null;}
-function queueLegacyRecovery(){
- if(!recovery)return;
- const h=host.snapshot();
- if(legacyRecoveryEligible())recovery.queue(h.value,h.dirty);
- else{
-  recovery.dispose();
-  const message='v5 automatic recovery is not yet connected. Save a project file manually.';
-  $('recovery-status').textContent=message;$('recovery-status').dataset.state='unavailable';$('recovery-message').textContent=message;$('recovery-indicator').textContent='!';
- }
+let recovery=null,recoveryStore=null,recoveryTimer=null,recoveryQueued=false,recoveryBusy=false,recoveryInit=0,recoveryFallback=null;
+let recoveryChannel=null;
+function cancelRecoveryTimer(){if(recoveryTimer!==null){clearTimeout(recoveryTimer);recoveryTimer=null;}}
+function queueRecovery(){
+ recoveryQueued=true;
+ if(!recovery||recoveryBusy)return;
+ try{queuePitchRecovery(host,recovery);recoveryQueued=false;cancelRecoveryTimer();const state=recovery.snapshot();
+  if(state.available&&!state.pending&&!state.conflict)recoveryTimer=setTimeout(()=>void flushRecovery(),400);
+ }catch(e){recoveryStatus({state:'error',message:'Recovery queue failed. Save a file manually.'});}
 }
-function flushLegacyRecovery(){if(legacyRecoveryEligible())recovery?.flush();}
+async function flushRecovery(){
+ cancelRecoveryTimer();
+ if(!recovery||recoveryBusy)return false;
+ const active=recovery;
+ try{const done=await active.flush();if(done&&active===recovery)recoveryChannel?.postMessage('changed');return done;}
+ catch{return false;}
+}
 const rhythmKey=x=>x.gridId+':'+x.levelId;
 const targetField={show:'rhythmVisible',snap:'rhythmTargets',click:'rhythmClick'};
 function availableRhythmPairs(doc){return asReferenceCollection(doc.rhythm).grids.flatMap(e=>[{id:'cycle',role:'cycle'},...e.grid.levels].map(l=>({gridId:e.id,levelId:l.id,role:l.role})));}
@@ -69,7 +77,6 @@ function initializeRhythmTargets(previous,{reset=false}={}){
  }
  host.configure(patch);
 }
-let recovery;
 let rhythmTargetKey=null,rhythmSettingsRevision=-1,tempoEditorKey=null;
 function protectUnload(e){e.preventDefault();e.returnValue='';}
 function updateDocumentUI(){
@@ -82,10 +89,11 @@ function updateDocumentUI(){
   }
   $('edit-action').textContent=h.lastAction??'No editing actions';$('action-status').textContent=$('edit-action').textContent;
   $('document-state').textContent=h.dirty?'Unsaved changes':'No changes since export/load';
+  $('save-format').textContent='Working format: '+h.saveFormat;updateCopyReport();
   window.removeEventListener('beforeunload',protectUnload);
   if(h.dirty)window.addEventListener('beforeunload',protectUnload);
 }
-function applyHistory({sync=true}={}){
+function applyHistory({sync=true,queue=true}={}){
   const h=history.snapshot();
   project=h.value.music;reference=h.value.reference;durationCache=projectDuration(project);
   const existing=new Set(project.events.map(e=>e.id));
@@ -93,7 +101,7 @@ function applyHistory({sync=true}={}){
   if(sync)syncReference();
   syncRhythm();
   updateDocumentUI();
-  queueLegacyRecovery();
+  if(queue)queueRecovery();
 }
 function assignPrepared(plan,label){
  const previous=canonical();if(!host.commit(plan,label))return false;
@@ -109,11 +117,17 @@ function decodeWorkingCopy(json){
  if(typeof json!=='string'||json.length>MAX_FILE_BYTES)throw new RangeError('Project exceeds recovery size limit.');
  return decodePitchDocument(json);
 }
+function afterReplacement({queue=true}={}){
+ const next=canonical();
+ abortGesture();stopPlayback(true);audio.stopAll();setSelection([]);overlapIds=[];
+ rhythmTargetKey=null;tempoEditorKey=null;$('rhythm-click-only').checked=false;
+ if(host.snapshot().saveFormat!=='xen-workstation-v5')initializeRhythmTargets(next,{reset:true});
+ applyHistory({queue});viewportDirty.clear();fitView();syncViewportFields(true);
+}
 function replaceWorkingCopy(next,{dirty=false,token=host.beginLoad()}={}){
  const candidate=host.prepareValidatedLoad(token,next,{dirty});
- host.commitLoad(candidate,{discardDirty:true});
- abortGesture();stopPlayback(true);audio.stopAll();setSelection([]);overlapIds=[];
- rhythmTargetKey=null;tempoEditorKey=null;$('rhythm-click-only').checked=false;if(next.preferredFormat!=='xen-workstation-v5')initializeRhythmTargets(next,{reset:true});applyHistory();viewportDirty.clear();fitView();syncViewportFields(true);
+ try{host.commitLoad(candidate,{discardDirty:true});}catch(e){host.cancelLoad(candidate);throw e;}
+ afterReplacement();
 }
 function allowReplacement(){
   return !history.snapshot().dirty||window.confirm('Replace the current unsaved project? Export it first if you want to keep it.');
@@ -1021,22 +1035,47 @@ $('retune').addEventListener('click',()=>{
     render();editNotice('Selected event retuned to period guides.');}
   catch(err){status('Retune: '+err.message,true);}
 });
-function exportWorkingCopy(){
-  abortGesture();
-  let token;
-  try{token=host.beginSave({legacyTarget:legacyHostTarget(canonical())});}catch(error){status('Export failed: '+error.message,true);return;}
-  const blob=new Blob([token.text],{type:'application/json'});
-  const url=URL.createObjectURL(blob),a=document.createElement('a');
-  // Keep the download target attached during the trusted user activation.
-  // Mobile engines may start consuming the Blob asynchronously.
-  a.href=url;a.download='xen-workstation.json';a.hidden=true;
-  document.body.append(a);
-  try{a.click();}catch(error){host.completeSave(token,{success:false});URL.revokeObjectURL(url);status('Export failed: '+error.message,true);return;}
-  finally{a.remove();}
-  setTimeout(()=>URL.revokeObjectURL(url),60000);
-  host.completeSave(token,{success:true});updateDocumentUI();queueLegacyRecovery();flushLegacyRecovery();
-  status('Project export requested.');
+function downloadText(text,name){
+ const url=URL.createObjectURL(new Blob([text],{type:'application/json'})),a=document.createElement('a');
+ a.href=url;a.download=name;a.hidden=true;document.body.append(a);
+ try{a.click();}catch(e){URL.revokeObjectURL(url);throw e;}finally{a.remove();}
+ setTimeout(()=>URL.revokeObjectURL(url),60000);
 }
+function exportWorkingCopy(upgrade=false){
+ abortGesture();let token;
+ try{
+  const h=host.snapshot(),target=legacyHostTarget(h.value);
+  try{token=host.beginSave({upgrade,legacyTarget:target});}
+  catch(e){if(upgrade||e.code!=='EXPORT'||!window.confirm('This project cannot be saved losslessly in its legacy format. Upgrade the working file to v5?'))throw e;token=host.beginSave({upgrade:true});}
+  downloadText(token.text,'xen-workstation.json');
+  if(!host.completeSave(token,{success:true}))throw Error('Export requested, but working document changed; baseline unchanged.');
+  updateDocumentUI();queueRecovery();void flushRecovery();status('Project export requested.');
+ }catch(error){if(token)host.completeSave(token,{success:false});status('Export failed: '+error.message,true);}
+}
+function copyDescription(r){
+ const parts=[];
+ if(r.pitchContextOmitted)parts.push('Remove pitch context: '+r.removedRoots+' roots, '+r.removedReferences+' references, '+r.removedNominalMembers+' nominal members.');
+ if(r.detachedEvents)parts.push('Detach '+r.detachedEvents+' anchored events; future retuning behavior lost.');
+ if(r.flattenedBeatEvents)parts.push('Flatten '+r.flattenedBeatEvents+' beat events to seconds (0.1 cent tempo-warp tolerance).');
+ if(r.tempoMapOmitted)parts.push('Omit tempo map.');
+ if(r.rhythmOmitted)parts.push('Omit '+r.rhythmGridCountOmitted+' rhythmic grids.');
+ if(!r.representable)parts.push('Target requires matching existing rhythmic grid structure.');
+ return parts.join(' ')||'Lossless copy; working file and save baseline unchanged.';
+}
+function updateCopyReport(){
+ const r=host.analyzeLegacyExport($('copy-format').value);
+ $('copy-loss').textContent=copyDescription(r);$('export-copy').disabled=!r.representable;
+}
+$('copy-format').addEventListener('change',updateCopyReport);
+$('save-v5').addEventListener('click',()=>exportWorkingCopy(true));
+$('export-copy').addEventListener('click',()=>{
+ try{const target=$('copy-format').value,r=host.analyzeLegacyExport(target);
+  if(!r.representable)throw Error('Target is not representable.');
+  if(!r.lossless&&!window.confirm(copyDescription(r)+' Export a separate flattened copy?'))return;
+  const copy=host.exportLegacyCopy(target,{flatten:!r.lossless});
+  downloadText(copy.text,target+'-copy.json');status('Separate copy export requested; working document unchanged.');
+ }catch(e){status('Export copy: '+e.message,true);}
+});
 // A trusted touch pointerup is itself a user activation. Some mobile taps
 // deliver pointerup/touchend but suppress the compatibility click after scroll.
 const saveButton=$('save');
@@ -1069,53 +1108,105 @@ $('file').addEventListener('change',async()=>{
     if(request!==loadingRevision)return;
     if(host.snapshot().revision!==baseVersion){host.cancelLoad(token);status('Load cancelled; document changed while reading.');return;}
     if(!allowReplacement()){host.cancelLoad(token);status('Load cancelled; current project unchanged.');return;}
-    replaceWorkingCopy(next,{token});flushLegacyRecovery();status('Project loaded.');
+    replaceWorkingCopy(next,{token});void flushRecovery();status('Project loaded.');
   }catch(e){host.cancelLoad(token);if(request===loadingRevision)status('Load: '+e.message,true);}
 });
 window.addEventListener('blur',()=>{endNavigator(true);abortGesture();clearPan();});
 window.addEventListener('pagehide',e=>{
-  flushLegacyRecovery();endNavigator(true);abortGesture();clearPan();stopPlayback();audio.stopAll();
+  void flushRecovery();endNavigator(true);abortGesture();clearPan();stopPlayback();audio.stopAll();
   if(!e.persisted){transport.dispose();void audio.dispose().catch(()=>{});}
 });
 document.addEventListener('visibilitychange',()=>{
   if(document.hidden){
-    flushLegacyRecovery();
+    void flushRecovery();
     const active=['playing','starting'].includes(transport.snapshot().state);
     endNavigator(true);abortGesture();clearPan();if(active)stopPlayback();audio.stopAll();
     if(active)playbackStatus('Playback paused while hidden.');
   }
 });
 new ResizeObserver(()=>{render();}).observe(svg);
-applyHistory();render();updateDocumentUI();syncTransportControls();updateToolHint();
+applyHistory({queue:false});render();updateDocumentUI();syncTransportControls();updateToolHint();
 installControlHelp($('control-tooltip'));
-let storage;
+let storage=null;
 try{storage=window.localStorage;}catch{}
-recovery=createRecovery({storage,encode:legacyRecoveryText,
-  decode:decodeWorkingCopy,onStatus:info=>{
-    $('recovery-status').textContent=info.message;$('recovery-status').dataset.state=info.state;
-    $('recovery-message').textContent=info.message;
-    $('recovery-indicator').textContent=info.state==='pending'?'•':(['error','conflict','unavailable'].includes(info.state)?'!':'');
-    $('recovery-menu').querySelector('summary').dataset.help='Local recovery: '+info.message+' Open for recovery options.';
-  }});
-function recoveryControls(){
-  const pending=recovery.hasPending();$('restore-recovery').hidden=$('discard-recovery').hidden=!pending;
-  if(!pending)$('recovery-menu').open=false;else $('recovery-indicator').textContent='•';
+function recoveryStatus(info){
+ $('recovery-status').textContent=info.message;$('recovery-status').dataset.state=info.state;
+ $('recovery-message').textContent=info.message;
+ $('recovery-indicator').textContent=['pending','restore'].includes(info.state)?'•':(['error','conflict','unavailable'].includes(info.state)?'!':'');
+ $('recovery-menu').querySelector('summary').dataset.help='Local recovery: '+info.message;
 }
-recoveryControls();
-$('restore-recovery').addEventListener('click',()=>{
-  try{
-    const saved=recovery.read();if(!saved||!allowReplacement())return;
-    if(!recovery.resolve())return;
-    loadingRevision++;replaceWorkingCopy(saved.value,{dirty:saved.dirty});
-    recoveryControls();flushLegacyRecovery();status('Working copy restored.');
-  }catch(err){status('Recovery: '+err.message,true);}
+function recoveryControls(){
+ const r=recovery?.snapshot(),pending=!!r?.pending,select=$('recovery-source'),old=select.value;
+ const options=[];
+ if(pending&&r.current)options.push(['current','Current generation']);
+ if(pending&&r.previous)options.push(['previous','Previous generation']);
+ if(pending&&r.legacy||recoveryFallback!==null)options.push(['legacy','Legacy local copy']);
+ select.replaceChildren(...options.map(([value,label])=>{const o=document.createElement('option');o.value=value;o.textContent=label;return o;}));
+ if(options.some(([value])=>value===old))select.value=old;
+ $('recovery-source-label').hidden=!options.length;
+ $('restore-recovery').hidden=!options.length;
+ $('discard-recovery').hidden=!pending||!r?.available||r.conflict;
+ $('export-recovery-raw').hidden=!(pending||r?.conflict||recoveryFallback!==null);
+ $('reopen-recovery').hidden=!(r?.conflict||!r?.available);
+ for(const id of ['restore-recovery','discard-recovery','export-recovery-raw','reopen-recovery','recovery-source'])$(id).disabled=recoveryBusy;
+}
+async function connectRecovery(){
+ const generation=++recoveryInit;
+ cancelRecoveryTimer();recovery?.dispose();recoveryStore?.close();recovery=null;recoveryStore=null;recoveryFallback=null;
+ recoveryStatus({state:'initializing',message:'Opening local recovery…'});recoveryControls();
+ try{
+  const db=await openRecoveryDatabase(),store=createIndexedRecoveryStore(db);
+  if(generation!==recoveryInit){store.close();return;}
+  recoveryStore=store;
+  const next=await createTransactionalRecovery({store,legacyStorage:storage,onStatus:info=>{if(generation===recoveryInit)recoveryStatus(info);}});
+  if(generation!==recoveryInit){next.dispose();store.close();return;}
+  recovery=next;
+  if(!next.snapshot().available)throw Error('Transactional recovery unavailable.');
+  if(recoveryQueued||host.snapshot().dirty)queueRecovery();
+ }catch{
+  recovery?.dispose();recoveryStore?.close();recovery=null;recoveryStore=null;
+  try{recoveryFallback=storage?.getItem(RECOVERY_KEY)??null;}catch{}
+  recoveryStatus({state:'unavailable',message:'Recovery unavailable. Save files manually.'+(recoveryFallback!==null?' Legacy copy available read-only.':'')});
+ }
+ recoveryControls();
+}
+async function recoveryChanged(){
+ if(!recovery||recoveryBusy)return;
+ const ok=await recovery.externalChange();if(!ok)recoveryControls();
+}
+try{recoveryChannel=new BroadcastChannel('xen-workstation-recovery-v2');recoveryChannel.onmessage=()=>void recoveryChanged();}catch{}
+window.addEventListener('focus',()=>void recoveryChanged());
+$('restore-recovery').addEventListener('click',async()=>{
+ if(recoveryBusy)return;
+ const source=$('recovery-source').value;
+ if(!allowReplacement())return;
+ recoveryBusy=true;cancelRecoveryTimer();recoveryControls();
+ try{
+  if(recovery){
+   const result=await restorePitchRecovery(host,recovery,source,{discardDirty:true});
+   if(result.restored){
+    loadingRevision++;afterReplacement({queue:false});
+    if(result.acknowledged){recoveryChannel?.postMessage('changed');status('Working copy restored.');}
+    else status('Working copy restored in memory; recovery acknowledgment failed. Save a file manually.',true);
+   }
+  }else if(source==='legacy'&&recoveryFallback!==null){
+   const saved=decodeLegacyRecovery(recoveryFallback);replaceWorkingCopy(saved.value,{dirty:saved.dirty});status('Working copy restored. Legacy storage unchanged; save a file manually.');
+  }
+ }catch(e){status('Recovery: '+e.message,true);}
+ finally{recoveryBusy=false;if(recoveryQueued)queueRecovery();recoveryControls();}
 });
-$('discard-recovery').addEventListener('click',()=>{
-  try{
-    if(!window.confirm('Discard the previous local recovery copy?'))return;
-    if(recovery.discard()){
-      recoveryControls();queueLegacyRecovery();flushLegacyRecovery();
-    }
-  }catch(err){status('Recovery: '+err.message,true);}
+$('discard-recovery').addEventListener('click',async()=>{
+ if(recoveryBusy||!recovery||!window.confirm('Discard the previous local recovery copy?'))return;
+ recoveryBusy=true;cancelRecoveryTimer();recoveryControls();
+ try{if(await recovery.discard({confirmed:true})){recoveryChannel?.postMessage('changed');recoveryQueued=true;}}
+ catch(e){status('Recovery: '+e.message,true);}
+ finally{recoveryBusy=false;if(recoveryQueued)queueRecovery();recoveryControls();}
 });
-window.addEventListener('storage',e=>{if(e.key===RECOVERY_KEY||e.key===null)recovery.externalChange();});
+$('export-recovery-raw').addEventListener('click',async()=>{
+ try{const copies=recovery?await recovery.rawCopies():{indexed:null,legacy:recoveryFallback};
+  const raw=JSON.stringify(copies);downloadText(raw,'xen-recovery-raw.json');status('Raw recovery export requested.');
+ }catch(e){status('Recovery export: '+e.message,true);}
+});
+$('reopen-recovery').addEventListener('click',()=>{if(!recoveryBusy&&window.confirm('Reconnect recovery without replacing the working project? Existing copies require explicit restore or discard.'))void connectRecovery();});
+void connectRecovery();
+window.addEventListener('storage',e=>{if(e.key===RECOVERY_KEY||e.key===null)void recoveryChanged();});

@@ -40,13 +40,13 @@ export function createPitchDocumentSession(initial,{initiallyDirty=false,limit=6
   loads.delete(token);candidates.delete(token);generation++;return true;});}
  function beginSave({upgrade=false,legacyTarget}={}){
   return locked(()=>{const value=history.snapshot().value,text=(upgrade===true||saveFormat==='xen-workstation-v5'?encodePitchDocument(value):exportLegacyCopy(value,legacyTarget??saveFormat).text);
-   const token=freeze({text});saves.set(token,{revision,value,saveGeneration:++saveGeneration,upgrade:upgrade===true});return token;});
+   const token=freeze({text});saves.set(token,{revision,value,saveGeneration:++saveGeneration,format:upgrade===true||saveFormat==='xen-workstation-v5'?'xen-workstation-v5':legacyTarget??saveFormat});return token;});
  }
  // Caller reports successful export request or confirmed write; not a claim of disk durability.
  function completeSave(token,{success=false}={}){
   return locked(()=>{const base=saves.get(token);saves.delete(token);
    if(!base||success!==true||base.saveGeneration!==saveGeneration||base.revision!==revision||base.value!==history.snapshot().value)return false;
-   history.markExported();if(base.upgrade)saveFormat='xen-workstation-v5';return true;
+   history.markExported();saveFormat=base.format;return true;
   });
  }
  function edit(transform,label='Edit'){
