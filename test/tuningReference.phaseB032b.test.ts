@@ -33,7 +33,7 @@ for(const [label,m] of [['source',source],['browser',browser]] as const){
   });
   it('nonproportional period reduction matches independent rational multiplication oracle',()=>{
    for(const [pn,pd] of [[2,1],[3,1],[5,4]] as const)for(let n=1;n<=16;n++)for(let d=1;d<=16;d++){
-    let x=R(n,d),k=0n,P=R(pn,pd);
+    const P=R(pn,pd);let x=R(n,d),k=0n;
     while(x.cmp(P)>=0){x=x.div(P);k++;}
     while(x.cmp(R(1))<0){x=x.mul(P);k--;}
     const got=m.reduceIntervalValueToPeriod(v(n,d),v(pn,pd));

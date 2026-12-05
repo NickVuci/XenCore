@@ -42,6 +42,7 @@ function rtDiagonalize(input: RtReadonlyMatrix,n: number,b: RtBudget): RtDiagona
   swapRows(k,pivotRow);swapCols(k,pivotCol);
   // Euclidean reduction. Whenever a nonzero remainder occurs the pivot's
   // absolute magnitude strictly decreases; swaps can reintroduce entries.
+  // eslint-disable-next-line no-constant-condition -- breaks once row k and column k are cleared (bounded by rtTick)
   while(true){
    rtTick(b);let restart=false;
    for(let i=k+1;i<m;i++)if(a[i]![k]!==0n){

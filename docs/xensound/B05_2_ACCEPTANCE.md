@@ -15,7 +15,7 @@ Scope: [proposal §13](B05_1CDE_ARCHITECTURE_PROPOSAL.md#13-proposed-b052-increm
 | Presets | `sound/presets.mjs` | Reference sine (the legacy voice), soft sine, triangle, reed, organ, pluck, bass, brass, strings, soft pad. |
 | Lab | `packages/xen-audio/lab/` (`index.html`, `lab.css`, `lab.mjs`); `scripts/build-lab.mjs` → `dist/xensound-lab/index.html` | Standalone page: audition presets at any reference Hz, a chord of ratios or cents, a glide; offline measurement of peak, RMS and the lowest partial. Not part of the workstation (proposal §13.7). |
 | Shared helper | `packages/xen-audio/offline-context.mjs` | OfflineAudioContext adapter used by tests, benches and the lab. |
-| Tests | `tests/sound.test.mjs` (9), `tests/instrument.test.mjs` (11), `tests/render-instruments.mjs` (native PCM), `tests/lab.mjs` (browser) | Mocked-graph tests run under `npm --prefix packages/xen-audio test`. |
+| Tests | `tests/sound.test.mjs` (9), `tests/instrument.test.mjs` (13, two added by the D-021 review fixes), `tests/render-instruments.mjs` (native PCM), `tests/lab.mjs` (browser) | Mocked-graph tests run under `npm --prefix packages/xen-audio test`. |
 | Bench | `bench/instrument-cost.mjs` → [b05-2-instrument-cost-chromium.json](b05-2-instrument-cost-chromium.json) | |
 | CI | `.github/workflows/xensound-verification.yml` | Chromium, Firefox and WebKit matrix; runs on pushes to `master` and `feature/xen-sound` and on pull requests that touch `packages/xen-audio`. |
 

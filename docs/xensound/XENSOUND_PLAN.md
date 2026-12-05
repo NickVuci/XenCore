@@ -4,8 +4,8 @@ Authoritative tracker: [PROGRESS.md](PROGRESS.md). Decisions: [DECISIONS.md](DEC
 
 ## Relationship to B.04 (MVP release)
 
-- XenSound branches from `4fcbdf8` and develops independently. **No merge into master or into the B.04 release candidate**; no branch deletion.
-- Verified B.04 release-blocking corrections may be merged *into* XenSound: `git merge` from `claude/gifted-thompson-kif4ek`, then re-run all regression suites and record the merge in PROGRESS. XenSound changes never flow back.
+- XenSound branched from `4fcbdf8` and developed independently until the B.04 MVP was ready; it was never merged into the B.04 release candidate.
+- **Superseded 2026-12-05 (D-020):** the owner's condition for merging XenSound was that XenCore's MVP be ready. The MVP merged to `master` (#5), so XenSound now merges into `master` through a pull request with green CI. `master` has been merged into `feature/xen-sound`; readiness is in [PROGRESS.md](PROGRESS.md#merge-readiness-into-master). B.05.3–B.05.9 continue on short-lived branches off `master`.
 - Shared interfaces that B.04 could touch, to be watched on every B.04 sync: `packages/xen-audio/index.mjs`, `packages/xen-music/audio-events.mjs`, `packages/xen-music/model.mjs` (event schema), `packages/xen-transport/index.mjs`, `apps/workstation/app.mjs` (audio and transport wiring), the persistence envelopes (`pitch-envelope.mjs`, `project-file.mjs`), `scripts/verify.mjs`, and the CI workflows.
 - To minimise conflicts, XenSound uses new files wherever possible and makes only additive edits to shared files.
 

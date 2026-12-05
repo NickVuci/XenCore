@@ -5,10 +5,12 @@ on:
   push:
     branches: ['master', 'feature/xen-sound']
     paths:
+      - 'package-lock.json'
       - 'packages/xen-audio/**'
       - '.github/workflows/xensound-verification.yml'
   pull_request:
     paths:
+      - 'package-lock.json'
       - 'packages/xen-audio/**'
       - '.github/workflows/xensound-verification.yml'
   workflow_dispatch:

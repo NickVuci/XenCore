@@ -3,7 +3,7 @@
 States: Planned → Researched → Architecturally approved → Implemented → Locally verified → CI verified → Physically verified → Accepted; or Blocked.
 A stage is **not** complete because code exists. Physical-device and listening states require actual tests.
 
-Last updated: 2026-12-05 (B.05.2), branch point `4fcbdf8`.
+Last updated: 2026-12-05 (B.05.2; `master` merged in; merge readiness), branch point `4fcbdf8`.
 
 | Stage | Title | State | Evidence | Next action / blocker |
 |---|---|---|---|---|
@@ -12,7 +12,7 @@ Last updated: 2026-12-05 (B.05.2), branch point `4fcbdf8`.
 | B.05.1c | Instrument definition and identity | **Architecturally approved** (owner, 2026-12-05) | [Proposal §2](B05_1CDE_ARCHITECTURE_PROPOSAL.md#2-concepts-and-identity-b051c); [Decisions](DECISIONS.md) | Implemented in B.05.2 for the in-memory model; persistence awaits B.05.8 |
 | B.05.1d | Voice and parameter architecture | **Architecturally approved** (owner, 2026-12-05) | [Proposal §3–§6](B05_1CDE_ARCHITECTURE_PROPOSAL.md#3-time-bases-and-interpolation-semantics-b051d) | — |
 | B.05.1e | Architectural review and approval | **Accepted** (owner, 2026-12-05: "continue using your recommendations") | [Proposal §14](B05_1CDE_ARCHITECTURE_PROPOSAL.md#14-decisions-requested); [Decisions](DECISIONS.md) D-002, D-004–D-016 | D-017–D-019 recorded during B.05.2, open to owner review |
-| B.05.2 | Fundamental synthesis and expressive control | **CI verified** (Chromium, Firefox, WebKit) | [Acceptance record](B05_2_ACCEPTANCE.md); [cost JSON](b05-2-instrument-cost-chromium.json) | Owner listening check (record §6); acceptance; review of D-017–D-019 |
+| B.05.2 | Fundamental synthesis and expressive control | **CI verified** (Chromium, Firefox, WebKit) | [Acceptance record](B05_2_ACCEPTANCE.md); [cost JSON](b05-2-instrument-cost-chromium.json) | Owner listening check (record §6); acceptance; review of D-017–D-019, D-021 |
 | B.05.3 | Additive and spectral synthesis | Planned (research done) | Research §2.4, §3 | B.05.2 |
 | B.05.4 | Frequency and phase modulation | Planned (research done) | Research §2.5 | B.05.2; worklet runtime (Q3) for PM |
 | B.05.5 | Sample-based instruments | Planned (licensing survey started) | Research §2.7, §7 | Asset policy approval (D-012) |
@@ -45,4 +45,23 @@ Last updated: 2026-12-05 (B.05.2), branch point `4fcbdf8`.
 | 2026-12-05 | f5cdcaa | GitHub CI | Firefox PCM passes (cancellation checks reported as not measurable); Firefox lab real-time check timed out: no audio device in CI |
 | 2026-12-05 | 092a050 | GitHub CI | XenSound verification 47477602822 success: PCM and lab (served and portable) in Chromium, Firefox, WebKit; Core 47477602836, Xen Audio 47477602711, Xen Music 47477602703, XenSound baseline 47477602820, Xen Workstation 47477602801 success (feature/xen-sound); same set green on claude/friendly-shannon-xni1sc |
 | 2026-12-05 | (this commit) | Merge prep | B.04 MVP merged to `master` (#5). The XenSound workflows now run on `master` and on pull requests instead of the retired mirror branch. A trial merge onto the MVP head had no conflicts; workstation `verify --unit` passed on it, including xen-audio 35/35 |
+| 2026-12-05 | merge of `master` `3be829a` + D-021 review fixes | typecheck; `npm run lint` | pass; lint **clean** (was 4 pre-existing errors: generated bundles ignored, intentional loop annotated, test `let`→`const`; rebuilt browser bundle byte-identical) |
+| 2026-12-05 | same | `verify --unit`: core 359 (twice), xen-music 72, xen-audio legacy + 37/37, xen-transport 12, xen-rhythm 60, workstation 95, persistence capacity | pass |
+| 2026-12-05 | same | xen-audio and xen-music native PCM; XenSound instrument PCM 45/45; lab served + portable (Chromium) | pass |
+| 2026-12-05 | same | workstation browser suite and portable build (Chromium) | Chromium pass; Firefox/WebKit not installed in the container (environment). CI covers them |
 | — | — | Physical devices / listening | **not performed** |
+
+## Merge readiness into master
+
+The owner's condition (D-020) was that XenCore's MVP be ready first; it merged to `master` on 2026-12-05 (#5).
+
+| Item | State |
+|---|---|
+| `master` merged in | `3be829a` merged into `feature/xen-sound` without conflicts; the pull request is a plain merge |
+| Code review of B.05.2 | Two defects fixed with regression tests (D-021): held legacy-instrument voices bypassed the OVE budget; the instance validation cache trusted mutable objects |
+| CI | XenSound verification runs on `master`, `feature/xen-sound` and pull requests touching `packages/xen-audio`, its workflow or the lockfile |
+| Lint | Clean |
+| Workstation impact | None: instruments are an additive library API; the workstation still plays through the legacy Hz API |
+| Merge gate | Green CI on the pull request (all workflows, three engines) |
+| Not merge-blocking | Owner listening check (B05_2 §6) and acceptance of B.05.2; review of D-017–D-019, D-021; physical devices; Firefox/WebKit baseline numbers; stages B.05.3–B.05.9 |
+
