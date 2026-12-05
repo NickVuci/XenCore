@@ -17,7 +17,7 @@ import {findNative,drawCommand,moveCommand,resizeCommand,inspectorCommand,legacy
 import {RECOVERY_KEY} from './recovery.mjs';
 import {openRecoveryDatabase,createIndexedRecoveryStore} from './indexed-recovery-store.mjs';
 import {createTransactionalRecovery,decodeLegacyRecovery} from './transactional-recovery.mjs';
-import {queuePitchRecovery,restorePitchRecovery} from './pitch-recovery-session.mjs';
+import {queuePitchRecovery} from './pitch-recovery-session.mjs';
 import {resizeFromLeft,anchoredView,segmentDistance} from './precision.mjs';
 import {selectionRect,marqueeIds,groupBounds} from './selection.mjs';
 import {viewportFromRanges,viewportRanges,fitEvents} from './viewport.mjs';
@@ -63,7 +63,7 @@ async function flushRecovery(){
  cancelRecoveryTimer();
  if(!recovery||recoveryBusy)return false;
  const active=recovery;
- try{const done=await active.flush();if(done&&active===recovery)recoveryChannel?.postMessage('changed');return done;}
+ try{const done=await active.flush();if(active===recovery){if(done)recoveryChannel?.postMessage('changed');recoveryControls();}return done;}
  catch{return false;}
 }
 const rhythmKey=x=>x.gridId+':'+x.levelId;
@@ -1128,7 +1128,7 @@ new ResizeObserver(()=>{render();}).observe(svg);
 applyHistory({queue:false});render();updateDocumentUI();syncTransportControls();updateToolHint();
 installControlHelp($('control-tooltip'));
 let storage=null;
-try{storage=window.localStorage;}catch{}
+try{storage=window.localStorage;storage.getItem(RECOVERY_KEY);}catch{storage=null;}
 function recoveryStatus(info){
  $('recovery-status').textContent=info.message;$('recovery-status').dataset.state=info.state;
  $('recovery-message').textContent=info.message;
@@ -1155,6 +1155,7 @@ async function connectRecovery(){
  cancelRecoveryTimer();recovery?.dispose();recoveryStore?.close();recovery=null;recoveryStore=null;recoveryFallback=null;
  recoveryStatus({state:'initializing',message:'Opening local recovery…'});recoveryControls();
  try{
+  if(!globalThis.crypto?.subtle||!globalThis.crypto?.randomUUID)throw Error('Recovery cryptography unavailable.');
   const db=await openRecoveryDatabase(),store=createIndexedRecoveryStore(db);
   if(generation!==recoveryInit){store.close();return;}
   recoveryStore=store;
@@ -1183,12 +1184,20 @@ $('restore-recovery').addEventListener('click',async()=>{
  recoveryBusy=true;cancelRecoveryTimer();recoveryControls();
  try{
   if(recovery){
-   const result=await restorePitchRecovery(host,recovery,source,{discardDirty:true});
-   if(result.restored){
-    loadingRevision++;afterReplacement({queue:false});
-    if(result.acknowledged){recoveryChannel?.postMessage('changed');status('Working copy restored.');}
+   const active=recovery,token=host.beginLoad();let candidate;
+   try{
+    const ticket=await active.read(source);
+    if(!ticket){host.cancelLoad(token);return;}
+    candidate=host.prepareValidatedLoad(token,ticket.value,{dirty:ticket.dirty});
+    host.commitLoad(candidate,{discardDirty:true});
+    // Publish the accepted in-memory state before awaiting storage I/O.
+    // Any later edits are queued while acknowledgment is in flight.
+    loadingRevision++;recoveryQueued=false;afterReplacement({queue:false});
+    let acknowledged=false;
+    try{acknowledged=await active.acknowledge(ticket);}catch{}
+    if(acknowledged){recoveryChannel?.postMessage('changed');status('Working copy restored.');}
     else status('Working copy restored in memory; recovery acknowledgment failed. Save a file manually.',true);
-   }
+   }catch(e){host.cancelLoad(candidate??token);throw e;}
   }else if(source==='legacy'&&recoveryFallback!==null){
    const saved=decodeLegacyRecovery(recoveryFallback);replaceWorkingCopy(saved.value,{dirty:saved.dirty});status('Working copy restored. Legacy storage unchanged; save a file manually.');
   }

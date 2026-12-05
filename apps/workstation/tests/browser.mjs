@@ -26,6 +26,10 @@ try {
     server.once('exit',code=>finish(reject,Error('Local server exited: '+code)));
   });
 }catch(e){server.kill();throw e;}
+async function loadLegacyEmpty(p){
+ await p.locator('#file').setInputFiles({name:'legacy-empty.json',mimeType:'application/json',buffer:Buffer.from(JSON.stringify({format:'xen-music-v1',events:[]}))});
+ await p.locator('#status').filter({hasText:'Project loaded.'}).waitFor();
+}
 let browser;
 const close=(actual,expected,tol)=>assert.ok(Math.abs(actual-expected)<tol,actual+' != '+expected);
 try{
@@ -100,6 +104,7 @@ try{
   });
   await page.goto(url);
   await page.locator('#status').filter({hasText:'Ready.'}).waitFor();
+  await loadLegacyEmpty(page);
   const paths=page.locator('#events .event:not(.draft)');
   const box=async()=>{const b=await page.locator('#canvas').boundingBox(),p=await page.locator('#plot-clip rect').evaluate(el=>({left:Number(el.getAttribute('x')),width:Number(el.getAttribute('width'))}));return {...b,plotLeft:p.left,plotWidth:p.width};};
   async function pt(t,p){
@@ -447,12 +452,13 @@ try{
   assert.equal(await page.locator('#undo').isDisabled(),true);
   await saveDocument();
   assert.match(await page.locator('#document-state').textContent(),/No changes/);
+  await page.locator('#recovery-status[data-state=saved]').waitFor();
   await page.reload();
   await page.locator('#recovery-menu summary').click();
   await page.locator('#discard-recovery').waitFor();
   await page.locator('#discard-recovery').click();
   assert.equal(await paths.count(),0);
-  assert.equal(await page.locator('#restore-recovery').isHidden(),true);
+  await page.locator('#restore-recovery').waitFor({state:'hidden'});
   assert.deepEqual(errors,[]);
   console.log('PASS undo/redo, dirty indicator, cancelled replacement, recovery reload, export baseline and explicit discard.');
   // Precision editing and incremental rendering: identical overlapping notes.
@@ -806,6 +812,7 @@ try{
   const touchErrors=[];touch.on('pageerror',e=>touchErrors.push(e.message));
   await touch.goto(url);
   await touch.locator('#status').filter({hasText:'Ready.'}).waitFor();
+  await loadLegacyEmpty(touch);
   assert.ok(await touch.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
   // Toolbars wrap and selection/history text changes their height on narrow
   // screens. Never reuse viewport coordinates across independent gestures.
@@ -1142,6 +1149,7 @@ try{
   const moved=await saveRhythm();assert.equal(moved.music.events[0].startBeat,'4/3');assert.equal(moved.music.events[1].startBeat,'5/3');
   assert.deepEqual(moved.music.events[1].pitchCurve,fixture.music.events[1].pitchCurve);
   // Save flushes the v4 recovery record. Reload and explicitly restore it.
+  await rhythmPage.locator('#recovery-status[data-state=saved]').waitFor();
   await rhythmPage.reload();await rhythmPage.locator('#status').filter({hasText:'Ready.'}).waitFor();
   await rhythmPage.locator('#recovery-menu summary').click();await rhythmPage.locator('#restore-recovery').click();
   await rhythmPage.locator('#status').filter({hasText:'Working copy restored.'}).waitFor();
@@ -1170,6 +1178,7 @@ try{
       window.AudioContext=ObservedContext;
     });
     await p.goto(url);await p.locator('#status').filter({hasText:'Ready.'}).waitFor();
+    await loadLegacyEmpty(p);
     await p.locator('#rhythm-panel summary').click();
     const q=id=>p.locator('#'+id);
     async function save(){
@@ -1370,6 +1379,7 @@ try{
     await q('play').click();await q('playback-status').filter({hasText:'Playing.'}).waitFor();
     await p.waitForFunction(()=>window.__rhythmStarts.some(v=>v.hz===880));await q('stop').click();
     assert.deepEqual(await save(),composed);
+    await p.locator('#recovery-status[data-state=saved]').waitFor();
     await p.reload();await q('status').filter({hasText:'Ready.'}).waitFor();
     await q('recovery-menu').locator('summary').click();await q('restore-recovery').click();
     await q('status').filter({hasText:'Working copy restored.'}).waitFor();
