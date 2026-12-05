@@ -82,7 +82,7 @@ export async function verifyTonalHost(browser,url){
   const all=await save();assert.equal(all.pitchContext.roots.length,2);assert.equal(all.pitchContext.references.length,8);
   assert.deepEqual(all.music.events,first.music.events);assert.equal(all.pitchContext.references.find(r=>r.id==='mos').source.recipe.members.length,7);
   await menu('tonal-roots');await page.locator('[data-tonal-root-hz=R]').fill('260');await page.locator('[data-tonal-root-preview=R]').click();
-  await q('tonal-dependency-follow').click();await q('tonal-dependency-preview').click();await q('tonal-preview').waitFor();assert.match(await q('tonal-preview-summary').textContent(),/7 references follow/);await q('tonal-commit').click();
+  await q('tonal-preview').waitFor();assert.equal(await q('tonal-dependencies').isHidden(),true);assert.match(await q('tonal-preview-summary').textContent(),/7 references follow/);await q('tonal-commit').click();
   const changed=await save();assert.equal(changed.pitchContext.roots.find(r=>r.id==='R').hz,260);assert.equal(changed.pitchContext.roots.find(r=>r.id==='S').hz,240);assert.deepEqual(changed.music,all.music);
   await q('undo').click();assert.deepEqual(await save(),all);await q('redo').click();assert.deepEqual(await save(),changed);
   await load(changed);assert.deepEqual(await save(),changed);assert.equal(await q('tonal-snap-source').inputValue(),'off');
