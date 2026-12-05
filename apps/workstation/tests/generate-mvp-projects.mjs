@@ -10,7 +10,7 @@ import {proposeTonalContext,parseTonalInterval} from '../tonal-reference.mjs';
 const out=resolve(process.argv[2]??'dist/mvp-test-projects');
 const cents=f=>1200*Math.log2(f);
 const add=(c,s)=>proposeTonalContext(c,{kind:'create',spec:s}).context;
-const equal=(id,n,period='2/1',root='R',hz=240,newRoot=true)=>({kind:'equal',referenceId:id,rootId:root,newRoot,...(newRoot?{rootHz:hz}:{}),period,divisions:n});
+const equal=(id,n,period='2/1',root='R',hz=240,newRoot=true)=>({kind:'equal',referenceId:id,rootId:root,newRoot,...(newRoot?{rootHz:hz}:{}),period,divisions:String(n)});
 const ratios=(id,root='R',newRoot=true)=>({kind:'ratios',referenceId:id,rootId:root,newRoot,...(newRoot?{rootHz:240}:{}),period:'2/1',members:'u 1/1\ns 9/8\nt 5/4\na 10/8\nf 4/3\np 3/2\nh 7/4'});
 const tone=(id,start,duration,frequency,amplitude=.12)=>music.createSecondsEvent({id,start,duration,amplitude,pitchCurve:[{offsetSeconds:0,pitch:cents(frequency)}]});
 const curve=(id,start,duration,points,amplitude=.12)=>music.createSecondsEvent({id,start,duration,amplitude,pitchCurve:points.map(([offsetSeconds,f])=>({offsetSeconds,pitch:cents(f)}))});
@@ -45,9 +45,9 @@ const ji=add(null,ratios('ji'));
 project('04-just-intonation','Exact 5/4 and 10/8 aliases; 4:5:6 and 4:5:6:7 chords.',[
  ...[1,1.25,1.5].map((x,i)=>tone('triad'+i,0,2,240*x,.09)),
  ...[1,1.25,1.5,1.75].map((x,i)=>tone('seventh'+i,2.5,2,240*x,.08))],{context:ji});
-const mos=add(c22,{kind:'mos',referenceId:'mos',rootId:'R',newRoot:false,period:'2/1',large:5,small:2,largeWeight:'4',smallWeight:'1',rotation:0,mode:''});
+const mos=add(c22,{kind:'mos',referenceId:'mos',rootId:'R',newRoot:false,period:'2/1',large:'5',small:'2',largeWeight:'4',smallWeight:'1',rotation:'0',mode:''});
 project('05-mos','5L 2s with 4:1 step weights (22 equal units per octave); inspect actual realized rotation.',[
- ...tunePhrase(22,2,[0,4,8,9,13,17,21,22]),tone('drone',0,3.7,120,.08)],{context:mos});
+ ...tunePhrase(22,2,[...mos.collection.references.find(r=>r.id==='mos').members.map(member=>Math.round(m.intervalValueKey(member.interval).split(';').filter(Boolean).reduce((sum,term)=>{const [p,e]=term.split(':'),[n,d]=e.split('/').map(Number);return sum+22*Math.log2(Number(p))*n/d;},0))).sort((a,b)=>a-b),22]),tone('drone',0,3.7,120,.08)],{context:mos});
 const tri=add(null,equal('edt13',13,'3/1'));
 project('06-non-octave','13edt tritave: terminal frequency 720 Hz, no octave assumption.',[
  ...tunePhrase(13,3,[0,2,4,6,8,10,13]),tone('pedal',0,3.1,240,.07)],{context:tri});
