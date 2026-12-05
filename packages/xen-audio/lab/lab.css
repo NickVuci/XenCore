@@ -138,3 +138,6 @@ table.partials input { width: 11ch; padding: 3px 6px; font-size: 13px; }
 
 /* Panels and main never take their minimum width from wide content (canvases, tables): WebKit sizes them by content. */
 main, .panel { min-width: 0; }
+/* WebKit lets a select's long option text overflow the control (it widened the page by 324 px at 360 px);
+   clip it with an ellipsis, as Chromium and Firefox already do. */
+select { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
