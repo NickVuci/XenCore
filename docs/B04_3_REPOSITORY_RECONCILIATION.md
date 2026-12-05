@@ -1,6 +1,6 @@
 # B.04.3 — Repository reconciliation, branch cleanup and pre-XenSound audit
 
-Status: **COMPLETE except the owner-approved destructive step.** All non-destructive audit, reconciliation, archival preparation and verification are done. The branch deletion manifest (§5) is prepared and tested but **not executed**: it needs the owner's explicit approval, and this automated session cannot push tags or delete refs (§5.3).
+Status: **COMPLETE (2026-12-05).** The audit, reconciliation, archival and verification were done automatically. The owner approved the branch cleanup and ran it (§5.4), because this session cannot push tags or delete refs (§5.3).
 
 Audit date 2026-12-05. Audited `master` = `7d8b03c4d940e11a47cb43f511096fe17575406d` (merge of #8). Candidate = this milestone's head on `claude/determined-pascal-wtbu09`. Its executable content is the same as `7d8b03c`, except the corrections in §3.
 
@@ -123,6 +123,23 @@ git push origin <head_sha>:refs/heads/<branch>
 ```
 
 `<head_sha>` comes from the manifest, or from `git rev-parse history/<branch>^{commit}`.
+
+### 5.4 Execution record
+
+The owner approved the deletion on 2026-12-05 and ran `scripts/branch-cleanup.mjs`. Output:
+
+```
+63 branches proposed for deletion; 58 archive tags; 0 moved.
+All 58 archive tags resolve on origin to their manifest commits.
+Deleted 63 branches. Live: claude/determined-pascal-wtbu09, feature/xen-sound, master, phase-8a-temperament
+```
+
+Afterwards this session checked the result independently with `git ls-remote`:
+
+- Exactly those 4 heads remain.
+- All 58 `history/*` annotated tags exist, and each peels (`^{}`) to its manifest SHA.
+
+Nothing was force-pushed or rewritten. Retired branches are restored from their tags (§5.3).
 
 ## 6. Source architecture and technical debt audit
 

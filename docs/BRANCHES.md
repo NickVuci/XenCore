@@ -12,19 +12,23 @@ Updated 2026-12-05 by [B.04.3](B04_3_REPOSITORY_RECONCILIATION.md), which audite
 
 Task branches (`claude/*`) are temporary. Each one is deleted once its pull request merges.
 
-## Retirement (pending owner approval)
+## Retired branches
 
-B.04.3 proposes retiring **63 branches**. They are the 50 milestone, RC and merge branches whose history is in master, the 6 divergent milestone branches and their 6 `archive/*` copies (all reconciled), and the duplicate `claude/friendly-shannon-xni1sc`. Before anything is deleted, each one is preserved as an immutable annotated tag `history/<branch>` (58 tags; an `archive/<x>` branch and its original `<x>` share one tag). Run the script from an up-to-date clone:
+On 2026-12-05 the owner approved the B.04.3 cleanup and ran it. **63 branches were deleted**:
+
+- the 50 milestone, RC and merge branches whose history is in master
+- the 6 divergent milestone branches and their 6 `archive/*` copies (all reconciled)
+- the duplicate `claude/friendly-shannon-xni1sc`
+
+Each one is preserved as an immutable annotated tag `history/<branch>`. There are 58 tags: `archive/<x>` and `<x>` share one tag, and `phase-8a-temperament` has a safety tag. Every tag was verified on origin against [BRANCH_MANIFEST.tsv](BRANCH_MANIFEST.tsv). See the [execution record](B04_3_REPOSITORY_RECONCILIATION.md#54-execution-record).
+
+To restore a retired branch:
 
 ```sh
-node scripts/branch-cleanup.mjs            # dry run
-node scripts/branch-cleanup.mjs --tag      # push and verify the history/* tags
-node scripts/branch-cleanup.mjs --delete   # delete only once every tag verifies and no branch has moved
+git push origin history/<branch>^{commit}:refs/heads/<branch>
 ```
 
-To restore a retired branch: `git push origin <head_sha>:refs/heads/<branch>`, with `<head_sha>` from the manifest or the `history/<branch>` tag.
-
-Automated sessions cannot push tags or delete refs, so this step is the owner's.
+You can also use the head SHA from the manifest in place of `history/<branch>^{commit}`.
 
 ## Policy
 
