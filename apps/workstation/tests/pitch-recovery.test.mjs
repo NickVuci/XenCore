@@ -88,6 +88,7 @@ test('transactional CAS prevents concurrent overwrite; generations and previous 
  const result=await restorePitchRecovery(h,reopened,'current');assert.equal(result.restored,true);assert.equal(result.acknowledged,true);
  assert.equal(h.snapshot().dirty,true);assert.equal(reopened.snapshot().pending,false);
  assert.equal(JSON.parse(store.raw()).generation,3);
+ const restoredBytes=store.raw();assert.equal(await reopened.flush(),false);assert.equal(store.raw(),restoredBytes);
  const next=await open(store),stale=await open(store);
  assert.equal(await next.discard({confirmed:false}),false);assert.equal(await next.discard({confirmed:true}),true);
  assert.equal(JSON.parse(store.raw()).generation,4);assert.equal(JSON.parse(store.raw()).current,null);
@@ -143,4 +144,19 @@ test('acknowledgment conflict never overwrites winning generation or reports dur
  assert.equal(result.restored,true);assert.equal(result.acknowledged,false);assert.equal(h.snapshot().value.project.events[0].event.pitchCurve[0].pitch,10001);
  assert.equal(decodePitchDocument(JSON.parse(store.raw()).current.document).project.events[0].event.pitchCurve[0].pitch,10002);
  assert.equal(b.snapshot().conflict,true);
+});
+
+test('recovery acknowledgment clears pre-restore queued state but retains edits queued while acknowledgment commits',async()=>{
+ const store=storeFixture(),a=await open(store);a.queue(doc(1),true);await a.flush();
+ const b=await open(store),h=createPitchDocumentSession(doc(9));
+ b.queue(doc(9),true);
+ const release=store.pause();
+ const restoring=restorePitchRecovery(h,b,'current');
+ // Wait for the synchronous validated commit to occur, with CAS still paused.
+ for(let i=0;i<20&&h.snapshot().revision===0;i++)await new Promise(r=>setImmediate(r));
+ assert.equal(h.snapshot().revision,1);
+ h.edit(()=>doc(6));queuePitchRecovery(h,b);release();
+ const result=await restoring;assert.equal(result.acknowledged,true);assert.equal(await b.flush(),true);
+ const recovered=decodePitchDocument(JSON.parse(store.raw()).current.document);
+ assert.equal(recovered.project.events[0].event.pitchCurve[0].pitch,10006);
 });

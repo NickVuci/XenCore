@@ -128,3 +128,5 @@ test('recovery wrapper parser is independently bounded and rejects duplicate met
  const wrapper=JSON.stringify({current:{document:doc},previous:{document:doc}});
  assert.equal(strictParseRecoveryJSON(wrapper).previous.document,doc);
 });
+
+// The strict recovery wrapper shares document parsing semantics; only its wrapper limits differ.

@@ -112,7 +112,7 @@ export async function createTransactionalRecovery({store,legacyStorage=null,lega
   if(source==='legacy'){if(legacy===null)fail('MISSING','No legacy recovery.');saved=decodeLegacy(legacy);}
   else if(['current','previous'].includes(source)){const r=parseRecord(expected);if(r[source]===null)fail('MISSING','Recovery source missing.');saved=decodeEntry(r[source]);}
   else fail('TYPE','Unknown recovery source.');
-  const ticket=freeze({...saved,source});tokens.set(ticket,{expected,legacy});return ticket;
+  const ticket=freeze({...saved,source});tokens.set(ticket,{expected,legacy,latest});return ticket;
  });}
  // Acknowledgment happens only after the caller successfully commits the
  // validated document to its session. Promote previous/legacy if chosen.
@@ -129,7 +129,7 @@ export async function createTransactionalRecovery({store,legacyStorage=null,lega
   if(previous!==null){try{decodeEntry(previous);}catch{previous=null;}}
   try{if(!await write(current,previous,legacyDigest))return false;}
   catch{return false;}
-  tokens.delete(ticket);pending=false;report('restored','Recovery restored; transactional copy retained.');return true;
+  tokens.delete(ticket);pending=false;if(latest===base.latest)latest=null;report(latest?'pending':'restored',latest?'Newer recovery write pending.':'Recovery restored; transactional copy retained.');return true;
  });}
  function discard({confirmed=false}={}){return serialize(async()=>{
   if(confirmed!==true||!pending)return false;
