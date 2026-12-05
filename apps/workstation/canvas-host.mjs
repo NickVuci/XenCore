@@ -1,0 +1,77 @@
+// Existing canvas gesture/inspector bridge. Only NEW drawn curves originate
+// in seconds geometry. Existing events use native commands, never projected
+// pitch arrays or a second mutable document/history.
+import {BigRational} from '../../packages/xen-math/index.mjs';
+import {createSecondsEvent,createBeatEvent,anchorEventToBeats,isPitchAnchoredContour} from '../../packages/xen-music/index.mjs';
+import {inverseProjectedBeat,addBeats,subtractBeats,scaleBeats,snapCollectionTime,snapRhythmicTime} from '../../packages/xen-rhythm/index.mjs';
+import {nativeEventId} from './native-canvas-edit.mjs';
+import {MIN_PITCH,MAX_PITCH} from './reference.mjs';
+import {groupShift} from './selection.mjs';
+import {numericalEdit} from './precision.mjs';
+import {isReferenceCollection} from './rhythm-document.mjs';
+import {exportLegacyCopy,encodePitchDocument} from './pitch-document.mjs';
+const n=e=>isPitchAnchoredContour(e)||e.anchor==='beats'?e:e.event;
+export function findNative(doc,id){return doc.project.events.find(e=>nativeEventId(e)===id);}
+export function canvasBeat(doc,seconds,{snap=false,selection='all',guideBeats}={}){
+ if(!doc.project.tempoMap)throw RangeError('A tempo map is required.');
+ if(snap&&doc.rhythm){
+  if(guideBeats){
+   const exact=guideBeats.get(seconds);if(exact!==undefined)return exact;
+   const close=[...guideBeats].filter(([s])=>Math.abs(s-seconds)<=Math.max(1,Math.abs(seconds))*Number.EPSILON*8);
+   if(close.length===1)return close[0][1];
+  }
+  const g=isReferenceCollection(doc.rhythm)?snapCollectionTime(doc.rhythm,doc.project.tempoMap,seconds,{selection,minSeconds:0}):snapRhythmicTime(doc.rhythm,doc.project.tempoMap,seconds,{minSeconds:0});
+  if(g&&Math.abs(g.seconds-seconds)<=Math.max(1,Math.abs(seconds))*Number.EPSILON*8)return g.beat;
+ }
+ return inverseProjectedBeat(doc.project.tempoMap,seconds);
+}
+function ratio(a,b){const [an,ad]=a.split('/').map(BigInt),[bn,bd]=b.split('/').map(BigInt);return BigRational.from(an*bd,ad*bn).toFractionString();}
+export function drawCommand(doc,draft,anchor,options){
+ const e=createSecondsEvent(draft);
+ if(anchor==='seconds')return {kind:'draw',event:e};
+ const converted=anchorEventToBeats(e,doc.project.tempoMap,{mode:'numerical'});
+ if(!options.snap)return {kind:'draw',event:converted};
+ const startBeat=canvasBeat(doc,draft.start,options),end=canvasBeat(doc,draft.start+draft.duration,options),durationBeats=subtractBeats(end,startBeat);
+ const factor=ratio(durationBeats,converted.durationBeats);
+ return {kind:'draw',event:createBeatEvent({...converted,startBeat,durationBeats,pitchCurve:converted.pitchCurve.map(p=>({...p,offsetBeats:scaleBeats(p.offsetBeats,factor)}))})};
+}
+export function moveCommand(doc,originals,anchor,bounds,deltaSeconds,deltaCents,reference,{vertical=true,horizontal=true,snap=false}={}){
+ const ids=originals.map(e=>e.id),native=ids.map(id=>findNative(doc,id));
+ if(native.some(e=>!e))throw RangeError('Unknown selected event.');
+ const mixed=native.some(e=>e.anchor!==native[0].anchor),strict=mixed||native.some(isPitchAnchoredContour);
+ if(strict&&(deltaCents<MIN_PITCH-bounds.low||deltaCents>MAX_PITCH-bounds.high))throw RangeError('Requested translation exceeds complete contour bounds.');
+ const shift=groupShift(bounds,anchor,deltaSeconds,deltaCents,reference,vertical);
+ if(!horizontal||shift.deltaSeconds===0)return {kind:'move',ids,deltaCents:shift.deltaCents};
+ if(mixed)throw RangeError('Move same temporal-anchor groups separately.');
+ if(native[0].anchor==='beats'||snap)return {kind:'move-rhythm',ids,targetSeconds:bounds.start+shift.deltaSeconds,snap,deltaCents:shift.deltaCents};
+ return {kind:'move',ids,time:{domain:'seconds',delta:shift.deltaSeconds},deltaCents:shift.deltaCents};
+}
+export function resizeCommand(doc,original,side,preview,options){
+ const e=findNative(doc,original.id);
+ if(!e)throw RangeError('Unknown selected event.');
+ const edge=side==='left'?preview.start:preview.start+preview.duration;
+ return {kind:'resize',id:original.id,side,edge:e.anchor==='seconds'?edge:canvasBeat(doc,edge,options)};
+}
+export function inspectorCommand(doc,original,fields,options){
+ const e=findNative(doc,original.id),next=numericalEdit(original,fields);
+ if(!e)throw RangeError('Unknown selected event.');
+ const command={kind:'set-event',id:original.id,amplitude:next.amplitude,firstPitch:next.pitchCurve[0].pitch};
+ if(e.anchor==='seconds'){
+  command.start=next.start;command.duration=next.duration;
+ }else{
+  const start=next.start===original.start?e.startBeat:canvasBeat(doc,next.start,options);
+  command.start=start;
+  command.duration=next.duration===original.duration?e.durationBeats:subtractBeats(canvasBeat(doc,next.start+next.duration,options),start);
+ }
+ return command;
+}
+// Transitional host policy preserves historical automatic promotion among
+// v1-v4 when a user creates tempo/rhythm. Never flatten a v5 context.
+export function legacyHostTarget(doc){
+ if(doc.rhythm)return isReferenceCollection(doc.rhythm)?'xen-workstation-v4':'xen-workstation-v3';
+ return doc.project.tempoMap?'xen-workstation-v2':'xen-workstation-v1';
+}
+export function legacyRecoveryText(doc){
+ if(doc.preferredFormat==='xen-workstation-v5'||doc.project.context!==null)throw RangeError('v5 recovery deferred; save a project file manually.');
+ return exportLegacyCopy(doc,legacyHostTarget(doc)).text;
+}

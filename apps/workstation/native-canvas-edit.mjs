@@ -208,12 +208,13 @@ function convert(doc,op){
 function retuneKnots(doc,settings,op){
  const p=doc.project,{events}=select(p,op.ids);
  if(events.some(bound)&&op.detach!==true)fail('shape-changing retune requires explicit detach.');
+ if(op.legacy!==undefined&&typeof op.legacy!=='boolean')fail('invalid legacy policy.');
  if(op.detach!==undefined&&typeof op.detach!=='boolean')fail('invalid detach policy.');
  const cache=new Map();
  return selectedTransform(doc,op.ids,e=>{
   const a=bound(e)?music.detachPitchContour(e,p.context):e;
   const curve=native(a).pitchCurve.map(k=>{
-   if(!cache.has(k.pitch)){if(cache.size>=music.PITCH_EDIT_LIMITS.snapQueries)fail('snap query limit exceeded.');cache.set(k.pitch,snapGuide(doc,settings,k.pitch).pitch);}
+   if(!cache.has(k.pitch)){if(cache.size>=music.PITCH_EDIT_LIMITS.snapQueries)fail('snap query limit exceeded.');cache.set(k.pitch,snapGuide(doc,op.legacy===true?{...settings,snapSource:'legacy'}:settings,k.pitch).pitch);}
    return {...k,pitch:cache.get(k.pitch)};
   });
   if(curve.every((k,i)=>k.pitch===points(a)[i].pitch))return a;
@@ -252,7 +253,7 @@ const specs={
  'set-event':[['kind','id'],['start','duration','amplitude','firstPitch']],gain:[['kind','ids','amplitude'],[]],bind:[['kind','id','identity'],['knotIndex','mode']],
  detach:[['kind','ids'],[]],transpose:[['kind','ids','interval'],['degreePolicy']],
  'quantize-pitch':[['kind','ids','anchor'],['targetPitch']],
- 'retune-knots':[['kind','ids'],['detach']],
+ 'retune-knots':[['kind','ids'],['detach','legacy']],
  'move-rhythm':[['kind','ids'],['targetSeconds','snap','tie','deltaCents']],
  'convert-time':[['kind','ids','anchor'],['mode']],tempo:[['kind','tempoMap'],[]],
  rhythm:[['kind','rhythm'],[]],'legacy-reference':[['kind','reference'],[]]

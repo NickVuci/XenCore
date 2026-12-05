@@ -38,8 +38,8 @@ export function createPitchDocumentSession(initial,{initiallyDirty=false,limit=6
  }
  function cancelLoad(token){return locked(()=>{const base=loads.get(token)??candidates.get(token);if(!current(base))return false;
   loads.delete(token);candidates.delete(token);generation++;return true;});}
- function beginSave({upgrade=false}={}){
-  return locked(()=>{const value=history.snapshot().value,text=(upgrade===true||saveFormat==='xen-workstation-v5'?encodePitchDocument(value):exportLegacyCopy(value,saveFormat).text);
+ function beginSave({upgrade=false,legacyTarget}={}){
+  return locked(()=>{const value=history.snapshot().value,text=(upgrade===true||saveFormat==='xen-workstation-v5'?encodePitchDocument(value):exportLegacyCopy(value,legacyTarget??saveFormat).text);
    const token=freeze({text});saves.set(token,{revision,value,saveGeneration:++saveGeneration,upgrade:upgrade===true});return token;});
  }
  // Caller reports successful export request or confirmed write; not a claim of disk durability.
