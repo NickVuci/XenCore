@@ -1,6 +1,6 @@
 # XenCore roadmap and repository status
 
-Updated 2026-12-05 by [B.04.3](B04_3_REPOSITORY_RECONCILIATION.md). This file is the current status. The original library phase roadmap is kept below as history.
+Updated 2026-12-05 by [B.04.4](B04_4_MVP_VALIDATION.md). **Feature freeze: no B.05.3 or subsequent development without explicit owner acceptance and authorization.** This file is the current status. The original library phase roadmap is kept below as history.
 
 ## Milestone status
 
@@ -12,13 +12,14 @@ Updated 2026-12-05 by [B.04.3](B04_3_REPOSITORY_RECONCILIATION.md). This file is
 | B.04.1 | Release consolidation | Closed ([B.04.1](B04_1_RELEASE_CANDIDATE_AUDIT.md)) | Accepted | — |
 | B.04.2 | Physical devices, Safari, mobile, listening | Checklist prepared | — | **Not performed** |
 | B.04.3 | Repository reconciliation, branch audit, pre-XenSound audit | Merged via #9; 63 branches retired to `history/*` tags | Verified ([B.04.3 §7](B04_3_REPOSITORY_RECONCILIATION.md#7-final-integrated-verification-report)) | — |
-| B.05 | XenSound instruments and sound lab (`feature/xen-sound`, PR #7) | B.05.1–B.05.2 integrated candidate on branch; B.05.3 prepared | Branch CI green | Owner listening check pending |
+| B.04.4 | MVP validation and final release | Active stabilization branch | Fresh full regression and lab CI pending | NOT RUN |
+| B.05 | XenSound instruments and standalone sound lab | B.05.1–B.05.2 merged via #7; B.05.3 suspended | Pre-merge integrated CI green; post-merge verification pending | Owner listening check pending |
 
 No versioned release has been published. The MVP is unversioned on master and deployed through GitHub Pages: the listening lab at the site root and the full workstation under `/workstation/`.
 
 ## Outstanding tasks
 
-1. **Next:** B.04.3 merged via #9; master synchronized into XenSound via #10. Require fresh integrated CI and reproducible builds before merging #7. [B.05.3 implementation brief](xensound/B05_3_IMPLEMENTATION_PLAN.md) is prepared.
+1. **Next:** validate frozen executable `c43ac948d6ae835063dd4eee6a0861b61f972687`; build acceptance lab, run complete CI, conduct owner device and composition sessions, triage/fix defects only and prepare versioned release. B.05.3 is suspended.
 2. **Owner:** B.04.2 physical acceptance: desktop Safari, iPhone, Android, listening, capacity timings. Also smoke-test the live Pages URL.
 3. **Owner:** XenSound B05_2 §6 listening check, and review of decisions D-017–D-019 and D-021.
 

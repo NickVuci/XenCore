@@ -1,6 +1,6 @@
 # XenCore — xenharmonic workstation MVP
 
-XenCore provides exact and numerical xenharmonic mathematics, musical event models, rhythm, audio and transport, and a browser-based freeform polyphonic workstation. The first MVP (milestones B.01–B.04) merged to `master` on 2026-12-05. B.01–B.03 have integrated acceptance on executable `ff0037e`, and B.04 release consolidation is closed. Physical-device acceptance (B.04.2) is still open, and this is not a versioned release. XenSound (B.05), an instrument engine and sound lab in `packages/xen-audio` that is not yet wired into the workstation, merges next; see [branches](docs/BRANCHES.md) and [XenSound](docs/xensound/README.md).
+XenCore provides exact and numerical xenharmonic mathematics, musical event models, rhythm, audio and transport, and a browser-based freeform polyphonic workstation. The first MVP (milestones B.01–B.04) merged to `master` on 2026-12-05. B.01–B.03 have integrated acceptance on executable `ff0037e`, and B.04.4 stabilization is active. Physical-device acceptance and a versioned release are outstanding. XenSound B.05.1–B.05.2 is merged, standalone and not wired into the workstation; B.05.3 is suspended pending explicit owner acceptance and authorization; see [branches](docs/BRANCHES.md) and [XenSound](docs/xensound/README.md).
 
 ## Run the workstation
 
@@ -18,8 +18,13 @@ Open the printed local URL (normally http://127.0.0.1:8000/apps/workstation/). P
 
 Freeform continuous pitch drawing, polyphony, native note and contour editing, selection, history, transport and numerical precision; concurrent rhythm reference grids, phase and variable tempo; exact equal divisions, just intervals, generator chains, finite references, scales and MOS, shared/independent roots and explicit event-level symbolic interval and qualified degree identity; transactional retuning, group transformations, v5 JSON persistence, legacy import and IndexedDB recovery. No per-knot anchoring, expanded XenSound instruments or new release version is included.
 
+## MVP Acceptance Lab
+
+Build the standalone companion after npm ci and npm run build:web: `node apps/workstation/tests/generate-mvp-projects.mjs`, then `node apps/mvp-acceptance-lab/build.mjs`. Open `dist/mvp-acceptance-lab/index.html`. The lab includes original projects, expected outcomes, 28 manual cases, four integrated composition exercises and exportable reports. Hosted `/acceptance/` and `/xensound/` are staged by Pages once this branch is merged and deployed. No manual result is implied by CI.
+
 ## Verification and documentation
 
+- [B.04.4 validation and release gates](docs/B04_4_MVP_VALIDATION.md)
 - [Documentation index](docs/README.md): current documents versus historical records
 - [Roadmap and repository status](docs/ROADMAP.md)
 - [B.04.3 repository audit and verification](docs/B04_3_REPOSITORY_RECONCILIATION.md)

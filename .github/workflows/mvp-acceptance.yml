@@ -1,0 +1,94 @@
+name: B.04.4 MVP acceptance lab and release candidate
+on:
+  pull_request:
+    branches: [master]
+  push:
+    branches: [master, release/b04-4-mvp-validation]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  candidate:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22.23.5'
+      - run: npm ci
+      - run: npm run lint
+      - run: npm run verify -- --unit
+      - name: Build and verify release fixtures and labs
+        run: |
+          npm run release:workstation
+          node apps/workstation/tests/generate-mvp-projects.mjs
+          node apps/workstation/tests/verify-mvp-projects.mjs
+          node apps/workstation/tests/build-mobile-listener.mjs
+          node packages/xen-audio/scripts/build-lab.mjs
+          node apps/mvp-acceptance-lab/build.mjs
+      - name: Verify independent reproducible builds
+        shell: bash
+        run: |
+          set -euo pipefail
+          export XEN_BUILD_COMMIT="$(git rev-parse HEAD)"
+          for name in a b; do
+            dir="$RUNNER_TEMP/mvp-$name"
+            mkdir -p "$dir"
+            git archive HEAD | tar -x -C "$dir"
+            (
+              cd "$dir"
+              npm ci
+              npm run build
+              npm run build:web
+              npm run release:workstation
+              node apps/workstation/tests/generate-mvp-projects.mjs
+              node apps/workstation/tests/verify-mvp-projects.mjs
+              node apps/workstation/tests/build-mobile-listener.mjs
+              node packages/xen-audio/scripts/build-lab.mjs
+              node apps/mvp-acceptance-lab/build.mjs
+              { sha256sum public/xen-tune-core.browser.js; find dist/workstation dist/mvp-test-projects dist/mobile-listener dist/xensound-lab dist/mvp-acceptance-lab -type f -print0 | sort -z | xargs -0 sha256sum; } > "$RUNNER_TEMP/mvp-$name.sha256"
+            )
+          done
+          diff -u "$RUNNER_TEMP/mvp-a.sha256" "$RUNNER_TEMP/mvp-b.sha256"
+          sha256sum -c "$RUNNER_TEMP/mvp-a.sha256"
+          mkdir -p dist/mvp-release-evidence
+          cp "$RUNNER_TEMP/mvp-a.sha256" dist/mvp-release-evidence/SHA256SUMS
+          git rev-parse HEAD > dist/mvp-release-evidence/COMMIT
+      - name: Install browser test tooling
+        run: |
+          npm install --prefix "$RUNNER_TEMP/playwright" playwright@1.63.0
+          "$RUNNER_TEMP/playwright/node_modules/.bin/playwright" install --with-deps chromium firefox webkit
+          echo "PLAYWRIGHT_MODULE=$RUNNER_TEMP/playwright/node_modules/playwright/index.mjs" >> "$GITHUB_ENV"
+      - name: Provide virtual audio output
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y pulseaudio pulseaudio-utils gstreamer1.0-pulseaudio
+          pulseaudio --start --exit-idle-time=-1
+          pactl load-module module-null-sink sink_name=xen_null rate=48000
+          pactl set-default-sink xen_null
+          echo "PULSE_SINK=xen_null" >> "$GITHUB_ENV"
+      - run: npm run verify -- --browser
+      - run: node apps/mvp-acceptance-lab/browser.test.mjs
+      - name: Verify standalone instrument PCM and sound lab in all three engines
+        env:
+          XEN_BROWSERS: chromium,firefox,webkit
+          XEN_LAB_PORTABLE: dist/xensound-lab/index.html
+        run: |
+          node packages/xen-audio/tests/render-instruments.mjs
+          node packages/xen-audio/tests/lab.mjs
+      - uses: actions/upload-artifact@v4
+        with:
+          name: xencore-mvp-release-candidate
+          if-no-files-found: error
+          path: |
+            public/xen-tune-core.browser.js
+            dist/workstation/
+            dist/mvp-test-projects/
+            dist/mobile-listener/
+            dist/xensound-lab/
+            dist/mvp-acceptance-lab/
+            dist/mvp-release-evidence/
+            docs/B04_4_MVP_VALIDATION.md
+            docs/B04_2_MANUAL_ACCEPTANCE.md
+            docs/B04_1_RELEASE_CANDIDATE_AUDIT.md
+            apps/workstation/README.md

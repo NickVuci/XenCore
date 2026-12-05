@@ -1,0 +1,20 @@
+// Test-only standalone lab build. No production code or project schema changes.
+import {readFile,mkdir,writeFile} from 'node:fs/promises';
+import {resolve} from 'node:path';
+import {fileURLToPath} from 'node:url';
+import {execFileSync} from 'node:child_process';
+import {createHash} from 'node:crypto';
+import assert from 'node:assert/strict';
+const root=fileURLToPath(new URL('../../',import.meta.url));
+const input=resolve(root,'dist/mvp-test-projects'),out=resolve(root,'dist/mvp-acceptance-lab');
+const commit=process.env.XEN_BUILD_COMMIT??execFileSync('git',['rev-parse','HEAD'],{cwd:root,encoding:'utf8'}).trim();
+assert.match(commit,/^[a-f0-9]{40}$/);
+const manifest=JSON.parse(await readFile(resolve(input,'manifest.json'),'utf8'));
+assert.equal(manifest.length,10);assert.equal(new Set(manifest.map(p=>p.name)).size,10);
+const projects=await Promise.all(manifest.map(async p=>{assert.match(p.name,/^[0-9]{2}-[a-z0-9-]+$/);const wire=await readFile(resolve(input,p.name+'.json'),'utf8');JSON.parse(wire);return {...p,wire,sha256:createHash('sha256').update(wire).digest('hex')};}));
+const template=await readFile(new URL('index.html',import.meta.url),'utf8');
+assert.equal(template.split('__ACCEPTANCE_PAYLOAD__').length,2);
+const payload=JSON.stringify({commit,projects}).replace(/</g,'\\u003c');
+await mkdir(out,{recursive:true});
+await writeFile(resolve(out,'index.html'),template.replace('__ACCEPTANCE_PAYLOAD__',()=>payload));
+console.log('Built acceptance lab with '+projects.length+' embedded projects for '+commit);
