@@ -54,6 +54,7 @@ function buildV5(raw){
 // Preflight old fraction tokens before passing them to unchanged old loaders.
 // Old formats may use noncanonical fractions; retain their accepted semantics.
 function legacyPreflight(raw){
+ let totalPoints=0;
  const visit=(x,path)=>{
   if(!x||typeof x!=='object')return;
   for(const [key,v] of Object.entries(x)){
@@ -61,7 +62,9 @@ function legacyPreflight(raw){
    if(['startBeat','durationBeats','offsetBeats','beat','bpm','startSeconds','period','origin'].includes(key)&&typeof v==='string')check(v,p);
    if(['steps','accents'].includes(key)&&Array.isArray(v))v.forEach((q,i)=>{if(typeof q==='string')check(q,p+'['+i+']');});
    if(key==='events'&&Array.isArray(v)&&v.length>16384)reject('LIMIT',p,'event count exceeded.');
-   if(key==='pitchCurve'&&Array.isArray(v)&&v.length>16384)reject('LIMIT',p,'point count exceeded.');
+   if(key==='pitchCurve'&&Array.isArray(v)){
+    if(v.length>16384||(totalPoints+=v.length)>250000)reject('LIMIT',p,'native point count exceeded.');
+   }
    visit(v,p);
   }
  };
@@ -99,11 +102,12 @@ export function analyzeLegacyExport(doc,target){
  const anchored=p.events.filter(isPitchAnchoredContour),beat=p.events.filter(e=>e.anchor==='beats');
  const incompatibleRhythm=version>=3&&(d.rhythm===null||isReferenceCollection(d.rhythm)!==(version===4));
  const report=freeze({target,detachedEvents:anchored.length,removedRoots:context?.roots.length??0,removedReferences:context?.collection.references.length??0,
+  pitchContextOmitted:context!==null,
   removedNominalMembers:context?.collection.references.reduce((n,r)=>n+r.members.length,0)??0,
   flattenedBeatEvents:version===1?beat.length:0,tempoMapOmitted:version===1&&p.tempoMap!==null,
   rhythmOmitted:version<=2&&d.rhythm!==null,rhythmGridCountOmitted:version<=2&&d.rhythm!==null?(isReferenceCollection(d.rhythm)?d.rhythm.grids.length:1):0,
   incompatibleRhythm,retuneBehaviorLost:anchored.length>0});
- const losses=report.detachedEvents||report.removedRoots||report.removedReferences||report.flattenedBeatEvents||report.tempoMapOmitted||report.rhythmOmitted;
+ const losses=report.detachedEvents||context!==null||report.removedRoots||report.removedReferences||report.flattenedBeatEvents||report.tempoMapOmitted||report.rhythmOmitted;
  return freeze({...report,lossless:!losses&&!incompatibleRhythm,representable:!incompatibleRhythm});
 }
 // Export only a separate copy. A v3/v4 target requires a compatible existing

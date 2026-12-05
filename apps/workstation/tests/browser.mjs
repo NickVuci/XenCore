@@ -30,6 +30,10 @@ const close=(actual,expected,tol)=>assert.ok(Math.abs(actual-expected)<tol,actua
 try{
   browser=await playwright.chromium.launch({headless:true,args:['--autoplay-policy=no-user-gesture-required']});
   await verifyIndexedRecovery(browser,url);
+  for(const name of ['firefox','webkit']){
+    const other=await playwright[name].launch({headless:true});
+    try{await verifyIndexedRecovery(other,url);console.log('IndexedDB engine verified: '+name);}finally{await other.close();}
+  }
   // The actual launcher's URL resolves all shared engine modules and provides MIME types.
   for(const path of ['apps/workstation/app.mjs','public/xen-tune-core.browser.js',
     'packages/xen-audio/index.mjs','packages/xen-music/index.mjs']){

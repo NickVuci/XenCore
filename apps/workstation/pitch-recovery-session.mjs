@@ -14,7 +14,8 @@ export async function restorePitchRecovery(session,recovery,source,{discardDirty
  try{acknowledged=await recovery.acknowledge(ticket);}catch(e){error=e;}
  // If the host edited during asynchronous acknowledgment, queue the current
  // snapshot rather than the restored (now obsolete) candidate.
- if(acknowledged&&session.snapshot().revision!==after.revision){try{queuePitchRecovery(session,recovery);}catch(e){error=e;}}
+ const current=session.snapshot();
+ if(acknowledged&&(current.revision!==after.revision||current.dirty!==after.dirty||current.saveFormat!==after.saveFormat)){try{queuePitchRecovery(session,recovery);}catch(e){error=e;}}
  return Object.freeze({restored:true,acknowledged,snapshot:after,error});
 }
 export function queuePitchRecovery(session,recovery){

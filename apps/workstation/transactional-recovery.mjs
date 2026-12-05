@@ -133,9 +133,10 @@ export async function createTransactionalRecovery({store,legacyStorage=null,lega
  });}
  function discard({confirmed=false}={}){return serialize(async()=>{
   if(confirmed!==true||!pending)return false;
+  const oldLatest=latest;
   try{if(!await write(null,null,legacyDigest,{repair:true}))return false;}
   catch{return false;}
-  pending=false;latest=null;report('empty','Recovery discarded.');return true;
+  pending=false;if(latest===oldLatest)latest=null;report(latest?'pending':'empty',latest?'Newer recovery write pending.':'Recovery discarded.');return true;
  });}
  function rawCopies(){return serialize(async()=>{await ensureCurrent();return freeze({indexed:expected,legacy});});}
  function externalChange(){return serialize(async()=>{try{await ensureCurrent();return true;}catch{return false;}});}

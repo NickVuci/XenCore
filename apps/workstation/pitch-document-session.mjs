@@ -5,7 +5,7 @@ const freeze=Object.freeze;
 function fail(code,message){const e=new Error(message);e.code=code;throw e;}
 export function createPitchDocumentSession(initial,{initiallyDirty=false,limit=64,onReplace=()=>{},onEffectError=()=>{}}={}){
  let history=createEditHistory(assertPitchDocument(initial),{normalize:assertPitchDocument,initiallyDirty,limit});
- let generation=0,revision=0,busy=false,saveFormat=initial.preferredFormat;
+ let generation=0,revision=0,busy=false,saveFormat=initial.preferredFormat,saveGeneration=0;
  const loads=new WeakMap(),candidates=new WeakMap(),saves=new WeakMap();
  const snapshot=()=>freeze({...history.snapshot(),generation,revision,saveFormat});
  function locked(fn){if(busy)fail('REENTRANT','Reentrant document operation.');busy=true;try{return fn();}finally{busy=false;}}
@@ -17,7 +17,7 @@ export function createPitchDocumentSession(initial,{initiallyDirty=false,limit=6
   return locked(()=>{const base=loads.get(token);requireCurrent(base);
    if(typeof dirty!=='boolean')fail('TYPE','Dirty flag must be Boolean.');
    assertPitchDocument(value);requireCurrent(base);
-   if(!/^xen-workstation-v[1-5]$/.test(valueFormat))fail('TYPE','Invalid save format.');
+   if(typeof valueFormat!=='string'||!/^xen-workstation-v[1-5]$/.test(valueFormat))fail('TYPE','Invalid save format.');
    const candidate=freeze({value,dirty,saveFormat:valueFormat});candidates.set(candidate,base);loads.delete(token);return candidate;
   });
  }
@@ -40,12 +40,12 @@ export function createPitchDocumentSession(initial,{initiallyDirty=false,limit=6
   loads.delete(token);candidates.delete(token);generation++;return true;});}
  function beginSave({upgrade=false}={}){
   return locked(()=>{const value=history.snapshot().value,text=(upgrade===true||saveFormat==='xen-workstation-v5'?encodePitchDocument(value):exportLegacyCopy(value,saveFormat).text);
-   const token=freeze({text});saves.set(token,{revision,value,upgrade:upgrade===true});return token;});
+   const token=freeze({text});saves.set(token,{revision,value,saveGeneration:++saveGeneration,upgrade:upgrade===true});return token;});
  }
  // Caller reports successful export request or confirmed write; not a claim of disk durability.
  function completeSave(token,{success=false}={}){
   return locked(()=>{const base=saves.get(token);saves.delete(token);
-   if(!base||success!==true||base.revision!==revision||base.value!==history.snapshot().value)return false;
+   if(!base||success!==true||base.saveGeneration!==saveGeneration||base.revision!==revision||base.value!==history.snapshot().value)return false;
    history.markExported();if(base.upgrade)saveFormat='xen-workstation-v5';return true;
   });
  }
