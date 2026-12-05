@@ -5,7 +5,7 @@ import * as music from '../../packages/xen-music/index.mjs';
 import {collectionSelectedLevels} from '../../packages/xen-rhythm/index.mjs';
 import {createPitchDocumentSession} from './pitch-document-session.mjs';
 import {assertPitchDocument,createPitchDocument,exportLegacyCopy,analyzeLegacyExport} from './pitch-document.mjs';
-import {prepareNativeEdit} from './native-canvas-edit.mjs';
+import {prepareNativeEdit,stableGroups} from './native-canvas-edit.mjs';
 import {createPitchAdapter,projectAdapterGuides,projectLegacyPitchGuides} from './pitch-adapter.mjs';
 import {asReferenceCollection} from './rhythm-document.mjs';
 import {record} from '../../packages/xen-music/strict-json.mjs';
@@ -29,16 +29,6 @@ function reconcile(settings,doc,{load=false,legacyChanged=false}={}){
  return freeze({snapSource:load||legacyChanged&&settings.snapSource!=='tonal'?(doc.reference.snapEnabled?'legacy':'off'):settings.snapSource,
   pitchVisible:filterPairs(settings.pitchVisible,p,pk),pitchTargets:filterPairs(settings.pitchTargets,p,pk),
   rhythmTargets:filterPairs(settings.rhythmTargets,r,rk),rhythmVisible:filterPairs(settings.rhythmVisible,r,rk),rhythmClick:filterPairs(settings.rhythmClick,r,rk)});
-}
-function stableGroups(guide,context){
- const byKey=new Map(),bindings=new Map(context.bindings.map(b=>[b.referenceId,b.rootId]));
- for(const member of guide.members){
-  const rootId=bindings.get(member.referenceId),key=rootId+':'+math.intervalValueKey(member.interval);
-  if(!byKey.has(key))byKey.set(key,{rootId,interval:member.interval,members:[]});
-  byKey.get(key).members.push(member);
- }
- const exactGroups=freeze([...byKey.values()].map(g=>freeze({...g,members:freeze(g.members)})));
- return freeze({...guide,exactGroups,coincidence:guide.members.length===1?'single':exactGroups.length===1?'exact':'numeric'});
 }
 export function createPitchWorkstationSession(initial,{initiallyDirty=false,limit=64,onChange=()=>{},onEffectError=()=>{}}={}){
  const session=createPitchDocumentSession(assertPitchDocument(initial),{initiallyDirty,limit});

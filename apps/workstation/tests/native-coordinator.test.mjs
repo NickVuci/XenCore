@@ -140,3 +140,22 @@ test('coordinator interoperates with headless recovery, preserving native state 
  const out=await restorePitchRecovery(next,reopened,'current');assert.equal(out.acknowledged,true);assert.equal(next.snapshot().dirty,true);assert.equal(next.snapshot().canUndo,false);
  assert.equal(encodePitchDocument(next.snapshot().value),encodePitchDocument(h.snapshot().value));
 });
+
+test('seconds group translation, exact guide selection and unrelated settings changes remain atomic',()=>{
+ const d=fixture(),h=createPitchWorkstationSession(d);
+ act(h,{kind:'draw',event:abs('extra',3.25)});
+ const move=act(h,{kind:'move',ids:['free','extra'],time:{domain:'seconds',delta:.1}});
+ near(move.document.project.events[1].event.start,2.1,1e-14);near(move.document.project.events[2].event.start,3.35,1e-14);
+ const free=move.document.project.events[1],fixed=free.event.start+free.event.duration;
+ const resized=act(h,{kind:'resize',id:'free',side:'left',edge:2.25}).document.project.events[1];
+ assert.equal(resized.event.start+resized.event.duration,fixed);near(resized.event.pitchCurve[1].offsetSeconds,resized.event.duration/2);
+ assert.throws(()=>h.prepare({kind:'tempo',tempoMap:{...map,startSeconds:'1/'+'9'.repeat(2000)}}),/rational/);
+ assert.throws(()=>h.configure({pitchTargets:undefined}),{code:'TYPE'});
+ const p=h.prepare({kind:'move-rhythm',ids:['glide'],targetSeconds:0,snap:false});assert.equal(h.commit(p),false);
+ h.configure({pitchTargets:[{referenceId:'ref',memberId:'b'}],snapSource:'tonal'});
+ const c=h.snapshot().value.project.context,newContext=m.createPitchIdentityContext(c.roots,m.createPitchReferenceCollection([c.collection.references[1]]),[c.bindings[1]]);
+ const removal=h.prepareReference(newContext,{actions:[{eventId:'glide',kind:'reassign',identity:m.intervalPitchIdentity('other',ratio(2n,3n)),mode:'preserve'}]});
+ assert.equal(h.commit(removal),true);assert.equal(h.snapshot().settings.pitchTargets.length,0);
+ assert.equal(h.undo(),true);assert.equal(h.snapshot().settings.pitchTargets.length,0);
+ assert.throws(()=>h.prepare({kind:'quantize-pitch',ids:['free'],anchor:{eventId:'free',knotIndex:0}}),/no eligible/);
+});

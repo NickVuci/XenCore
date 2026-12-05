@@ -71,6 +71,10 @@ function rhythmicMove(doc,ids,op,settings){
  const p=doc.project,{events}=select(p,ids);
  if(op.snap!==undefined&&typeof op.snap!=='boolean'||op.tie!==undefined&&!['earlier','later'].includes(op.tie))fail('invalid onset edit policy.');
  if(op.targetSeconds!==undefined&&finite(op.targetSeconds)<0)fail('negative target seconds.');
+ if(op.snap===false&&op.targetSeconds!==undefined&&events.every(e=>e.anchor===events[0].anchor)){
+  const earliest=Math.min(...music.realizePitchContourProject(p).events.filter(e=>ids.includes(e.id)).map(e=>e.start));
+  if(op.targetSeconds===earliest)return {document:doc,details:freeze({guide:null})};
+ }
  if(op.snap===false&&!doc.rhythm){
   if(op.targetSeconds===undefined)fail('unsnapped onset requires target.');
   const target=finite(op.targetSeconds),domain=events[0].anchor;
@@ -125,6 +129,17 @@ function setEvent(doc,op){
   return next;
  });
 }
+export function stableGroups(guide,context){
+ const byKey=new Map(),bindings=new Map(context.bindings.map(b=>[b.referenceId,b.rootId]));
+ for(const member of guide.members){
+  const rootId=bindings.get(member.referenceId),key=rootId+':'+math.intervalValueKey(member.interval);
+  if(!byKey.has(key))byKey.set(key,{rootId,interval:member.interval,members:[]});
+  byKey.get(key).members.push(member);
+ }
+ const exactGroups=freeze([...byKey.values()].map(g=>freeze({...g,members:freeze(g.members)})));
+ return freeze({...guide,exactGroups,coincidence:guide.members.length===1?'single':exactGroups.length===1?'exact':'numeric'});
+}
+
 function snapGuide(doc,settings,target,min=MIN_PITCH,max=MAX_PITCH){
  if(settings.snapSource==='off')fail('pitch snapping is off.');
  if(settings.snapSource==='legacy'){
@@ -134,7 +149,7 @@ function snapGuide(doc,settings,target,min=MIN_PITCH,max=MAX_PITCH){
  if(!doc.project.context)fail('no tonal references.');
  const guide=math.snapPitchReference(doc.project.context.collection,target,{selection:settings.pitchTargets,minPitch:min,maxPitch:max,tie:'higher'});
  if(!guide)fail('no eligible pitch guide.');
- return guide;
+ return stableGroups(guide,doc.project.context);
 }
 function quantize(doc,settings,op){
  const p=doc.project,{events}=select(p,op.ids);
@@ -199,6 +214,32 @@ function retuneKnots(doc,settings,op){
   return replaceNative(a,p.context,{curve});
  });
 }
+function boundedTempo(map){
+ if(map===null)return null;
+ record(map,['format','startSeconds','points'],[],'$.tempoMap');
+ beat(map.startSeconds);
+ if(!Array.isArray(map.points)||map.points.length>rhythm.MAX_TEMPO_POINTS)fail('tempo point limit exceeded.');
+ for(const p of map.points){record(p,['beat','bpm','interpolation'],[],'$.tempoPoint');beat(p.beat);beat(p.bpm);}
+ return rhythm.validateTempoMap(map);
+}
+function boundedRhythm(grid){
+ if(grid===null)return null;
+ function one(g){
+  record(g,['format','period','origin','levels'],[],'$.rhythmGrid');beat(g.period);beat(g.origin);
+  if(!Array.isArray(g.levels)||g.levels.length>32)fail('rhythmic level limit exceeded.');
+  for(const l of g.levels){
+   record(l,['id','role','parentId','steps','accents'],[],'$.level');
+   if(!Array.isArray(l.steps)||l.steps.length>256||l.accents!==null&&(!Array.isArray(l.accents)||l.accents.length>256))fail('rhythmic step limit exceeded.');
+   for(const x of l.steps)beat(x);if(l.accents!==null)for(const x of l.accents)beat(x);
+  }
+ }
+ if(grid.format===rhythm.REFERENCE_COLLECTION_FORMAT){
+  record(grid,['format','grids'],[],'$.rhythmCollection');
+  if(!Array.isArray(grid.grids)||grid.grids.length>32)fail('rhythmic collection limit exceeded.');
+  for(const e of grid.grids){record(e,['id','grid'],[],'$.grid');one(e.grid);}
+ }else one(grid);
+ return validateDocumentRhythm(grid);
+}
 const specs={
  draw:[['kind','event'],['snap']],delete:[['kind','ids'],[]],
  move:[['kind','ids'],['time','deltaCents']],resize:[['kind','id','side','edge'],[]],
@@ -230,8 +271,8 @@ export function prepareNativeEdit(doc,settings,op){
    case 'retune-knots':document=retuneKnots(doc,settings,op);break;
    case 'move-rhythm':({document,details}=rhythmicMove(doc,op.ids,op,settings));if(op.deltaCents!==undefined)document=selectedTransform(document,op.ids,e=>music.translatePitchContour(e,p.context,finite(op.deltaCents)));break;
    case 'convert-time':document=convert(doc,op);break;
-   case 'tempo':{const t=op.tempoMap===null?null:rhythm.validateTempoMap(op.tempoMap);document=finish(doc,p.events,{tempoMap:t});break;}
-   case 'rhythm':{const r=op.rhythm===null?null:validateDocumentRhythm(op.rhythm);document=finish(doc,p.events,{rhythmGrid:r});break;}
+   case 'tempo':{const t=boundedTempo(op.tempoMap);document=finish(doc,p.events,{tempoMap:t});break;}
+   case 'rhythm':{const r=boundedRhythm(op.rhythm);document=finish(doc,p.events,{rhythmGrid:r});break;}
    case 'legacy-reference':{const r=validateReference(op.reference);document=Object.keys(r).every(k=>r[k]===doc.reference[k])?doc:finish(doc,p.events,{reference:r});break;}
   }
   if(document.project.context!==p.context)fail('context changes require dependency transaction.');

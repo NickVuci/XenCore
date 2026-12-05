@@ -3,6 +3,7 @@ import {pathToFileURL} from 'node:url';
 const playwright=process.env.PLAYWRIGHT_MODULE?await import(pathToFileURL(process.env.PLAYWRIGHT_MODULE).href):await import('playwright');
 const bundled=await build({stdin:{contents:`
 export * from './index.mjs';
+export {createPitchWorkstationSession} from '../../apps/workstation/pitch-workstation-session.mjs';
 export {createPitchDocument,encodePitchDocument,decodePitchDocument} from '../../apps/workstation/pitch-document.mjs';
 export {hzToPitch,intervalPitchIdentity,normalizeIntervalValue,makeRationalExpr,BigRational,createPitchIdentityContext,createPitchReferenceCollection,createTuningReference,createTuningPitchReference,degreePitchIdentity} from '../../public/xen-tune-core.browser.js';
 export {createTempoMap,createReferenceGrid,createPulseReferenceCollection,projectBeat} from '../xen-rhythm/index.mjs';
@@ -157,10 +158,20 @@ try {
     // B.03.5d.4: nonzero continuous displacement and middle native anchor
     // survive a persisted nonlinear beat contour, verified independently.
     const {reconstructPitchContour}=await import(url);
-    const displaced=reconstructPitchContour({anchor:'beats',id:'displaced',startBeat:'0/1',durationBeats:'2/1',amplitude:.2,
-      pitchAnchor:degree('a'),knotIndex:1,displacementCents:12.5,
-      offsets:[{offsetBeats:'0/1',cents:-600},{offsetBeats:'1/1',cents:0},{offsetBeats:'3/2',cents:300}]},d3);
-    const displacedDoc=decodePitchDocument(encodePitchDocument(createPitchDocument({project:createPitchContourProject({context:d3,tempoMap:map,events:[displaced]})})));
+    const displaced=reconstructPitchContour({anchor:'beats',id:'displaced',startBeat:'0/1',durationBeats:'1/1',amplitude:.2,
+      pitchAnchor:degree('a'),knotIndex:1,displacementCents:0,
+      offsets:[{offsetBeats:'0/1',cents:-600},{offsetBeats:'1/2',cents:0},{offsetBeats:'3/4',cents:300}]},d3);
+    const {createPitchWorkstationSession}=await import(url);
+    const host=createPitchWorkstationSession(createPitchDocument({project:createPitchContourProject({context:d3,tempoMap:map,events:[displaced]})}));
+    const resizePlan=host.prepare({kind:'resize',id:'displaced',side:'right',edge:'2/1'});
+    check(host.commit(resizePlan)&&host.snapshot().realized===resizePlan.realized,'coordinator resize preview parity');
+    const movePlan=host.prepare({kind:'move',ids:['displaced'],deltaCents:12.5});
+    check(host.commit(movePlan)&&host.snapshot().value===movePlan.document,'coordinator displacement preview parity');
+    check(host.undo()&&host.redo()&&host.snapshot().value===movePlan.document,'coordinator single history PCM state');
+    const nativeSave=host.beginSave();
+    check(host.completeSave(nativeSave,{success:true}),'coordinator save baseline');
+    const displacedDoc=decodePitchDocument(nativeSave.text);
+    console.log('Coordinator native PCM fixture prepared');
     check(displacedDoc.project.events[0].knotIndex===1&&displacedDoc.project.events[0].displacementCents===12.5,'persisted displacement and middle knot');
     const dispContext=new OfflineAudioContext(1,2*sr,sr);
     const dispAudio=createXenAudioEngine({createContext:()=>({state:'running',currentTime:0,sampleRate:sr,destination:dispContext.destination,createGain:dispContext.createGain.bind(dispContext),createOscillator:dispContext.createOscillator.bind(dispContext),createWaveShaper:dispContext.createWaveShaper.bind(dispContext)})});
@@ -172,7 +183,7 @@ try {
     const dispOracle=t=>360*2**((12.5-600+600*Math.min(2*Math.expm1((t-.1)/2),1.5))/1200);
     let persistedDisplacementWorst=0;
     for(let i=1;i<dispCrossings.length;i++){const x=dispCrossings[i-1],y=dispCrossings[i],avg=(dispOracle(x)+4*dispOracle((x+y)/2)+dispOracle(y))/6;persistedDisplacementWorst=Math.max(persistedDisplacementWorst,Math.abs(1200*Math.log2(1/(y-x)/avg)));}
-    check(dispCrossings.length>300&&persistedDisplacementWorst<.5,'persisted displaced native PCM '+persistedDisplacementWorst);
+    check(dispCrossings.length>300&&persistedDisplacementWorst<.5,'coordinator edited and persisted displaced native PCM '+persistedDisplacementWorst);
     const persistedOnsetErrorSamples=Math.abs(dispPCM.findIndex(x=>Math.abs(x)>1e-7)-.1*sr);
     check(persistedOnsetErrorSamples<=3,'persisted onset samples '+persistedOnsetErrorSamples);
     check(dispPCM.slice(Math.ceil(1.6*sr)).every(x=>x===0),'persisted displacement silent tail');
@@ -262,7 +273,7 @@ try {
     check(standalonePCM.slice(prior).every(v=>v===0),'standalone silent tail');
     check(component(standalonePCM,440)>.003&&component(standalonePCM,1600)>.003,'standalone concurrent native frequencies');
     check(emptyProject.events.length===0,'standalone does not modify project');
-    return {persistedDisplacementWorst,persistedOnsetErrorSamples,degreeTransactionWorst,detachedTransactionWorst,anchoredContourWorst,absoluteContourWorst,pitchEditWorst,standaloneErrorSamples,multiClickErrorSamples,multiMusicOnsetDifferenceSeconds,separateHigh,mergedHigh,separateLow,clickErrorSamples,clickMusicOnsetDifferenceSeconds:Math.abs(noteOn-(clickAnchor+clicks[0].onsetAudioSeconds)),sampleRate:sr,seekedGlideCycles:z.length-1,maxCurveErrorCents:worst,polyphony330:m330,polyphony550:m550,warpedGlideCycles:crossings.length-1,maxWarpedCurveErrorCents:warpWorst};
+    return {coordinatorNativePitchWorst:persistedDisplacementWorst,persistedDisplacementWorst,persistedOnsetErrorSamples,degreeTransactionWorst,detachedTransactionWorst,anchoredContourWorst,absoluteContourWorst,pitchEditWorst,standaloneErrorSamples,multiClickErrorSamples,multiMusicOnsetDifferenceSeconds,separateHigh,mergedHigh,separateLow,clickErrorSamples,clickMusicOnsetDifferenceSeconds:Math.abs(noteOn-(clickAnchor+clicks[0].onsetAudioSeconds)),sampleRate:sr,seekedGlideCycles:z.length-1,maxCurveErrorCents:worst,polyphony330:m330,polyphony550:m550,warpedGlideCycles:crossings.length-1,maxWarpedCurveErrorCents:warpWorst};
   },url);
   console.log('Model-to-PCM integration passed:',JSON.stringify(metrics));
 }finally{await browser.close();}
