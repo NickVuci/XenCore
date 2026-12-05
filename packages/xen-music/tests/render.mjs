@@ -245,7 +245,7 @@ try {
     {
       const {proposeTonalContext,parseIdentityTarget,dependencyOptions,createPitchWorkstationSession,createPitchDocument,encodePitchDocument,decodePitchDocument,createPitchContourProject,createBeatEvent,realizePitchContourProject,isPitchAnchoredContour,openRecoveryDatabase,createIndexedRecoveryStore,createTransactionalRecovery,queuePitchRecovery,restorePitchRecovery}=await import(url);
       const c=proposeTonalContext(null,{kind:'create',spec:{kind:'ratios',referenceId:'ji',rootId:'R',newRoot:true,rootHz:240,period:'2/1',members:'a 1/1\nb 5/4\nc 10/8'}}).context;
-      const native=createBeatEvent({id:'identity-curve',startBeat:'0/1',durationBeats:'2/1',amplitude:.2,pitchCurve:[{offsetBeats:'0/1',pitch:hzToPitch(220)},{offsetBeats:'1/1',pitch:hzToPitch(275)},{offsetBeats:'3/2',pitch:hzToPitch(330)}]});
+      const native=createBeatEvent({anchor:'beats',id:'identity-curve',startBeat:'0/1',durationBeats:'2/1',amplitude:.2,pitchCurve:[{offsetBeats:'0/1',pitch:hzToPitch(220)},{offsetBeats:'1/1',pitch:hzToPitch(275)},{offsetBeats:'3/2',pitch:hzToPitch(330)}]});
       const host=createPitchWorkstationSession(createPitchDocument({project:createPitchContourProject({context:c,tempoMap:map,events:[native]})}));
       const target=id=>parseIdentityTarget(host.snapshot().value.project.context,{kind:'degree',referenceId:'ji',memberId:id,periodIndex:'0'});
       const commit=command=>check(host.commit(host.prepare(command)),'identity interaction command '+command.kind);
