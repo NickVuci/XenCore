@@ -103,7 +103,7 @@ export function createPrimeTemperamentSubgroup(primes: readonly bigint[]): Tempe
  if(!Array.isArray(primes)||!primes.length||primes.length>TEMPERAMENT_LIMITS.dimension)rtFail('prime basis dimension limit.');
  let previous=1n;
  const keys=Array.from(primes,p=>{rtInt(p);if(p<=previous)rtFail('prime basis must be strictly ascending.');previous=p;return p+':1/1';});
- // Reuse bounded exact prime proofs rather than legacy unbounded factoring.
+ // Reuse bounded exact prime proofs rather than unbounded factoring.
  return createTemperamentSubgroup(parseIntervalValueKeys(keys));
 }
 export function subgroupCoordinates(s: TemperamentSubgroup,value: ExactIntervalValue): readonly bigint[]|null{

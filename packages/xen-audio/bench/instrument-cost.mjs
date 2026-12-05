@@ -1,4 +1,4 @@
-// B.05.2: measured render cost of each preset in OVE (relative to the legacy sine voice measured
+// B.05.2: measured render cost of each preset in OVE (relative to the reference sine voice measured
 // in the same run), compared with the costPerVoice model used for budget preflight.
 // Offline Chromium rendering, so this is throughput on the measuring machine, not real-time capacity.
 import {writeFile} from 'node:fs/promises';
@@ -32,15 +32,15 @@ try {
       times.sort((a, b) => a.renderMs - b.renderMs);
       return times[Math.floor(repeats / 2)];   // median
     }
-    const legacy = await cost(S.instantiate(S.getPreset('xs.reference-sine'), {instanceId: 'ref'}));
+    const reference = await cost(S.instantiate(S.getPreset('xs.reference-sine'), {instanceId: 'ref'}));
     const rows = [];
     for (const p of S.BUILTIN_PRESETS) {
       const instrument = S.instantiate(p, {instanceId: 'x'}), m = await cost(instrument);
       const definition = S.getDefinition(p.definition.id, p.definition.version);
-      rows.push({preset: p.presetId, measuredOVE: m.renderMs / legacy.renderMs, modelOVE: S.costPerVoice(definition, instrument.values),
+      rows.push({preset: p.presetId, measuredOVE: m.renderMs / reference.renderMs, modelOVE: S.costPerVoice(definition, instrument.values),
         renderMs: m.renderMs, scheduleMsFor64: m.scheduleMs, microsecondsPerVoiceSecond: m.renderMs * 1000 / (voicesN * (seconds - 2))});
     }
-    return {userAgent: navigator.userAgent, voices: voicesN, seconds, legacy, rows};
+    return {userAgent: navigator.userAgent, voices: voicesN, seconds, reference, rows};
   }, base);
   const json = JSON.stringify(result, null, 2);
   console.log(json);

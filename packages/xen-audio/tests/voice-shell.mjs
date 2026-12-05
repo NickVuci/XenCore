@@ -1,10 +1,6 @@
+// Voice graph, bounded output, independent smooth fades, Stop and cleanup for Hz voices.
 import assert from 'node:assert/strict';
-import {
-  createAudioEngine,
-  frequencyFor,
-  isAudibleFrequency,
-  outputCurve
-} from '../index.mjs';
+import {createXenAudioEngine, isAudibleFrequency, outputCurve} from '../index.mjs';
 
 const tick = () => new Promise(resolve => setImmediate(resolve));
 function fixture({pending = false, fallback = false} = {}) {
@@ -22,6 +18,7 @@ function fixture({pending = false, fallback = false} = {}) {
       'linearRampToValueAtTime',
       'exponentialRampToValueAtTime',
       'setValueCurveAtTime',
+      'setTargetAtTime',
       'cancelScheduledValues',
       'cancelAndHoldAtTime'
     ])
@@ -32,11 +29,12 @@ function fixture({pending = false, fallback = false} = {}) {
   const context = {
     state: pending ? 'suspended' : 'running',
     currentTime: 5,
+    sampleRate: 48000,
     destination: {},
     resume: () => (pending ? new Promise(resolve => waiters.push(resolve)) : Promise.resolve()),
     createOscillator() {
       const o = {
-        frequency: {},
+        frequency: param(),
         starts: [],
         stops: [],
         disconnected: false,
@@ -82,13 +80,11 @@ function fixture({pending = false, fallback = false} = {}) {
       return s;
     }
   };
-  let settings = {tonic: 220, wave: 'triangle'};
-  const engine = createAudioEngine({
+  const engine = createXenAudioEngine({
     createContext: () => {
       contexts++;
       return context;
     },
-    getSettings: () => settings,
     onError: e => errors.push(e)
   });
   return {
@@ -99,33 +95,34 @@ function fixture({pending = false, fallback = false} = {}) {
     errors,
     context,
     contexts: () => contexts,
-    settings: next => (settings = next),
     resume: () => { context.state = 'running'; waiters.splice(0).forEach(resolve => resolve()); }
   };
 }
 const curves = o => o.envelope.target.gain.events.filter(e => e[0] === 'setValueCurveAtTime');
-assert.equal(frequencyFor(1200, 220), 440);
-assert.equal(frequencyFor(-1200, 220), 110);
+const note = (voiceId, frequencyHz, onsetAudioSeconds, releaseAudioSeconds) =>
+  ({voiceId, frequencyHz, onsetAudioSeconds, releaseAudioSeconds});
+
 for (const n of [NaN, Infinity, -Infinity, 0, 14.99, 16001])
   assert.equal(isAudibleFrequency(n), false);
 for (const n of [15, 220, 16000]) assert.equal(isAudibleFrequency(n), true);
+
+// One context; scheduled voices are silent until their attack; natural release is a smooth fade.
 const f = fixture();
-assert.equal(await f.engine.playChord([0, 1200]), true);
+await f.engine.prepare();
+f.engine.scheduleFrequencyVoices([note('a', 220, 5.02, 5.72), note('b', 440, 5.02, 5.72)],
+  {groupId: 'transport'});
 assert.equal(f.contexts(), 1);
-assert.deepEqual(
-  f.oscillators.map(o => o.frequency.value),
-  [220, 440]
-);
+assert.deepEqual(f.oscillators.map(o => o.frequency.value), [220, 440]);
 const first = f.oscillators[0];
 assert.deepEqual(first.starts, [5.02]);
 assert.equal(first.envelope.gain.value, 0, 'New voices are silent before any scheduled attack.');
-assert.equal(first.envelope.gain.events[1][1], 0.14 / Math.sqrt(2));
 assert.ok(Math.abs(first.stops[0] - 5.79) < 1e-9);
 const natural = curves(first)[0];
 assert.ok(Math.abs(natural[2] - 5.72) < 1e-9);
 assert.equal(natural[3], 0.06);
 assert.equal(natural[1][0], 1);
 assert.equal(natural[1].at(-1), 0);
+// Bounded output: attenuated input into a monotone soft clipper.
 assert.equal(f.gains[0].gain.value, 0.25);
 assert.equal(f.shapers[0].curve, outputCurve);
 assert.equal(outputCurve[16384], 0);
@@ -136,99 +133,56 @@ for (let i = 14500; i < 18200; i++) {
   if (Math.abs(x) < 0.6)
     assert.ok(Math.abs(outputCurve[i] - x) < 1e-7, 'Ordinary output is unchanged.');
 }
-await f.engine.playSequence([0, 100, 200]);
-assert.equal(f.contexts(), 1);
-assert.ok(
-  f.oscillators.slice(0, 2).every(o => o.stops.at(-1) === 5),
-  'Future auditions cancel silently before onset.'
-);
-assert.deepEqual(
-  f.oscillators.slice(2).map(o => o.starts[0]),
-  [5.03, 5.18, 5.33]
-);
-f.settings({tonic: 440, wave: 'sawtooth'});
-const release = f.engine.startVoice(0);
-await tick();
-const held = f.oscillators.at(-1);
-assert.equal(held.type, 'sawtooth');
-assert.equal(held.frequency.value, 440);
-// A held voice glides to a new pitch in place.
-held.frequency.setTargetAtTime = (value, at, constant) => (held.glide = [value, at, constant]);
-release.retune(1200);
-assert.equal(held.glide[0], 880);
-assert.ok(held.glide[2] > 0 && held.glide[2] < 0.05);
-assert.equal(held.envelope.gain.events[1][1], 0.018);
-assert.equal(held.stops.length, 0);
-assert.deepEqual(
-  held.starts,
-  [5],
-  'a running context starts a live voice at once, with no scheduling lead'
-);
-assert.ok(
-  Math.abs(held.envelope.gain.events[1][2] - 5.004) < 1e-9,
-  'live notes use a short attack'
-);
-release();
-release();
-assert.equal(curves(held).length, 1);
-assert.ok(Math.abs(held.stops[0] - 5.13) < 1e-9);
+
+// A held voice starts at once in a running context, glides in place, and fades once.
+const held = f.engine.startVoiceHz(440, {wave: 'sawtooth', gain: 0.018});
+const live = f.oscillators.at(-1);
+assert.equal(live.type, 'sawtooth');
+assert.equal(live.frequency.value, 440);
+assert.deepEqual(live.starts, [5], 'a running context starts a live voice at once, with no lead');
+assert.equal(live.envelope.gain.events[1][1], 0.018);
+assert.ok(Math.abs(live.envelope.gain.events[1][2] - 5.004) < 1e-9, 'live notes use a short attack');
+held.retuneHz(880);
+assert.deepEqual(live.frequency.events.at(-1), ['setTargetAtTime', 880, 5, 0.008]);
+assert.equal(live.stops.length, 0);
 f.context.currentTime = 5.01;
-f.engine.stop();
-assert.ok(
-  Math.abs(curves(held).at(-1)[2] - 5.01) < 1e-9,
-  'Stop overrides the future short-tap gate.'
-);
-assert.ok(Math.abs(held.stops.at(-1) - 5.08) < 1e-9);
-const stoppingCount = held.stops.length;
-f.engine.stop();
-assert.equal(held.stops.length, stoppingCount, 'An active fade is never restarted.');
+held.release();
+held.release();
+assert.equal(curves(live).length, 1, 'a second release is ignored');
+assert.ok(Math.abs(live.stops[0] - 5.08) < 1e-9);
+const stoppingCount = live.stops.length;
+f.engine.stopAll();
+assert.equal(live.stops.length, stoppingCount, 'An active fade is never restarted.');
 for (const o of f.oscillators) o.end();
 assert.ok(
   f.oscillators.every(
     o => o.disconnected && o.envelope.disconnected && o.envelope.target.disconnected
-  )
+  ),
+  'ended voices release every node'
 );
-await f.engine.playChord([NaN, Infinity, -Infinity, 1e9]);
-assert.equal(f.oscillators.length, 6);
-// Retuning before the context starts begins the voice at the latest pitch.
+
+// A held voice requested before the context runs starts at its latest pitch.
 const early = fixture({pending: true});
-early.engine.startVoice(0).retune(1200);
+early.engine.startVoiceHz(220).retuneHz(440);
 early.resume();
 await tick();
 assert.equal(early.oscillators[0].frequency.value, 440);
 const pending = fixture({pending: true});
-const earlyRelease = pending.engine.startVoice(0);
-earlyRelease();
+pending.engine.startVoiceHz(220).release();
 pending.resume();
 await tick();
-assert.equal(pending.oscillators.length, 0);
-const waiting = pending.engine.playChord([0]);
-pending.engine.stop();
-pending.resume();
-assert.equal(await waiting, false);
-const obsolete = pending.engine.playSequence([0, 100]),
-  current = pending.engine.playChord([1200]);
-pending.resume();
-assert.equal(await obsolete, false);
-assert.equal(await current, true);
-assert.deepEqual(
-  pending.oscillators.map(o => o.frequency.value),
-  [440]
-);
-pending.context.state = 'suspended';
-pending.engine.startVoice(100);
-pending.engine.stop();
-pending.resume();
-await tick();
-assert.equal(pending.oscillators.length, 1);
+assert.equal(pending.oscillators.length, 0, 'released before resume: never starts');
+
+// Stopping never edits attack/decay automation, with or without cancelAndHoldAtTime.
 for (const fallback of [false, true])
   for (const when of [5.026, 5.3, 5.725]) {
     const sample = fixture({fallback});
-    await sample.engine.playChord([0]);
+    await sample.engine.prepare();
+    sample.engine.scheduleFrequencyVoices([note('n', 220, 5.02, 5.72)], {groupId: 'transport'});
     const o = sample.oscillators[0];
     const before = structuredClone(o.envelope.gain.events);
     sample.context.currentTime = when;
-    sample.engine.stop();
+    sample.engine.stopAll();
     assert.deepEqual(
       o.envelope.gain.events,
       before,
@@ -236,24 +190,17 @@ for (const fallback of [false, true])
     );
     assert.ok(!o.envelope.gain.events.some(e => e[0].startsWith('cancel')));
   }
-const longHold = fixture();
-const releaseLong = longHold.engine.startVoice(0);
-await tick();
-longHold.context.currentTime = 6;
-releaseLong();
-assert.ok(Math.abs(longHold.oscillators[0].stops[0] - 6.07) < 1e-9);
+
+// An unavailable audio device reports through onError.
 let errorCount = 0;
-const broken = createAudioEngine({
+const broken = createXenAudioEngine({
   createContext: () => {
     throw Error('Unavailable');
   },
   onError: () => errorCount++
 });
-assert.equal(await broken.playChord([0]), false);
-broken.startVoice(0);
+broken.startVoiceHz(220);
 await tick();
-assert.equal(errorCount, 2);
-console.log(
-  'Audio graph, bounded output, independent smooth fades, Stop, cleanup and resume races passed.'
-);
-
+assert.equal(errorCount, 1);
+await assert.rejects(broken.prepare());
+console.log('Voice graph, bounded output, independent smooth fades, Stop and cleanup passed.');

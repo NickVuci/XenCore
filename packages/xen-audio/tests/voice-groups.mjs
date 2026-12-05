@@ -1,5 +1,7 @@
+// Group isolation, revisions, global stop, token cancellation, resume races and clock snapshots
+// for the Hz voice API (scheduleFrequencyVoices and startVoiceHz).
 import assert from 'node:assert/strict';
-import {createAudioEngine} from '../index.mjs';
+import {createXenAudioEngine} from '../index.mjs';
 
 const tick = () => new Promise(resolve => setImmediate(resolve));
 function fixture({pending = false, outputTimestamp = null} = {}) {
@@ -14,6 +16,7 @@ function fixture({pending = false, outputTimestamp = null} = {}) {
       'linearRampToValueAtTime',
       'exponentialRampToValueAtTime',
       'setValueCurveAtTime',
+      'setTargetAtTime',
       'cancelScheduledValues'
     ])
       p[n] = (...a) => events.push([n, ...a]);
@@ -22,6 +25,7 @@ function fixture({pending = false, outputTimestamp = null} = {}) {
   const context = {
     state: pending ? 'suspended' : 'running',
     currentTime: 10,
+    sampleRate: 48000,
     destination: {},
     resume: () =>
       pending
@@ -34,7 +38,7 @@ function fixture({pending = false, outputTimestamp = null} = {}) {
         : Promise.resolve(),
     createOscillator() {
       const o = {
-        frequency: {},
+        frequency: param(),
         starts: [],
         stops: [],
         connect(n) {
@@ -72,14 +76,12 @@ function fixture({pending = false, outputTimestamp = null} = {}) {
     },
     ...(outputTimestamp ? {getOutputTimestamp: () => outputTimestamp} : {})
   };
-  const settings = {tonic: 220, wave: 'triangle'};
   const errors = [];
-  const engine = createAudioEngine({
+  const engine = createXenAudioEngine({
     createContext: () => {
       contexts++;
       return context;
     },
-    getSettings: () => settings,
     onError: e => errors.push(e)
   });
   return {
@@ -98,57 +100,52 @@ const naturalOnly = (o, release) =>
 const silenced = (o, at) =>
   gateEvents(o).some(e => e[0] === 'setValueAtTime' && e[1] === 0 && e[2] === at) &&
   o.stops.includes(at);
-const voice = (id, cents, onset, release, extra = {}) => ({
+const voice = (id, hz, onset, release, extra = {}) => ({
   voiceId: id,
-  cents,
+  frequencyHz: hz,
   onsetAudioSeconds: onset,
   releaseAudioSeconds: release,
-  velocity: 100,
   ...extra
 });
 
-// Scheduling needs a prepared, running context.
+// Scheduling needs a prepared, running context and a group.
 {
   const f = fixture();
   assert.throws(
-    () => f.engine.scheduleVoices([voice('a', 0, 11, 12)], {groupId: 'transport'}),
+    () => f.engine.scheduleFrequencyVoices([voice('a', 220, 11, 12)], {groupId: 'transport'}),
     /prepare/
   );
-  assert.throws(() => f.engine.scheduleVoices([], {}), /groupId/);
+  assert.throws(() => f.engine.scheduleFrequencyVoices([], {}), /groupId/);
   await f.engine.prepare();
   assert.equal(
-    f.engine.scheduleVoices([], {groupId: 'transport'}).length,
+    f.engine.scheduleFrequencyVoices([], {groupId: 'transport'}).length,
     0,
     'empty sequences are fine'
   );
 }
 
-// Pitch and timing come from the project's settings; timing is exact; past voices never burst.
+// Timing is exact; past voices never burst; late voices are clamped to now.
 {
   const f = fixture();
   await f.engine.prepare();
-  const tokens = f.engine.scheduleVoices(
+  const tokens = f.engine.scheduleFrequencyVoices(
     [
-      voice('a', 0, 11, 12),
-      voice('b', 1200, 11, 12),
-      voice('c', 701.955, 11.5, 12.5),
-      voice('old', 0, 8, 9.5), // ended before now: skipped
-      voice('late', 0, 9, 10.5), // started before now, still sounding: clamped to now
-      voice('quiet', -1e7, 11, 12) // inaudible frequency: skipped
+      voice('a', 330, 11, 12),
+      voice('b', 660, 11.5, 12.5),
+      voice('old', 220, 8, 9.5), // ended before now: skipped
+      voice('late', 220, 9, 10.5) // started before now, still sounding: clamped to now
     ],
-    {groupId: 'transport', settings: {tonic: 330, wave: 'sine'}}
+    {groupId: 'transport'}
   );
   assert.deepEqual(
     tokens.map(t => t.voiceId),
-    ['a', 'b', 'c', 'late']
+    ['a', 'b', 'late']
   );
-  const [a, b, c, late] = f.oscillators;
+  const [a, b, late] = f.oscillators;
   assert.equal(a.frequency.value, 330);
   assert.equal(b.frequency.value, 660);
-  assert.ok(Math.abs(c.frequency.value - 330 * 2 ** (701.955 / 1200)) < 1e-9);
-  assert.equal(a.type, 'sine', 'project wave, not the app wave');
   assert.deepEqual(a.starts, [11]);
-  assert.deepEqual(c.starts, [11.5]);
+  assert.deepEqual(b.starts, [11.5]);
   assert.deepEqual(
     late.starts,
     [10],
@@ -160,47 +157,26 @@ const voice = (id, cents, onset, release, extra = {}) => ({
   );
 }
 
-// Velocity and chord size shape the level; no event is louder than the output protector expects.
+// Group isolation: live auditions and scheduled groups cancel independently.
 {
   const f = fixture();
   await f.engine.prepare();
-  f.engine.scheduleVoices(
-    [
-      voice('solo', 0, 11, 12, {velocity: 100, chordSize: 1}),
-      voice('soft', 0, 11, 12, {velocity: 50, chordSize: 1}),
-      voice('four', 0, 11, 12, {velocity: 100, chordSize: 4})
-    ],
-    {groupId: 'transport'}
-  );
-  const [solo, soft, four] = f.oscillators.map(
-    o => o.envelope.gain.events.find(e => e[0] === 'linearRampToValueAtTime')[1]
-  );
-  assert.ok(Math.abs(soft - solo / 2) < 1e-12);
-  assert.ok(Math.abs(four - solo / 2) < 1e-12);
-}
-
-// Group isolation: preview, live and transport cancel independently.
-{
-  const f = fixture();
-  await f.engine.prepare();
-  f.engine.scheduleVoices([voice('t1', 0, 12, 14), voice('t2', 100, 12, 14)], {
+  f.engine.scheduleFrequencyVoices([voice('t1', 220, 12, 14), voice('t2', 233, 12, 14)], {
     groupId: 'transport'
   });
   const transport = [...f.oscillators];
-  const releaseLive = f.engine.startVoice(300);
-  await tick();
+  const held = f.engine.startVoiceHz(300, {groupId: 'draw'});
   const live = f.oscillators.at(-1);
-  assert.equal(await f.engine.previewChord([0, 400]), true);
+  f.engine.scheduleFrequencyVoices([voice('p1', 220, 10.05, 10.7), voice('p2', 277, 10.05, 10.7)], {
+    groupId: 'preview'
+  });
   const preview = f.oscillators.slice(3);
   assert.equal(preview.length, 2);
-  // A second preview replaces the first preview only.
+  // Replacing a preview cancels the earlier preview only.
   f.context.currentTime = 10.2;
-  assert.equal(await f.engine.previewChord([500]), true);
+  f.engine.cancelGroup('preview');
   assert.ok(
-    preview.every(
-      o =>
-        silenced(o, 10.2) || o.envelope.target.gain.events.some(e => e[0] === 'setValueCurveAtTime')
-    ),
+    preview.every(o => o.envelope.target.gain.events.some(e => e[0] === 'setValueCurveAtTime')),
     'earlier preview ended'
   );
   assert.ok(
@@ -213,16 +189,15 @@ const voice = (id, cents, onset, release, extra = {}) => ({
     transport.every(o => naturalOnly(o, 14)),
     'no early stop on transport voices'
   );
-  assert.equal(live.stops.length, 0, 'live key untouched by preview');
-  // Cancelling the transport group silences its future notes but not live or preview sound.
-  const stopsBefore = live.stops.length;
+  assert.equal(live.stops.length, 0, 'live voice untouched by preview');
+  // Cancelling the transport group silences its future notes but not live sound.
   f.engine.cancelGroup('transport');
   assert.ok(
     transport.every(o => silenced(o, 10.2)),
     'future transport notes never start'
   );
-  assert.equal(live.stops.length, stopsBefore, 'live voice not cut by a transport cancel');
-  releaseLive();
+  assert.equal(live.stops.length, 0, 'live voice not cut by a transport cancel');
+  held.release();
   assert.equal(live.stops.length, 1);
 }
 
@@ -230,24 +205,26 @@ const voice = (id, cents, onset, release, extra = {}) => ({
 {
   const f = fixture();
   await f.engine.prepare();
-  const first = f.engine.scheduleVoices([voice('a', 0, 11, 12)], {
+  const first = f.engine.scheduleFrequencyVoices([voice('a', 220, 11, 12)], {
     groupId: 'transport',
     revision: 0
   });
   assert.equal(first.length, 1);
   f.engine.cancelGroup('transport');
   assert.deepEqual(
-    f.engine.scheduleVoices([voice('b', 0, 11, 12)], {groupId: 'transport', revision: 0}),
+    f.engine.scheduleFrequencyVoices([voice('b', 220, 11, 12)], {groupId: 'transport', revision: 0}),
     [],
     'old revision is ignored'
   );
   assert.equal(
-    f.engine.scheduleVoices([voice('c', 0, 11, 12)], {groupId: 'transport', revision: 1}).length,
+    f.engine.scheduleFrequencyVoices([voice('c', 220, 11, 12)], {groupId: 'transport', revision: 1})
+      .length,
     1,
     'current revision works'
   );
   assert.equal(
-    f.engine.scheduleVoices([voice('d', 0, 11, 12)], {groupId: 'other', revision: 0}).length,
+    f.engine.scheduleFrequencyVoices([voice('d', 220, 11, 12)], {groupId: 'other', revision: 0})
+      .length,
     1,
     'other groups unaffected'
   );
@@ -257,30 +234,28 @@ const voice = (id, cents, onset, release, extra = {}) => ({
 {
   const f = fixture();
   await f.engine.prepare();
-  f.engine.scheduleVoices([voice('a', 0, 12, 13)], {groupId: 'transport', revision: 0});
-  f.engine.scheduleVoices([voice('b', 0, 12, 13)], {groupId: 'other', revision: 0});
-  f.engine.stop();
+  f.engine.scheduleFrequencyVoices([voice('a', 220, 12, 13)], {groupId: 'transport', revision: 0});
+  f.engine.scheduleFrequencyVoices([voice('b', 220, 12, 13)], {groupId: 'other', revision: 0});
+  f.engine.stopAll();
   assert.ok(
     f.oscillators.every(o => silenced(o, 10)),
     'all scheduled voices cancelled'
   );
-  assert.deepEqual(
-    f.engine.scheduleVoices([voice('c', 0, 12, 13)], {groupId: 'transport', revision: 0}),
-    []
-  );
-  assert.deepEqual(
-    f.engine.scheduleVoices([voice('c', 0, 12, 13)], {groupId: 'other', revision: 0}),
-    []
-  );
+  for (const groupId of ['transport', 'other'])
+    assert.deepEqual(
+      f.engine.scheduleFrequencyVoices([voice('c', 220, 12, 13)], {groupId, revision: 0}),
+      []
+    );
 }
 
 // Token cancel affects only its own voice and is safe twice or after the voice ended.
 {
   const f = fixture();
   await f.engine.prepare();
-  const [one, two] = f.engine.scheduleVoices([voice('one', 0, 12, 13), voice('two', 100, 12, 13)], {
-    groupId: 'transport'
-  });
+  const [one, two] = f.engine.scheduleFrequencyVoices(
+    [voice('one', 220, 12, 13), voice('two', 233, 12, 13)],
+    {groupId: 'transport'}
+  );
   one.cancel();
   one.cancel();
   assert.ok(silenced(f.oscillators[0], 10));
@@ -294,48 +269,42 @@ const voice = (id, cents, onset, release, extra = {}) => ({
 {
   const f = fixture();
   await f.engine.prepare();
-  f.engine.scheduleVoices([voice('r0', 0, 12, 13)], {groupId: 'transport', revision: 0});
+  f.engine.scheduleFrequencyVoices([voice('r0', 220, 12, 13)], {groupId: 'transport', revision: 0});
   f.engine.cancelGroup('transport'); // revision becomes 1 (silences r0)
-  f.engine.scheduleVoices([voice('r1', 0, 12, 13)], {groupId: 'transport', revision: 1});
+  f.engine.scheduleFrequencyVoices([voice('r1', 220, 12, 13)], {groupId: 'transport', revision: 1});
   f.engine.cancelRevision('transport', 0);
   assert.ok(naturalOnly(f.oscillators[1], 13), 'revision 1 voice survives cancelling revision 0');
   f.engine.cancelRevision('transport', 1);
   assert.ok(silenced(f.oscillators[1], 10));
 }
 
-// Pending AudioContext.resume(): stopping first means audio never starts later.
+// Pending AudioContext.resume(): cancelling first means a held voice never starts later.
 {
   const f = fixture({pending: true});
-  const scoped = f.engine.previewChord([0]);
-  f.engine.cancelGroup('preview');
+  f.engine.startVoiceHz(220, {groupId: 'draw'});
+  f.engine.cancelGroup('draw');
   f.resume();
-  assert.equal(await scoped, false);
+  await tick();
   assert.equal(f.oscillators.length, 0, 'scoped cancel during resume');
-  const global = f.engine.previewChord([0]);
-  f.engine.stop();
-  f.resume();
-  assert.equal(await global, false);
-  assert.equal(f.oscillators.length, 0, 'global stop during resume');
-  const g2 = fixture({pending: true});
-  const prep = g2.engine.prepare();
+  const g = fixture({pending: true});
+  g.engine.startVoiceHz(220, {groupId: 'draw'});
+  g.engine.stopAll();
+  g.resume();
+  await tick();
+  assert.equal(g.oscillators.length, 0, 'global stop during resume');
+  const h = fixture({pending: true});
+  const prep = h.engine.prepare();
   assert.throws(
-    () => g2.engine.scheduleVoices([voice('a', 0, 11, 12)], {groupId: 'transport'}),
+    () => h.engine.scheduleFrequencyVoices([voice('a', 220, 11, 12)], {groupId: 'transport'}),
     /prepare/,
     'not running yet'
   );
-  g2.resume();
+  h.resume();
   await prep;
-  assert.equal(g2.engine.scheduleVoices([voice('a', 0, 11, 12)], {groupId: 'transport'}).length, 1);
-}
-
-// Legacy callers keep their documented behaviour: playChord cuts everything first.
-{
-  const f = fixture();
-  await f.engine.prepare();
-  f.engine.scheduleVoices([voice('a', 0, 12, 13)], {groupId: 'transport'});
-  f.context.currentTime = 10.1;
-  await f.engine.playChord([0]);
-  assert.ok(silenced(f.oscillators[0], 10.1), 'legacy playChord still performs a global stop');
+  assert.equal(
+    h.engine.scheduleFrequencyVoices([voice('a', 220, 11, 12)], {groupId: 'transport'}).length,
+    1
+  );
 }
 
 // Clock snapshots.
@@ -368,13 +337,4 @@ const voice = (id, cents, onset, release, extra = {}) => ({
   );
 }
 
-console.log('composition-audio: ok');
-
-// Composition scheduling without overrides follows changes to the central controls.
-{
-  const f = fixture();
-  await f.engine.prepare();
-  f.engine.scheduleVoices([voice('central', 1200, 11, 12)], {groupId: 'composition'});
-  assert.equal(f.oscillators[0].frequency.value, 440);
-  assert.equal(f.oscillators[0].type, 'triangle');
-}
+console.log('voice-groups: ok');

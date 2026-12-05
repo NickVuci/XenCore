@@ -43,20 +43,18 @@ audio.scheduleFrequencyVoices([
   isolated cancellation; callers can capture groupRevision and pass it when scheduling
   to reject stale work. cancelRevision cancels existing/pending matching voices, not
   subsequent scheduling; use cancelGroup to invalidate a scheduler.
-- `stopAll()` / `stop()`: cancels all groups, including pending resumes.
+- `stopAll()`: cancels all groups, including pending resumes.
   Sounding voices fade for 60 ms; future voices are silent. Normal notes sustain
   until release time and then fade, so envelope tails are not part of the pitch curve.
 - Four built-in oscillator waves, gain in [0,1] before the inherited protected output.
   Frequency bounds 15–16000 Hz (and below Nyquist when sample rate is known).
   Bounds are engineering policy inherited from the donor, not musical quantization.
   Curve point limit 16384; no fixed semitone, scale, tonic, period or MIDI assumption.
-- Original cents-based createAudioEngine, startVoice, scheduleVoices and preview APIs
-  remain for later migration; new clients should use the Hz interface.
 
 ## Verification
 
-`npm --prefix packages/xen-audio test` runs extracted donor audio and composition
-audio regression tests plus direct-Hz contract tests. The donor-specific HexBoard UI
+`npm --prefix packages/xen-audio test` runs the voice graph, fade, group, revision and
+resume-race tests plus direct-Hz and instrument contract tests. The donor-specific HexBoard UI
 integration tests are not copied. `npm --prefix packages/xen-audio run test:render`
 runs native Chromium OfflineAudioContext PCM tests with Playwright installed separately
 (or PLAYWRIGHT_MODULE pointing at its index.mjs). The CI workflow runs both.
@@ -114,13 +112,13 @@ const held = audio.startInstrumentVoice(220, brass);   // release() plays the in
   event contract plus `instrument`, `dynamic` in [0, 1], optional `expression.overrides`
   and `seed`. The batch is validated (parameters, curves, capacity and cost) before any
   node is created. Voices above the Nyquist limit return a silent token.
-- Cost is counted in OVE (one legacy voice = 1); `budget` (default 512) is preflighted and
+- Cost is counted in OVE (one basic oscillator voice = 1); `budget` (default 512) is preflighted and
   rejects rather than steals, for scheduled and held voices alike (held voices report a
   budget error through `onError`). `getStatus()` reports `budget` and `budgetUsed`.
 - Instances from `instantiate()` are frozen and validated once; a mutable instance object
   is revalidated on every use, so editing it after first use cannot bypass validation.
-- `setHeadroomGain(0..1]` scales the protector input; default 1 keeps legacy output.
-- `xs.legacy-oscillator@1` (the "Reference sine" preset) takes the original code path and
+- `setHeadroomGain(0..1]` scales the protector input; default 1 leaves the output unchanged.
+- `xs.basic-oscillator@1` (the "Reference sine" preset) takes the Hz voice path and
   is sample-identical to the Hz API per voice.
 
 Tests: `npm --prefix packages/xen-audio test` (unit); `node tests/render-instruments.mjs`

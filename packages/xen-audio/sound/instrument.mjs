@@ -89,10 +89,10 @@ export function resolveVoiceParameters(instance, expression) {
   return {definition, values: resolveValues(definition, {...instance.values, ...(expression.overrides ?? {})})};
 }
 
-const LEGACY_TAIL = 0.07;   // 60 ms gate fade + 10 ms stop margin (unchanged legacy behaviour)
+const BASIC_TAIL = 0.07;   // 60 ms gate fade + 10 ms stop margin (the oscillator voice's release)
 
 export function tailSecondsFor(definition, values) {
-  if (definition.engine === 'legacy-oscillator') return LEGACY_TAIL;
+  if (definition.engine === 'basic-oscillator') return BASIC_TAIL;
   return values['amp.release'];
 }
 
@@ -101,13 +101,13 @@ export function activeOscillators(values) {
 }
 
 /**
- * Cost per voice in OVE (oscillator-voice equivalents; one legacy voice = 1). The constants are
+ * Cost per voice in OVE (oscillator-voice equivalents; one basic oscillator voice = 1). The constants are
  * conservative upper bounds fitted to the B.05.2 Chromium measurements (docs/xensound/B05_2_*.md).
  */
-export const COST = freeze({legacy: 1, base: 0.5, oscillator: 1.2, noise: 0.5, filter: 2.5});
+export const COST = freeze({basic: 1, base: 0.5, oscillator: 1.2, noise: 0.5, filter: 2.5});
 
 export function costPerVoice(definition, values) {
-  if (definition.engine === 'legacy-oscillator') return COST.legacy;
+  if (definition.engine === 'basic-oscillator') return COST.basic;
   return COST.base + COST.oscillator * activeOscillators(values).length +
     (values['noise.level'] > 0 ? COST.noise : 0) + (values['filter.type'] !== 'off' ? COST.filter : 0);
 }

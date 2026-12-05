@@ -23,8 +23,7 @@ function fixture(suspended = false) {
     createGain() {return {gain:param(), connect(n) {this.target = n;}, disconnect() {}};},
     createWaveShaper() {return {connect() {}};}
   };
-  const engine = createXenAudioEngine({createContext:()=>context,onError:e=>errors.push(e),
-    getSettings:()=>({tonic: 999,wave:'square'})});
+  const engine = createXenAudioEngine({createContext:()=>context,onError:e=>errors.push(e)});
   return {engine,context,oscillators,errors,resume() {
     context.state='running'; waiters.splice(0).forEach(r=>r());
   }};

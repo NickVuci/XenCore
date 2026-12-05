@@ -25,7 +25,7 @@ jobs:
         run: |
           npm install --prefix "$RUNNER_TEMP/xensound-bench" --no-package-lock playwright@1.51.1
           "$RUNNER_TEMP/xensound-bench/node_modules/.bin/playwright" install --with-deps chromium
-      - name: Measure legacy engine baseline (native Chromium PCM)
+      - name: Measure oscillator engine baseline (native Chromium PCM)
         run: PLAYWRIGHT_MODULE="$RUNNER_TEMP/xensound-bench/node_modules/playwright/index.mjs" node packages/xen-audio/bench/baseline.mjs --out "$RUNNER_TEMP/baseline-chromium-ci.json"
       - uses: actions/upload-artifact@v4
         with:

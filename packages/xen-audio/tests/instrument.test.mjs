@@ -1,5 +1,5 @@
 // B.05.2 instrument voice shell on a recording fake graph: atomic validation, capacity and OVE
-// budget, cancellation/revision/interruption parity with legacy voices, held voices, rollback.
+// budget, cancellation/revision/interruption parity with Hz voices, held voices, rollback.
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {createXenAudioEngine} from '../index.mjs';
@@ -178,7 +178,7 @@ test('held voice: musical release uses the instrument tail; cancel uses the shar
   assert.equal(p.sources.length, 0, 'cancelled before resume: never starts');
 });
 
-test('legacy instrument takes the original voice path with identical automation', async () => {
+test('basic oscillator instrument takes the Hz voice path with identical automation', async () => {
   const f = fixture(), g = fixture();
   await f.audio.prepare(); await g.audio.prepare();
   const curve = [{offsetSeconds: 0, hz: 220}, {offsetSeconds: 0.4, hz: 261.1}];
@@ -208,10 +208,10 @@ test('headroom gain scales the protector input only and is validated', async () 
   assert.throws(() => f.audio.setHeadroomGain(0), /Headroom/);
   assert.throws(() => f.audio.setHeadroomGain(1.1), /Headroom/);
   const g = fixture(); await g.audio.prepare();
-  assert.equal(g.nodes.find(n => n.kind === 'gain').gain.value, 0.25, 'default is the legacy value');
+  assert.equal(g.nodes.find(n => n.kind === 'gain').gain.value, 0.25, 'default is unity headroom');
 });
 
-test('held legacy-instrument voices respect the OVE budget like every other instrument voice', async () => {
+test('held basic-oscillator voices respect the OVE budget like every other instrument voice', async () => {
   const f = fixture({budget: 1}); await f.audio.prepare();
   const reference = instantiate(getPreset('xs.reference-sine'), {instanceId: 'ref'});
   f.audio.startInstrumentVoice(220, reference);
