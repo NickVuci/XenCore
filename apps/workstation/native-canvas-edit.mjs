@@ -18,7 +18,7 @@ const rat=x=>{const [n,d]=beat(x).split('/').map(BigInt);return math.BigRational
 const canonical=x=>beat(x.toFractionString());
 function checkedAdd(a,b){
  const n=finite(a+b);
- if(b!==0&&(n===a||Math.abs(n-a-b)>Math.max(Number.MIN_VALUE,Math.abs(b)*Number.EPSILON*8)))fail('seconds shift loses precision.');
+ if(b!==0&&(n===a||Math.abs(n-a-b)>Math.max(Number.MIN_VALUE,Math.max(Math.abs(a),Math.abs(n),Math.abs(b))*Number.EPSILON*4)))fail('seconds shift loses precision.');
  return n;
 }
 function secondsScale(x,oldDuration,newDuration){
@@ -69,6 +69,19 @@ function move(doc,ids,time){
 // absolute pitch curves over symbolic events.
 function rhythmicMove(doc,ids,op,settings){
  const p=doc.project,{events}=select(p,ids);
+ if(op.snap===false&&!doc.rhythm){
+  if(op.targetSeconds===undefined)fail('unsnapped onset requires target.');
+  const target=finite(op.targetSeconds),domain=events[0].anchor;
+  if(events.some(e=>e.anchor!==domain))fail('move same temporal-anchor groups separately.');
+  let delta;
+  if(domain==='seconds')delta=target-Math.min(...events.map(e=>native(e).start));
+  else{
+   if(!p.tempoMap)fail('beat movement requires tempo.');
+   const first=events.reduce((a,e)=>rhythm.compareBeats(native(e).startBeat,a)<0?native(e).startBeat:a,native(events[0]).startBeat);
+   delta=canonical(rat(rhythm.inverseProjectedBeat(p.tempoMap,target)).sub(rat(first)));
+  }
+  return {document:move(doc,ids,{domain,delta}),details:freeze({guide:null})};
+ }
  if(!p.tempoMap||!doc.rhythm)fail('rhythmic move requires tempo and reference.');
  const absolute=music.createAnchoredProject({tempoMap:p.tempoMap,events:events.map(e=>music.realizeNativePitchContour(e,p.context))});
  const plan=music.planCollectionOnsetEdit(absolute,ids,asReferenceCollection(doc.rhythm),{selection:settings.rhythmTargets,tie:op.tie??'earlier',snap:op.snap??true,...(op.targetSeconds===undefined?{}:{targetSeconds:finite(op.targetSeconds)})});
@@ -80,7 +93,7 @@ function rhythmicMove(doc,ids,op,settings){
  // Verify the numerical seconds planner has not silently changed a shared shift.
  if(events[0].anchor==='seconds'){
   const before=events.map(e=>native(e).start),after=events.map(e=>byId.get(nativeEventId(e)).start),delta=after[0]-before[0];
-  for(let i=0;i<before.length;i++)if(delta!==0&&after[i]===before[i]||Math.abs(after[i]-before[i]-delta)>Math.max(Number.MIN_VALUE,Math.abs(delta)*Number.EPSILON*8))fail('rhythmic move loses common seconds displacement.');
+  for(let i=0;i<before.length;i++)if(delta!==0&&after[i]===before[i]||Math.abs(after[i]-before[i]-delta)>Math.max(Number.MIN_VALUE,Math.max(Math.abs(before[i]),Math.abs(after[i]),Math.abs(delta))*Number.EPSILON*4))fail('rhythmic move loses common seconds displacement.');
  }
  return {document:result,details:freeze({guide:plan.guide})};
 }
@@ -94,6 +107,21 @@ function resize(doc,op){
  const nextDuration=seconds?finite((op.side==='left'?end:edge)-nextStart):canonical(rat(op.side==='left'?end:edge).sub(rat(nextStart)));
  if(seconds&&nextStart+nextDuration!==(op.side==='left'?end:edge))fail('resize cannot preserve requested seconds edge.');
  return selectedTransform(doc,[op.id],e=>transformTime(e,p.context,nextStart,nextDuration));
+}
+function setEvent(doc,op){
+ const p=doc.project;
+ return selectedTransform(doc,[op.id],e=>{
+  const n=native(e),seconds=e.anchor==='seconds',read=seconds?finite:beat;
+  const start=op.start===undefined?(seconds?n.start:n.startBeat):read(op.start);
+  const duration=op.duration===undefined?(seconds?n.duration:n.durationBeats):read(op.duration);
+  let next=transformTime(e,p.context,start,duration);
+  if(op.amplitude!==undefined)next=replaceNative(next,p.context,{amplitude:finite(op.amplitude)});
+  if(op.firstPitch!==undefined){
+   const before=native(music.realizeNativePitchContour(next,p.context)).pitchCurve[0].pitch;
+   next=music.translatePitchContour(next,p.context,finite(op.firstPitch)-before);
+  }
+  return next;
+ });
 }
 function snapGuide(doc,settings,target,min=MIN_PITCH,max=MAX_PITCH){
  if(settings.snapSource==='off')fail('pitch snapping is off.');
@@ -166,7 +194,7 @@ function retuneKnots(doc,settings,op){
 const specs={
  draw:[['kind','event'],['snap']],delete:[['kind','ids'],[]],
  move:[['kind','ids'],['time','deltaCents']],resize:[['kind','id','side','edge'],[]],
- gain:[['kind','ids','amplitude'],[]],bind:[['kind','id','identity'],['knotIndex','mode']],
+ 'set-event':[['kind','id'],['start','duration','amplitude','firstPitch']],gain:[['kind','ids','amplitude'],[]],bind:[['kind','id','identity'],['knotIndex','mode']],
  detach:[['kind','ids'],[]],transpose:[['kind','ids','interval'],['degreePolicy']],
  'quantize-pitch':[['kind','ids','anchor'],['targetPitch']],
  'retune-knots':[['kind','ids'],['detach']],
@@ -185,6 +213,7 @@ export function prepareNativeEdit(doc,settings,op){
    case 'delete':{const {set}=select(p,op.ids);document=finish(doc,p.events.filter(e=>!set.has(nativeEventId(e))));break;}
    case 'move':{select(p,op.ids);document=move(doc,op.ids,op.time);if(op.deltaCents!==undefined)document=selectedTransform(document,op.ids,e=>music.translatePitchContour(e,p.context,finite(op.deltaCents)));break;}
    case 'resize':document=resize(doc,op);break;
+   case 'set-event':document=setEvent(doc,op);break;
    case 'gain':document=selectedTransform(doc,op.ids,e=>replaceNative(e,p.context,{amplitude:finite(op.amplitude)}));break;
    case 'bind':document=selectedTransform(doc,[op.id],e=>music.bindPitchContour(e,p.context,op.identity,{knotIndex:op.knotIndex??0,mode:op.mode??'preserve'}));break;
    case 'detach':document=selectedTransform(doc,op.ids,e=>bound(e)?music.detachPitchContour(e,p.context):e);break;
