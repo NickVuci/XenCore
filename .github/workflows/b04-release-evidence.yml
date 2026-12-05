@@ -1,7 +1,7 @@
 name: B.04 release candidate evidence
 on:
   push:
-    branches: ['claude/gifted-thompson-kif4ek']
+    branches: ['master']
     paths:
       - '.github/workflows/b04-release-evidence.yml'
       - 'apps/workstation/tests/generate-mvp-projects.mjs'

@@ -1,6 +1,6 @@
 # B.04.2 — Physical device and musical acceptance
 
-Status: PREPARED, not performed. Final approval is separate. Record exact candidate commit, artifact hash, device model, OS, browser, viewport/orientation, audio output and origin (hosted or portable). For each row record PASS / FAIL / NOT RUN, observations and evidence. Use actual devices, not browser emulation, for physical sign-off.
+Status: PREPARED, not performed. The B.04 MVP merged to master on 2026-12-05 without this sign-off; physical acceptance is an open post-merge owner task. Hosted runs use the master Pages deployment. Final release approval is separate. Record exact candidate commit, artifact hash, device model, OS, browser, viewport/orientation, audio output and origin (hosted or portable). For each row record PASS / FAIL / NOT RUN, observations and evidence. Use actual devices, not browser emulation, for physical sign-off.
 
 ## Start with the listening lab
 

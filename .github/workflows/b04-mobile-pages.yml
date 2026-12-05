@@ -2,9 +2,11 @@ name: Publish XenCore Listening Lab
 on:
   push:
     branches:
-      - claude/gifted-thompson-kif4ek
+      - master
     paths:
       - .github/workflows/b04-mobile-pages.yml
+      - apps/workstation/tests/generate-mvp-projects.mjs
+      - apps/workstation/tests/build-mobile-listener.mjs
   workflow_dispatch:
 permissions:
   contents: read
@@ -19,7 +21,6 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with:
-          ref: 6e17f729a7d421c3651e510f769c1bbbef86884c
           persist-credentials: false
       - uses: actions/setup-node@v4
         with:
@@ -39,7 +40,7 @@ jobs:
           path: dist/pages
   deploy:
     needs: build
-    if: github.ref == 'refs/heads/claude/gifted-thompson-kif4ek'
+    if: github.ref == 'refs/heads/master'
     runs-on: ubuntu-24.04
     permissions:
       pages: write
