@@ -222,6 +222,10 @@ test('nonadjacent distinct contour offsets cannot silently collapse in a persist
  event.pitch.knots=[{offsetSeconds:0,cents:0},{offsetSeconds:.05,cents:100},{offsetSeconds:.1,cents:200},{offsetSeconds:.15,cents:100+2**-46}];
  assert.notEqual(event.pitch.knots[1].cents,event.pitch.knots[3].cents);
  assert.throws(()=>decodePitchDocument(JSON.stringify(w)),/contour collapses/);
+ // Truly repeated offsets remain valid, including nonadjacent repetition.
+ event.pitch.knots[3].cents=100;
+ const valid=decodePitchDocument(JSON.stringify(w));
+ assert.equal(valid.project.events[2].offsets[1].cents,valid.project.events[2].offsets[3].cents);
 });
 test('distinct exact anchors with different cents but identical binary64 frequency cannot coexist under one root',()=>{
  const c=m.createPitchIdentityContext([{id:'r',hz:220},{id:'other',hz:220}],m.createPitchReferenceCollection(),[]);

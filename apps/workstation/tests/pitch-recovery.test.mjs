@@ -192,7 +192,7 @@ test('save baseline changes during acknowledgment are recovered even without an 
 test('invalid history labels reject before mutating document or history',()=>{
  const h=createPitchDocumentSession(doc()),before=h.snapshot();
  for(const label of [Symbol('bad'),{},'',null]){
-  assert.throws(()=>h.edit(()=>doc(1),label),/invalid document edit/);
+  assert.throws(()=>h.edit(()=>doc(1),label),{code:'TYPE'});
   assert.deepEqual(h.snapshot(),before);
  }
  assert.equal(h.edit(()=>doc(1),'Valid edit'),true);assert.equal(h.undo(),true);assert.equal(h.redo(),true);
