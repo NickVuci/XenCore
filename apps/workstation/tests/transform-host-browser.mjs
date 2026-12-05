@@ -22,6 +22,7 @@ export async function verifyTransformHost(browser,url){
   const initial=JSON.parse(encodePitchDocument(createPitchDocument({project:music.createPitchContourProject({context:c,tempoMap,events:[glide,free]}),rhythm:rhythm.createReferenceGrid({period:2,levels:[{id:'pulse',role:'pulse',steps:['1/3','2/3','1/3','2/3']}]})})));
   await page.goto(url);await q('status').filter({hasText:'Ready.'}).waitFor();await q('audition').uncheck();
   await q('file').setInputFiles({name:'transform.json',mimeType:'application/json',buffer:Buffer.from(JSON.stringify(initial))});await q('status').filter({hasText:'Project loaded.'}).waitFor();
+  await q('view-low').fill('100');await q('view-high').fill('1000');await q('apply-view').click();
   await q('select-all').click();await menu('transform-controls');
   await choice('kind','convert');await q('transform-prepare').click();assert.match(await q('transform-error').textContent(),/explicit degree-to-interval/);
   await q('transform-convert').check();await q('transform-prepare').press('Space');await q('transform-preview').waitFor();assert.match(await q('playback-status').textContent(),/Stopped/);

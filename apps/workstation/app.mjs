@@ -480,7 +480,8 @@ function drawEvents(){
     }
   }
   if(tonalGhosts)for(const e of tonalGhosts.slice(0,128))if(isVisible(e))draftLayer.append(node('path',{d:eventPath(e),class:'tonal-preview-ghost','data-tonal-ghost':e.id}));
-  if(transformGhosts)for(const e of transformGhosts)if(isVisible(e))draftLayer.append(node('path',{d:eventPath(e),class:'transform-preview-ghost','data-transform-ghost':e.id}));
+  let transformOffscreen=0;if(transformGhosts)for(const e of transformGhosts){if(isVisible(e))draftLayer.append(node('path',{d:eventPath(e),class:'transform-preview-ghost','data-transform-ghost':e.id}));else transformOffscreen++;}
+  $('transform-viewport-note').textContent=transformOffscreen?transformOffscreen+' preview event(s) outside the visible range; adjust the viewport to inspect them.':'';
   if(identityGhosts)for(const e of identityGhosts)if(isVisible(e))draftLayer.append(node('path',{d:eventPath(e),class:'identity-preview-ghost','data-identity-ghost':e.id}));
   if(gesture?.draft)draftLayer.append(node('path',{d:eventPath(gesture.prepared?findEvent(gesture.prepared.realized,gesture.id):gesture.draft),class:'event draft'}));
   if(gesture?.marquee){
