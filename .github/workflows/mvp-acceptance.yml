@@ -62,12 +62,20 @@ jobs:
       - name: Provide virtual audio output
         run: |
           sudo apt-get update
-          sudo apt-get install -y pulseaudio
+          sudo apt-get install -y pulseaudio pulseaudio-utils gstreamer1.0-pulseaudio
           pulseaudio --start --exit-idle-time=-1
-          pactl load-module module-null-sink sink_name=xen_null
+          pactl load-module module-null-sink sink_name=xen_null rate=48000
           pactl set-default-sink xen_null
+          echo "PULSE_SINK=xen_null" >> "$GITHUB_ENV"
       - run: npm run verify -- --browser
       - run: node apps/mvp-acceptance-lab/browser.test.mjs
+      - name: Verify standalone instrument PCM and sound lab in all three engines
+        env:
+          XEN_BROWSERS: chromium,firefox,webkit
+          XEN_LAB_PORTABLE: dist/xensound-lab/index.html
+        run: |
+          node packages/xen-audio/tests/render-instruments.mjs
+          node packages/xen-audio/tests/lab.mjs
       - uses: actions/upload-artifact@v4
         with:
           name: xencore-mvp-release-candidate
