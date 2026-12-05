@@ -7,7 +7,7 @@ const key=p=>p.referenceId+':'+p.memberId;
 const fields=['period','divisions','members','source','member-ids','generator','seed','start','count','large','small','large-weight','small-weight','rotation','transpose','mode'];
 const camel=s=>s.replace(/-([a-z])/g,(_,x)=>x.toUpperCase());
 export function createTonalEditor(host,{onCommit,onSettings,onPreview,onError}){
- let preview=null,lastContext,lastSettings=-1,lastRevision=-1,lastGeneration=-1;
+ let preview=null,lastContext,lastSettings=-1;
  const openMembers=new Set();
  function notice(message,error=false){$('tonal-error').textContent=message;$('tonal-error').dataset.error=String(error);if(error)onError(message);}
  function clear(message=''){
@@ -23,8 +23,8 @@ export function createTonalEditor(host,{onCommit,onSettings,onPreview,onError}){
  }
  function showFields(){
   const kind=$('tonal-kind').value;
-  for(const n of document.querySelectorAll('[data-tonal-kinds]'))n.hidden=!n.dataset.tonalKinds.split(' ').includes(kind);
-  $('tonal-new-root-fields').hidden=$('tonal-root-choice').value!=='';
+  for(const n of document.querySelectorAll('[data-tonal-kinds]')){n.hidden=!n.dataset.tonalKinds.split(' ').includes(kind);for(const control of n.querySelectorAll('input,select,textarea'))control.disabled=n.hidden;}
+  $('tonal-new-root-fields').hidden=$('tonal-root-choice').value!=='';for(const input of $('tonal-new-root-fields').querySelectorAll('input'))input.disabled=$('tonal-new-root-fields').hidden;
   const c=host.snapshot().value.project.context;
   setOptions($('tonal-source'),(c?.collection.references??[]).filter(r=>kind==='duplicate'||r.source.kind==='tuning').map(r=>[r.id,r.id]));
  }
@@ -78,9 +78,9 @@ export function createTonalEditor(host,{onCommit,onSettings,onPreview,onError}){
    const row=el('div',undefined,{class:'tonal-pair-row'});row.append(el('span','All members'),checkbox(ref,null,'pitchVisible','Show',show),checkbox(ref,null,'pitchTargets','Target',target));box.append(row);
    const detail=el('details'),list=el('div',undefined,{class:'tonal-members'});
    detail.append(el('summary','Members and aliases'),list);detail.open=openMembers.has(ref.id);
-   function fill(){if(list.childElementCount)return;for(const member of ref.members){
+   function fill(){if(list.childElementCount)return;const aliasCounts=new Map();for(const member of ref.members){const k=m.intervalValueKey(member.interval);aliasCounts.set(k,(aliasCounts.get(k)??0)+1);}for(const member of ref.members){
     const r=el('div',undefined,{class:'tonal-pair-row'});
-    const aliases=ref.members.filter(x=>m.intervalValueKey(x.interval)===m.intervalValueKey(member.interval)).length;
+    const aliases=aliasCounts.get(m.intervalValueKey(member.interval));
     const label=el('span',member.id+(member.label?' · '+member.label:'')+' · '+exactIntervalLabel(member.interval)+(aliases>1?' · '+aliases+' aliases':''));
     r.append(label,checkbox(ref,member,'pitchVisible','Show',show),checkbox(ref,member,'pitchTargets','Target',target));list.append(r);
    }}
@@ -104,7 +104,6 @@ export function createTonalEditor(host,{onCommit,onSettings,onPreview,onError}){
   $('tonal-state').textContent=(c?.roots.length??0)+' roots · '+(c?.collection.references.length??0)+' references · '+s.settings.pitchVisible.length+' shown · '+s.settings.pitchTargets.length+' targets'+(s.settings.snapSource==='tonal'&&!s.settings.pitchTargets.length?' · No tonal target selected.':'');
   if(c!==lastContext){renderRoots(c);lastContext=c;lastSettings=-1;}
   if(lastSettings!==s.settingsRevision){renderRefs(c,s.settings);lastSettings=s.settingsRevision;}
-  lastRevision=s.revision;lastGeneration=s.generation;
  }
  $('tonal-snap-source').addEventListener('change',()=>settings({snapSource:$('tonal-snap-source').value}));
  $('tonal-kind').addEventListener('change',()=>{clear();showFields();});$('tonal-root-choice').addEventListener('change',()=>{clear();showFields();});

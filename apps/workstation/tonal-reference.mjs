@@ -1,8 +1,8 @@
 // B.03.6d pure authoring commands. These produce proposed contexts only;
 // the workstation coordinator is the sole authority for dependency commits.
 import * as m from '../../packages/xen-math/index.mjs';
-import {identity,record,string,bigintString} from '../../packages/xen-music/strict-json.mjs';
-const freeze=Object.freeze,one=m.normalizeIntervalValue(m.makeRationalExpr(m.BigRational.from(1n)));
+import {identity,string,bigintString} from '../../packages/xen-music/strict-json.mjs';
+const freeze=Object.freeze;
 const empty=()=>m.createPitchIdentityContext([],m.createPitchReferenceCollection(),[]);
 const id=s=>identity(s,'$.id');
 function fail(message){throw new RangeError('Tonal reference: '+message);}
@@ -78,7 +78,7 @@ function construct(spec,root,c){
   scale=realized.scale;summary=pattern.notation+' · '+spec.largeWeight+':'+spec.smallWeight+' · '+realized.form+' · '+realized.nominalDegrees.length+' nominal degrees. Saved as exact interval scale; MOS draft parameters are not persisted.';
  }else fail('unknown construction.');
  if(spec.transpose&&spec.transpose!=='1/1')scale=m.transposeExactScale(scale,parseTonalInterval(spec.transpose));
- if(spec.mode!==''){
+ if(spec.mode!==undefined&&spec.mode!==''){
   const index=int(spec.mode,0,scale.degrees.length-1);scale=m.createExactScaleMode(scale,scale.degrees[index].id);
  }
  return {ref:m.createScalePitchReference(referenceId,scale,rootHz),summary};

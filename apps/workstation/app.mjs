@@ -13,6 +13,7 @@ import {formatTempoEditor,parseTempoEditor} from './tempo-editor.mjs';
 import {createPitchDocument,decodePitchDocument} from './pitch-document.mjs';
 import {createPitchWorkstationSession} from './pitch-workstation-session.mjs';
 import {nativeEventId} from './native-canvas-edit.mjs';
+import {createTonalEditor} from './tonal-editor.mjs';
 import {findNative,drawCommand,moveCommand,resizeCommand,inspectorCommand,legacyHostTarget} from './canvas-host.mjs';
 import {RECOVERY_KEY} from './recovery.mjs';
 import {openRecoveryDatabase,createIndexedRecoveryStore} from './indexed-recovery-store.mjs';
@@ -49,6 +50,7 @@ const host=createPitchWorkstationSession(createPitchDocument({project:createPitc
 const history=Object.freeze({snapshot(){const h=host.snapshot();return {...h,version:h.revision,value:Object.freeze({music:h.realized,anchored:h.value.project,reference:h.value.reference,rhythm:h.value.rhythm})};},
  undo:host.undo,redo:host.redo});
 const canonical=()=>host.snapshot().value;
+let tonalEditor=null,tonalGhosts=null,tonalProjection=null,tonalSnapCache=null,visibleTonalGuides=[];
 let recovery=null,recoveryStore=null,recoveryTimer=null,recoveryQueued=false,recoveryBusy=false,recoveryInit=0,recoveryFallback=null;
 let recoveryChannel=null;
 function cancelRecoveryTimer(){if(recoveryTimer!==null){clearTimeout(recoveryTimer);recoveryTimer=null;}}
@@ -99,7 +101,7 @@ function applyHistory({sync=true,queue=true}={}){
   const existing=new Set(project.events.map(e=>e.id));
   setSelection([...selectedIds].filter(id=>existing.has(id)));
   if(sync)syncReference();
-  syncRhythm();
+  syncRhythm();tonalEditor?.sync();
   updateDocumentUI();
   if(queue)queueRecovery();
 }
@@ -114,7 +116,7 @@ function changeHistory(direction){
   if(history[direction]()){applyHistory();render();editNotice(history.snapshot().lastAction+'.');}
 }
 function afterReplacement({queue=true}={}){
- const next=canonical();
+ tonalEditor?.cancel();const next=canonical();
  abortGesture();stopPlayback(true);audio.stopAll();setSelection([]);overlapIds=[];
  rhythmTargetKey=null;tempoEditorKey=null;$('rhythm-click-only').checked=false;
  if(host.snapshot().saveFormat!=='xen-workstation-v5')initializeRhythmTargets(next,{reset:true});
@@ -181,7 +183,7 @@ function syncReference(includeDraft=true){
   if(includeDraft)$('period-value').value=displayPeriod(reference.periodCents,unit);
   previousUnit=unit;
   $('show-guides').checked=reference.showGuides;
-  $('pitch-lock').checked=reference.snapEnabled;
+  $('pitch-lock').checked=host.snapshot().settings.snapSource!=='off';
 }
 function changeReference(next,includeDraft=true){
   const validated=validateReference(next);
@@ -307,6 +309,30 @@ $('rhythm-click-only').addEventListener('change',()=>{abortGesture();stopPlaybac
 $('rhythm-click-end').addEventListener('change',()=>{abortGesture();stopPlayback(true);try{clickEnd();drawNavigators();}catch(e){status(e.message,true);}});
 for(const [id,anchor] of [['rhythm-beats','beats'],['rhythm-seconds','seconds']])$(id).addEventListener('click',()=>rhythmicEdit('Anchor to '+anchor,d=>({kind:'convert-time',ids:[...selectedIds],anchor,mode:'numerical'})));
 $('rhythm-quantize').addEventListener('click',()=>rhythmicEdit('Quantize group onset',d=>({kind:'move-rhythm',ids:[...selectedIds],snap:true})));
+function tonalGuides(){
+ const s=host.snapshot(),c=s.value.project.context,min=view.low,max=min+view.range;
+ if(tonalProjection?.context===c&&tonalProjection.settings===s.settingsRevision&&tonalProjection.min===min&&tonalProjection.max===max)return tonalProjection.result;
+ let result;
+ try{result=host.guides(min,max,128).tonal;}catch(e){result={guides:[],dense:false,error:e.message};}
+ tonalProjection={context:c,settings:s.settingsRevision,min,max,result};return result;
+}
+function activeSnap(raw,min=minPitch,max=maxPitch){
+ const s=host.snapshot(),source=s.settings.snapSource;
+ if(source==='off')return {pitch:raw,source:'off'};
+ if(source==='legacy'){
+  const pitch=snapPitch(raw,reference,min,max);if(pitch===null)throw RangeError('No audible pitch guide is available.');
+  return {pitch,source:'legacy'};
+ }
+ if(tonalSnapCache?.context===s.value.project.context&&tonalSnapCache.settings===s.settingsRevision&&tonalSnapCache.raw===raw&&tonalSnapCache.min===min&&tonalSnapCache.max===max)return tonalSnapCache.guide;
+ const guide=host.snap(raw,min,max);
+ if(!guide)throw RangeError('No eligible tonal target.');
+ tonalSnapCache={context:s.value.project.context,settings:s.settingsRevision,raw,min,max,guide};return guide;
+}
+function describeGuide(g){
+ if(!g?.members?.length)return '';
+ const names=g.members.slice(0,6).map(m=>m.referenceId+'/'+m.memberId+' @ '+String(m.periodIndex));
+ return names.join(', ')+(g.members.length>6?' + '+(g.members.length-6)+' more':'')+(g.members.length>1?(g.coincidence==='exact'?' · exact aliases':' · numerical coincidence (distinct roots)'):'');
+}
 function drawGrid(){
   updatePlot();grid.replaceChildren();
   const step=timeStep(view.span),first=Math.ceil(view.start/step);
@@ -340,8 +366,20 @@ function drawGrid(){
       grid.append(node('text',{x:plot.right-5,y:clamp(py-4,plot.top+12,plot.bottom-4),
         'text-anchor':'end',class:'guide-label'},(isRoot?'Root':'P '+g.index)+(Math.abs(g.pitch-view.low)<1e-7||Math.abs(g.pitch-view.low-view.range)<1e-7?'':' · '+fmt(hz(g.pitch))+' Hz')));
   }
-  $('guide-info').textContent=dense?'Dense period guides hidden; locking still uses all repetitions.':
-    reference.snapEnabled?'Pitch lock on · curve points snap; interpolation remains continuous.':'';
+  const tonal=tonalGuides();visibleTonalGuides=tonal.guides;
+  for(const g of tonal.guides){
+    const py=y(g.pitch),line=node('line',{x1:plot.left,x2:plot.right,y1:py,y2:py,
+      class:'tonal-guide'+(g.members.length>1?' coincident':''),'data-tonal-pitch':g.pitch,'data-tonal-count':g.members.length,'data-tonal-coincidence':g.coincidence});
+    line.append(node('title',{},describeGuide(g)));grid.append(line);
+    if(g.members.length>1)grid.append(node('text',{x:plot.left+4,y:clamp(py-3,plot.top+10,plot.bottom-3),class:'guide-label','data-tonal-alias-count':g.members.length},'×'+g.members.length));
+  }
+  const settings=host.snapshot().settings,info=[];
+  if(dense)info.push('Dense period guides hidden; locking still uses all repetitions.');
+  if(tonal.dense)info.push('Dense tonal guides hidden (128-line limit); zoom or hide members. Snap targets unchanged.');
+  if(tonal.error)info.push('Tonal guides hidden: '+tonal.error);
+  if(settings.snapSource==='tonal')info.push(settings.pitchTargets.length?'Tonal lock · '+settings.pitchTargets.length+' nominal targets.':'Tonal lock · no target selected; drawing cannot snap.');
+  else if(settings.snapSource==='legacy')info.push('Pitch lock on · curve points snap; interpolation remains continuous.');
+  $('guide-info').textContent=info.join(' ');
   grid.append(node('path',{d:'M'+plot.left+' '+plot.top+'V'+plot.bottom+'H'+plot.right,fill:'none',class:'axis'}),
     node('text',{x:8,y:18,class:'tick-label'},'Hz'));
   grid.append(node('rect',{x:plot.left,y:0,width:plot.width,height:plot.top,class:'ruler-surface','aria-hidden':'true'}),node('rect',{x:0,y:plot.top,width:plot.left,height:plot.height,class:'pitch-surface','aria-hidden':'true'}));
@@ -436,6 +474,7 @@ function drawEvents(){
       }
     }
   }
+  if(tonalGhosts)for(const e of tonalGhosts.slice(0,128))if(isVisible(e))draftLayer.append(node('path',{d:eventPath(e),class:'tonal-preview-ghost','data-tonal-ghost':e.id}));
   if(gesture?.draft)draftLayer.append(node('path',{d:eventPath(gesture.prepared?findEvent(gesture.prepared.realized,gesture.id):gesture.draft),class:'event draft'}));
   if(gesture?.marquee){
     const r=gesture.marquee;
@@ -470,7 +509,11 @@ function hitCandidates(p){
   return candidates.map(c=>c.id);
 }
 function insidePlot(p){return p.x>=plot.left&&p.x<=plot.right&&p.y>=plot.top&&p.y<=plot.bottom;}
-function effectivePitch(raw){const g=gesture;return g?.tool==='note'?g.startPitch:(g?.previewEvents?.get(g.id)?.pitchCurve[0].pitch??g?.previewEvent?.pitchCurve[0].pitch??(reference.snapEnabled&&['note','curve'].includes(tool)?snapPitch(raw,reference):raw)??raw);}
+function effectivePitch(raw){const g=gesture;const current=g?.tool==='note'?g.startPitch:(g?.previewEvents?.get(g.id)?.pitchCurve[0].pitch??g?.previewEvent?.pitchCurve[0].pitch);
+ if(current!==undefined)return current;
+ if(!['note','curve'].includes(tool))return raw;
+ try{return activeSnap(raw).pitch;}catch{return raw;}
+}
 function readout(p){
   if(!insidePlot(p))return;
   const raw=pitchAtY(p.y),t=timeAt(p.x),g=gesture,pitch=effectivePitch(raw);
@@ -490,6 +533,10 @@ function refreshGridTooltip(){
  $('tooltip-hz').textContent=hz(raw).toFixed(4)+' Hz';
  const extra=$('tooltip-effective');extra.hidden=Math.abs(raw-effective)<1e-7;
  if(!extra.hidden)extra.textContent=(gesture?.tool==='move'||gesture?.tool==='resize'?'Event: ':'Draw: ')+hz(effective).toFixed(4)+' Hz';
+ const tonal=$('tooltip-tonal');let description='';
+ if(['note','curve'].includes(tool)&&host.snapshot().settings.snapSource==='tonal'){try{description=describeGuide(activeSnap(raw));}catch(e){description=e.message;}}
+ else{const tolerance=view.range*8/Math.max(1,svg.getBoundingClientRect().height*390/440),nearest=visibleTonalGuides.reduce((a,g)=>!a||Math.abs(g.pitch-raw)<Math.abs(a.pitch-raw)?g:a,null);if(nearest&&Math.abs(nearest.pitch-raw)<=tolerance)description=describeGuide(nearest);}
+ tonal.hidden=!description;tonal.textContent=description;
  overlay.hidden=false;
  const where=tooltipPosition({x:gridPointer.clientX,y:gridPointer.clientY},{width:overlay.offsetWidth,height:overlay.offsetHeight},{width:innerWidth,height:innerHeight},{gap:gridPointer.pointerType==='touch'?24:14});
  overlay.style.left=where.x+'px';overlay.style.top=where.y+'px';
@@ -633,7 +680,7 @@ function updateGesture(e){
   if(g.tool==='seek'){g.target=t;position=t;drawCursor();return;}
   try{
     if(g.prepared)host.cancel(g.prepared);g.prepared=null;g.moveCommand=null;g.lastPointer={x:e.clientX,y:e.clientY};if(g.guideBeats){const onset=g.guideBeats.get(g.startTime);g.guideBeats.clear();if(onset!==undefined)g.guideBeats.set(g.startTime,onset);}
-    const pitch=g.tool==='curve'&&reference.snapEnabled?snapPitch(rawPitch,reference):rawPitch;
+    const pitch=g.tool==='curve'?activeSnap(rawPitch).pitch:rawPitch;
     if(g.tool==='note'){g.lastTime=t;g.draft=createDraft(g);}
     else if(g.tool==='curve'){
       const offset=t-g.rawStartTime,last=g.points.at(-1);
@@ -654,7 +701,7 @@ function updateGesture(e){
       if(g.dragged){
         stopPlayback();
         g.moveCommand=moveCommand(canonical(),g.originals,g.original.pitchCurve[0].pitch,g.bounds,t-g.startTime,rawPitch-g.startPitch,reference,
-         {vertical:Math.abs(e.clientY-g.clientY)>=2,horizontal:e.clientX!==g.clientX,snap:timeSnapEnabled()});
+         {vertical:Math.abs(e.clientY-g.clientY)>=2,horizontal:e.clientX!==g.clientX,snap:timeSnapEnabled(),pitchSource:host.snapshot().settings.snapSource,pitchSnap:(p,min,max)=>activeSnap(p,min,max).pitch});
         g.previewEvents=null;
       }
     }else if(g.tool==='resize'){
@@ -709,8 +756,7 @@ svg.addEventListener('pointerdown',e=>{
     }
   }else{
     const selectionBefore=[...selectedIds],overlapBefore=overlapIds.slice();
-    const drawn=reference.snapEnabled?snapPitch(pitch,reference):pitch;
-    if(drawn===null){status('No audible pitch guide is available.',true);drawEvents();return;}
+    let drawn;try{drawn=activeSnap(pitch).pitch;}catch(err){status(err.message,true);drawEvents();return;}
     stopPlayback();setSelection([]);overlapIds=[];
     let onset;try{onset=snapTime(t);}catch(err){status(err.message,true);return;}
     gesture={pointer:e.pointerId,tool,id:freshId(),startTime:onset,rawStartTime:t,lastTime:onset,startPitch:drawn,selectionBefore,overlapBefore,
@@ -1022,7 +1068,14 @@ $('period-unit').addEventListener('change',()=>{
   }catch(err){$('period-unit').value=previousUnit;status('Period: '+err.message,true);}
 });
 $('show-guides').addEventListener('change',()=>changeReference({...reference,showGuides:$('show-guides').checked},false));
-$('pitch-lock').addEventListener('change',()=>changeReference({...reference,snapEnabled:$('pitch-lock').checked},false));
+function configureTonal(patch){
+ abortGesture();host.configure(patch);syncReference(false);tonalEditor?.sync();drawGrid();drawEvents();refreshGridTooltip();
+}
+$('pitch-lock').addEventListener('change',()=>{
+ const enabled=$('pitch-lock').checked,source=host.snapshot().settings.snapSource;
+ if(source==='tonal'){configureTonal({snapSource:enabled?'tonal':'off'});return;}
+ changeReference({...reference,snapEnabled:enabled},false);configureTonal({snapSource:enabled?'legacy':'off'});
+});
 $('retune').addEventListener('click',()=>{
   if(!selected)return;
   abortGesture();stopPlayback();
@@ -1124,6 +1177,12 @@ document.addEventListener('visibilitychange',()=>{
   }
 });
 new ResizeObserver(()=>{render();}).observe(svg);
+tonalEditor=createTonalEditor(host,{
+ onCommit:(plan,label)=>{abortGesture();const changed=assignPrepared(plan,label);if(changed){stopPlayback();render();editNotice('Tonal reference transaction applied.');}},
+ onSettings:configureTonal,
+ onPreview:ghosts=>{if(tonalGhosts===ghosts)return;tonalGhosts=ghosts;drawEvents();},
+ onError:message=>status(message,true)
+});
 applyHistory({queue:false});render();updateDocumentUI();syncTransportControls();updateToolHint();
 installControlHelp($('control-tooltip'));
 let storage=null;
