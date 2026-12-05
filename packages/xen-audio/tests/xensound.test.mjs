@@ -385,3 +385,22 @@ test('expression on the shell: modulation gain inserted only with expression; LF
   const modGain = added.find(n => n.kind === 'gain' && n.gain.events.some(e => e[0] === 'exp' && e[1] === 1));
   assert.ok(modGain && Math.abs(modGain.gain.events[0][1] - 10 ** (-12 / 20)) < 1e-12, 'dB lane as exponential gain ramps');
 });
+
+test('mixer Stop: old chains are discarded on the audio clock (timer source end), never before the voices stop', async () => {
+  // Regression: a wall-clock timer could disconnect a chain while a voice still fed it on a slow audio
+  // clock; WebKit then never rendered that voice to its 'ended' event, so it was never retired.
+  const f = fixture(); await f.audio.prepare();
+  const mixer = X.createMixer(f.audio, {buses: [{busId: 'b'}]});
+  const oldInput = mixer.inputOf('b');
+  const before = new Set(f.sources);
+  f.audio.stopAll();
+  const timer = f.sources.find(s => !before.has(s) && s.kind === 'const' && typeof s.onended === 'function');
+  assert.ok(timer, 'a timer source is scheduled');
+  assert.equal(timer.started, 10);
+  assert.ok(timer.stops.length === 1 && timer.stops[0] > 10 + 0.06 + 0.01, 'ends after the 60 ms fade and the voices\' stop margin');
+  assert.notEqual(mixer.inputOf('b'), oldInput, 'new voices use a fresh chain at once');
+  assert.ok(!oldInput.disconnected, 'old chain still connected until the timer ends');
+  timer.onended();
+  assert.ok(oldInput.disconnected, 'old chain discarded when the timer ends');
+  mixer.dispose();
+});

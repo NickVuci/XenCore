@@ -60,7 +60,7 @@ Not done (by design until B.05.8 approval): storing expression in projects, edit
 | Routing | `xensound/mixer.mjs` `createMixer(engine, description)` | Order in D-031. Voices with `busId` go to that bus; voices without `busId` and the Hz API keep the existing direct path and defaults |
 | Effects | `EFFECT_TYPES` | EQ (biquad bands), delay (time, feedback ≤ 0.95, damping, optional modulation), chorus, reverb (seeded generated impulse response, convolver, no normalisation), compressor |
 | Pitch labels | `pitchEffect`, `report.pitchAltering` | Chorus and modulated delay are labelled pitch-altering (Doppler); EQ, plain delay, reverb and compressor are not |
-| Stop | Stop listener | Every bus and return gate fades over the shared 60 ms raised cosine and the effect chains are replaced, so delay lines and reverb tails never sound after Stop (D-011) |
+| Stop | Stop listener | Every bus and return gate fades over the shared 60 ms raised cosine and the effect chains are replaced, so delay lines and reverb tails never sound after Stop (D-011). The old chains are discarded on the audio clock (a silent timer source ending after the fade), never by a wall-clock timer: disconnecting a chain that a voice still feeds left that voice unretired in WebKit (CI finding on `4ded16f`) |
 | Tails and latency | `tailSeconds()`, `latencySeconds()`, `report` | Delay tail to −120 dB (feedback^n), reverb length + pre-delay; compressor look-ahead |
 | Protection | unchanged | Buses feed the existing headroom stage, protector and master volume |
 | Feedback safety | `validateMix` | Feedback above 0.95 is rejected (never clamped); sends only bus → return; returns cannot send; duplicate ids and unknown returns rejected |

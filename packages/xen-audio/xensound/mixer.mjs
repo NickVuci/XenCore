@@ -271,10 +271,18 @@ export function createMixer(engine, description) {
     // Fade the old chains out over 60 ms, then discard them; new voices use fresh chains at once.
     const old = graph, now = context.currentTime;
     for (const g of old.gates) { g.gain.cancelScheduledValues(now); g.gain.setValueCurveAtTime(fadeOut, now, RELEASE); }
-    setTimeout(() => {
+    // Discard the old chains on the AUDIO clock, after the voices' own 60 ms fades have stopped their
+    // sources. A wall-clock timer can run ahead of a slow audio clock; disconnecting a chain while a
+    // voice still feeds it orphans that voice, and WebKit then never renders it to its 'ended' event
+    // (the voice is never retired). The timer is a silent source kept on the live output path.
+    const timer = context.createConstantSource(), silent = context.createGain();
+    silent.gain.value = 0; timer.connect(silent); silent.connect(mixInput);
+    timer.onended = () => {
       for (const s of old.sources) { try { s.stop(); } catch {} }
       for (const n of old.nodes) { try { n.disconnect(); } catch {} }
-    }, (RELEASE + 0.05) * 1000);
+      try { timer.disconnect(); silent.disconnect(); } catch {}
+    };
+    timer.start(now); timer.stop(now + RELEASE + 0.05);
     graph = buildGraph();   // fresh chains hold no residual signal, so they start at unity immediately
   });
   const report = mixReport(mix);
