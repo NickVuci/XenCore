@@ -318,9 +318,8 @@ export function createMixer(engine, description, {compensate = false} = {}) {
 
   const removeStop = engine.addStopListener(() => {
     if (context.state !== 'running') return;
-    const old = graph;
+    retire(graph, true);
     graph = buildGraph();
-    retire(old, true);
   });
   return {
     description: mix, report,

@@ -109,6 +109,8 @@ test('cancellation parity: Stop fades sounding voices over 60 ms and silences fu
   f.audio.stopAll();
   const oscB = f.sources.filter(s => s.kind === 'osc').slice(2);
   for (const s of oscB) assert.equal(s.stops.at(-1), 10, 'future voice never starts');
+  assert.ok(oscB.every(source => source.disconnected), 'future sources are retired without waiting for ended');
+  assert.equal(f.audio.getStatus().activeVoices, 1, 'the sounding voice still has its cancellation fade');
   a.cancel();
   assert.deepEqual(f.audio.scheduleInstrumentVoices([ev('c')], {...group, revision: 0}), []);
 });

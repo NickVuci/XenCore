@@ -100,12 +100,12 @@ export function createXenAudioEngine({
   const voiceSources = voice => voice.sources ?? [voice.oscillator];
   const voiceNodes = voice => voice.nodes ?? [voice.oscillator, voice.gain, voice.gate];
   const usedBudget = () => { let sum = reservedOVE; for (const v of voices) sum += v.cost ?? 1; return sum; };
-  function destroyVoice(voice) {
+  function destroyVoice(voice, at = 0) {
     if (voice.ended) return;
     voice.ended = true;
     voices.delete(voice);
     for (const s of voiceSources(voice)) s.onended = null;
-    for (const s of voiceSources(voice)) { try { s.stop(); } catch {} }
+    for (const s of voiceSources(voice)) { try { s.stop(at); } catch {} }
     for (const n of voiceNodes(voice)) {
       try { n.disconnect(); } catch {}
     }
@@ -280,18 +280,20 @@ export function createXenAudioEngine({
       voice.gate.gain.cancelScheduledValues(voice.releaseAt ?? context.currentTime);
       voice.gate.gain.setValueAtTime(0, context.currentTime);
       voice.releaseAt = context.currentTime;
-      for (const s of voiceSources(voice)) s.stop(context.currentTime);
+      // WebKit can omit "ended" when a synthesis source is stopped before its scheduled start.
+      // Reclaim an unstarted instrument graph without relying on an event from each source.
+      if (voice.handle) destroyVoice(voice, voice.releaseAt);
+      else voice.oscillator.stop(voice.releaseAt);
     } else fadeVoice(voice, context.currentTime);
   }
 
   // Global stop: every group, including anything a pending resume would have started.
   function stop() {
-    notifyStop();
     revision++;
     for (const pending of pendingHeld) pending.cancel();
     for (const g of groups.values()) g.revision++;
-    if (!context) return;
-    for (const voice of voices) silence(voice);
+    if (context) for (const voice of voices) silence(voice);
+    notifyStop();
   }
 
   function cancelGroup(groupId) {
