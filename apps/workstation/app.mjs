@@ -7,10 +7,13 @@ import {createProject,createNote,createEvent,addEvent,replaceEvent,stretchedEven
 import {DEFAULT_REFERENCE,validateReference,parsePeriod,displayPeriod,snapPitch,visibleGuides,retuneEvent}
   from './reference.mjs';
 import {createConstantTempoMap,createReferenceGrid,equalReferenceLevel,subdivideReferenceLevel,projectRhythmicGuides,snapRhythmicTime,projectCollectionGuides,snapCollectionTime,withReferenceCollectionGrid,removeReferenceCollectionGrid,createGroupedReferenceGrid,appendReferenceSubdivision,subdivideDuration} from '../../packages/xen-rhythm/index.mjs';
-import {withProjectTempo,changeTemporalAnchor,quantizeAnchoredOnsets,quantizeCollectionOnsets,anchoredEventId,createBeatEvent,replaceAnchoredEvent} from '../../packages/xen-music/index.mjs';
-import {canonicalMusic,withCanonicalMusic,reconcileCanvasEdit,encodeRhythmDocument,decodeRhythmDocument,isReferenceCollection,asReferenceCollection,prepareCanvasEdit,prepareCollectionMove,commitPreparedCanvasEdit} from './rhythm-document.mjs';
+import {createPitchContourProject,isPitchAnchoredContour} from '../../packages/xen-music/index.mjs';
+import {isReferenceCollection,asReferenceCollection} from './rhythm-document.mjs';
 import {formatTempoEditor,parseTempoEditor} from './tempo-editor.mjs';
-import {createDocumentHistory,normalizeDocument} from './document.mjs';
+import {createPitchDocument,decodePitchDocument} from './pitch-document.mjs';
+import {createPitchWorkstationSession} from './pitch-workstation-session.mjs';
+import {nativeEventId} from './native-canvas-edit.mjs';
+import {findNative,drawCommand,moveCommand,resizeCommand,inspectorCommand,legacyHostTarget,legacyRecoveryText} from './canvas-host.mjs';
 import {createRecovery,RECOVERY_KEY} from './recovery.mjs';
 import {resizeFromLeft,numericalEdit,anchoredView,segmentDistance} from './precision.mjs';
 import {selectionRect,marqueeIds,groupBounds,groupShift,previewGroup} from './selection.mjs';
@@ -38,7 +41,19 @@ let panBase=null, overlapIds=[], inspectorEvent=null, inspectorReference=null;
 let handles,draftLayer;
 let loadingRevision=0, durationCache=0, pendingPaint=0;
 const MAX_FILE_BYTES=32*1024*1024;
-const history=createDocumentHistory({music:project,reference});
+const host=createPitchWorkstationSession(createPitchDocument({project:createPitchContourProject(),reference,preferredFormat:'xen-workstation-v1'}));
+// All snapshots below are immutable derived views; no independent history.
+const history={snapshot(){const h=host.snapshot();return {...h,version:h.revision,value:Object.freeze({music:h.realized,anchored:h.value.project,reference:h.value.reference,rhythm:h.value.rhythm})};},
+ undo:host.undo,redo:host.redo};
+const canonical=()=>host.snapshot().value;
+function queueLegacyRecovery(){const h=host.snapshot();if(h.value.preferredFormat!=='xen-workstation-v5'&&h.value.project.context===null)recovery?.queue(h.value,h.dirty);}
+function syncHostTargets(){
+ const d=canonical();
+ if(!d.rhythm)return;
+ const c=asReferenceCollection(d.rhythm);
+ const pairs=kind=>c.grids.flatMap(e=>[{id:'cycle',role:'cycle'},...e.grid.levels].filter(l=>{const x=rhythmTargets.get(e.id+':'+l.id);return x?x[kind]:kind!=='click'||['cycle','pulse'].includes(l.role);}).map(l=>({gridId:e.id,levelId:l.id})));
+ host.configure({rhythmTargets:pairs('snap'),rhythmVisible:pairs('show'),rhythmClick:pairs('click')});
+}
 let recovery;
 const rhythmTargets=new Map();let rhythmTargetKey=null,tempoEditorKey=null;
 function protectUnload(e){e.preventDefault();e.returnValue='';}
@@ -63,29 +78,26 @@ function applyHistory({sync=true}={}){
   if(sync)syncReference();
   syncRhythm();
   updateDocumentUI();
-  recovery?.queue(h.value,h.dirty);
-}
-function assignProject(next,label='Edit'){
-  if(!history.commit(doc=>reconcileCanvasEdit(doc,next,{snap:timeSnapEnabled(),selection:rhythmSelection('snap'),groupMove:label.startsWith('Move '),newAnchor:label==='Draw event'?$('rhythm-new-anchor').value:'seconds'}),label))return false;
-  applyHistory({sync:false});return true;
+  queueLegacyRecovery();
 }
 function assignPrepared(plan,label){
- if(!history.commit(doc=>commitPreparedCanvasEdit(doc,plan),label))return false;
+ if(!host.commit(plan,label))return false;
  applyHistory({sync:false});return true;
 }
+function applyCommand(command,label){return assignPrepared(host.prepare(command),label);}
 function changeHistory(direction){
   abortGesture();stopPlayback();
   if(history[direction]()){applyHistory();render();editNotice(history.snapshot().lastAction+'.');}
 }
 function decodeWorkingCopy(json){
-  if(typeof json!=='string'||json.length>MAX_FILE_BYTES)throw new RangeError('Project exceeds recovery size limit.');
-  const doc=normalizeDocument(decodeRhythmDocument(json));
-  toAudioEvents(doc.music);
-  return doc;
+ if(typeof json!=='string'||json.length>MAX_FILE_BYTES)throw new RangeError('Project exceeds recovery size limit.');
+ return decodePitchDocument(json);
 }
-function replaceWorkingCopy(next,{dirty=false}={}){
-  abortGesture();stopPlayback(true);audio.stopAll();setSelection([]);overlapIds=[];
-  rhythmTargets.clear();rhythmTargetKey=null;tempoEditorKey=null;$('rhythm-click-only').checked=false;history.replace(next,{dirty});applyHistory();viewportDirty.clear();fitView();syncViewportFields(true);
+function replaceWorkingCopy(next,{dirty=false,token=host.beginLoad()}={}){
+ const candidate=host.prepareValidatedLoad(token,next,{dirty});
+ host.commitLoad(candidate,{discardDirty:true});
+ abortGesture();stopPlayback(true);audio.stopAll();setSelection([]);overlapIds=[];
+ rhythmTargets.clear();rhythmTargetKey=null;tempoEditorKey=null;$('rhythm-click-only').checked=false;applyHistory();syncHostTargets();viewportDirty.clear();fitView();syncViewportFields(true);
 }
 function allowReplacement(){
   return !history.snapshot().dirty||window.confirm('Replace the current unsaved project? Export it first if you want to keep it.');
@@ -148,7 +160,7 @@ function syncReference(includeDraft=true){
 function changeReference(next,includeDraft=true){
   const validated=validateReference(next);
   abortGesture();
-  if(history.commit(doc=>({...doc,reference:validated}),'Pitch reference'))applyHistory({sync:false});
+  applyCommand({kind:'legacy-reference',reference:validated},'Pitch reference');
   syncReference(includeDraft);drawGrid();drawEvents();refreshGridTooltip();
   editNotice('Reference updated; existing pitches unchanged.');
 }
@@ -196,7 +208,7 @@ function syncRhythmTargets(d){
    const settings=rhythmTargets.get(key),row=document.createElement('div'),name=document.createElement('span');row.className='rhythm-target-row';name.textContent=l.id;row.append(name);
    for(const [kind,label] of [['show','View'],['snap','Snap'],['click','Click']]){
     const wrap=document.createElement('label'),box=document.createElement('input');box.type='checkbox';box.checked=settings[kind];box.dataset.gridId=e.id;box.dataset.levelId=l.id;box.dataset.rhythmTarget=kind;box.setAttribute('aria-label',e.id+' '+l.id+' '+label);wrap.append(box,document.createTextNode(label));row.append(wrap);
-    box.addEventListener('change',()=>{abortGesture();settings[kind]=box.checked;if(kind==='click')stopPlayback();drawGrid();drawEvents();});
+    box.addEventListener('change',()=>{abortGesture();settings[kind]=box.checked;if(kind==='click')stopPlayback();syncHostTargets();drawGrid();drawEvents();});
    }
    root.append(row);
   }
@@ -222,29 +234,29 @@ function syncRhythm(){
  for(const id of ['rhythm-grid-upsert','rhythm-grid-remove','rhythm-level-add'])$(id).disabled=!m;
  $('rhythm-coincidence').disabled=!c;
  $('rhythm-new-anchor').disabled=!m;if(!m)$('rhythm-new-anchor').value='seconds';
- syncRhythmTargets(d);syncTempoEditor(m??null);syncClickOnly();
+ syncRhythmTargets(d);syncHostTargets();syncTempoEditor(m??null);syncClickOnly();
 }
 function syncRhythmSelection(){
- const d=history.snapshot().value,chosen=d.anchored?.events.filter(e=>selectedIds.has(anchoredEventId(e)))??[];
+ const d=history.snapshot().value,chosen=d.anchored?.events.filter(e=>selectedIds.has(nativeEventId(e)))??[];
  const anchors=new Set(chosen.map(e=>e.anchor));
  $('rhythm-anchor-state').textContent=selectedIds.size?(anchors.size>1?'Mixed anchors':anchors.has('beats')?'Beat anchored':'Seconds anchored'):'No selection';
- $('rhythm-beats').disabled=!selectedIds.size||!d.anchored?.tempoMap||anchors.size===1&&anchors.has('beats');
- $('rhythm-seconds').disabled=!selectedIds.size||!anchors.has('beats');
+ $('rhythm-beats').disabled=!selectedIds.size||!d.anchored?.tempoMap||anchors.size===1&&anchors.has('beats')||chosen.some(e=>isPitchAnchoredContour(e)&&e.anchor!=='beats');
+ $('rhythm-seconds').disabled=!selectedIds.size||!anchors.has('beats')||chosen.some(e=>isPitchAnchoredContour(e)&&e.anchor!=='seconds');
  $('rhythm-quantize').disabled=!selectedIds.size||!d.rhythm||anchors.size>1||isReferenceCollection(d.rhythm)&&!rhythmSelection('snap').length;
 }
 function rhythmicEdit(label,fn){
- try{abortGesture();stopPlayback();if(history.commit(fn,label)){applyHistory();render();editNotice(label+'.');}}
+ try{abortGesture();const plan=host.prepare(fn(history.snapshot().value));stopPlayback();if(assignPrepared(plan,label)){render();editNotice(label+'.');}}
  catch(err){status(label+': '+err.message,true);}
 }
-$('rhythm-tempo-apply').addEventListener('click',()=>rhythmicEdit('Set constant tempo',d=>withCanonicalMusic(d,withProjectTempo(canonicalMusic(d),createConstantTempoMap($('rhythm-bpm').value.trim())))));
-$('rhythm-map-apply').addEventListener('click',()=>rhythmicEdit('Set tempo map',d=>withCanonicalMusic(d,withProjectTempo(canonicalMusic(d),parseTempoEditor($('rhythm-tempo-origin').value,$('rhythm-tempo-points').value)))));
+$('rhythm-tempo-apply').addEventListener('click',()=>rhythmicEdit('Set constant tempo',d=>({kind:'tempo',tempoMap:createConstantTempoMap($('rhythm-bpm').value.trim())})));
+$('rhythm-map-apply').addEventListener('click',()=>rhythmicEdit('Set tempo map',d=>({kind:'tempo',tempoMap:parseTempoEditor($('rhythm-tempo-origin').value,$('rhythm-tempo-points').value)})));
 $('rhythm-map-reset').addEventListener('click',()=>syncTempoEditor(history.snapshot().value.anchored?.tempoMap??null,true));
 $('rhythm-grid-apply').addEventListener('click',()=>rhythmicEdit('Set reference grid',d=>{
  const count=$('rhythm-pulses').valueAsNumber,div=$('rhythm-divisions').valueAsNumber;
  if(!Number.isInteger(count)||count<1||count>16||!Number.isInteger(div)||div<1||div>16)throw new RangeError('Use 1–16 pulses and divisions.');
  const pulse=equalReferenceLevel(count,count,{id:'pulse',parentId:'cycle'}),g=createReferenceGrid({period:count,levels:[pulse]});
  const grid=div===1?g:createReferenceGrid({period:count,levels:[pulse,subdivideReferenceLevel(g,'pulse',{id:'subdivision',weights:Array(div).fill(1)})]});
- return withCanonicalMusic(d,canonicalMusic(d),grid);
+ return {kind:'rhythm',rhythm:grid};
 }));
 const weights=id=>$(id).value.trim().split(/[\s,]+/).filter(Boolean);
 $('rhythm-grid-upsert').addEventListener('click',()=>rhythmicEdit('Add / replace rhythmic grid',d=>{
@@ -253,14 +265,14 @@ $('rhythm-grid-upsert').addEventListener('click',()=>rhythmicEdit('Add / replace
  let g=groups.length?createGroupedReferenceGrid({pulses,groups:groups.map(Number),origin}):createReferenceGrid({period,origin,levels:[{id:'pulse',role:'pulse',parentId:'cycle',steps:pulses}]});
  const sub=weights('rhythm-subweights');
  if(sub.length)g=appendReferenceSubdivision(g,'pulse',{id:'subdivision',weights:sub});
- return withCanonicalMusic(d,canonicalMusic(d),withReferenceCollectionGrid(asReferenceCollection(d.rhythm),id,g));
+ return {kind:'rhythm',rhythm:withReferenceCollectionGrid(asReferenceCollection(d.rhythm),id,g)};
 }));
-$('rhythm-grid-remove').addEventListener('click',()=>rhythmicEdit('Remove rhythmic grid',d=>withCanonicalMusic(d,canonicalMusic(d),removeReferenceCollectionGrid(asReferenceCollection(d.rhythm),$('rhythm-grid-id').value.trim()))));
+$('rhythm-grid-remove').addEventListener('click',()=>rhythmicEdit('Remove rhythmic grid',d=>({kind:'rhythm',rhythm:removeReferenceCollectionGrid(asReferenceCollection(d.rhythm),$('rhythm-grid-id').value.trim())})));
 $('rhythm-level-add').addEventListener('click',()=>rhythmicEdit('Append rhythmic subdivision',d=>{
  const c=asReferenceCollection(d.rhythm),id=$('rhythm-grid-id').value.trim(),entry=c.grids.find(e=>e.id===id);
  if(!entry)throw new RangeError('Unknown grid ID.');
  const next=appendReferenceSubdivision(entry.grid,$('rhythm-parent').value.trim(),{id:$('rhythm-level-id').value.trim(),weights:weights('rhythm-refinement')});
- return withCanonicalMusic(d,canonicalMusic(d),withReferenceCollectionGrid(c,id,next));
+ return {kind:'rhythm',rhythm:withReferenceCollectionGrid(c,id,next)};
 }));
 $('rhythm-coincidence').addEventListener('change',()=>{stopPlayback();playbackStatus('Metronome setting applied to next playback.');});
 $('rhythm-show').addEventListener('change',drawGrid);
@@ -269,8 +281,8 @@ $('rhythm-new-anchor').addEventListener('change',()=>{abortGesture();drawEvents(
 $('rhythm-click').addEventListener('change',()=>{stopPlayback();syncClickOnly();playbackStatus('Metronome setting applied to next playback.');});
 $('rhythm-click-only').addEventListener('change',()=>{abortGesture();stopPlayback(true);syncClickOnly();drawNavigators();});
 $('rhythm-click-end').addEventListener('change',()=>{abortGesture();stopPlayback(true);try{clickEnd();drawNavigators();}catch(e){status(e.message,true);}});
-for(const [id,anchor] of [['rhythm-beats','beats'],['rhythm-seconds','seconds']])$(id).addEventListener('click',()=>rhythmicEdit('Anchor to '+anchor,d=>withCanonicalMusic(d,changeTemporalAnchor(canonicalMusic(d),[...selectedIds],anchor,{mode:'numerical'}))));
-$('rhythm-quantize').addEventListener('click',()=>rhythmicEdit('Quantize group onset',d=>withCanonicalMusic(d,(isReferenceCollection(d.rhythm)?quantizeCollectionOnsets(canonicalMusic(d),[...selectedIds],d.rhythm,{selection:rhythmSelection('snap')}):quantizeAnchoredOnsets(canonicalMusic(d),[...selectedIds],d.rhythm)))));
+for(const [id,anchor] of [['rhythm-beats','beats'],['rhythm-seconds','seconds']])$(id).addEventListener('click',()=>rhythmicEdit('Anchor to '+anchor,d=>({kind:'convert-time',ids:[...selectedIds],anchor,mode:'numerical'})));
+$('rhythm-quantize').addEventListener('click',()=>rhythmicEdit('Quantize group onset',d=>({kind:'move-rhythm',ids:[...selectedIds],snap:true})));
 function drawGrid(){
   updatePlot();grid.replaceChildren();
   const step=timeStep(view.span),first=Math.ceil(view.start/step);
@@ -397,13 +409,13 @@ function drawEvents(){
       }
     }
   }
-  if(gesture?.draft)draftLayer.append(node('path',{d:eventPath(gesture.prepared?findEvent(gesture.prepared.next.music,gesture.id):gesture.draft),class:'event draft'}));
+  if(gesture?.draft)draftLayer.append(node('path',{d:eventPath(gesture.prepared?findEvent(gesture.prepared.realized,gesture.id):gesture.draft),class:'event draft'}));
   if(gesture?.marquee){
     const r=gesture.marquee;
     draftLayer.append(node('rect',{x:x(r.left),y:y(r.high),width:x(r.right)-x(r.left),
       height:y(r.low)-y(r.high),class:'marquee','pointer-events':'none'}));
   }
-  $('delete').disabled=selectedIds.size===0;$('retune').disabled=!selected;
+  $('delete').disabled=selectedIds.size===0;$('retune').disabled=!selected||isPitchAnchoredContour(findNative(canonical(),selected));
   $('select-all').disabled=!project.events.length;$('fit-selection').disabled=!selectedIds.size;
   $('selection').textContent=selectedIds.size===0?'No selection':selectedIds.size===1?
     '1 event selected':selectedIds.size+' events selected';
@@ -535,7 +547,7 @@ function seek(t){
 }
 function abortGesture(){
   if(!gesture)return;
-  const g=gesture;gesture=null;g.voice?.release();
+  const g=gesture;gesture=null;g.voice?.release();if(g.prepared)host.cancel(g.prepared);
   if(g.selectionBefore){setSelection(g.selectionBefore);overlapIds=g.overlapBefore;}
   if(g.tool==='seek'){void transport.seek(g.origin,project);playbackStatus('Seek cancelled.');}
   if(svg.hasPointerCapture(g.pointer))svg.releasePointerCapture(g.pointer);
@@ -578,16 +590,14 @@ function createDraft(g){
   return createEvent({id:g.id,start:g.startTime,duration,amplitude:.14,pitchCurve});
 }
 function prepareGesture(g){
- const doc=history.snapshot().value;
- if(!isReferenceCollection(doc.rhythm))return;
- const opts={snap:timeSnapEnabled(),selection:rhythmSelection('snap'),guideBeats:g.guideBeats};
- if(g.draft)g.prepared=prepareCanvasEdit(doc,addEvent(project,g.draft),{...opts,newAnchor:$('rhythm-new-anchor').value});
+ const doc=canonical(),opts={snap:timeSnapEnabled(),selection:rhythmSelection('snap'),guideBeats:g.guideBeats};
+ if(g.draft)g.prepared=host.prepare(drawCommand(doc,g.draft,$('rhythm-new-anchor').value,opts));
  else if(g.previewEvent){
-  g.prepared=prepareCanvasEdit(doc,replaceEvent(project,g.id,g.previewEvent),{...opts,resizeSide:g.side});
-  g.previewEvent=findEvent(g.prepared.next.music,g.id);
- }else if(g.previewEvents){
-  if(!g.prepared)g.prepared=prepareCanvasEdit(doc,replaceEvents(project,[...g.previewEvents.values()]),{...opts,groupMove:true});
-  g.previewEvents=new Map(g.prepared.next.music.events.filter(e=>g.originals.some(o=>o.id===e.id)).map(e=>[e.id,e]));
+  g.prepared=host.prepare(resizeCommand(doc,g.original,g.side,g.previewEvent,opts));
+  g.previewEvent=findEvent(g.prepared.realized,g.id);
+ }else if(g.moveCommand){
+  g.prepared=host.prepare(g.moveCommand);
+  g.previewEvents=new Map(g.prepared.realized.events.filter(e=>g.originals.some(o=>o.id===e.id)).map(e=>[e.id,e]));
  }
 }
 function updateGesture(e){
@@ -595,7 +605,7 @@ function updateGesture(e){
   const p=point(e),t=timeAt(p.x),rawPitch=pitchAtY(p.y);
   if(g.tool==='seek'){g.target=t;position=t;drawCursor();return;}
   try{
-    g.prepared=null;if(g.guideBeats){const onset=g.guideBeats.get(g.startTime);g.guideBeats.clear();if(onset!==undefined)g.guideBeats.set(g.startTime,onset);}
+    if(g.prepared)host.cancel(g.prepared);g.prepared=null;g.moveCommand=null;g.lastPointer={x:e.clientX,y:e.clientY};if(g.guideBeats){const onset=g.guideBeats.get(g.startTime);g.guideBeats.clear();if(onset!==undefined)g.guideBeats.set(g.startTime,onset);}
     const pitch=g.tool==='curve'&&reference.snapEnabled?snapPitch(rawPitch,reference):rawPitch;
     if(g.tool==='note'){g.lastTime=t;g.draft=createDraft(g);}
     else if(g.tool==='curve'){
@@ -616,14 +626,9 @@ function updateGesture(e){
       if(Math.hypot(e.clientX-g.clientX,e.clientY-g.clientY)>=3)g.dragged=true;
       if(g.dragged){
         stopPlayback();
-        const doc=history.snapshot().value,canonical=doc.anchored?.events.filter(v=>g.originals.some(o=>o.id===anchoredEventId(v)))??[];
-        const nativeMove=isReferenceCollection(doc.rhythm)&&canonical.length===g.originals.length&&canonical.every(v=>v.anchor===canonical[0].anchor);
-        const deltaTime=!nativeMove&&timeSnapEnabled()&&e.clientX!==g.clientX?snapTime(Math.max(0,g.bounds.start+t-g.startTime))-g.bounds.start:t-g.startTime;
-        const shift=groupShift(g.bounds,g.original.pitchCurve[0].pitch,deltaTime,
-          rawPitch-g.startPitch,reference,Math.abs(e.clientY-g.clientY)>=2);
-        g.previewEvents=previewGroup(g.originals,shift);
-        if(nativeMove)g.prepared=prepareCollectionMove(doc,g.originals.map(o=>o.id),{targetSeconds:g.bounds.start+shift.deltaSeconds,deltaCents:shift.deltaCents,snap:timeSnapEnabled(),selection:rhythmSelection('snap'),moveTime:e.clientX!==g.clientX&&shift.deltaSeconds!==0});
-        retune(g,g.original.pitchCurve[0].pitch+shift.deltaCents);
+        g.moveCommand=moveCommand(canonical(),g.originals,g.original.pitchCurve[0].pitch,g.bounds,t-g.startTime,rawPitch-g.startPitch,reference,
+         {vertical:Math.abs(e.clientY-g.clientY)>=2,horizontal:e.clientX!==g.clientX,snap:timeSnapEnabled()});
+        g.previewEvents=null;
       }
     }else if(g.tool==='resize'){
       if(e.clientX!==g.clientX)stopPlayback();
@@ -635,7 +640,7 @@ function updateGesture(e){
       }
       g.previewEvent=e.clientX===g.clientX?null:(g.side==='left'?resizeFromLeft(original,target,MIN_DURATION):stretchedEvent(original,Math.max(min,target-original.start)));
     }
-    prepareGesture(g);g.error=null;readout(p);queueEvents();
+    prepareGesture(g);if(g.tool==='move'&&g.previewEvents)retune(g,g.previewEvents.get(g.id).pitchCurve[0].pitch);g.error=null;readout(p);queueEvents();
   }catch(err){g.error=err;g.prepared=null;g.previewEvent=null;g.previewEvents=null;status(err.message,true);queueEvents();}
 }
 svg.addEventListener('pointerdown',e=>{
@@ -699,7 +704,7 @@ document.addEventListener('pointerdown',e=>{if(!svg.contains(e.target))hideGridT
 svg.addEventListener('pointerup',e=>{
   if(panPointers.has(e.pointerId)){endPan(e);return;}
   if(!gesture||gesture.pointer!==e.pointerId)return;
-  updateGesture(e);
+  if(!gesture.lastPointer||gesture.lastPointer.x!==e.clientX||gesture.lastPointer.y!==e.clientY)updateGesture(e);
   const g=gesture;gesture=null;g.voice?.release();
   if(g.tool==='seek'){
     if(svg.hasPointerCapture(e.pointerId))svg.releasePointerCapture(e.pointerId);
@@ -709,14 +714,14 @@ svg.addEventListener('pointerup',e=>{
   }
   try{
     if(g.error)throw g.error;
-    if(g.draft){if(g.prepared)assignPrepared(g.prepared,'Draw event');else assignProject(addEvent(project,g.draft),'Draw event');setSelection([g.id]);editNotice('Event added.');}
+    if(g.draft){if(!g.prepared)throw Error('Missing validated draw preview.');assignPrepared(g.prepared,'Draw event');setSelection([g.id]);editNotice('Event added.');}
     else if(g.tool==='toggle'){
       const ids=new Set(g.selectionBefore);if(!ids.delete(g.id))ids.add(g.id);setSelection(ids);
     }else if(g.tool==='move'){
       if(!g.dragged)setSelection([g.id]);
-      else if(g.previewEvents&&(g.prepared?assignPrepared(g.prepared,'Move '+eventCount(g.originals.length)):assignProject(replaceEvents(project,[...g.previewEvents.values()]),'Move '+eventCount(g.originals.length))))
+      else if(g.previewEvents&&g.prepared&&assignPrepared(g.prepared,'Move '+eventCount(g.originals.length)))
         editNotice(g.originals.length===1?'Event moved.':'Moved '+g.originals.length+' events.');
-    }else if(g.previewEvent&&(g.prepared?assignPrepared(g.prepared,'Resize event'):assignProject(replaceEvent(project,g.id,g.previewEvent),'Resize event')))editNotice('Event resized.');
+    }else if(g.previewEvent&&g.prepared&&assignPrepared(g.prepared,'Resize event'))editNotice('Event resized.');
   }catch(err){if(g.selectionBefore){setSelection(g.selectionBefore);overlapIds=g.overlapBefore;}status(err.message,true);}
   if(svg.hasPointerCapture(e.pointerId))svg.releasePointerCapture(e.pointerId);
   render();
@@ -742,7 +747,7 @@ function setTool(next){
 function deleteSelected(){
   abortGesture();if(!selectedIds.size)return;
   stopPlayback();const n=selectedIds.size;
-  assignProject(removeEvents(project,[...selectedIds]),'Delete '+eventCount(n));setSelection([]);overlapIds=[];
+  applyCommand({kind:'delete',ids:[...selectedIds]},'Delete '+eventCount(n));setSelection([]);overlapIds=[];
   editNotice(n===1?'Event deleted.':'Deleted '+n+' events.');render();
 }
 for(const b of document.querySelectorAll('[data-tool]'))b.addEventListener('click',()=>setTool(b.dataset.tool));
@@ -960,10 +965,9 @@ for(const [form,reset] of [['inspector',()=>syncInspector(true)],['reference-for
 $('inspector').addEventListener('submit',e=>{
   e.preventDefault();const original=selected?findEvent(project,selected):null;if(!original)return;
   try{
-    const next=numericalEdit(original,{start:$('event-start').valueAsNumber,duration:$('event-duration').valueAsNumber,
-      frequencyHz:$('event-hz').valueAsNumber,gain:$('event-gain').valueAsNumber});
-    const updated=replaceEvent(project,selected,next);
-    abortGesture();stopPlayback();assignProject(updated,'Numerical event edit');render();syncInspector(true);editNotice('Event updated.');
+    const command=inspectorCommand(canonical(),original,{start:$('event-start').valueAsNumber,duration:$('event-duration').valueAsNumber,
+      frequencyHz:$('event-hz').valueAsNumber,gain:$('event-gain').valueAsNumber},{snap:timeSnapEnabled(),selection:rhythmSelection('snap')});
+    abortGesture();const plan=host.prepare(command);stopPlayback();assignPrepared(plan,'Numerical event edit');render();syncInspector(true);editNotice('Event updated.');
   }catch(error){status('Event: '+error.message,true);}
 });
 $('master-volume').addEventListener('input',()=>{
@@ -991,27 +995,24 @@ $('retune').addEventListener('click',()=>{
   if(!selected)return;
   abortGesture();stopPlayback();
   try{
-    const doc=history.snapshot().value,canonical=doc.anchored?.events.find(e=>anchoredEventId(e)===selected);
-    if(canonical?.anchor==='beats'){
-      const next=createBeatEvent({...canonical,pitchCurve:canonical.pitchCurve.map(p=>{const pitch=snapPitch(p.pitch,reference);if(pitch===null)throw new RangeError('No audible guide is available.');return {...p,pitch};})});
-      if(history.commit(d=>withCanonicalMusic(d,replaceAnchoredEvent(d.anchored,selected,next)),'Retune event'))applyHistory();
-    }else assignProject(retuneEvent(project,selected,reference),'Retune event');
+    applyCommand({kind:'retune-knots',ids:[selected],legacy:true},'Retune event');
     render();editNotice('Selected event retuned to period guides.');}
   catch(err){status('Retune: '+err.message,true);}
 });
 function exportWorkingCopy(){
   abortGesture();
-  const exportSnapshot=history.snapshot();
-  const blob=new Blob([encodeRhythmDocument(exportSnapshot.value)],{type:'application/json'});
+  let token;
+  try{token=host.beginSave({legacyTarget:legacyHostTarget(canonical())});}catch(error){status('Export failed: '+error.message,true);return;}
+  const blob=new Blob([token.text],{type:'application/json'});
   const url=URL.createObjectURL(blob),a=document.createElement('a');
   // Keep the download target attached during the trusted user activation.
   // Mobile engines may start consuming the Blob asynchronously.
   a.href=url;a.download='xen-workstation.json';a.hidden=true;
   document.body.append(a);
-  try{a.click();}catch(error){URL.revokeObjectURL(url);status('Export failed: '+error.message,true);return;}
+  try{a.click();}catch(error){host.completeSave(token,{success:false});URL.revokeObjectURL(url);status('Export failed: '+error.message,true);return;}
   finally{a.remove();}
   setTimeout(()=>URL.revokeObjectURL(url),60000);
-  if(history.snapshot().version===exportSnapshot.version&&history.snapshot().value===exportSnapshot.value)history.markExported();updateDocumentUI();const h=history.snapshot();recovery?.queue(h.value,h.dirty);recovery?.flush();
+  host.completeSave(token,{success:true});updateDocumentUI();queueLegacyRecovery();recovery?.flush();
   status('Project export requested.');
 }
 // A trusted touch pointerup is itself a user activation. Some mobile taps
@@ -1038,16 +1039,16 @@ $('load').addEventListener('click',()=>{$('file').click();});
 $('file').addEventListener('change',async()=>{
   const file=$('file').files?.[0];$('file').value='';
   if(!file)return;
-  const request=++loadingRevision,baseVersion=history.snapshot().version;
+  const request=++loadingRevision,baseVersion=host.snapshot().revision,token=host.beginLoad();
   status('Loading project…');
   try{
     if(file.size>MAX_FILE_BYTES)throw new RangeError('Project file exceeds 32 MiB.');
     const next=decodeWorkingCopy(await file.text());
     if(request!==loadingRevision)return;
-    if(history.snapshot().version!==baseVersion){status('Load cancelled; document changed while reading.');return;}
-    if(!allowReplacement()){status('Load cancelled; current project unchanged.');return;}
-    replaceWorkingCopy(next);recovery?.flush();status('Project loaded.');
-  }catch(e){if(request===loadingRevision)status('Load: '+e.message,true);}
+    if(host.snapshot().revision!==baseVersion){host.cancelLoad(token);status('Load cancelled; document changed while reading.');return;}
+    if(!allowReplacement()){host.cancelLoad(token);status('Load cancelled; current project unchanged.');return;}
+    replaceWorkingCopy(next,{token});recovery?.flush();status('Project loaded.');
+  }catch(e){host.cancelLoad(token);if(request===loadingRevision)status('Load: '+e.message,true);}
 });
 window.addEventListener('blur',()=>{endNavigator(true);abortGesture();clearPan();});
 window.addEventListener('pagehide',e=>{
@@ -1067,7 +1068,7 @@ syncReference();syncRhythm();render();updateDocumentUI();syncTransportControls()
 installControlHelp($('control-tooltip'));
 let storage;
 try{storage=window.localStorage;}catch{}
-recovery=createRecovery({storage,encode:encodeRhythmDocument,
+recovery=createRecovery({storage,encode:legacyRecoveryText,
   decode:decodeWorkingCopy,onStatus:info=>{
     $('recovery-status').textContent=info.message;$('recovery-status').dataset.state=info.state;
     $('recovery-message').textContent=info.message;
@@ -1091,7 +1092,7 @@ $('discard-recovery').addEventListener('click',()=>{
   try{
     if(!window.confirm('Discard the previous local recovery copy?'))return;
     if(recovery.discard()){
-      recoveryControls();const h=history.snapshot();recovery.queue(h.value,h.dirty);recovery.flush();
+      recoveryControls();queueLegacyRecovery();recovery.flush();
     }
   }catch(err){status('Recovery: '+err.message,true);}
 });
