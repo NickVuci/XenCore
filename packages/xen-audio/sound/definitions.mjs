@@ -1,5 +1,6 @@
 // B.05.2 built-in instrument definitions. Pure data; engines implement them.
 import {defineParameter as p} from './params.mjs';
+import {findRegisteredDefinition} from './registry.mjs';
 
 const freeze = Object.freeze;
 const WAVES = ['sine', 'triangle', 'sawtooth', 'square', 'pulse', 'custom'];
@@ -28,7 +29,8 @@ function envelope(prefix, label, d) {
   ];
 }
 
-function definition(d) {
+/** Build a frozen definition (also used by the xensound layer for registered definitions). */
+export function definition(d) {
   const byPath = new Map(d.parameters.map(s => [s.path, s]));
   if (byPath.size !== d.parameters.length) throw new Error('Duplicate parameter in ' + d.definitionId);
   return freeze({...d, parameters: freeze(d.parameters), byPath});
@@ -76,7 +78,8 @@ export const SUBTRACTIVE = definition({
 export const BUILTIN_DEFINITIONS = freeze([BASIC_OSCILLATOR, SUBTRACTIVE]);
 
 export function getDefinition(id, version) {
-  const found = BUILTIN_DEFINITIONS.find(d => d.definitionId === id && d.version === version);
+  const found = BUILTIN_DEFINITIONS.find(d => d.definitionId === id && d.version === version) ??
+    findRegisteredDefinition(id, version);
   if (!found) throw new RangeError('Unknown instrument definition ' + id + '@' + version + '.');
   return found;
 }

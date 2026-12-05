@@ -31,7 +31,7 @@ async function check(engine, mode) {
 
     const results = [];
     const ok = (name, cond, value) => results.push({name, ok: !!cond, value});
-    ok('ten presets listed', await page.locator('#preset option').count() === 10);
+    ok('ten presets plus the reference listed', await page.locator('#preset option').count() === 11);
     ok('brand link', await page.locator('a.home').evaluate(a => a.href === 'https://nickvuci.com/' && a.target === '_blank' && a.rel === 'noopener'));
     const rows = await page.locator('#pitch-list li').allTextContents();
     ok('chord frequencies listed', rows.length === 4 && rows[1].includes('386.31¢') && rows[1].includes('327.032 Hz'), rows);

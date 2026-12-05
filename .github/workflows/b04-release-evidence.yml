@@ -28,7 +28,11 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          baseline=ff0037eee3df777a91a971b5e6da9694161d6bf5
+          # The accepted B.03.6g executable must stay in history. The byte-identity reference is the
+          # last owner-approved workstation executable: the D-022 pre-release consolidation (#12, 3e853db),
+          # which deliberately changed the workstation and so superseded ff0037e as the comparison point.
+          git merge-base --is-ancestor ff0037eee3df777a91a971b5e6da9694161d6bf5 HEAD
+          baseline=3e853dbc03e71369d41f47ef492bfa93959a75a6
           git merge-base --is-ancestor "$baseline" HEAD
           mkdir -p "$RUNNER_TEMP/build-a" "$RUNNER_TEMP/build-b" dist/b04-evidence
           for name in a b; do

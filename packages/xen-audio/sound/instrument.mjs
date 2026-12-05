@@ -1,6 +1,7 @@
 // B.05.2 instrument instances, presets and per-voice parameter resolution. Pure.
 import {checkValue, valuesEqual} from './params.mjs';
 import {getDefinition} from './definitions.mjs';
+import {findEngine, getExpressionHandler} from './registry.mjs';
 
 const freeze = Object.freeze;
 export const ID = /^[A-Za-z][A-Za-z0-9_.:-]{0,127}$/;
@@ -84,16 +85,25 @@ export function resolveVoiceParameters(instance, expression) {
   const definition = definitionOf(instance.definition);
   if (expression === undefined || expression === null) return {definition, values: instance.values};
   plain(expression, 'Expression');
-  for (const key of Object.keys(expression))
-    if (key !== 'overrides') throw new RangeError('Expression field ' + key + ' is not supported yet (automation arrives in B.05.6).');
-  return {definition, values: resolveValues(definition, {...instance.values, ...(expression.overrides ?? {})})};
+  const handler = getExpressionHandler();
+  const rest = {};
+  for (const key of Object.keys(expression)) {
+    if (key === 'overrides') continue;
+    // Automation and modulation need the B.05.6 expression handler (registered by xen-audio/xensound).
+    if (!handler) throw new RangeError('Expression field ' + key + ' is not supported yet (automation arrives in B.05.6).');
+    rest[key] = expression[key];
+  }
+  const values = resolveValues(definition, {...instance.values, ...(expression.overrides ?? {})});
+  if (!Object.keys(rest).length) return {definition, values};
+  return {definition, values, expression: handler.validate(definition, values, rest)};
 }
 
 const BASIC_TAIL = 0.07;   // 60 ms gate fade + 10 ms stop margin (the oscillator voice's release)
 
 export function tailSecondsFor(definition, values) {
   if (definition.engine === 'basic-oscillator') return BASIC_TAIL;
-  return values['amp.release'];
+  const engine = definition.engine === 'subtractive' ? null : findEngine(definition.engine);
+  return engine ? engine.tailSeconds(values) : values['amp.release'];
 }
 
 export function activeOscillators(values) {
@@ -108,6 +118,8 @@ export const COST = freeze({basic: 1, base: 0.5, oscillator: 1.2, noise: 0.5, fi
 
 export function costPerVoice(definition, values) {
   if (definition.engine === 'basic-oscillator') return COST.basic;
+  const engine = definition.engine === 'subtractive' ? null : findEngine(definition.engine);
+  if (engine) return engine.costPerVoice(values);
   return COST.base + COST.oscillator * activeOscillators(values).length +
     (values['noise.level'] > 0 ? COST.noise : 0) + (values['filter.type'] !== 'off' ? COST.filter : 0);
 }

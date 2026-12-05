@@ -124,6 +124,39 @@ async function run(engine) {
         check('envelope silent after tail: ' + label, H.peak(pcm, release + e.release + 0.0001) === 0, H.peak(pcm, release + e.release + 0.0001));
       }
 
+      // 5b. ADSR stage boundaries measured directly (exit criterion 3d, "within 1 sample"). The voice is divided,
+      // sample by sample, by an identical voice with a flat envelope, which leaves the rendered envelope alone.
+      // Straight lines fitted to each linear stage are intersected; each intersection is a measured boundary.
+      {
+        const onset = 0.1, release = 0.7, hz = 1000, dyn = 0.25;
+        const env = {'amp.attack': 0.05, 'amp.attackCurve': 0, 'amp.decay': 0.12, 'amp.decayCurve': 0, 'amp.sustain': 0.4,
+          'amp.release': 0.15, 'amp.releaseCurve': 0};
+        const render = async (values, releaseAt) => {
+          const f = await H.offline(createXenAudioEngine, 1.1);
+          f.engine.scheduleInstrumentVoices([{voiceId: 'b', frequencyHz: hz, onsetAudioSeconds: onset, releaseAudioSeconds: releaseAt, dynamic: dyn,
+            instrument: sine(values)}], group);
+          return f.render();
+        };
+        // The divisor holds a flat level until 1.0 s, past the shaped voice's release end (0.85 s).
+        const shaped = await render(env, release), flat = await render({'amp.attack': 0.001, 'amp.decay': 0.001, 'amp.sustain': 1}, 1.0);
+        const e = i => Math.abs(flat[i]) > 0.05 * dyn ? shaped[i] / flat[i] : NaN;
+        const fit = (a, b) => {   // least squares e = m t + c over seconds [a, b], skipping near-zero divisors
+          let n = 0, st = 0, se = 0, stt = 0, ste = 0;
+          for (let i = Math.ceil(a * SR); i <= Math.floor(b * SR); i++) { const v = e(i); if (!Number.isFinite(v)) continue; const t = i / SR; n++; st += t; se += v; stt += t * t; ste += t * v; }
+          const m = (n * ste - st * se) / (n * stt - st * st); return {m, c: (se - m * st) / n};
+        };
+        const meet = (p, q) => (q.c - p.c) / (p.m - q.m);
+        const a = env['amp.attack'], d = env['amp.decay'], r = env['amp.release'], gap = 0.004;
+        const attack = fit(onset + gap, onset + a - gap), decay = fit(onset + a + gap, onset + a + d - gap),
+          sustain = fit(onset + a + d + gap, release - gap), rel = fit(release + gap, release + r - gap);
+        const boundaries = [['attack end', meet(attack, decay), onset + a], ['decay end', meet(decay, sustain), onset + a + d],
+          ['release start', meet(sustain, rel), release], ['release end', rel.c / -rel.m, release + r]];
+        for (const [name, measured, expected] of boundaries)
+          check('ADSR boundary ' + name + ' within 1 sample (direct)', Math.abs(measured - expected) * SR <= 1, (measured - expected) * SR);
+        const onsetSample = shaped.findIndex(x => x !== 0);
+        check('ADSR onset: first nonzero sample within 1 sample of onset', Math.abs(onsetSample - onset * SR) <= 1, onsetSample - onset * SR);
+      }
+
       // 6. Click proxies: onset and cancellation slopes never exceed the steady waveform's.
       {
         const f = await H.offline(createXenAudioEngine, 1);
@@ -142,6 +175,27 @@ async function run(engine) {
           results.push({name: 'cancellation discontinuity ratio (<= 1.05)', skip: true, value: why});
           results.push({name: 'cancelled voice silent after 70 ms', skip: true, value: why});
         }
+      }
+
+      // 6b. Cancellation without OfflineAudioContext.suspend() (alternative method, every engine). The engine is
+      // given a clock that reads 0.5 s before rendering starts, so Stop schedules the real 60 ms gate fade at 0.5 s;
+      // the browser then renders that automation natively. What this does not cover is the call arriving during a
+      // live render; that path is covered by suspend() where available and by the lab's real-time Stop check.
+      {
+        const ctx = new OfflineAudioContext(1, SR, SR);
+        let now = null;
+        const adapter = H.offlineAdapter(ctx);
+        Object.defineProperty(adapter, 'currentTime', {get: () => now ?? ctx.currentTime});
+        const engine = createXenAudioEngine({createContext: () => adapter, maxVoices: 64, budget: 1e6});
+        await engine.prepare();
+        engine.scheduleInstrumentVoices([{voiceId: 'k', frequencyHz: 80, onsetAudioSeconds: 0.1, releaseAudioSeconds: 0.9, dynamic: 0.3, instrument: sine()}], group);
+        now = 0.5;
+        engine.cancelGroup('g');
+        now = null;
+        const pcm = (await ctx.startRendering()).getChannelData(0), steady = H.maxStep(pcm, 0.2, 0.45);
+        check('cancellation discontinuity ratio, clock-shifted method (<= 1.05)', H.maxStep(pcm, 0.49, 0.58) / steady <= 1.05, H.maxStep(pcm, 0.49, 0.58) / steady);
+        check('cancelled voice silent after 70 ms, clock-shifted method', H.peak(pcm, 0.58) === 0, H.peak(pcm, 0.58));
+        check('cancellation fade begins at the cancel time, clock-shifted method', H.peak(pcm, 0.45, 0.5) > 0.25, H.peak(pcm, 0.45, 0.5));
       }
 
       // 7. Filter magnitude response against the analytic biquad (+/- 0.5 dB where |H| >= -40 dB).
