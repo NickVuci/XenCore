@@ -3,7 +3,7 @@
 States: Planned → Researched → Architecturally approved → Implemented → Locally verified → CI verified → Physically verified → Accepted; or Blocked.
 A stage is **not** complete because code exists. Physical-device and listening states require actual tests.
 
-Last updated: 2026-12-05 (B.05.2; `master` merged in; merge readiness), branch point `4fcbdf8`.
+Last updated: 2026-12-05 (B.05.2 integrated candidate; B.04.3 synchronized), branch point `4fcbdf8`.
 
 | Stage | Title | State | Evidence | Next action / blocker |
 |---|---|---|---|---|
@@ -13,7 +13,7 @@ Last updated: 2026-12-05 (B.05.2; `master` merged in; merge readiness), branch p
 | B.05.1d | Voice and parameter architecture | **Architecturally approved** (owner, 2026-12-05) | [Proposal §3–§6](B05_1CDE_ARCHITECTURE_PROPOSAL.md#3-time-bases-and-interpolation-semantics-b051d) | — |
 | B.05.1e | Architectural review and approval | **Accepted** (owner, 2026-12-05: "continue using your recommendations") | [Proposal §14](B05_1CDE_ARCHITECTURE_PROPOSAL.md#14-decisions-requested); [Decisions](DECISIONS.md) D-002, D-004–D-016 | D-017–D-019 recorded during B.05.2, open to owner review |
 | B.05.2 | Fundamental synthesis and expressive control | **CI verified** (Chromium, Firefox, WebKit) | [Acceptance record](B05_2_ACCEPTANCE.md); [cost JSON](b05-2-instrument-cost-chromium.json) | Owner listening check (record §6); acceptance; review of D-017–D-019, D-021 |
-| B.05.3 | Additive and spectral synthesis | Planned (research done) | Research §2.4, §3 | B.05.2 |
+| B.05.3 | Additive and spectral synthesis | Prepared; implementation not started | [Implementation brief](B05_3_IMPLEMENTATION_PLAN.md); Research §2.4, §3 | B.05.2 integrated verification |
 | B.05.4 | Frequency and phase modulation | Planned (research done) | Research §2.5 | B.05.2; worklet runtime (Q3) for PM |
 | B.05.5 | Sample-based instruments | Planned (licensing survey started) | Research §2.7, §7 | Asset policy approval (D-012) |
 | B.05.6 | Modulation and musical expression | Planned | Proposal §3, §10 | B.05.2; persistence approval for stored automation |
@@ -65,3 +65,11 @@ The owner's condition (D-020) was that XenCore's MVP be ready first; it merged t
 | Merge gate | Green CI on the pull request (all workflows, three engines) |
 | Not merge-blocking | Owner listening check (B05_2 §6) and acceptance of B.05.2; review of D-017–D-019, D-021; physical devices; Firefox/WebKit baseline numbers; stages B.05.3–B.05.9 |
 
+
+## B.04.3 / B.05.2 integrated candidate
+
+- B.04.3 merged via [#9](https://github.com/NickVuci/XenCore/pull/9), master `69b9e6d`.
+- Master synchronized into XenSound via [#10](https://github.com/NickVuci/XenCore/pull/10), merge `97055a9`.
+- The previously reported 12 transport tests are historical counts; the reconciled suite discovers 17 tests. The current integrated run must verify all 17. Earlier results are not rewritten.
+- Independent integrated reproducibility gate added in `5fbaf8a`: two clean builds, generated acceptance projects and portable lab; no historical B.04 assertions removed.
+- PR #7 remains gated on fresh full verification of the combined candidate. No physical-device, listening, or owner musical acceptance has been performed. No persistence or workstation integration is approved by this merge.
