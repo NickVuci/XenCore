@@ -43,6 +43,13 @@ try {
     const model = inst => S.costPerVoice(S.getDefinition(inst.definition.id, inst.definition.version), inst.values);
     const rows = [];
     async function row(group, label, instrument, options) {
+      // D-034: a configuration the budget refuses in this browser (native additive above the Firefox
+      // partial limit) is recorded as refused, not measured.
+      if (instrument) try { model(instrument); } catch (e) {
+        if (!(e instanceof RangeError)) throw e;
+        rows.push({group, label, refused: e.message});
+        return;
+      }
       const m = await cost(instrument, options);
       rows.push({group, label, measuredOVE: m.renderMs / reference.renderMs, modelOVE: instrument ? model(instrument) : null,
         renderMs: m.renderMs, scheduleMsFor16: m.scheduleMs});
@@ -51,7 +58,7 @@ try {
     for (const runtime of ['native', 'worklet'])
       for (const n of [1, 8, 16, 32, 64, 128])
         await row('additive-' + runtime, n + ' partials', make('xs.additive', {runtime, spectrum: X.harmonicSpectrum(n, {rolloff: 1})}));
-    await row('additive-native', '16 decaying partials', make('xs.additive', {spectrum: X.stiffStringSpectrum(16, 0.001, {decay: n => 2 / n})}));
+    await row('additive-native', '16 decaying partials', make('xs.additive', {runtime: 'native', spectrum: X.stiffStringSpectrum(16, 0.001, {decay: n => 2 / n})}));
     for (const alg of ['2>1', '3>2>1', '4>3>2>1', '1+2+3+4']) {
       const v = {algorithm: alg, 'op1.level': 1, 'op2.index': 1, 'op3.index': 1, 'op4.index': 1, 'op2.level': 0.5, 'op3.level': 0.5, 'op4.level': 0.5};
       await row('fm', alg, make('xs.fm', v));
