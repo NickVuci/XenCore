@@ -1,6 +1,6 @@
 // Headless document lifecycle for the approved v5 model. No DOM or IO.
 import {createEditHistory} from '../../packages/xen-music/index.mjs';
-import {assertPitchDocument,decodePitchDocument,encodeWorkingPitchDocument} from './pitch-document.mjs';
+import {assertPitchDocument,decodePitchDocument,encodePitchDocument,exportLegacyCopy} from './pitch-document.mjs';
 const freeze=Object.freeze;
 function fail(code,message){const e=new Error(message);e.code=code;throw e;}
 export function createPitchDocumentSession(initial,{initiallyDirty=false,limit=64,onReplace=()=>{},onEffectError=()=>{}}={}){
@@ -39,7 +39,7 @@ export function createPitchDocumentSession(initial,{initiallyDirty=false,limit=6
  function cancelLoad(token){return locked(()=>{const base=loads.get(token)??candidates.get(token);if(!current(base))return false;
   loads.delete(token);candidates.delete(token);generation++;return true;});}
  function beginSave({upgrade=false}={}){
-  return locked(()=>{const value=history.snapshot().value,text=encodeWorkingPitchDocument(value,{upgrade:upgrade===true||saveFormat==='xen-workstation-v5'});
+  return locked(()=>{const value=history.snapshot().value,text=(upgrade===true||saveFormat==='xen-workstation-v5'?encodePitchDocument(value):exportLegacyCopy(value,saveFormat).text);
    const token=freeze({text});saves.set(token,{revision,value,upgrade:upgrade===true});return token;});
  }
  // Caller reports successful export request or confirmed write; not a claim of disk durability.
