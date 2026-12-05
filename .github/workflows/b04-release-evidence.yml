@@ -6,6 +6,7 @@ on:
       - '.github/workflows/b04-release-evidence.yml'
       - 'apps/workstation/tests/generate-mvp-projects.mjs'
       - 'apps/workstation/tests/b04-chromium-probe.mjs'
+      - 'apps/workstation/tests/build-mobile-listener.mjs'
   workflow_dispatch:
 permissions:
   contents: read
@@ -56,6 +57,8 @@ jobs:
           npm ci
           npm run build:web
           node apps/workstation/tests/generate-mvp-projects.mjs
+      - name: Build standalone mobile listening page
+        run: node apps/workstation/tests/build-mobile-listener.mjs
       - uses: actions/upload-artifact@v4
         if: always()
         with:
@@ -63,6 +66,7 @@ jobs:
           path: |
             dist/b04-evidence/
             dist/mvp-test-projects/
+            dist/mobile-listener/
           if-no-files-found: error
   chromium-fixture:
     runs-on: ubuntu-24.04
