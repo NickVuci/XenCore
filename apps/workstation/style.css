@@ -20,6 +20,8 @@ header{gap:8px}h1{font-size:18px}.toolbar{padding:4px;gap:5px;min-width:0}
 .document-controls,.transport{display:flex;align-items:center;gap:5px;flex-wrap:wrap;min-width:0}.document-buttons{gap:5px}
 #document-state{font-size:11px;max-width:125px;line-height:1.25}.transport{justify-content:flex-start}
 #recovery-menu{position:relative;font-size:12px}summary{cursor:pointer;color:var(--accent)}#recovery-menu summary{padding:6px;border:1px solid var(--border);border-radius:4px;color:inherit}
+/* Reserve the indicator so a pending/error mark never re-wraps the toolbar and moves the canvas. */
+#recovery-indicator{display:inline-block;min-width:1ch;text-align:center}
 .recovery-panel{position:absolute;left:0;top:100%;z-index:20;background:var(--panel);border:1px solid var(--border);border-radius:5px;padding:8px;width:260px;max-width:calc(100vw - 24px);box-shadow:0 5px 15px #0002}.recovery-panel p{margin:0 0 8px;overflow-wrap:anywhere}.recovery-panel button{margin:2px}.position-field input{width:82px}
 .editing-strip{display:flex;align-items:center;gap:4px 10px}.group-label{font-size:11px;color:var(--muted)}.selection-actions,.tool-options{border-left:1px solid var(--border);padding-left:8px}.editing-strip #hint{font-size:11px;flex:1 1 150px}
 .workspace{display:grid;grid-template-columns:minmax(0,1fr) 245px;gap:6px;min-width:0;align-items:start}

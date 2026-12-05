@@ -117,7 +117,7 @@ for(const name of engines){
       await fallback.locator('#status').filter({hasText:'Project loaded.'}).waitFor();
       const fallbackDownload=fallback.waitForEvent('download');await fallback.locator('#save').click();
       assert.deepEqual(JSON.parse(await readFile(await (await fallbackDownload).path(),'utf8')),data);
-      console.log('PASS portable offline storage-denied v5 manual round trip: '+name);
+      console.log('PASS portable offline storage-denied manual round trip: '+name);
     }finally{await fallback.close();}
     console.log('PASS portable offline file startup, draw, audio clock, stop, save/load: '+name);
   }catch(error){failed++;console.error('FAIL '+name,error);if(page){

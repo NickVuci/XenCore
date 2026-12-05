@@ -49,6 +49,7 @@ Last updated: 2026-12-05 (B.05.2 integrated candidate; B.04.3 synchronized), bra
 | 2026-12-05 | same | `verify --unit`: core 359 (twice), xen-music 72, xen-audio legacy + 37/37, xen-transport 12, xen-rhythm 60, workstation 95, persistence capacity | pass |
 | 2026-12-05 | same | xen-audio and xen-music native PCM; XenSound instrument PCM 45/45; lab served + portable (Chromium) | pass |
 | 2026-12-05 | same | workstation browser suite and portable build (Chromium) | Chromium pass; Firefox/WebKit not installed in the container (environment). CI covers them |
+| 2026-12-05 | pre-release consolidation (D-022) | `verify --unit`; Chromium browser suite ×3; xen-audio and xen-music PCM; portable (Chromium) | pass. The baseline before the change passed 4/4; the first runs after it failed intermittently because a save briefly re-wrapped the toolbar and moved the canvas, fixed by reserving the recovery indicator width. Firefox/WebKit not installed in the container |
 | — | — | Physical devices / listening | **not performed** |
 
 ## Merge readiness into master

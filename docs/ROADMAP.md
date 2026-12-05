@@ -12,7 +12,7 @@ Updated 2026-12-05 by [B.04.3](B04_3_REPOSITORY_RECONCILIATION.md). This file is
 | B.04.1 | Release consolidation | Closed ([B.04.1](B04_1_RELEASE_CANDIDATE_AUDIT.md)) | Accepted | — |
 | B.04.2 | Physical devices, Safari, mobile, listening | Checklist prepared | — | **Not performed** |
 | B.04.3 | Repository reconciliation, branch audit, pre-XenSound audit | Merged via #9; 63 branches retired to `history/*` tags | Verified ([B.04.3 §7](B04_3_REPOSITORY_RECONCILIATION.md#7-final-integrated-verification-report)) | — |
-| B.04.4 | Pre-release consolidation ([D-022](xensound/DECISIONS.md)): one project format (`xen-workstation-project-v1`), IndexedDB-only recovery, Tonal-only pitch references, collection-only rhythm, one Xen Audio voice API; earlier formats are rejected | Branch `claude/beautiful-edison-8bb6xz` | Unit suite passes locally; browser suite verification in progress (Chromium locally, Firefox/WebKit in CI) | — |
+| B.04.4 | Pre-release consolidation ([D-022](xensound/DECISIONS.md)): one project format (`xen-workstation-project-v1`), IndexedDB-only recovery, Tonal-only pitch references, collection-only rhythm, one Xen Audio voice API; earlier formats are rejected | Branch `claude/beautiful-edison-8bb6xz` | Unit suite, Chromium browser suite (3 consecutive runs), PCM and portable tests pass locally; Firefox/WebKit run in CI only | — |
 | B.05 | XenSound instruments and sound lab (`feature/xen-sound`, PR #7) | B.05.1–B.05.2 integrated candidate on branch; B.05.3 prepared | Branch CI green | Owner listening check pending |
 
 No versioned release has been published. The MVP is unversioned on master and deployed through GitHub Pages: the listening lab at the site root and the full workstation under `/workstation/`.
