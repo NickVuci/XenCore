@@ -30,8 +30,7 @@ export function nativeIdentityInfo(event,context){
  const resolved=bound?m.resolveMusicalPitch(context,event.pitchAnchor):null;
  return freeze({id:nativeEventId(event),kind:bound?event.pitchAnchor.kind:'absolute',identity:bound?event.pitchAnchor:null,description:identityDescription(bound?event.pitchAnchor:null),anchor:event.anchor,knots,knotIndex:bound?event.knotIndex:null,anchorHz:resolved?.hz??null,displacementCents:bound?event.displacementCents:null,rootId:resolved?.rootId??null});
 }
-export function affectedDependencies(project,proposal){
- return m.withRationalDocumentBudget(()=>m.withSymbolicDocumentBudget(()=>{
+function affectedDependenciesWithinBudget(project,proposal){
   const old=project.context,next=proposal.context,retain=new Set(proposal.options.retainReferenceIds),out=[];
   const roots=new Map(next?.roots.map(r=>[r.id,r])??[]),refs=new Map(next?.collection.references.map(r=>[r.id,r])??[]);
   const oldRefs=new Map(old?.collection.references.map(r=>[r.id,r])??[]),bindings=new Map(next?.bindings.map(b=>[b.referenceId,b.rootId])??[]);
@@ -53,12 +52,15 @@ export function affectedDependencies(project,proposal){
    if(reason)out.push(freeze({eventId:event.id,identity,description:identityDescription(identity),reason,canRetain}));
   }
   return freeze(out);
- }));
+}
+export function affectedDependencies(project,proposal){
+ return m.withRationalDocumentBudget(()=>m.withSymbolicDocumentBudget(()=>affectedDependenciesWithinBudget(project,proposal)));
 }
 // All affected events require an explicit choice, including those whose
 // nominal identity can be retained. No implicit detach or nearest degree.
 export function dependencyOptions(project,proposal,choices){
- const affected=affectedDependencies(project,proposal),byId=new Map(affected.map(r=>[r.eventId,r]));
+ return m.withRationalDocumentBudget(()=>m.withSymbolicDocumentBudget(()=>{
+ const affected=affectedDependenciesWithinBudget(project,proposal),byId=new Map(affected.map(r=>[r.eventId,r]));
  if(!Array.isArray(choices)||choices.length!==affected.length)throw RangeError('Choose an action for every affected event.');
  return m.withRationalDocumentBudget(()=>m.withSymbolicDocumentBudget(()=>{
  const seen=new Set(),actions=[];

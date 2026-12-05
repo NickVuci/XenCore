@@ -50,11 +50,12 @@ export function createEventIdentityEditor(host,{onCommit,onPreview,onError,onBeg
   if(info){
    $('identity-summary').textContent=info.description+' · '+info.knots[0].hz.toFixed(4)+' Hz · '+info.anchor+(info.anchorHz===null?'':' · anchor '+info.anchorHz.toFixed(4)+' Hz · knot '+(info.knotIndex+1)+' · displacement '+info.displacementCents.toFixed(4)+'¢');
    target=createIdentityTarget($('identity-target'),s.value.project.context,{prefix:'identity-target',initial:identityDraft(info.identity),onChange:()=>clear()});
-   const select=$('identity-knot');select.replaceChildren(...info.knots.map(k=>el('option',(k.index+1)+' · '+k.offset+' '+(info.anchor==='beats'?'beats':'s')+' · '+k.hz.toFixed(4)+' Hz',{value:String(k.index)})));
-   select.value=String(info.knotIndex??0);select.disabled=info.kind!=='absolute';
+   const select=$('identity-knot'),oversized=info.knots.length>4096;
+   select.replaceChildren(...(oversized?[el('option','Contour exceeds binding limit (4096 native knots)',{value:''})]:info.knots.map(k=>el('option',(k.index+1)+' · '+k.offset+' '+(info.anchor==='beats'?'beats':'s')+' · '+k.hz.toFixed(4)+' Hz',{value:String(k.index)}))));
+   select.value=String(info.knotIndex??0);select.disabled=info.kind!=='absolute'||oversized;
    $('identity-mode').replaceChildren(el('option','Preserve sound',{value:'preserve'}),el('option',info.kind==='absolute'?'Align knot':'Follow new anchor',{value:info.kind==='absolute'?'align':'follow'}));
    $('identity-preview-bind').textContent=info.kind==='absolute'?'Preview binding':'Preview reassignment';
-   $('identity-preview-bind').disabled=!s.value.project.context?.roots.length;
+   $('identity-preview-bind').disabled=!s.value.project.context?.roots.length||oversized;
   }else{
    const counts={absolute:events.length-bound.length,interval:bound.filter(e=>e.pitchAnchor.kind==='interval').length,degree:bound.filter(e=>e.pitchAnchor.kind==='degree').length};
    $('identity-summary').textContent=events.length+' events · '+counts.absolute+' absolute · '+counts.interval+' interval · '+counts.degree+' degree';
