@@ -56,4 +56,6 @@ Source inspection and direct browser-bundle diagnostics completed. Exact executa
 - B.03.5 final integrated acceptance recorded at a3cd4a7 (executable aa8b9de): Core 47455208805, Music 47455208798, Workstation 47455208762 passed, actual capacity, native PCM and three-engine recovery/release logs reviewed. See [integrated audit](B03_5E_INTEGRATED_AUDIT.md).
 - B.03.6 [detailed workstation architecture and UX proposal](B03_6_WORKSTATION_INTEGRATION_PROPOSAL.md) — approved A–I on 2026-12-04. Staged 6a–6g.
 
-- B.03.6a finally accepted d1014ce; B.03.6b finally accepted 2922536 (corrected Firefox inspector precision and all three browser engines). B.03.6c [file and recovery integration](B03_6C_FILE_RECOVERY.md) implemented; acceptance subject to final corrected CI.
+- B.03.6a finally accepted d1014ce; B.03.6b finally accepted 2922536 (corrected Firefox inspector precision and all three browser engines). B.03.6c [file and recovery integration](B03_6C_FILE_RECOVERY.md) finally accepted c41ca88 (corrected c6f5411; all three browser engines, recovered native PCM, portable storage-denied).
+
+- B.03.6d [tonal reference controls](B03_6D_TONAL_REFERENCES.md) implemented on b03-6d-tonal-references; final acceptance subject to corrected browser and release gates.
