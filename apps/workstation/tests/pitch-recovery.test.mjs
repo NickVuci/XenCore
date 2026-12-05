@@ -199,7 +199,7 @@ test('invalid history labels reject before mutating document or history',()=>{
 });
 
 test('legacy format promotion updates only acknowledged save preference and preserves recovery preference',async()=>{
- const h=createPitchDocumentSession(doc()),first=h.beginSave({legacyTarget:'xen-workstation-v2'});
+ const h=createPitchDocumentSession(doc(0,'xen-workstation-v1')),first=h.beginSave({legacyTarget:'xen-workstation-v2'});
  const later=h.beginSave({upgrade:true});assert.equal(h.completeSave(first,{success:true}),false);
  assert.equal(h.snapshot().saveFormat,'xen-workstation-v1');
  assert.equal(h.completeSave(later,{success:false}),false);

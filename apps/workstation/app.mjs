@@ -1144,8 +1144,8 @@ function recoveryControls(){
  if(pending&&r.legacy||recoveryFallback!==null)options.push(['legacy','Legacy local copy']);
  select.replaceChildren(...options.map(([value,label])=>{const o=document.createElement('option');o.value=value;o.textContent=label;return o;}));
  if(options.some(([value])=>value===old))select.value=old;
- $('recovery-source-label').hidden=!options.length;
- $('restore-recovery').hidden=!options.length;
+ $('recovery-source-label').hidden=!options.length||!!r?.conflict;
+ $('restore-recovery').hidden=!options.length||!!r?.conflict;
  $('discard-recovery').hidden=!pending||!r?.available||r.conflict;
  $('export-recovery-raw').hidden=!(pending||r?.conflict||recoveryFallback!==null);
  $('reopen-recovery').hidden=!(r?.conflict||!r?.available);
@@ -1166,6 +1166,7 @@ async function connectRecovery(){
   if(!next.snapshot().available)throw Error('Transactional recovery unavailable.');
   if(recoveryQueued||host.snapshot().dirty)queueRecovery();
  }catch{
+  if(generation!==recoveryInit)return;
   recovery?.dispose();recoveryStore?.close();recovery=null;recoveryStore=null;
   try{recoveryFallback=storage?.getItem(RECOVERY_KEY)??null;}catch{}
   recoveryStatus({state:'unavailable',message:'Recovery unavailable. Save files manually.'+(recoveryFallback!==null?' Legacy copy available read-only.':'')});
@@ -1174,7 +1175,8 @@ async function connectRecovery(){
 }
 async function recoveryChanged(){
  if(!recovery||recoveryBusy)return;
- const ok=await recovery.externalChange();if(!ok)recoveryControls();
+ const active=recovery;
+ try{const ok=await active.externalChange();if(!ok&&active===recovery)recoveryControls();}catch{}
 }
 try{recoveryChannel=new BroadcastChannel('xen-workstation-recovery-v2');recoveryChannel.onmessage=()=>void recoveryChanged();}catch{}
 window.addEventListener('focus',()=>void recoveryChanged());

@@ -78,6 +78,18 @@ export async function verifyFileRecoveryHost(browser,url){
   assert.equal(await a.evaluate(()=>localStorage.getItem('xen-workstation-recovery-v1')),legacyRaw);
   await openMenu(a,'recovery-menu');assert.equal(await q(a,'reopen-recovery').isVisible(),true);
   await q(a,'reopen-recovery').click();await state(a,'restore');assert.equal(await a.locator('[data-event-id="bound"]').count(),1);
+  // The reconnect is explicit and leaves the in-memory edit intact. Now
+  // discard the pending copy, then exercise a delayed file read with a real
+  // intervening inspector edit. It must not replace the newer document.
+  await q(a,'discard-recovery').click();await q(a,'restore-recovery').waitFor({state:'hidden'});
+  await selectBound(a);
+  await a.evaluate(()=>{const read=File.prototype.text;File.prototype.text=function(){const file=this;return new Promise(resolve=>{window.__releaseProjectRead=()=>resolve(read.call(file));});};});
+  await q(a,'file').setInputFiles({name:'delayed.json',mimeType:'application/json',buffer:Buffer.from(JSON.stringify(legacy))});
+  await a.waitForFunction(()=>typeof window.__releaseProjectRead==='function');
+  await q(a,'event-gain').fill('.7');await q(a,'event-gain').press('Enter');
+  await a.evaluate(()=>window.__releaseProjectRead());
+  await q(a,'status').filter({hasText:'Load cancelled; document changed while reading.'}).waitFor();
+  assert.equal((await download(a)).music.events[0].amplitude,.7);
   assert.deepEqual(errors,[]);
   console.log('B03.6c file/recovery host passed: legacy read-only restore, explicit upgrade, mixed v5 save, loss report, failed load, previous generation, conflict, manual export, reconnect');
  }finally{await context.close();}
@@ -92,4 +104,27 @@ export async function verifyFileRecoveryHost(browser,url){
   assert.equal(await f.evaluate(()=>localStorage.getItem('xen-workstation-recovery-v1')),legacyRaw);
   console.log('B03.6c storage-denied manual save/load and read-only legacy fallback passed');
  }finally{await fallback.close();}
+ // Corrupt the active document with a real CAS while retaining a valid
+ // previous generation. Raw export must preserve the malformed bytes;
+ // rejecting current must not change the working composition.
+ const corruptContext=await browser.newContext({viewport:{width:1100,height:850},acceptDownloads:true}),p=await corruptContext.newPage();
+ try{
+  p.on('dialog',d=>d.accept());await p.goto(url);await ready(p);await state(p,'empty');
+  await load(p,mixed());await state(p,'saved');
+  await selectBound(p);await q(p,'event-gain').fill('.4');await q(p,'event-gain').press('Enter');await state(p,'saved');
+  const broken=await p.evaluate(async()=>{
+   const {openRecoveryDatabase,createIndexedRecoveryStore}=await import('/apps/workstation/indexed-recovery-store.mjs');
+   const store=createIndexedRecoveryStore(await openRecoveryDatabase());
+   try{const old=await store.read(),r=JSON.parse(old);r.current.document='{broken';r.generation++;r.nonce='corrupt-test';const raw=JSON.stringify(r);
+    if(!await store.compareAndSwap(old,raw))throw Error('fixture CAS failed');return raw;
+   }finally{store.close();}
+  });
+  await p.reload();await ready(p);await state(p,'restore');await openMenu(p,'recovery-menu');
+  const raw=await download(p,'export-recovery-raw');assert.equal(raw.indexed,broken);
+  await q(p,'recovery-source').selectOption('current');await q(p,'restore-recovery').click();
+  await q(p,'status').filter({hasText:'Recovery:'}).waitFor();assert.equal(await p.locator('[data-event-id]').count(),0);
+  await q(p,'recovery-source').selectOption('previous');await q(p,'restore-recovery').click();
+  await q(p,'status').filter({hasText:'Working copy restored.'}).waitFor();assert.deepEqual(await download(p),mixed());
+  console.log('B03.6c corrupt current rejected, raw bytes exported, valid previous restored');
+ }finally{await corruptContext.close();}
 }
