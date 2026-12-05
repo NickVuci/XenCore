@@ -309,7 +309,8 @@ try {
      }finally{db.close();}
      transformQuantizeWorst=await measure(recovered,[384,480,576]);
      h.configure({pitchTargets:'all'});act({kind:'retune',source:'active',detach:true});check(!isPitchAnchoredContour(h.snapshot().value.project.events[0]),'shape retune detach');
-     shapeRetuneWorst=await measure(decodePitchDocument(encodePitchDocument(h.snapshot().value)),[300,480,600]);
+     // Geometric midpoint of 300 and 480 Hz is sqrt(144000) < 384 Hz.
+     shapeRetuneWorst=await measure(decodePitchDocument(encodePitchDocument(h.snapshot().value)),[480,480,600]);
     }
     const persistedOnsetErrorSamples=Math.abs(dispPCM.findIndex(x=>Math.abs(x)>1e-7)-.1*sr);
     check(persistedOnsetErrorSamples<=3,'persisted onset samples '+persistedOnsetErrorSamples);
