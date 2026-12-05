@@ -1,7 +1,7 @@
 // B.03.6d pure authoring commands. These produce proposed contexts only;
 // the workstation coordinator is the sole authority for dependency commits.
 import * as m from '../../packages/xen-math/index.mjs';
-import {identity,string,bigintString} from '../../packages/xen-music/strict-json.mjs';
+import {identity,record,string,bigintString} from '../../packages/xen-music/strict-json.mjs';
 const freeze=Object.freeze;
 const empty=()=>m.createPitchIdentityContext([],m.createPitchReferenceCollection(),[]);
 const id=s=>identity(s,'$.id');
@@ -88,6 +88,9 @@ export function proposeTonalContext(context,command){
   const c=context??empty(),roots=[...c.roots],references=[...c.collection.references],bindings=[...c.bindings],retain=[],added=[];
   let summary;
   function addRoot(rootId,frequency){id(rootId);if(roots.some(r=>r.id===rootId))fail('root ID already exists; explicitly select the existing root.');const root=freeze({id:rootId,hz:hz(frequency)});roots.push(root);return root;}
+  if(!command||typeof command!=='object')fail('expected authoring command.');
+  const shape={'add-root':['kind','rootId','hz'],'root-hz':['kind','rootId','hz'],'remove-root':['kind','rootId'],'remove-reference':['kind','referenceId'],'create':['kind','spec']}[command.kind];
+  if(!Array.isArray(shape))fail('unknown reference action.');record(command,shape,[],'$.command');
   switch(command.kind){
    case 'add-root':addRoot(command.rootId,command.hz);summary='Create independent root '+command.rootId;break;
    case 'root-hz':{
@@ -109,7 +112,9 @@ export function proposeTonalContext(context,command){
     bindings.splice(bindings.findIndex(b=>b.referenceId===ref.id),1);summary='Remove reference '+ref.id;break;
    }
    case 'create':{
-    const spec=command.spec,refId=id(spec.referenceId);
+    const spec=command.spec;
+    record(spec,['referenceId','kind','newRoot','rootId'],['rootHz','period','divisions','members','source','memberIds','generator','seed','start','count','large','small','largeWeight','smallWeight','rotation','transpose','mode'],'$.spec');
+    if(typeof spec.newRoot!=='boolean')fail('root choice must be explicit.');const refId=id(spec.referenceId);
     if(references.some(r=>r.id===refId))fail('reference ID already exists; choose a new identity.');
     const root=spec.newRoot?addRoot(spec.rootId,spec.rootHz):byId(roots,id(spec.rootId));
     const built=construct(spec,root,c);

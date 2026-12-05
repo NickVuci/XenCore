@@ -4,6 +4,7 @@ const playwright=process.env.PLAYWRIGHT_MODULE?await import(pathToFileURL(proces
 const bundled=await build({stdin:{contents:`
 export * from './index.mjs';
 export {createPitchWorkstationSession} from '../../apps/workstation/pitch-workstation-session.mjs';
+export {proposeTonalContext} from '../../apps/workstation/tonal-reference.mjs';
 export {openRecoveryDatabase,createIndexedRecoveryStore} from '../../apps/workstation/indexed-recovery-store.mjs';
 export {createTransactionalRecovery} from '../../apps/workstation/transactional-recovery.mjs';
 export {queuePitchRecovery,restorePitchRecovery} from '../../apps/workstation/pitch-recovery-session.mjs';
@@ -213,6 +214,29 @@ try {
     let persistedDisplacementWorst=0;
     for(let i=1;i<dispCrossings.length;i++){const x=dispCrossings[i-1],y=dispCrossings[i],avg=(dispOracle(x)+4*dispOracle((x+y)/2)+dispOracle(y))/6;persistedDisplacementWorst=Math.max(persistedDisplacementWorst,Math.abs(1200*Math.log2(1/(y-x)/avg)));}
     check(dispCrossings.length>300&&persistedDisplacementWorst<.5,'coordinator edited and persisted displaced native PCM '+persistedDisplacementWorst);
+    // Author a 13edt reference with the same pure editor and snap source
+    // as the live host. Draw absolute, save/reopen and retune its root:
+    // the note must not follow the root because snapping never binds.
+    const {proposeTonalContext}=await import(url);
+    const tonalHost=createPitchWorkstationSession(createPitchDocument({project:createPitchContourProject()}));
+    const proposal=proposeTonalContext(null,{kind:'create',spec:{kind:'equal',referenceId:'edt',newRoot:true,rootId:'R',rootHz:240,period:'3/1',divisions:'13'}});
+    check(tonalHost.commit(tonalHost.prepareReference(proposal.context,proposal.options)),'tonal editor construction');
+    tonalHost.configure({snapSource:'tonal',pitchTargets:[{referenceId:'edt',memberId:'step-7'}],pitchVisible:'none'});
+    const expectedHz=240*3**(7/13);
+    const snap=tonalHost.snap(hzToPitch(expectedHz*1.002));
+    const note=tonalHost.prepare({kind:'draw',event:createNote({id:'tonal-note',start:0,duration:1,pitch:snap.pitch,amplitude:.2})});
+    check(tonalHost.commit(note),'tonal absolute note drawing');
+    const beforeRoot=tonalHost.snapshot().value.project.events[0];
+    const changedRoot=proposeTonalContext(tonalHost.snapshot().value.project.context,{kind:'root-hz',rootId:'R',hz:260});
+    check(tonalHost.commit(tonalHost.prepareReference(changedRoot.context,changedRoot.options)),'tonal stable root retune');
+    check(tonalHost.snapshot().value.project.events[0]===beforeRoot,'tonal absolute note independent of root');
+    const savedTonal=decodePitchDocument(encodePitchDocument(tonalHost.snapshot().value));
+    const tonalProject=await import(url),tonalPCM=await render(tonalProject.realizePitchContourProject(savedTonal.project),0),tonalCrossings=[];
+    for(let i=Math.ceil(.2*sr);i<Math.floor(.95*sr);i++)if(tonalPCM[i-1]<=0&&tonalPCM[i]>0)tonalCrossings.push((i-1-tonalPCM[i-1]/(tonalPCM[i]-tonalPCM[i-1]))/sr);
+    let tonalSnapWorst=0;
+    for(let i=1;i<tonalCrossings.length;i++)tonalSnapWorst=Math.max(tonalSnapWorst,Math.abs(1200*Math.log2(1/(tonalCrossings[i]-tonalCrossings[i-1])/expectedHz)));
+    check(tonalCrossings.length>200&&tonalSnapWorst<.5,'authored 13edt absolute snap PCM '+tonalSnapWorst);
+    check(tonalPCM.slice(Math.ceil(1.2*sr)).every(x=>x===0),'tonal note silent tail');
     const persistedOnsetErrorSamples=Math.abs(dispPCM.findIndex(x=>Math.abs(x)>1e-7)-.1*sr);
     check(persistedOnsetErrorSamples<=3,'persisted onset samples '+persistedOnsetErrorSamples);
     check(dispPCM.slice(Math.ceil(1.6*sr)).every(x=>x===0),'persisted displacement silent tail');
@@ -302,7 +326,7 @@ try {
     check(standalonePCM.slice(prior).every(v=>v===0),'standalone silent tail');
     check(component(standalonePCM,440)>.003&&component(standalonePCM,1600)>.003,'standalone concurrent native frequencies');
     check(emptyProject.events.length===0,'standalone does not modify project');
-    return {indexedRecoveryNativePitchWorst:persistedDisplacementWorst,canvasHostNativePitchWorst:persistedDisplacementWorst,coordinatorNativePitchWorst:persistedDisplacementWorst,persistedDisplacementWorst,persistedOnsetErrorSamples,degreeTransactionWorst,detachedTransactionWorst,anchoredContourWorst,absoluteContourWorst,pitchEditWorst,standaloneErrorSamples,multiClickErrorSamples,multiMusicOnsetDifferenceSeconds,separateHigh,mergedHigh,separateLow,clickErrorSamples,clickMusicOnsetDifferenceSeconds:Math.abs(noteOn-(clickAnchor+clicks[0].onsetAudioSeconds)),sampleRate:sr,seekedGlideCycles:z.length-1,maxCurveErrorCents:worst,polyphony330:m330,polyphony550:m550,warpedGlideCycles:crossings.length-1,maxWarpedCurveErrorCents:warpWorst};
+    return {tonalSnapWorst,indexedRecoveryNativePitchWorst:persistedDisplacementWorst,canvasHostNativePitchWorst:persistedDisplacementWorst,coordinatorNativePitchWorst:persistedDisplacementWorst,persistedDisplacementWorst,persistedOnsetErrorSamples,degreeTransactionWorst,detachedTransactionWorst,anchoredContourWorst,absoluteContourWorst,pitchEditWorst,standaloneErrorSamples,multiClickErrorSamples,multiMusicOnsetDifferenceSeconds,separateHigh,mergedHigh,separateLow,clickErrorSamples,clickMusicOnsetDifferenceSeconds:Math.abs(noteOn-(clickAnchor+clicks[0].onsetAudioSeconds)),sampleRate:sr,seekedGlideCycles:z.length-1,maxCurveErrorCents:worst,polyphony330:m330,polyphony550:m550,warpedGlideCycles:crossings.length-1,maxWarpedCurveErrorCents:warpWorst};
   },url);
   console.log('Model-to-PCM integration passed:',JSON.stringify(metrics));
 }finally{await browser.close();}

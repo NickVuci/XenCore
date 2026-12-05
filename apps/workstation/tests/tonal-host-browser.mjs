@@ -11,7 +11,7 @@ export async function verifyTonalHost(browser,url){
  const page=await browser.newPage({viewport:{width:1100,height:850},acceptDownloads:true}),errors=[];
  page.on('pageerror',e=>errors.push(e.message));page.on('dialog',d=>d.accept());
  const q=id=>page.locator('#'+id);
- const menu=async id=>{if(!await q(id).evaluate(el=>el.open))await q(id).locator('summary').click();};
+ const menu=async id=>{if(!await q(id).evaluate(el=>el.open))await q(id).locator(':scope > summary').click();};
  const field=(id,value)=>q('tonal-'+id).fill(String(value));
  const choice=(id,value)=>q('tonal-'+id).selectOption(value);
  const box=(r,f,m)=>page.locator('[data-tonal-reference="'+r+'"][data-tonal-field="'+f+'"]'+(m?'[data-tonal-member="'+m+'"]':':not([data-tonal-member])'));
@@ -19,7 +19,7 @@ export async function verifyTonalHost(browser,url){
  async function load(data){await q('file').setInputFiles({name:'tonal.json',mimeType:'application/json',buffer:Buffer.from(JSON.stringify(data))});await q('status').filter({hasText:'Project loaded.'}).waitFor();}
  async function add(id,kind,values){
   await menu('tonal-panel');await menu('tonal-create');await field('reference-id',id);await choice('kind',kind);
-  for(const [k,v] of Object.entries(values)){if(['root-choice','source'].includes(k))await choice(k,v);else await field(k,v);}
+  for(const [k,v] of Object.entries(values)){if(['root-choice','source','ed-preset'].includes(k))await choice(k,v);else await field(k,v);}
   await q('tonal-preview-create').click();await q('tonal-preview').waitFor();await q('tonal-commit').click();
   await page.locator('[data-tonal-ref="'+id+'"]').waitFor();
  }
@@ -32,24 +32,52 @@ export async function verifyTonalHost(browser,url){
  try{
   await page.goto(url);await q('status').filter({hasText:'Ready.'}).waitFor();assert.equal(await q('tonal-panel').evaluate(el=>el.open),false);
   await q('audition').uncheck();
-  await add('edo22','equal',{'root-choice':'','new-root-id':'R','new-root-hz':'240',period:'2/1',divisions:22});
+  await add('edo22','equal',{'root-choice':'','new-root-id':'R','new-root-hz':'240','ed-preset':'22'});
   assert.equal(await box('edo22','pitchVisible').isChecked(),true);assert.equal(await box('edo22','pitchTargets').isChecked(),false);
   assert.equal(await q('tonal-snap-source').inputValue(),'off');
   await choice('snap-source','tonal');await draw();
   assert.match(await q('status').textContent(),/eligible pitch guide/);assert.equal(await page.locator('[data-event-id]').count(),0);
   await box('edo22','pitchTargets').check();await box('edo22','pitchVisible').uncheck();
   assert.equal(await page.locator('.tonal-guide').count(),0);
-  await draw(.2,302);const first=await save();assert.equal(first.music.events.length,1);
+  await draw(.2,302);let first=await save();assert.equal(first.music.events.length,1);
   assert.equal(first.music.events[0].pitch.kind,'absolute');near(first.music.events[0].pitch.knots[0].pitch,cents(240*2**(7/22)));
+  // Native curve points snap to the same exact tuning, but remain absolute.
+  await page.locator('[data-tool=curve]').click();
+  await q('canvas').scrollIntoViewIfNeeded();const rect=await q('canvas').boundingBox(),plot=await page.locator('#plot-clip rect').evaluate(e=>({left:Number(e.getAttribute('x')),width:Number(e.getAttribute('width'))}));
+  const low=Number(await q('view-low').inputValue()),high=Number(await q('view-high').inputValue());
+  const point=(a,hz)=>({x:rect.x+(plot.left+a*plot.width)*rect.width/1000,y:rect.y+(418-390*(Math.log2(hz/low)/Math.log2(high/low)))*rect.height/440});
+  const start=point(.35,270);await page.mouse.move(start.x,start.y);await page.mouse.down();
+  for(const [t,f] of [[.4,300],[.45,340],[.5,375]]){const p=point(t,f);await page.mouse.move(p.x,p.y,{steps:4});}
+  await page.mouse.up();first=await save();assert.equal(first.music.events.length,2);
+  const curve=first.music.events[1];assert.equal(curve.pitch.kind,'absolute');assert.ok(curve.pitch.knots.length>2);
+  for(const k of curve.pitch.knots){const steps=(k.pitch-cents(240))*22/1200;near(steps,Math.round(steps),1e-8);}
+  // Pitch-only group movement preserves the contour and both absolute identities.
+  await page.locator('[data-tool=select]').click();await q('select-all').click();await q('canvas').scrollIntoViewIfNeeded();
+  const hit=await page.locator('[data-event-id="'+first.music.events[0].id+'"]').evaluate(el=>{const p=el.getPointAtLength(el.getTotalLength()/2).matrixTransform(el.getScreenCTM());return {x:p.x,y:p.y};});
+  await page.mouse.move(hit.x,hit.y);await page.mouse.down();await page.mouse.move(hit.x,hit.y-22,{steps:8});await page.mouse.up();
+  const moved=await save(),delta=moved.music.events[0].pitch.knots[0].pitch-first.music.events[0].pitch.knots[0].pitch;
+  assert.ok(Math.abs(delta)>1);near(delta*22/1200,Math.round(delta*22/1200),1e-8);
+  moved.music.events.forEach((event,i)=>{assert.equal(event.pitch.kind,'absolute');assert.deepEqual(event.time,first.music.events[i].time);event.pitch.knots.forEach((k,j)=>near(k.pitch-first.music.events[i].pitch.knots[j].pitch,delta));});
+  first=moved;await page.locator('[data-tool=note]').click();
   await box('edo22','pitchVisible').check();await box('edo22','pitchTargets').uncheck();
   assert.match(await q('document-state').textContent(),/No changes/);assert.ok(await page.locator('.tonal-guide').count()>0);
-  await add('tritave','equal',{'root-choice':'R',period:'3/1',divisions:13});
+  await add('tritave','equal',{'root-choice':'R','ed-preset':'13'});
   await add('ji','ratios',{'root-choice':'R',period:'2/1',members:'a 1/1\nb 5/4\nc 10/8'});
   await add('independent','duplicate',{'root-choice':'','new-root-id':'S','new-root-hz':240,source:'ji'});
   assert.ok(await page.locator('.tonal-guide[data-tonal-coincidence=numeric]').count()>0);
+  await menu('tonal-coincidences');
+  const opts=await q('tonal-coincidence-choice').locator('option').allTextContents();
+  assert.ok(opts.length>0);
+  const coincidence=opts.findIndex(x=>x.includes('300.0000 Hz'));
+  if(coincidence>=0){await q('tonal-coincidence-choice').selectOption(String(coincidence));assert.match(await q('tonal-coincidence-members').textContent(),/ji\/b/);assert.match(await q('tonal-coincidence-members').textContent(),/independent\/c/);}
+  await q('tonal-coincidences').locator(':scope > summary').click();
   await add('finite','ratios',{'root-choice':'R',period:'',members:'low 3/4\nhigh 7/3'});
   await add('chain','generator',{'root-choice':'R',period:'3/1',generator:'3/2',seed:'1/1',start:-2,count:5});
-  await add('mode','scale',{'root-choice':'R',source:'edo22','member-ids':'step-0 step-7 step-13',mode:1});
+  await menu('tonal-create');await field('reference-id','mode');await choice('kind','scale');await choice('root-choice','R');await choice('source','edo22');
+  await menu('tonal-scale-picker');await q('tonal-scale-none').click();
+  for(const id of ['step-0','step-7','step-13'])await page.locator('[data-tonal-scale-member="'+id+'"]').check();
+  assert.equal(await q('tonal-member-ids').inputValue(),'step-0 step-7 step-13');
+  await field('mode',1);await q('tonal-preview-create').click();await q('tonal-preview').waitFor();await q('tonal-commit').click();
   await add('mos','mos',{'root-choice':'R',period:'3/1',large:5,small:2,'large-weight':1,'small-weight':0,rotation:2,mode:''});
   const all=await save();assert.equal(all.pitchContext.roots.length,2);assert.equal(all.pitchContext.references.length,8);
   assert.deepEqual(all.music.events,first.music.events);assert.equal(all.pitchContext.references.find(r=>r.id==='mos').source.recipe.members.length,7);
@@ -58,7 +86,7 @@ export async function verifyTonalHost(browser,url){
   const changed=await save();assert.equal(changed.pitchContext.roots.find(r=>r.id==='R').hz,260);assert.equal(changed.pitchContext.roots.find(r=>r.id==='S').hz,240);assert.deepEqual(changed.music,all.music);
   await q('undo').click();assert.deepEqual(await save(),all);await q('redo').click();assert.deepEqual(await save(),changed);
   await load(changed);assert.deepEqual(await save(),changed);assert.equal(await q('tonal-snap-source').inputValue(),'off');
-  await choice('snap-source','off');await draw(.45,315);const free=await save();assert.equal(free.music.events.length,2);assert.equal(free.music.events[1].pitch.kind,'absolute');
+  await choice('snap-source','off');await draw(.45,315);const free=await save();assert.equal(free.music.events.length,3);assert.equal(free.music.events[2].pitch.kind,'absolute');
   // Loaded temperament fixture: no authoring matrix controls; root change
   // must preserve its recipe and keep the middle native anchor unchanged.
   const subgroup=m.createTemperamentSubgroup([ratio(2n),ratio(3n),ratio(5n)]),mapping=m.createRegularTemperamentMapping(subgroup,[[1n,1n,0n],[0n,1n,4n]]);
@@ -73,6 +101,8 @@ export async function verifyTonalHost(browser,url){
   await page.locator('[data-tonal-remove=temp]').click();assert.match(await q('tonal-error').textContent(),/explicit action/);
   await page.locator('[data-tonal-root-hz=R]').fill('260');await page.locator('[data-tonal-root-preview=R]').click();
   await q('tonal-preview').waitFor();assert.match(await q('tonal-preview-summary').textContent(),/1 affected anchored events/);
+  await choice('snap-source','legacy');await q('tonal-preview').waitFor({state:'hidden'});assert.equal(await page.locator('[data-tonal-ghost=bound]').count(),0);
+  await page.locator('[data-tonal-root-preview=R]').click();await q('tonal-preview').waitFor();
   assert.ok(await page.locator('[data-tonal-ghost=bound]').count()>0);
   await q('tonal-commit').click();const retuned=await save();
   assert.deepEqual(retuned.pitchContext.references,doc.pitchContext.references);assert.deepEqual(retuned.music,doc.music);

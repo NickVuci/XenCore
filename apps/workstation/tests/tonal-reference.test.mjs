@@ -155,3 +155,20 @@ test('representative projection and snap query benchmark',()=>{
  projection.sort((a,b)=>a-b);snap.sort((a,b)=>a-b);
  console.log('TONAL_GUIDE_CAPACITY '+JSON.stringify({references:2,members:29,samples:40,projectionP50Ms:projection[19],projectionP95Ms:projection[37],snapP50Ms:snap[19],snapP95Ms:snap[37],node:process.version}));
 });
+
+test('finite target bounds, root registry-only removal, and explicit preview cancellation',()=>{
+ const c=create(root(),spec('finite','ratios',{period:'',members:'a 1/1\nb 5/4'})),h=createPitchWorkstationSession(blank(c));
+ h.configure({snapSource:'tonal',pitchTargets:'all'});
+ assert.throws(()=>h.snap(cents(700),cents(600),cents(800)),/eligible/);
+ const add=proposeTonalContext(c,{kind:'add-root',rootId:'unused',hz:240});
+ const p=h.prepareReference(add.context,add.options);assert.equal(h.cancel(p),true);assert.throws(()=>h.commit(p),{code:'STALE'});
+ assert.equal(h.snapshot().value.project.context,c);
+ assert.throws(()=>proposeTonalContext(c,{kind:'remove-root',rootId:'R'}),/remove its references/);
+ const removed=proposeTonalContext(c,{kind:'remove-reference',referenceId:'finite'});
+ const rm=h.prepareReference(removed.context,removed.options);assert.equal(h.commit(rm),true);assert.equal(h.snapshot().settings.pitchTargets.length,0);
+ const rootRemoved=proposeTonalContext(removed.context,{kind:'remove-root',rootId:'R'});
+ assert.equal(h.commit(h.prepareReference(rootRemoved.context,rootRemoved.options)),true);
+ assert.equal(h.snapshot().value.project.context.roots.length,0);
+ assert.equal(h.undo(),true);assert.equal(h.snapshot().value.project.context.roots[0].id,'R');
+ assert.equal(h.undo(),true);assert.equal(h.snapshot().settings.pitchTargets.length,0);
+});
