@@ -1045,7 +1045,7 @@ function exportWorkingCopy(upgrade=false){
   catch(e){if(upgrade||e.code!=='EXPORT'||!window.confirm('This project cannot be saved losslessly in its legacy format. Upgrade the working file to v5?'))throw e;token=host.beginSave({upgrade:true});}
   downloadText(token.text,'xen-workstation.json');
   if(!host.completeSave(token,{success:true}))throw Error('Export requested, but working document changed; baseline unchanged.');
-  updateDocumentUI();queueRecovery();void flushRecovery();status('Project export requested.');
+  $('file-options').open=false;updateDocumentUI();queueRecovery();void flushRecovery();status('Project export requested.');
  }catch(error){if(token)host.completeSave(token,{success:false});status('Export failed: '+error.message,true);}
 }
 function copyDescription(r){
@@ -1069,7 +1069,7 @@ $('export-copy').addEventListener('click',()=>{
   if(!r.representable)throw Error('Target is not representable.');
   if(!r.lossless&&!window.confirm(copyDescription(r)+' Export a separate flattened copy?'))return;
   const copy=host.exportLegacyCopy(target,{flatten:!r.lossless});
-  downloadText(copy.text,target+'-copy.json');status('Separate copy export requested; working document unchanged.');
+  downloadText(copy.text,target+'-copy.json');$('file-options').open=false;status('Separate copy export requested; working document unchanged.');
  }catch(e){status('Export copy: '+e.message,true);}
 });
 // A trusted touch pointerup is itself a user activation. Some mobile taps
@@ -1197,11 +1197,11 @@ $('restore-recovery').addEventListener('click',async()=>{
     loadingRevision++;recoveryQueued=false;afterReplacement({queue:false});
     let acknowledged=false;
     try{acknowledged=await active.acknowledge(ticket);}catch{}
-    if(acknowledged){recoveryChannel?.postMessage('changed');status('Working copy restored.');}
+    if(acknowledged){$('recovery-menu').open=false;recoveryChannel?.postMessage('changed');status('Working copy restored.');}
     else status('Working copy restored in memory; recovery acknowledgment failed. Save a file manually.',true);
    }catch(e){host.cancelLoad(candidate??token);throw e;}
   }else if(source==='legacy'&&recoveryFallback!==null){
-   const saved=decodeLegacyRecovery(recoveryFallback);replaceWorkingCopy(saved.value,{dirty:saved.dirty});status('Working copy restored. Legacy storage unchanged; save a file manually.');
+   const saved=decodeLegacyRecovery(recoveryFallback);replaceWorkingCopy(saved.value,{dirty:saved.dirty});$('recovery-menu').open=false;status('Working copy restored. Legacy storage unchanged; save a file manually.');
   }
  }catch(e){status('Recovery: '+e.message,true);}
  finally{recoveryBusy=false;if(recoveryQueued)queueRecovery();recoveryControls();}
@@ -1209,7 +1209,7 @@ $('restore-recovery').addEventListener('click',async()=>{
 $('discard-recovery').addEventListener('click',async()=>{
  if(recoveryBusy||!recovery||!window.confirm('Discard the previous local recovery copy?'))return;
  recoveryBusy=true;cancelRecoveryTimer();recoveryControls();
- try{if(await recovery.discard({confirmed:true})){recoveryChannel?.postMessage('changed');recoveryQueued=true;}}
+ try{if(await recovery.discard({confirmed:true})){$('recovery-menu').open=false;recoveryChannel?.postMessage('changed');recoveryQueued=true;}}
  catch(e){status('Recovery: '+e.message,true);}
  finally{recoveryBusy=false;if(recoveryQueued)queueRecovery();recoveryControls();}
 });
@@ -1219,5 +1219,12 @@ $('export-recovery-raw').addEventListener('click',()=>{
  }catch(e){status('Recovery export: '+e.message,true);}
 });
 $('reopen-recovery').addEventListener('click',()=>{if(!recoveryBusy&&window.confirm('Reconnect recovery without replacing the working project? Existing copies require explicit restore or discard.'))void connectRecovery();});
+// File/recovery disclosures must not obstruct the existing controls.
+for(const id of ['file-options','recovery-menu']){
+ const menu=$(id);
+ menu.addEventListener('toggle',()=>{if(menu.open)$(id==='file-options'?'recovery-menu':'file-options').open=false;});
+ document.addEventListener('pointerdown',e=>{if(menu.open&&!menu.contains(e.target))menu.open=false;},true);
+ menu.addEventListener('keydown',e=>{if(e.key==='Escape'){e.preventDefault();menu.open=false;menu.querySelector('summary').focus();}});
+}
 void connectRecovery();
 window.addEventListener('storage',e=>{if(e.key===RECOVERY_KEY||e.key===null)void recoveryChanged();});
