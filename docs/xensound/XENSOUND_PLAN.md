@@ -15,10 +15,10 @@ Requirements → rationale → implementation docs → unit, integration and reg
 
 ## Stages and exit criteria
 
-### B.05.1 — Architecture (current)
+### B.05.1 — Architecture (approved 2026-12-05)
 Exit: audit plus baseline (done locally), research (done), and the proposal approved by the owner with an answer to every decision in proposal §14. Baseline bench run in CI. Firefox/WebKit baseline numbers recorded, or explicitly deferred by the owner.
 
-### B.05.2 — Fundamental synthesis and expressive control
+### B.05.2 — Fundamental synthesis and expressive control (current; [acceptance record](B05_2_ACCEPTANCE.md))
 Scope: proposal §13.
 Exit criteria:
 1. All pre-existing suites pass unmodified.

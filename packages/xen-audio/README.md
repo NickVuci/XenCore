@@ -92,3 +92,36 @@ reported latency. A native real-time audio prerequisite probe runs before the
 unified browser suite; Linux CI provisions a virtual PulseAudio output device.
 
 The audible clock conservatively selects the earlier of a valid output-timestamp projection and the processing clock minus reported base/output buffering. No latency is deducted twice. Timestamp age outside -100 to +250 ms falls back to reported buffering. `setAdditionalOutputDelayMs(0..1000)` adjusts only `audibleTime()`, not `currentTime()` or scheduled sound. Default zero; consumers should change calibration only while stopped/paused. Real device delay may differ from browser estimates.
+
+## B.05.2 XenSound instruments (additive)
+
+Instrument voices go through the same voice shell as the Hz API: groups, revisions, Stop,
+interruption, capacity and the output protector behave the same way. Pitch stays in Hz
+and is never rounded to a scale; timbre comes from an instrument instance.
+
+```js
+import {instantiate, getPreset} from './packages/xen-audio/sound/index.mjs';
+const brass = instantiate(getPreset('xs.brass'), {instanceId: 'brass-1'});
+await audio.prepareInstruments([brass]);
+audio.scheduleInstrumentVoices([{voiceId: 'a', instrument: brass, dynamic: .14,
+  onsetAudioSeconds: t, releaseAudioSeconds: t + 1, frequencyHz: 317.25}], {groupId: 'transport'});
+const held = audio.startInstrumentVoice(220, brass);   // release() plays the instrument's release tail
+```
+
+- `sound/` holds pure modules (parameter specs, envelopes, wave tables, definitions,
+  instances, presets) that run in Node and browsers without Web Audio.
+- `scheduleInstrumentVoices(events, {groupId, revision})`: the `scheduleFrequencyVoices`
+  event contract plus `instrument`, `dynamic` in [0, 1], optional `expression.overrides`
+  and `seed`. The batch is validated (parameters, curves, capacity and cost) before any
+  node is created. Voices above the Nyquist limit return a silent token.
+- Cost is counted in OVE (one legacy voice = 1); `budget` (default 512) is preflighted and
+  rejects rather than steals. `getStatus()` reports `budget` and `budgetUsed`.
+- `setHeadroomGain(0..1]` scales the protector input; default 1 keeps legacy output.
+- `xs.legacy-oscillator@1` (the "Reference sine" preset) takes the original code path and
+  is sample-identical to the Hz API per voice.
+
+Tests: `npm --prefix packages/xen-audio test` (unit); `node tests/render-instruments.mjs`
+and `node tests/lab.mjs` (browser, `XEN_BROWSERS=chromium,firefox,webkit`). The lab is in
+`lab/`; `node packages/xen-audio/scripts/build-lab.mjs` (from the repository root, after
+`npm ci`) writes the portable `dist/xensound-lab/index.html`. Results and limitations:
+`docs/xensound/B05_2_ACCEPTANCE.md`. No listening or physical-device testing has been done.

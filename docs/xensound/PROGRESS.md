@@ -3,16 +3,16 @@
 States: Planned → Researched → Architecturally approved → Implemented → Locally verified → CI verified → Physically verified → Accepted; or Blocked.
 A stage is **not** complete because code exists. Physical-device and listening states require actual tests.
 
-Last updated: 2026-12-05, branch point `4fcbdf8`.
+Last updated: 2026-12-05 (B.05.2), branch point `4fcbdf8`.
 
 | Stage | Title | State | Evidence | Next action / blocker |
 |---|---|---|---|---|
 | B.05.1a | Existing audio engine audit | **CI verified** (Chromium baseline; regression suites on all three CI engines) | [Audit](B05_1A_AUDIO_AUDIT.md); [baseline JSON](baseline-chromium.json); bench script `packages/xen-audio/bench/baseline.mjs` | Firefox/WebKit baseline numbers (owner may defer); acceptance after proposal approval |
 | B.05.1b | Synthesis and instrument research | **Researched** | [Research](B05_1B_SYNTHESIS_RESEARCH.md) | Q1–Q6 experiments during B.05.2–B.05.4 |
-| B.05.1c | Instrument definition and identity | **Researched — proposal submitted** | [Proposal §2](B05_1CDE_ARCHITECTURE_PROPOSAL.md#2-concepts-and-identity-b051c) | Owner approval |
-| B.05.1d | Voice and parameter architecture | **Researched — proposal submitted** | [Proposal §3–§6](B05_1CDE_ARCHITECTURE_PROPOSAL.md#3-time-bases-and-interpolation-semantics-b051d) | Owner approval |
-| B.05.1e | Architectural review and approval | **Awaiting approval** | [Proposal §14](B05_1CDE_ARCHITECTURE_PROPOSAL.md#14-decisions-requested) | Decisions D-002, D-004–D-014, B.05.2 scope |
-| B.05.2 | Fundamental synthesis and expressive control | Planned | [Plan](XENSOUND_PLAN.md#b052--fundamental-synthesis-and-expressive-control) | Blocked on B.05.1e approval |
+| B.05.1c | Instrument definition and identity | **Architecturally approved** (owner, 2026-12-05) | [Proposal §2](B05_1CDE_ARCHITECTURE_PROPOSAL.md#2-concepts-and-identity-b051c); [Decisions](DECISIONS.md) | Implemented in B.05.2 for the in-memory model; persistence awaits B.05.8 |
+| B.05.1d | Voice and parameter architecture | **Architecturally approved** (owner, 2026-12-05) | [Proposal §3–§6](B05_1CDE_ARCHITECTURE_PROPOSAL.md#3-time-bases-and-interpolation-semantics-b051d) | — |
+| B.05.1e | Architectural review and approval | **Accepted** (owner, 2026-12-05: "continue using your recommendations") | [Proposal §14](B05_1CDE_ARCHITECTURE_PROPOSAL.md#14-decisions-requested); [Decisions](DECISIONS.md) D-002, D-004–D-016 | D-017–D-019 recorded during B.05.2, open to owner review |
+| B.05.2 | Fundamental synthesis and expressive control | **Locally verified** (Chromium); CI pending | [Acceptance record](B05_2_ACCEPTANCE.md); [cost JSON](b05-2-instrument-cost-chromium.json) | CI in Chromium, Firefox, WebKit; owner listening check (record §6); acceptance |
 | B.05.3 | Additive and spectral synthesis | Planned (research done) | Research §2.4, §3 | B.05.2 |
 | B.05.4 | Frequency and phase modulation | Planned (research done) | Research §2.5 | B.05.2; worklet runtime (Q3) for PM |
 | B.05.5 | Sample-based instruments | Planned (licensing survey started) | Research §2.7, §7 | Asset policy approval (D-012) |
@@ -35,4 +35,10 @@ Last updated: 2026-12-05, branch point `4fcbdf8`.
 | 2026-12-05 | same | `npm run lint` | 4 pre-existing errors at the branch point (`src/temperament/mapping.ts`, its `dist`/bundle outputs, `test/tuningReference.phaseB032b.test.ts`); identical without XenSound files; lint is not a CI gate. Not changed (B.04 scope) |
 | 2026-12-05 | same | XenSound baseline bench (Chromium) | recorded in `baseline-chromium.json` |
 | 2026-12-05 | 4a0d103 | GitHub CI | all success: Core 47473682376 (+ 47473684615 on feature/xen-sound), Xen Audio 47473682393, Xen Music 47473682346, Xen Workstation 47473682481 (unit + Chromium/Firefox/WebKit browser suite), XenSound baseline 47473682432 (artifact `xensound-baseline-chromium`, Playwright 1.51.1) |
+| 2026-12-05 | B.05.2 working tree | xen-audio unit | legacy suites + 35/35 pass (9 sound, 11 instrument, 15 existing) |
+| 2026-12-05 | same | xen-audio native PCM, existing (`tests/render.mjs`) | pass, unchanged numbers |
+| 2026-12-05 | same | XenSound instrument PCM (`tests/render-instruments.mjs`, Chromium 158) | 45/45 checks pass; metrics in [B05_2 record §2](B05_2_ACCEPTANCE.md#2-exit-criteria) |
+| 2026-12-05 | same | XenSound lab (`tests/lab.mjs`, Chromium, served and portable) | 16/16 each |
+| 2026-12-05 | same | Core vitest; xen-music; xen-rhythm; xen-transport; workstation `verify --unit` | 359/359; 72/72; 60/60; 12/12; pass |
+| 2026-12-05 | same | Firefox / WebKit instrument PCM and lab | not run locally (browsers not installed in the container); CI matrix added |
 | — | — | Physical devices / listening | **not performed** |

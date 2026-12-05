@@ -2,8 +2,9 @@
 // Real Chromium OfflineAudioContext PCM. Measurement only: no assertions about
 // desired future behaviour, and no change to synthesis. Prints JSON and, with
 // --out <file>, writes it for the XenSound baseline record.
-import {readFile, writeFile} from 'node:fs/promises';
+import {writeFile} from 'node:fs/promises';
 import {pathToFileURL} from 'node:url';
+import {servePackage} from '../tests/serve-package.mjs';
 const playwright = process.env.PLAYWRIGHT_MODULE
   ? await import(pathToFileURL(process.env.PLAYWRIGHT_MODULE).href)
   : await import('playwright');
@@ -11,8 +12,8 @@ const outIndex = process.argv.indexOf('--out');
 const browser = await playwright.chromium.launch({headless: true});
 try {
   const page = await browser.newPage();
-  const url = 'data:text/javascript;base64,' +
-    Buffer.from(await readFile(new URL('../index.mjs', import.meta.url))).toString('base64');
+  // Real package modules from a virtual origin (index.mjs has relative imports since B.05.2).
+  const url = (await servePackage(page)) + 'index.mjs';
   const result = await page.evaluate(async url => {
     const {createXenAudioEngine} = await import(url);
     const sr = 48000;

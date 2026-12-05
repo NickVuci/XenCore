@@ -1,0 +1,49 @@
+name: XenSound verification
+# B.05.2: instrument PCM verification and the lab, in Chromium, Firefox and WebKit.
+# Gating: any failed check fails the job. Metrics are printed in the log.
+on:
+  push:
+    branches: ['feature/xen-sound', 'claude/friendly-shannon-xni1sc']
+    paths:
+      - 'packages/xen-audio/**'
+      - '.github/workflows/xensound-verification.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  browsers:
+    strategy:
+      fail-fast: false
+      matrix:
+        browser: [chromium, firefox, webkit]
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+      - run: npm ci
+      - run: npm --prefix packages/xen-audio test
+      - name: Install browser test tooling
+        run: |
+          npm install --prefix "$RUNNER_TEMP/xensound" --no-package-lock playwright@1.51.1
+          "$RUNNER_TEMP/xensound/node_modules/.bin/playwright" install --with-deps ${{ matrix.browser }}
+      - name: Build the portable lab
+        run: node packages/xen-audio/scripts/build-lab.mjs
+      - name: Instrument PCM verification
+        env:
+          PLAYWRIGHT_MODULE: ${{ runner.temp }}/xensound/node_modules/playwright/index.mjs
+          XEN_BROWSERS: ${{ matrix.browser }}
+        run: node packages/xen-audio/tests/render-instruments.mjs
+      - name: Lab, served and portable
+        env:
+          PLAYWRIGHT_MODULE: ${{ runner.temp }}/xensound/node_modules/playwright/index.mjs
+          XEN_BROWSERS: ${{ matrix.browser }}
+          XEN_LAB_PORTABLE: dist/xensound-lab/index.html
+        run: node packages/xen-audio/tests/lab.mjs
+      - if: matrix.browser == 'chromium'
+        uses: actions/upload-artifact@v4
+        with:
+          name: xensound-lab-portable
+          path: dist/xensound-lab/index.html

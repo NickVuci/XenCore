@@ -11,6 +11,8 @@ XenSound extends `packages/xen-audio` with a tuning-independent instrument and s
 | [B05_1B_SYNTHESIS_RESEARCH.md](B05_1B_SYNTHESIS_RESEARCH.md) | Synthesis, instrument and tuning–timbre research |
 | [B05_1CDE_ARCHITECTURE_PROPOSAL.md](B05_1CDE_ARCHITECTURE_PROPOSAL.md) | Architecture proposal for approval |
 | [baseline-chromium.json](baseline-chromium.json) | Raw baseline measurements |
+| [B05_2_ACCEPTANCE.md](B05_2_ACCEPTANCE.md) | B.05.2 fundamental synthesis: results, limitations, listening check |
+| [b05-2-instrument-cost-chromium.json](b05-2-instrument-cost-chromium.json) | Raw per-preset cost measurements |
 
 Re-run the baseline (needs Playwright with Chromium):
 
