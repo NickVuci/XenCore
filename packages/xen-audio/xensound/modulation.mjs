@@ -284,8 +284,10 @@ export function modulatorValue(m, t, {releaseAt = null, seed = ''} = {}) {
 }
 
 // ---- Transformation rules (proposal §10; pure, never touch the nominal pitch) -----------------------
+// Event-relative transforms apply to event-time lanes only: absolute lanes are anchored to transport
+// seconds and rhythmic lanes to beats, and both are realised against each event's onset at scheduling.
 const mapLanes = (expression, fn) => expression.automation
-  ? freeze({...expression, automation: freeze(Object.fromEntries(Object.entries(expression.automation).map(([p, l]) => [p, fn(l, p)])))})
+  ? freeze({...expression, automation: freeze(Object.fromEntries(Object.entries(expression.automation).map(([p, l]) => [p, l.timeBase === 'event' ? fn(l, p) : l])))})
   : expression;
 
 /** Move: event-relative expression travels with the event unchanged. */

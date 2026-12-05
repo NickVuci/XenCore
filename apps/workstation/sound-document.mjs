@@ -151,3 +151,101 @@ export function soundReport(sound,eventIds,{assetAvailable=id=>X.getSampleAsset(
  report.ok=!report.unavailableInstruments.length&&!report.missingAssets.length&&!report.inactiveLanes.length;
  return freeze(report);
 }
+
+// ---- Edits (B.05.8b). Each returns plain sound data; createPitchDocument validates the result. ----
+const base=sound=>sound??emptySound();
+const withEvents=(sound,events)=>({...sound,events});
+function entryWithout(entry,key){const {[key]:_,...rest}=entry??{};return Object.keys(rest).length?rest:null;}
+function setEntry(events,id,entry){const next={...events};if(entry)next[id]=entry;else delete next[id];return next;}
+
+/** Add (or replace with an identical copy) an instrument instance. A different instance under an existing id is refused. */
+export function addInstrument(sound,instance){
+ const s=base(sound),v=S.validateInstance(instance),existing=s.instruments[v.instanceId];
+ const stored={instanceId:v.instanceId,name:v.name,definition:v.definition,values:v.values,presetOrigin:instance.presetOrigin??null};
+ if(existing&&JSON.stringify(existing)!==JSON.stringify(stored))throw new RangeError('Instrument '+v.instanceId+' already exists with different settings; edit it or use a new id.');
+ return {...s,instruments:{...s.instruments,[v.instanceId]:stored}};
+}
+/** Assign an instrument (or null: the project default) to events; one transaction, undoable as one step. */
+export function assignInstrument(sound,eventIds,instanceId){
+ const s=base(sound);
+ if(instanceId!==null&&!own(s.instruments,instanceId))throw new RangeError('Unknown instrument '+instanceId+'.');
+ let events=s.events;
+ for(const id of eventIds){const entry=events[id];
+  events=setEntry(events,id,instanceId===null?entryWithout(entry,'instrument'):{...entry,instrument:instanceId});}
+ return withEvents(s,events);
+}
+export function setDefaultInstrument(sound,instanceId){
+ const s=base(sound);
+ if(instanceId!==null&&!own(s.instruments,instanceId))throw new RangeError('Unknown instrument '+instanceId+'.');
+ return {...s,defaultInstrument:instanceId};
+}
+/** Parameter edit of a shared instance (every event using it changes; that is what an instance is). */
+export function editInstrument(sound,instanceId,changes,{name}={}){
+ const s=base(sound),inst=s.instruments[instanceId];
+ if(!inst)throw new RangeError('Unknown instrument '+instanceId+'.');
+ if(!definitionAvailable(inst.definition))throw new RangeError('Instrument '+instanceId+' uses a definition this build does not have; it cannot be edited here.');
+ const edited=S.editInstance(inst,changes,{name});
+ return {...s,instruments:{...s.instruments,[instanceId]:{...inst,name:edited.name,values:edited.values}}};
+}
+/** Balance control (basic workflow): change the output level by deltaDb (the definition's output.level range applies). */
+export function trimInstrument(sound,instanceId,deltaDb){
+ const inst=base(sound).instruments[instanceId];
+ if(!inst)throw new RangeError('Unknown instrument '+instanceId+'.');
+ if(!Number.isFinite(deltaDb))throw new RangeError('Level change must be finite.');
+ return editInstrument(sound,instanceId,{'output.level':inst.values['output.level']*10**(deltaDb/20)});
+}
+/** Copy an instance under a new id and assign it to the given events ("make unique"). */
+export function makeUnique(sound,eventIds,instanceId,newId){
+ const s=base(sound),inst=s.instruments[instanceId];
+ if(!inst)throw new RangeError('Unknown instrument '+instanceId+'.');
+ if(own(s.instruments,newId))throw new RangeError('Instrument id '+newId+' is taken.');
+ const copy=plainCopy({...inst,instanceId:newId});
+ return assignInstrument({...s,instruments:{...s.instruments,[newId]:copy}},eventIds,newId);
+}
+/** Remove instruments no event, default or route uses. */
+export function removeUnusedInstruments(sound){
+ const s=base(sound),used=new Set([s.defaultInstrument,...Object.values(s.events).map(e=>e.instrument)].filter(Boolean));
+ const instruments=Object.fromEntries(Object.entries(s.instruments).filter(([id])=>used.has(id)));
+ const routing=Object.fromEntries(Object.entries(s.routing).filter(([id])=>used.has(id)));
+ return {...s,instruments,routing};
+}
+export function setExpression(sound,eventId,expression){
+ const s=base(sound),entry=s.events[eventId];
+ return withEvents(s,setEntry(s.events,eventId,expression===null?entryWithout(entry,'expression'):{...entry,expression}));
+}
+export function setMix(sound,mix){
+ const s=base(sound),buses=new Set(mix?X.validateMix(mix).buses.map(b=>b.busId):[]);
+ // Routes to buses that no longer exist are removed with the mix change (same transaction).
+ const routing=Object.fromEntries(Object.entries(s.routing).filter(([,bus])=>buses.has(bus)));
+ return {...s,mix,routing};
+}
+export function setRouting(sound,instanceId,busId){
+ const s=base(sound);
+ if(!own(s.instruments,instanceId))throw new RangeError('Unknown instrument '+instanceId+'.');
+ const routing={...s.routing};if(busId===null)delete routing[instanceId];else routing[instanceId]=busId;
+ return {...s,routing};
+}
+export function addAssetManifest(sound,manifest){
+ const s=base(sound),m=X.checkAssetManifest(manifest),existing=s.assets[m.assetId];
+ if(existing&&existing.sha256!==m.sha256)throw new RangeError('A different asset is already recorded under '+m.assetId+'.');
+ return {...s,assets:{...s.assets,[m.assetId]:m}};
+}
+
+/**
+ * Sound after a musical edit (proposal §3.2), computed in the same transaction:
+ * entries of events that no longer exist are removed; a resized event's event-time lanes follow the
+ * D-030 rule (right edge: start-anchored, unchanged; left edge: end-anchored, shifted by the change).
+ * Moves, pitch transforms, gain and tempo leave sound unchanged (rhythmic lanes follow the tempo map).
+ */
+export function carrySound(sound,eventIds,{resized=null}={}){
+ if(!sound)return null;
+ const live=new Set(eventIds);
+ let events=Object.fromEntries(Object.entries(sound.events).filter(([id])=>live.has(id)));
+ if(resized){
+  const {id,side,oldSeconds,newSeconds}=resized,entry=events[id];
+  if(entry?.expression&&side==='left'&&oldSeconds!==newSeconds)
+   events={...events,[id]:{...entry,expression:X.resizeExpression(entry.expression,{oldDuration:oldSeconds,newDuration:newSeconds,anchor:'end'})}};
+ }
+ if(!resized&&Object.keys(events).length===Object.keys(sound.events).length)return sound;
+ return {...sound,events};
+}

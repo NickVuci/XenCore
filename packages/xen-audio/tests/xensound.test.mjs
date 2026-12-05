@@ -444,3 +444,18 @@ test('D-034: cost models bound every Chromium, Firefox and WebKit CI measurement
   assert.ok(X.additiveCost(wide, {userAgent: 'Mozilla/5.0 AppleWebKit/537.36 HeadlessChrome/134'}) > 0);
   assert.ok(X.additiveCost({...wide, spectrum: X.harmonicSpectrum(16)}, {userAgent: 'Firefox/135.0'}) > 0, '16 native partials stay allowed in Firefox');
 });
+
+test('expression transforms leave absolute and rhythmic lanes unchanged (they are anchored to transport time and beats)', () => {
+  const def = S.getDefinition('xs.additive', 1), values = X.getXensoundPreset('xs.additive-harmonic').values;
+  const e = X.validateExpression(def, values, {automation: {'pitch.offset': {knots: [{t: 0.5, v: 0}, {t: 1, v: 50}]}}});
+  const abs = {...e, automation: {...e.automation, 'amp.level': X.validateLane({timeBase: 'absolute', knots: [{t: 3, v: -6}, {t: 4, v: 0}]}, 'amp.level')}};
+  const rhy = {...e, automation: {...e.automation, 'amp.level': X.validateLane({timeBase: 'rhythmic', knots: [{t: 2, v: -6}]}, 'amp.level')}};
+  for (const x of [abs, rhy]) {
+    const lane = x.automation['amp.level'];
+    assert.equal(X.scaleExpression(x, 2).automation['amp.level'], lane);
+    assert.equal(X.resizeExpression(x, {oldDuration: 2, newDuration: 3, anchor: 'end'}).automation['amp.level'], lane);
+    const [l, r] = X.splitExpression(x, 0.75);
+    assert.equal(l.automation['amp.level'], lane); assert.equal(r.automation['amp.level'], lane);
+    assert.deepEqual(X.scaleExpression(x, 2).automation['pitch.offset'].knots.map(k => k.t), [1, 2], 'event lanes still scale');
+  }
+});
