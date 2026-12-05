@@ -7,7 +7,7 @@ Last updated: 2026-12-05, branch point `4fcbdf8`.
 
 | Stage | Title | State | Evidence | Next action / blocker |
 |---|---|---|---|---|
-| B.05.1a | Existing audio engine audit | **Locally verified** (Chromium) | [Audit](B05_1A_AUDIO_AUDIT.md); [baseline JSON](baseline-chromium.json); bench script `packages/xen-audio/bench/baseline.mjs` | CI run of baseline workflow; Firefox/WebKit baselines (not installed locally) |
+| B.05.1a | Existing audio engine audit | **CI verified** (Chromium baseline; regression suites on all three CI engines) | [Audit](B05_1A_AUDIO_AUDIT.md); [baseline JSON](baseline-chromium.json); bench script `packages/xen-audio/bench/baseline.mjs` | Firefox/WebKit baseline numbers (owner may defer); acceptance after proposal approval |
 | B.05.1b | Synthesis and instrument research | **Researched** | [Research](B05_1B_SYNTHESIS_RESEARCH.md) | Q1–Q6 experiments during B.05.2–B.05.4 |
 | B.05.1c | Instrument definition and identity | **Researched — proposal submitted** | [Proposal §2](B05_1CDE_ARCHITECTURE_PROPOSAL.md#2-concepts-and-identity-b051c) | Owner approval |
 | B.05.1d | Voice and parameter architecture | **Researched — proposal submitted** | [Proposal §3–§6](B05_1CDE_ARCHITECTURE_PROPOSAL.md#3-time-bases-and-interpolation-semantics-b051d) | Owner approval |
@@ -34,5 +34,5 @@ Last updated: 2026-12-05, branch point `4fcbdf8`.
 | 2026-12-05 | same | workstation `verify --browser` | **not completed locally**: Chromium audio probe pass; Firefox/WebKit not installed in container (environment, not a product failure). Relies on CI |
 | 2026-12-05 | same | `npm run lint` | 4 pre-existing errors at the branch point (`src/temperament/mapping.ts`, its `dist`/bundle outputs, `test/tuningReference.phaseB032b.test.ts`); identical without XenSound files; lint is not a CI gate. Not changed (B.04 scope) |
 | 2026-12-05 | same | XenSound baseline bench (Chromium) | recorded in `baseline-chromium.json` |
-| — | — | GitHub CI on this branch | pending push |
+| 2026-12-05 | 4a0d103 | GitHub CI | all success: Core 47473682376 (+ 47473684615 on feature/xen-sound), Xen Audio 47473682393, Xen Music 47473682346, Xen Workstation 47473682481 (unit + Chromium/Firefox/WebKit browser suite), XenSound baseline 47473682432 (artifact `xensound-baseline-chromium`, Playwright 1.51.1) |
 | — | — | Physical devices / listening | **not performed** |
