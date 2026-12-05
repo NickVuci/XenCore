@@ -48,13 +48,15 @@ jobs:
           done
           diff -u "$RUNNER_TEMP/xen-build-a.sha256" "$RUNNER_TEMP/xen-build-b.sha256"
           cmp public/xen-tune-core.browser.js "$RUNNER_TEMP/xen-build-a/public/xen-tune-core.browser.js"
-          # D-024/D-025: XenSound development must not change the frozen workstation executable.
+          # D-024/D-036: the workstation bundles XenSound since B.05.8 (D-035 Q8), so its executable differs
+          # from the extension-point baseline by design; projects without sound must not: the generated
+          # MVP projects are compared byte for byte with the baseline's.
           ref=32c325751697348aa84bb40da082b3e3e457859c
           git merge-base --is-ancestor "$ref" HEAD
           mkdir -p "$RUNNER_TEMP/xen-ref"
           git archive "$ref" | tar -x -C "$RUNNER_TEMP/xen-ref"
-          (cd "$RUNNER_TEMP/xen-ref" && npm ci && npm run build:web && npm run release:workstation)
-          cmp "$RUNNER_TEMP/xen-ref/dist/workstation/index.html" "$RUNNER_TEMP/xen-build-a/dist/workstation/index.html"
+          (cd "$RUNNER_TEMP/xen-ref" && npm ci && npm run build:web && npm run release:workstation && node apps/workstation/tests/generate-mvp-projects.mjs)
+          diff -r "$RUNNER_TEMP/xen-ref/dist/mvp-test-projects" "$RUNNER_TEMP/xen-build-a/dist/mvp-test-projects"
           mkdir -p dist/integration-evidence
           cp "$RUNNER_TEMP/xen-build-a.sha256" dist/integration-evidence/
       - uses: actions/upload-artifact@v4

@@ -26,7 +26,7 @@ export async function sha256Hex(bytes) {
   return [...digest].map(b => b.toString(16).padStart(2, '0')).join('');
 }
 
-function checkManifest(m) {
+export function checkAssetManifest(m) {
   if (!m || typeof m !== 'object') throw new TypeError('Asset manifest entry must be an object.');
   if (typeof m.assetId !== 'string' || !ID.test(m.assetId)) throw new RangeError('Invalid assetId.');
   if (typeof m.sha256 !== 'string' || !/^[0-9a-f]{64}$/.test(m.sha256)) throw new RangeError(m.assetId + ': sha256 must be 64 lowercase hex digits.');
@@ -46,7 +46,7 @@ function checkManifest(m) {
  * mismatch; a verified asset with the same id and hash is accepted again idempotently.
  */
 export async function registerSampleAsset(manifest, data) {
-  const m = checkManifest(manifest);
+  const m = checkAssetManifest(manifest);
   if (!(data instanceof Float32Array) || data.length !== m.frames) throw new RangeError(m.assetId + ': data must be a Float32Array of ' + m.frames + ' frames.');
   if (!data.every(Number.isFinite)) throw new RangeError(m.assetId + ': nonfinite sample data.');
   const hash = await sha256Hex(pcmBytes(data));

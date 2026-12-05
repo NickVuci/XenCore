@@ -7,16 +7,30 @@ import {createPitchContourProject,validatePitchDependencyProject,
 import {strictParseJSON,checkedJSON,reject,at} from '../../packages/xen-music/strict-json.mjs';
 import {validateDocumentRhythm} from './rhythm-document.mjs';
 import {PITCH_WORKSTATION_FORMAT,PITCH_MUSIC_FORMAT,withParsedPitchWorkstationEnvelope} from './pitch-envelope.mjs';
+import {validateSound,isEmptySound} from './sound-document.mjs';
 
 export const PROJECT_FILE_FORMAT=PITCH_WORKSTATION_FORMAT;
 const docs=new WeakSet();
 const freeze=Object.freeze;
 export function assertPitchDocument(d){if(!docs.has(d))reject('TYPE','$','expected validated pitch document.');return d;}
-export function createPitchDocument({project,rhythm=null}={}){
+/** The persistent ID of every event, in project order. */
+export function projectEventIds(project){return project.events.map(e=>isPitchAnchoredContour(e)||e.anchor==='beats'?e.id:e.event.id);}
+const validatedSounds=new WeakSet();
+/** Validate a sound section against a project's events (canonical frozen form; empty -> null). */
+export function checkDocumentSound(sound,project){
+ if(sound===null||sound===undefined)return null;
+ if(validatedSounds.has(sound)){
+  // Already canonical: only the event-ID invariant can have changed (proposal §3.2).
+  const live=new Set(projectEventIds(project));
+  for(const id of Object.keys(sound.events))if(!live.has(id))reject('REFERENCE','$.sound.events.'+id,'no event with this id.');
+ }else{sound=validateSound(JSON.parse(JSON.stringify(sound)),projectEventIds(project));validatedSounds.add(sound);}
+ return isEmptySound(sound)?null:sound;
+}
+export function createPitchDocument({project,rhythm=null,sound=null}={}){
  at('$.music',()=>validatePitchDependencyProject(project));
  const r=at('$.rhythm',()=>validateDocumentRhythm(rhythm));
  if(r!==null&&project.tempoMap===null)reject('DEPENDENCY','$.rhythm','rhythm requires tempo map.');
- const result=freeze({project,rhythm:r});
+ const result=freeze({project,rhythm:r,sound:checkDocumentSound(sound,project)});
  docs.add(result);return result;
 }
 function anchorWire(a){
@@ -43,12 +57,14 @@ export function decodePitchDocument(input){
  return withParsedPitchWorkstationEnvelope(strictParseJSON(input),(wire,context,identities)=>{
   const events=wire.music.events.map((w,i)=>nativeEvent(w,identities[i],context,'$.music.events['+i+']'));
   const project=at('$.music',()=>createPitchContourProject({context,tempoMap:wire.music.tempoMap,events}));
-  return createPitchDocument({project,rhythm:wire.rhythm});
+  return createPitchDocument({project,rhythm:wire.rhythm,sound:Object.hasOwn(wire,'sound')?wire.sound:null});
  });
 }
 export function encodePitchDocument(doc){
  const d=assertPitchDocument(doc),p=d.project;
  const wire={format:PROJECT_FILE_FORMAT,pitchContext:JSON.parse(encodePitchContext(p.context)),music:{format:PITCH_MUSIC_FORMAT,tempoMap:p.tempoMap,events:p.events.map(wireEvent)},rhythm:d.rhythm};
+ // Sound is written only when present, so a project without sound is byte-identical to before (D-035 Q1).
+ if(d.sound!==null)wire.sound=d.sound;
  const text=checkedJSON(wire);
  // Validate that our encoder emits a complete playable document within the
  // same budgets as the decoder. Native numeric/identity values are not inferred.
