@@ -183,7 +183,8 @@ function syncReference(includeDraft=true){
   if(includeDraft)$('period-value').value=displayPeriod(reference.periodCents,unit);
   previousUnit=unit;
   $('show-guides').checked=reference.showGuides;
-  $('pitch-lock').checked=host.snapshot().settings.snapSource!=='off';
+  const source=host.snapshot().settings.snapSource;
+  $('pitch-lock').checked=source!=='off';$('pitch-lock').dataset.help=source==='tonal'?'Tonal lock active; uncheck to turn snapping off. Choose the source in Tonal references.':'Legacy lock; use Tonal references to choose another snap source.';
 }
 function changeReference(next,includeDraft=true){
   const validated=validateReference(next);
@@ -366,7 +367,7 @@ function drawGrid(){
       grid.append(node('text',{x:plot.right-5,y:clamp(py-4,plot.top+12,plot.bottom-4),
         'text-anchor':'end',class:'guide-label'},(isRoot?'Root':'P '+g.index)+(Math.abs(g.pitch-view.low)<1e-7||Math.abs(g.pitch-view.low-view.range)<1e-7?'':' · '+fmt(hz(g.pitch))+' Hz')));
   }
-  const tonal=tonalGuides();visibleTonalGuides=tonal.guides;
+  const tonal=tonalGuides();visibleTonalGuides=tonal.guides;tonalEditor?.setGuides(tonal);
   for(const g of tonal.guides){
     const py=y(g.pitch),line=node('line',{x1:plot.left,x2:plot.right,y1:py,y2:py,
       class:'tonal-guide'+(g.members.length>1?' coincident':''),'data-tonal-pitch':g.pitch,'data-tonal-count':g.members.length,'data-tonal-coincidence':g.coincidence});
