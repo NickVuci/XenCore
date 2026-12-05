@@ -265,7 +265,7 @@
 
 ### Status
 
-- `Planned`
+- `Planned` (historical status). Superseded on 2026-12-05: B.03.2d delivered exact subgroup temperament mapping, kernel validation and realization on master. Catalog, approximate tunings and notation exist only on the retained `phase-8a-temperament` branch (roadmap P-1). Export is still unimplemented (P-2). See [ROADMAP](ROADMAP.md).
 
 ### Objective
 

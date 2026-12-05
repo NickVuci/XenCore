@@ -1,4 +1,4 @@
-# Phase 2 — Prime Basis, Factorization, and JI Structure
+# Phase 2 â€” Prime Basis, Factorization, and JI Structure
 
 ## Phase Goal
 - Phase 2 enables exact, deterministic prime-structured representation and classification of just-intonation intervals, including reversible monzo mapping and deterministic JI interval-set generation, which Phase 1 could not provide.
@@ -63,7 +63,7 @@ The following decisions are mandatory implementation constraints:
 
 ## Subphases / Work Blocks
 
-### Subphase 2A — Prime Utilities and Factorization
+### Subphase 2A â€” Prime Utilities and Factorization
 
 #### Objective
 - Establish exact prime and factorization primitives that all later Phase 2 classification and conversion workflows depend on.
@@ -91,7 +91,7 @@ The following decisions are mandatory implementation constraints:
 #### Open Design Question
 - Resolved by D2-01: factorization domain is strictly positive and enforced at all entry points.
 
-### Subphase 2B — Prime Basis and Monzo Mapping
+### Subphase 2B â€” Prime Basis and Monzo Mapping
 
 #### Objective
 - Define basis-governed structural representation and exact reversible mapping between rational intervals and monzo vectors.
@@ -116,7 +116,7 @@ The following decisions are mandatory implementation constraints:
 - Basis constraints are enforceable and testable.
 - Monzo mapping is exact, reversible, and deterministic for valid domain inputs.
 
-### Subphase 2C — Integrated JI Classification
+### Subphase 2C â€” Integrated JI Classification
 
 #### Objective
 - Provide a unified exact classification model that combines odd-limit, prime-limit, subgroup membership, and interval complexity metrics.
@@ -141,7 +141,7 @@ The following decisions are mandatory implementation constraints:
 - All classification dimensions are internally consistent and exact.
 - Existing odd-limit functionality remains valid within the integrated model.
 
-### Subphase 2D — Deterministic JI Interval-Set Generation
+### Subphase 2D â€” Deterministic JI Interval-Set Generation
 
 #### Objective
 - Generate canonical JI interval sets deterministically under Phase 2 classification constraints.
