@@ -316,7 +316,7 @@ async function run(engine) {
           const loud = make('xs.additive', {spectrum: X.harmonicSpectrum(4), ...flat, 'output.level': 4});
           const list = Array.from({length: 12}, (_, i) => voice(loud, {voiceId: 'l' + i, frequencyHz: 110 * (1 + i / 7), releaseAudioSeconds: 1.0, dynamic: 0.3, busId: 'hot'}));
           const {pcm: hot} = await render(1.2, list, {setup: f => X.createMixer(f.engine, {buses: [{busId: 'hot', gainDb: 12}]})});
-          check('mixer: output protection holds for a +12 dB bus (peak <= 0.95)', H.peak(hot) <= 0.95 && H.peak(hot) > 0.5, H.peak(hot));
+          check('mixer: output protection holds for a +12 dB bus (peak <= 0.951, as tests/render.mjs: float32 ceiling)', H.peak(hot) <= 0.951 && H.peak(hot) > 0.5, H.peak(hot));
         }
         // Compressor latency (measured, reported in the acceptance record) and reverb tail.
         const click = voice(make('xs.additive', {spectrum: X.harmonicSpectrum(1), 'amp.attack': 0.001, 'amp.decay': 0.005, 'amp.sustain': 1, 'amp.release': 0.005}),
@@ -329,6 +329,22 @@ async function run(engine) {
         const verb = (await render(3, [{...click, busId: 'r'}], {setup: f => X.createMixer(f.engine, {returns: [{returnId: 'rv', effect: {type: 'reverb', seconds: 1.5, seed: 's'}}],
           buses: [{busId: 'r', sends: [{returnId: 'rv', levelDb: 0}]}]})})).pcm;
         check('mixer: reverb tail decays within its reported length (peak after 1.75 s <= -60 dB of the click)', H.peak(verb, 1.75) <= H.peak(verb, 0.09, 0.12) * 1e-3 && H.peak(verb, 0.4, 0.6) > 0, {late: H.peak(verb, 1.75), mid: H.peak(verb, 0.4, 0.6)});
+      }
+
+      // Diagnostic (informational, not gating): integer-ratio FM output level depends on the modulator–carrier
+      // phase relation, so engine timing differences show up here. Variants of the FM keys pair structure,
+      // RMS relative to the full preset over the loudness window.
+      {
+        const keys = X.getXensoundPreset('xs.fm-keys'), rms = async values => {
+          const {pcm} = await render(1.4, [{voiceId: 'd', frequencyHz: 220, onsetAudioSeconds: 0.1, releaseAudioSeconds: 1.1, dynamic: 0.14,
+            instrument: S.instantiate({definition: keys.definition, values: {...keys.values, ...values}}, {instanceId: 'diag'})}]);
+          return H.rms(pcm, 0.1, 1.1);
+        };
+        const full = await rms({}), out = {};
+        for (const [label, v] of [['pair 1 only', {'op3.level': 0}], ['pair 2 only', {'op1.level': 0}], ['pair 1 unmodulated', {'op2.index': 0}],
+          ['pair 2 unmodulated', {'op4.index': 0}], ['pair 1 ratio 1.37', {'op2.ratio': 1.37}], ['no index decay', {'op2.decay': 0, 'op4.decay': 0}]])
+          out[label] = +H.db(await rms(v) / full).toFixed(3);
+        results.push({name: 'diagnostic: FM keys variants, dB re the full preset (informational)', ok: true, value: out});
       }
 
       // ---- Loudness normalisation of the xensound presets (D-008 rule) -----------------------------------------
