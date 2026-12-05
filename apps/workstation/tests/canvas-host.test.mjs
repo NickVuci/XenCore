@@ -77,3 +77,17 @@ test('legacy v2 without a tempo map retains format; bound movement does not sile
  const old=decodePitchDocument(JSON.stringify({format:'xen-music-v2',tempoMap:null,events:[]}));
  assert.equal(legacyHostTarget(old),'xen-workstation-v2');
 });
+
+test('partial inspector edits never inverse-project untouched coordinates or recreate symbolic pitch',()=>{
+ const d=fixture(),h=createPitchWorkstationSession(d),e=d.project.events[0],old=h.snapshot().realized.events[0];
+ const g=inspectorCommand(d,old,{gain:.35},{snap:false});
+ assert.deepEqual(g,{kind:'set-event',id:'bound',amplitude:.35});
+ const p=commit(h,g),native=p.document.project.events[0];
+ assert.equal(native.startBeat,e.startBeat);assert.equal(native.durationBeats,e.durationBeats);
+ assert.equal(native.displacementCents,e.displacementCents);assert.equal(native.knotIndex,e.knotIndex);
+ assert.deepEqual(native.offsets,e.offsets);assert.equal(native.pitchAnchor,e.pitchAnchor);
+ const same=h.prepare(inspectorCommand(p.document,p.realized.events[0],{},{snap:false}));assert.equal(h.commit(same),false);
+ const changed=inspectorCommand(p.document,p.realized.events[0],{start:t(1)},{snap:true,guideBeats:new Map([[t(1),'1/1']])});
+ assert.deepEqual(changed,{kind:'set-event',id:'bound',start:'1/1'});
+ const moved=commit(h,changed).document.project.events[0];assert.equal(moved.durationBeats,e.durationBeats);assert.deepEqual(moved.offsets,e.offsets);
+});

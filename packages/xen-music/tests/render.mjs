@@ -157,7 +157,7 @@ try {
     check(ga.length>300&&degreeTransactionWorst<.5,'degree dependency transaction PCM error '+degreeTransactionWorst);
     check(gb.length>40&&detachedTransactionWorst<.5,'detached seconds PCM error '+detachedTransactionWorst);
     check(dp.slice(Math.ceil(1.85*sr)).every(x=>x===0),'degree dependency silent tail');
-    // B.03.6a: coordinator resize, displacement, undo/redo and save preserve the middle native anchor
+    // B.03.6b: canvas command bridge resize, displacement, undo/redo and save preserve the middle native anchor
     // survive a persisted nonlinear beat contour, verified independently.
     const {reconstructPitchContour}=await import(url);
     const displaced=reconstructPitchContour({anchor:'beats',id:'displaced',startBeat:'0/1',durationBeats:'1/1',amplitude:.2,

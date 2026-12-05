@@ -1,7 +1,7 @@
 // Existing canvas gesture/inspector bridge. Only NEW drawn curves originate
 // in seconds geometry. Existing events use native commands, never projected
 // pitch arrays or a second mutable document/history.
-import {BigRational} from '../../packages/xen-math/index.mjs';
+import {BigRational,pitchToHz} from '../../packages/xen-math/index.mjs';
 import {createSecondsEvent,createBeatEvent,anchorEventToBeats,isPitchAnchoredContour} from '../../packages/xen-music/index.mjs';
 import {inverseProjectedBeat,addBeats,subtractBeats,scaleBeats,snapCollectionTime,snapRhythmicTime} from '../../packages/xen-rhythm/index.mjs';
 import {nativeEventId} from './native-canvas-edit.mjs';
@@ -55,15 +55,25 @@ export function resizeCommand(doc,original,side,preview,options){
  return {kind:'resize',id:original.id,side,edge:nativeEdge};
 }
 export function inspectorCommand(doc,original,fields,options){
- const e=findNative(doc,original.id),next=numericalEdit(original,fields);
+ const e=findNative(doc,original.id);
  if(!e)throw RangeError('Unknown selected event.');
- const command={kind:'set-event',id:original.id,amplitude:next.amplitude,firstPitch:next.pitchCurve[0].pitch};
+ // The host supplies only edited fields. Missing values never come back
+ // through a DOM number or a seconds-to-beat inverse.
+ const own=k=>Object.hasOwn(fields,k),command={kind:'set-event',id:original.id};
+ if(Object.keys(fields).some(k=>!['start','duration','frequencyHz','gain'].includes(k)))throw RangeError('Unknown inspector field.');
+ if(!Object.keys(fields).length)return command;
+ const pitch=original.pitchCurve[0].pitch,frequency=pitch===MIN_PITCH?15:pitch===MAX_PITCH?16000:pitchToHz(pitch);
+ const next=numericalEdit(original,{start:own('start')?fields.start:original.start,duration:own('duration')?fields.duration:original.duration,frequencyHz:own('frequencyHz')?fields.frequencyHz:frequency,gain:own('gain')?fields.gain:original.amplitude});
+ if(own('gain')&&next.amplitude!==original.amplitude)command.amplitude=next.amplitude;
+ if(own('frequencyHz')&&next.pitchCurve[0].pitch!==pitch)command.firstPitch=next.pitchCurve[0].pitch;
+ const changedStart=own('start')&&next.start!==original.start,changedDuration=own('duration')&&next.duration!==original.duration;
  if(e.anchor==='seconds'){
-  command.start=next.start;command.duration=next.duration;
+  if(changedStart)command.start=next.start;
+  if(changedDuration)command.duration=next.duration;
  }else{
-  const start=next.start===original.start?e.startBeat:canvasBeat(doc,next.start,options);
-  command.start=start;
-  command.duration=next.duration===original.duration?e.durationBeats:subtractBeats(canvasBeat(doc,next.start+next.duration,options),start);
+  const nativeStart=changedStart?canvasBeat(doc,next.start,options):e.startBeat;
+  if(changedStart)command.start=nativeStart;
+  if(changedDuration)command.duration=subtractBeats(canvasBeat(doc,next.start+next.duration,options),nativeStart);
  }
  return command;
 }

@@ -37,7 +37,7 @@ let position=0,frame=0;
 const viewportDirty=new Set();let viewportKey='',navGesture=null,seekDraft=false;
 let timeExtent=8;const touchSelection=window.matchMedia('(pointer: coarse)');
 const rendered=new Map(), pitchBounds=new WeakMap(), panPointers=new Map();
-let panBase=null, overlapIds=[], inspectorEvent=null, inspectorReference=null;
+let panBase=null, overlapIds=[], inspectorEvent=null, inspectorReference=null, inspectorFields=null;
 let handles,draftLayer;
 let loadingRevision=0, durationCache=0, pendingPaint=0;
 const MAX_FILE_BYTES=32*1024*1024;
@@ -365,7 +365,7 @@ function syncInspector(force=false){
   syncRhythmSelection();
   const e=selected?findEvent(project,selected):null;
   $('inspector').hidden=!e;
-  if(!e){inspectorEvent=null;
+  if(!e){inspectorEvent=null;inspectorFields=null;
     const n=selectedIds.size;
     if(n>1){let first=Infinity,last=0,low=Infinity,high=-Infinity;
       for(const item of project.events)if(selectedIds.has(item.id)){first=Math.min(first,item.start);last=Math.max(last,item.start+item.duration);const b=bounds(item);low=Math.min(low,b.low);high=Math.max(high,b.high);}
@@ -379,6 +379,9 @@ function syncInspector(force=false){
   $('inspector-title').textContent=e.pitchCurve.length===1?'Selected note':'Selected curve';
   $('event-start').value=String(e.start);$('event-duration').value=String(e.duration);
   $('event-hz').value=String(hz(e.pitchCurve[0].pitch));$('event-gain').value=String(e.amplitude);
+  // Capture the DOM's actual displayed strings, not a numeric round trip.
+  // Firefox/WebKit may round valueAsNumber differently from String(binary64).
+  inspectorFields=Object.fromEntries(['start','duration','hz','gain'].map(key=>[key,$('event-'+key).value]));
   $('event-relative').textContent=(e.pitchCurve[0].pitch-hzToPitch(reference.rootHz)).toFixed(3)+' cents relative to root'+
     (e.pitchCurve.length>1?' · First pitch transposes the whole curve; duration stretches it.':'');
 }
@@ -979,8 +982,13 @@ for(const [form,reset] of [['inspector',()=>syncInspector(true)],['reference-for
 $('inspector').addEventListener('submit',e=>{
   e.preventDefault();const original=selected?findEvent(project,selected):null;if(!original)return;
   try{
-    const command=inspectorCommand(canonical(),original,{start:$('event-start').valueAsNumber,duration:$('event-duration').valueAsNumber,
-      frequencyHz:$('event-hz').valueAsNumber,gain:$('event-gain').valueAsNumber},{snap:timeSnapEnabled(),selection:rhythmSelection('snap')});
+    if(original!==inspectorEvent||!inspectorFields)throw Error('Stale inspector draft; reset the event fields.');
+    const fields={};
+    for(const [key,name] of [['start','start'],['duration','duration'],['hz','frequencyHz'],['gain','gain']]){
+      const input=$('event-'+key);
+      if(input.value!==inspectorFields[key])fields[name]=input.valueAsNumber;
+    }
+    const command=inspectorCommand(canonical(),original,fields,{snap:timeSnapEnabled(),selection:rhythmSelection('snap')});
     abortGesture();const plan=host.prepare(command);stopPlayback();assignPrepared(plan,'Numerical event edit');render();syncInspector(true);editNotice('Event updated.');
   }catch(error){status('Event: '+error.message,true);}
 });
