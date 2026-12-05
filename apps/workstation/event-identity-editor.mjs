@@ -17,7 +17,7 @@ export function createEventIdentityEditor(host,{onCommit,onPreview,onError,onBeg
    onBegin();
    const before=host.snapshot();let op,ids;
    if(kind==='detach'){
-    ids=before.value.project.events.filter(e=>selection.includes(nativeEventId(e))&&music.isPitchAnchoredContour(e)).map(nativeEventId);
+    const selected=new Set(selection);ids=before.value.project.events.filter(e=>selected.has(nativeEventId(e))&&music.isPitchAnchoredContour(e)).map(nativeEventId);
     if(!ids.length)throw RangeError('No bound events selected.');
     op={kind:'detach',ids};
    }else{

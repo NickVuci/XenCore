@@ -63,7 +63,7 @@ export function createPitchWorkstationSession(initial,{initiallyDirty=false,limi
     return {dependency,preview,document};
    }));
    if(document!==base.value&&document.project.context!==base.value.project.context)music.encodePitchContext(document.project.context);
-   return tokenFor(base,{document,realized:music.realizePitchContourProject(document.project),details:freeze({report:preview.report,dependencies:preview.dependencies})},'reference',{dependency,preview,continuity:options.retainReferenceIds??[]});
+   return tokenFor(base,{document,realized:music.realizePitchContourProject(document.project),details:freeze({report:preview.report,dependencies:preview.dependencies})},'reference',{dependency,preview,continuity:freeze([...(options.retainReferenceIds??[])])});
   });
  }
  function checkPlan(plan){
