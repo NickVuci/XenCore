@@ -125,3 +125,20 @@ test('stale plans, invalid targets, finite nonzero positions and missing depende
  assert.throws(()=>parseIdentityTarget(finite.context,deg('b','ji','1')),/finite/);
  const preview=plan(h,finite,[{eventId:'glide',kind:'retain',mode:'preserve'}]);assert.equal(h.cancel(preview),true);assert.throws(()=>h.commit(preview),{code:'STALE'});
 });
+
+test('dependency choice validation rejects duplicate or forged choices before any mutation and permits exact collapse again',()=>{
+ const h=createPitchWorkstationSession(fixture());bind(h,'glide',deg('b'),1,'align');bind(h,'free',deg('c'),0,'align');
+ const old=wire(h),revision=h.snapshot().revision;
+ const split=proposeTonalContext(ctx(h),{kind:'replace',continuity:true,spec:spec('a 1/1\nb 5/4\nc 4/3')});
+ assert.throws(()=>plan(h,split,[{eventId:'glide',kind:'detach'},{eventId:'glide',kind:'detach'}]),/duplicate/);
+ assert.throws(()=>plan(h,split,[{eventId:'glide',kind:'retain',mode:'follow'},{eventId:'free',kind:'reassign',mode:'follow',target:deg('absent')}]));
+ assert.equal(wire(h),old);assert.equal(h.snapshot().revision,revision);
+ const retain=[{eventId:'glide',kind:'retain',mode:'follow'},{eventId:'free',kind:'retain',mode:'follow'}];
+ assert.equal(h.commit(plan(h,split,retain)),true);
+ const collapse=proposeTonalContext(ctx(h),{kind:'replace',continuity:true,spec:spec('a 1/1\nb 5/4\nc 10/8')});
+ assert.equal(h.commit(plan(h,collapse,retain)),true);
+ const events=h.snapshot().value.project.events;
+ assert.equal(events[0].pitchAnchor.position.memberId,'b');assert.equal(events[1].pitchAnchor.position.memberId,'c');
+ assert.equal(m.compareMusicalPitchExact(ctx(h),events[0].pitchAnchor,events[1].pitchAnchor),true);
+ assert.equal(wire(h),old);
+});

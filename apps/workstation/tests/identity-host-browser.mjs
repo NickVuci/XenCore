@@ -31,7 +31,9 @@ export async function verifyIdentityHost(browser,url){
   assert.equal(await q('identity-knot').locator('option').count(),3);
   await preview();assert.equal(await page.locator('[data-identity-ghost=glide]').count(),1);assert.deepEqual(await save(),initial);
   await q('identity-cancel').click();assert.equal(await page.locator('[data-identity-ghost]').count(),0);
-  await preview();await apply();const bound=await save();
+  // A session-only snap-source change invalidates a prepared identity action.
+  await preview();await menu('tonal-panel');await q('tonal-snap-source').selectOption('tonal');await q('identity-preview').waitFor({state:'hidden'});assert.equal(await page.locator('[data-identity-ghost]').count(),0);assert.deepEqual(await save(),initial);
+  await q('tonal-snap-source').selectOption('off');await menu('identity-controls');await preview();await apply();const bound=await save();
   const a=bound.music.events[0];assert.equal(a.pitch.anchor.memberId,'c');assert.equal(a.pitch.knotIndex,1);assert.equal(a.pitch.knots[1].cents,0);
   near(a.pitch.displacementCents,cents(275/300));assert.deepEqual(a.time,initial.music.events[0].time);assert.deepEqual(bound.rhythm,initial.rhythm);
   assert.equal(await page.locator('[data-event-id=glide]').getAttribute('data-pitch-identity'),'degree');

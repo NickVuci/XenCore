@@ -256,7 +256,7 @@ try {
       check(host.commit(host.prepareReference(proposal.context,choices)),'identity root follow transaction');
       const beforeDetach=host.snapshot().value,pre=encodePitchDocument(beforeDetach);
       const db=createIndexedRecoveryStore(await openRecoveryDatabase({name:'xen-identity-pcm-'+crypto.randomUUID()}));
-      let recovered;
+      let recovered,detachedIdentityProject;
       try{
        const rec=await createTransactionalRecovery({store:db});queuePitchRecovery(host,rec);check(await rec.flush(),'identity recovery flush');
        const fresh=createPitchWorkstationSession(createPitchDocument({project:createPitchContourProject()}));
@@ -267,9 +267,12 @@ try {
        check(fresh.commit(fresh.prepare({kind:'detach',ids:['identity-curve']})),'identity detach after recovery');
        check(!isPitchAnchoredContour(fresh.snapshot().value.project.events[0]),'absolute after detach');
        check(JSON.stringify(realizePitchContourProject(fresh.snapshot().value.project))===JSON.stringify(realizePitchContourProject(recovered.project)),'detach exact realization');
+       detachedIdentityProject=decodePitchDocument(encodePitchDocument(fresh.snapshot().value)).project;
       }finally{db.close();}
       const reopened=decodePitchDocument(encodePitchDocument(recovered));
       const pcm=await render(realizePitchContourProject(reopened.project),0),crossings=[];
+      const detachedIdentityPCM=await render(realizePitchContourProject(detachedIdentityProject),0);
+      check(pcm.length===detachedIdentityPCM.length&&pcm.every((x,i)=>x===detachedIdentityPCM[i]),'detached/recovered native PCM sample identity');
       for(let i=Math.ceil(.16*sr);i<Math.floor(1.43*sr);i++)if(pcm[i-1]<=0&&pcm[i]>0)crossings.push((i-1-pcm[i-1]/(pcm[i]-pcm[i-1]))/sr);
       // Middle knot aligns to 300 Hz; following a 240->264 root multiplies
       // the entire contour by 1.1. Independent inverse tempo integral.
