@@ -22,7 +22,14 @@ const native=e=>e.anchor==='seconds'?e.event:e;
 const eventId=e=>bound.has(e)?e.id:native(validateAnchoredEvent(e)).id;
 function audible(p){if(p<LOW||p>HIGH)fail('trajectory outside audible bounds.');return p;}
 function signs(a,b){
- for(let i=1;i<a.length;i++)if(Math.sign(a[i]-a[i-1])!==Math.sign(b[i]-b[i-1]))fail('contour collapses or reverses.');
+ // Repeated exact offsets may remain equal. Distinct non-adjacent offsets
+ // must not collapse merely because an intervening knot masks the change.
+ const seen=new Map();
+ for(let i=0;i<a.length;i++){
+  if(seen.has(b[i])&&seen.get(b[i])!==a[i])fail('contour collapses or reverses.');
+  seen.set(b[i],a[i]);
+  if(i>0&&Math.sign(a[i]-a[i-1])!==Math.sign(b[i]-b[i-1]))fail('contour collapses or reverses.');
+ }
 }
 function sameShift(before,after,delta){
  for(let i=0;i<before.length;i++){

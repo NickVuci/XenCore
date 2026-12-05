@@ -49,7 +49,10 @@ export function createPitchDocumentSession(initial,{initiallyDirty=false,limit=6
    history.markExported();if(base.upgrade)saveFormat='xen-workstation-v5';return true;
   });
  }
- function edit(transform,label='Edit'){return changed(()=>history.commit(transform,label));}
+ function edit(transform,label='Edit'){
+  if(typeof transform!=='function'||typeof label!=='string'||!label.trim())fail('TYPE','Invalid document edit or history label.');
+  return changed(()=>history.commit(transform,label));
+ }
  return freeze({snapshot,beginLoad,prepareLoad,prepareValidatedLoad,commitLoad,cancelLoad,beginSave,completeSave,edit,
   undo:()=>changed(history.undo),redo:()=>changed(history.redo)});
 }

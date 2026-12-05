@@ -2709,7 +2709,9 @@ export function normalizeIntervalValue(expr){
  return ivFinish(out);
 }
 export function intervalValueKey(value){
- return ivCheck(value).terms.map(t=>t.prime.toString()+':'+t.exponent.toFractionString()).join(';');
+ const terms=ivCheck(value).terms;
+ chargeSymbolicDocumentWork('termWork',terms.length);
+ return terms.map(t=>t.prime.toString()+':'+t.exponent.toFractionString()).join(';');
 }
 export function equalIntervalValues(a,b){
  return intervalValueKey(a)===intervalValueKey(b);
@@ -2769,6 +2771,7 @@ export function evaluateIntervalValueCents(value){
  // rigorous error certificate. Exact ordering never uses this path.
  let sum=0,correction=0,magnitude=0;
  const v=ivCheck(value);
+ chargeSymbolicDocumentWork('termWork',v.terms.length);
  for(const t of v.terms){
   const term=Number(t.exponent.num)/Number(t.exponent.den)*Math.log2(Number(t.prime));
   const next=sum+term;

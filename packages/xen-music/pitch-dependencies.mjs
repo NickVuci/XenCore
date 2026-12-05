@@ -1,6 +1,6 @@
 // B.03.5c — immutable in-memory context + event transactions.
 // Replacement continuity is an explicit assertion, never inferred from pitch.
-import {resolveMusicalPitch,absolutePitchIdentity,intervalValueKey,qualifiedPitchPositionKey} from '../xen-math/index.mjs';
+import {resolveMusicalPitch,absolutePitchIdentity,intervalValueKey,qualifiedPitchPositionKey,pitchToHz} from '../xen-math/index.mjs';
 import {createPitchContourProject,realizePitchContourProject,isPitchAnchoredContour,detachPitchContour,reassignPitchContour} from './pitch-contour.mjs';
 import {createEditHistory} from './history.mjs';
 import {MAX_EVENTS} from './model.mjs';
@@ -37,13 +37,16 @@ export function pitchDependencyIndex(project){
  return freeze({events:freeze(rows),roots:groups(roots),references:groups(references),members:groups(members),positions:groups(positions)});
 }
 export function validatePitchDependencyProject(p){
- const groups=new Map();
+ const groups=new Map(),frequencies=new Map();
  for(const d of pitchDependencyIndex(p).events){
   // Identical acoustic values under a shared root are valid aliases.
   // Distinct exact values must not collapse to the same binary64 pitch.
   const key=d.rootId+':'+d.anchorPitch;
   if(groups.has(key)&&groups.get(key)!==d.intervalKey)fail('distinct exact anchors collapse numerically.');
   groups.set(key,d.intervalKey);
+  const frequencyKey=d.rootId+':'+pitchToHz(d.anchorPitch);
+  if(frequencies.has(frequencyKey)&&frequencies.get(frequencyKey)!==d.intervalKey)fail('distinct exact anchors collapse numerically in frequency.');
+  frequencies.set(frequencyKey,d.intervalKey);
  }
  return p;
 }
