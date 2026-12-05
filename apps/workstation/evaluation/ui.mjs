@@ -8,7 +8,8 @@ import {issueDraft, MAX_ATTACHMENT_BYTES, MAX_DEFECTS, MAX_REPORT_BYTES, parseRe
   reportCSV, reportOf, reportSummary, retestManifest, validAttempt, validDefect} from './report.mjs';
 
 const $ = id => document.getElementById(id);
-const SESSION_KEY = 'xencore.evaluation.v1.latest';
+const SESSION_KEY = 'xencore.evaluation.v1.session';
+const LATEST_SESSION_KEY = 'xencore.evaluation.v1.latest';
 const ORDINARY_KEY = 'xencore.evaluation.v1.feedback';
 const json = data => JSON.stringify(data, null, 2);
 const option = (label, value) => new Option(label, value);
@@ -19,9 +20,21 @@ const field = id => $(id).value.trim();
 export function installEvaluation({testing, recoveryOnly, readState, stateSummary, loadFixture, download, snapshot, beforeListen}) {
   const diagnostics = createDiagnostics();
   const panel = $('test-panel');
-  let current = null, attempt = null, attempts = [], draft = null, changing = false, saveTimer;
+  let current = null, attempt = null, attempts = [], draft = null, changing = false, saveTimer, recentAttempt;
   let defects = [], retests = [], activeRetest = null, draftFields = null, draftProject = null, attachments = [], attachmentGeneration = 0;
   const enabled = testing && !recoveryOnly;
+  let sessionId = makeId(), resumeId;
+  const validSession = value => typeof value === 'string' && /^[a-z0-9-]{12,80}$/i.test(value);
+  if (enabled) {
+    try {
+      const inTab = sessionStorage.getItem(SESSION_KEY);
+      if (validSession(inTab)) sessionId = inTab;
+      else sessionStorage.setItem(SESSION_KEY,sessionId);
+      const latest = localStorage.getItem(LATEST_SESSION_KEY);
+      resumeId = validSession(inTab) ? inTab : validSession(latest) ? latest : null;
+    } catch {}
+  }
+  const storageKey = id => SESSION_KEY + ':' + id;
   const listening = enabled ? installListening({beforeListen, onRecord(result) {
     attempt?.recordListening(result);
     $('test-notes').value = result.notes;
@@ -50,11 +63,12 @@ export function installEvaluation({testing, recoveryOnly, readState, stateSummar
           const wire = snapshot();
           project = wire.length <= MAX_ATTACHMENT_BYTES ? wire : null;
         }
-        localStorage.setItem(SESSION_KEY, JSON.stringify({
+        localStorage.setItem(storageKey(sessionId), JSON.stringify({
           version: CATALOGUE_VERSION, build: BUILD, attempts,
           defects: defects.map(item => ({...item,attachments:[]})), retests, current:active, project,
           fields: attempt ? getFields() : draftFields
         }));
+        localStorage.setItem(LATEST_SESSION_KEY,sessionId);
       } catch {
         $('test-storage').textContent = 'Local session saving is unavailable. Export a report to keep your results.';
       }
@@ -101,6 +115,7 @@ export function installEvaluation({testing, recoveryOnly, readState, stateSummar
     try {
       loadFixture(resume ? decodePitchDocument(resume.project) : fixture(test.fixture), test.view);
       attempt = createAttempt({test, mode, baseline:readState(), id:makeId(), build:BUILD, retestOf:retest?.defect, prior:resume?.record});
+      recentAttempt = null;
       if (test.id === 'PERF-CAPACITY') attempt.timing('fixtureLoad',performance.now()-started);
     } catch {
       current = null;
@@ -168,7 +183,8 @@ export function installEvaluation({testing, recoveryOnly, readState, stateSummar
     }
     const previous = current, retest = activeRetest;
     listening?.show(false);
-    keep(attempt.snapshot());
+    recentAttempt = attempt.snapshot();
+    keep(recentAttempt);
     attempt = current = null;
     $('test-message').textContent = '';
     $('test-pick').hidden = false;
@@ -208,7 +224,7 @@ export function installEvaluation({testing, recoveryOnly, readState, stateSummar
   if (enabled) {
     panel.hidden = false;
     try {
-      const saved = JSON.parse(localStorage.getItem(SESSION_KEY) || 'null');
+      const saved = resumeId ? JSON.parse(localStorage.getItem(storageKey(resumeId)) || 'null') : null;
       if (saved?.version === CATALOGUE_VERSION && Array.isArray(saved.attempts) && Array.isArray(saved.defects)) {
         attempts = saved.attempts.filter(validAttempt).slice(-MAX_ATTEMPTS);
         defects = saved.defects.filter(validDefect).slice(-MAX_DEFECTS);
@@ -355,9 +371,11 @@ export function installEvaluation({testing, recoveryOnly, readState, stateSummar
     attachmentGeneration++;attachments = [];
     $('feedback-preview').dataset.id = makeId();
     $('feedback-preview').dataset.date = new Date().toISOString();
-    if (attempt?.pending()) $('feedback-expected').value = attempt.pending().expected;
-    evidence = {...diagnostics.snapshot(stateSummary(), testing), case: current?.id ?? null,
-      attempt: attempt?.snapshot() ?? null, observation: attempt?.lastObservation() ?? null};
+    const originating = attempt?.snapshot() ?? recentAttempt ?? null;
+    const observation = attempt?.lastObservation() ?? originating?.objective.observedFailure ?? null;
+    $('feedback-expected').value = attempt?.pending()?.expected ?? observation?.expected ?? '';
+    evidence = {...diagnostics.snapshot(stateSummary(), testing), case:originating?.test ?? null,
+      attempt:originating, observation};
     $('feedback-message').textContent = '';
     preview();
     dialog.showModal();

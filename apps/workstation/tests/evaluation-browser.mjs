@@ -106,17 +106,14 @@ export async function verifyEvaluation(browser, url, {portable = false, listenin
     assert.equal(defectReport.evidence.case,'UX-FIT');
     await l('feedback-close').click();
     if (!portable) {
+      const independent = await context.newPage();
+      await independent.goto(lab.url());
+      await independent.locator('#test-case').selectOption('RHYTHM-TEMPO');
+      await independent.locator('#test-start').click();
+      await independent.close();
       await lab.reload();await l('test-resume').waitFor();await l('test-resume').click();
+      assert.match(await l('test-title').textContent(),/Find the rest of the phrase/);
       assert.match(await l('test-objective-result').textContent(),/0 \/ 1/);
-      await page.bringToFront();
-      assert.equal(await q('rhythm-bpm').inputValue(),'93');
-      await page.reload();await q('status').filter({hasText:'Ready.'}).waitFor();
-      await page.locator('#recovery-status[data-state=restore]').waitFor();
-      await q('recovery-menu').locator('summary').click();await q('restore-recovery').click();
-      await q("status").filter({hasText:"Working copy restored."}).waitFor();
-      assert.match(await q("rhythm-tempo-points").inputValue(), /93/);
-      await q('report-feedback').click();
-      assert.equal(JSON.parse(await q('feedback-preview').inputValue()).evidence.testing,false);
     }
     await l('test-skip').click();
     await menu('test-report-menu');
@@ -149,6 +146,20 @@ export async function verifyEvaluation(browser, url, {portable = false, listenin
       assert.equal(measured.listening.mode,'blind');
       assert.equal(measured.listening.order.length,2);
       assert.equal(measured.manual.status,'not run');
+    }
+    if (!portable) {
+      // Restore on the foreground workstation after completing the other tab.
+      // Activate the production recovery button through its keyboard workflow.
+      await lab.close();
+      await page.bringToFront();
+      assert.equal(await q('rhythm-bpm').inputValue(),'93');
+      await page.reload();await q('status').filter({hasText:'Ready.'}).waitFor();
+      await page.locator('#recovery-status[data-state=restore]').waitFor();
+      await q('recovery-menu').locator('summary').click();await q('restore-recovery').press('Enter');
+      await q("status").filter({hasText:"Working copy restored."}).waitFor();
+      assert.match(await q("rhythm-tempo-points").inputValue(), /93/);
+      await q('report-feedback').click();
+      assert.equal(JSON.parse(await q('feedback-preview').inputValue()).evidence.testing,false);
     }
     assert.deepEqual(network,[]);
     assert.deepEqual(errors,[]);
