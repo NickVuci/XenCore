@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import {verifyIndexedRecovery} from './indexed-recovery-browser.mjs';
+import {verifyNativeCanvas} from './native-canvas-browser.mjs';
 import {spawn} from 'node:child_process';
 import {once} from 'node:events';
 import {readFile} from 'node:fs/promises';
@@ -30,6 +31,7 @@ const close=(actual,expected,tol)=>assert.ok(Math.abs(actual-expected)<tol,actua
 try{
   browser=await playwright.chromium.launch({headless:true,args:['--autoplay-policy=no-user-gesture-required']});
   await verifyIndexedRecovery(browser,url);
+  await verifyNativeCanvas(browser,url);
   for(const name of ['firefox','webkit']){
     const other=await playwright[name].launch({headless:true});
     try{await verifyIndexedRecovery(other,url);console.log('IndexedDB engine verified: '+name);}finally{await other.close();}

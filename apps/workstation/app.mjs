@@ -46,16 +46,31 @@ const host=createPitchWorkstationSession(createPitchDocument({project:createPitc
 const history={snapshot(){const h=host.snapshot();return {...h,version:h.revision,value:Object.freeze({music:h.realized,anchored:h.value.project,reference:h.value.reference,rhythm:h.value.rhythm})};},
  undo:host.undo,redo:host.redo};
 const canonical=()=>host.snapshot().value;
-function queueLegacyRecovery(){const h=host.snapshot();if(h.value.preferredFormat!=='xen-workstation-v5'&&h.value.project.context===null)recovery?.queue(h.value,h.dirty);}
-function syncHostTargets(){
- const d=canonical();
- if(!d.rhythm)return;
- const c=asReferenceCollection(d.rhythm);
- const pairs=kind=>c.grids.flatMap(e=>[{id:'cycle',role:'cycle'},...e.grid.levels].filter(l=>{const x=rhythmTargets.get(e.id+':'+l.id);return x?x[kind]:kind!=='click'||['cycle','pulse'].includes(l.role);}).map(l=>({gridId:e.id,levelId:l.id})));
- host.configure({rhythmTargets:pairs('snap'),rhythmVisible:pairs('show'),rhythmClick:pairs('click')});
+function legacyRecoveryEligible(){const d=canonical();return d.preferredFormat!=='xen-workstation-v5'&&d.project.context===null;}
+function queueLegacyRecovery(){
+ if(!recovery)return;
+ const h=host.snapshot();
+ if(legacyRecoveryEligible())recovery.queue(h.value,h.dirty);
+ else{
+  recovery.dispose();
+  const message='v5 automatic recovery is not yet connected. Save a project file manually.';
+  $('recovery-status').textContent=message;$('recovery-status').dataset.state='unavailable';$('recovery-message').textContent=message;$('recovery-indicator').textContent='!';
+ }
+}
+function flushLegacyRecovery(){if(legacyRecoveryEligible())recovery?.flush();}
+const rhythmKey=x=>x.gridId+':'+x.levelId;
+const targetField={show:'rhythmVisible',snap:'rhythmTargets',click:'rhythmClick'};
+function availableRhythmPairs(doc){return asReferenceCollection(doc.rhythm).grids.flatMap(e=>[{id:'cycle',role:'cycle'},...e.grid.levels].map(l=>({gridId:e.id,levelId:l.id,role:l.role})));}
+function initializeRhythmTargets(previous,{reset=false}={}){
+ const h=host.snapshot(),all=availableRhythmPairs(h.value),old=new Set(reset?[]:availableRhythmPairs(previous).map(rhythmKey)),patch={};
+ for(const kind of ['show','snap','click']){
+  const field=targetField[kind],keep=reset?[]:h.settings[field],keys=new Set(keep.map(rhythmKey));
+  patch[field]=[...keep,...all.filter(p=>!old.has(rhythmKey(p))&&!keys.has(rhythmKey(p))&&(kind!=='click'||['cycle','pulse'].includes(p.role))).map(({gridId,levelId})=>({gridId,levelId}))];
+ }
+ host.configure(patch);
 }
 let recovery;
-const rhythmTargets=new Map();let rhythmTargetKey=null,tempoEditorKey=null;
+let rhythmTargetKey=null,rhythmSettingsRevision=-1,tempoEditorKey=null;
 function protectUnload(e){e.preventDefault();e.returnValue='';}
 function updateDocumentUI(){
   const h=history.snapshot();
@@ -81,7 +96,8 @@ function applyHistory({sync=true}={}){
   queueLegacyRecovery();
 }
 function assignPrepared(plan,label){
- if(!host.commit(plan,label))return false;
+ const previous=canonical();if(!host.commit(plan,label))return false;
+ if(plan.kind==='rhythm')initializeRhythmTargets(previous);
  applyHistory({sync:false});return true;
 }
 function applyCommand(command,label){return assignPrepared(host.prepare(command),label);}
@@ -97,7 +113,7 @@ function replaceWorkingCopy(next,{dirty=false,token=host.beginLoad()}={}){
  const candidate=host.prepareValidatedLoad(token,next,{dirty});
  host.commitLoad(candidate,{discardDirty:true});
  abortGesture();stopPlayback(true);audio.stopAll();setSelection([]);overlapIds=[];
- rhythmTargets.clear();rhythmTargetKey=null;tempoEditorKey=null;$('rhythm-click-only').checked=false;applyHistory();syncHostTargets();viewportDirty.clear();fitView();syncViewportFields(true);
+ rhythmTargetKey=null;tempoEditorKey=null;$('rhythm-click-only').checked=false;if(next.preferredFormat!=='xen-workstation-v5')initializeRhythmTargets(next,{reset:true});applyHistory();viewportDirty.clear();fitView();syncViewportFields(true);
 }
 function allowReplacement(){
   return !history.snapshot().dirty||window.confirm('Replace the current unsaved project? Export it first if you want to keep it.');
@@ -175,14 +191,9 @@ function updatePlot(){
   shell.parentElement.style.setProperty('--plot-top',plot.top/440*rect.height+'px');shell.parentElement.style.setProperty('--plot-bottom',(440-plot.bottom)/440*rect.height+'px');
 }
 function rhythmSelection(kind){
- const d=history.snapshot().value;
+ const d=canonical();
  if(!isReferenceCollection(d.rhythm))return 'all';
- const out=[];
- for(const e of d.rhythm.grids)for(const l of [{id:'cycle',role:'cycle'},...e.grid.levels]){
-  const settings=rhythmTargets.get(e.id+':'+l.id);
-  if(settings?settings[kind]:kind!=='click'||['cycle','pulse'].includes(l.role))out.push({gridId:e.id,levelId:l.id});
- }
- return out;
+ return host.snapshot().settings[targetField[kind]];
 }
 function timeSnapEnabled(){
  const d=history.snapshot().value;return $('rhythm-snap').checked&&!!d.rhythm&&(!isReferenceCollection(d.rhythm)||rhythmSelection('snap').length>0);
@@ -196,19 +207,19 @@ function snapTime(t,options={}){
 }
 function syncRhythmTargets(d){
  const c=isReferenceCollection(d.rhythm)?d.rhythm:null;
- if(rhythmTargetKey===c)return;
- rhythmTargetKey=c;
+ const revision=host.snapshot().settingsRevision;
+ if(rhythmTargetKey===c&&rhythmSettingsRevision===revision)return;
+ rhythmTargetKey=c;rhythmSettingsRevision=revision;
  const root=$('rhythm-targets');root.replaceChildren();
  if(!c)return;
  for(const e of c.grids){
   const heading=document.createElement('div');heading.className='rhythm-target-heading';heading.textContent=e.id+' · '+e.grid.period+' beats · origin '+e.grid.origin;root.append(heading);
   for(const l of [{id:'cycle',role:'cycle'},...e.grid.levels]){
    const key=e.id+':'+l.id;
-   if(!rhythmTargets.has(key))rhythmTargets.set(key,{show:true,snap:true,click:['cycle','pulse'].includes(l.role)});
-   const settings=rhythmTargets.get(key),row=document.createElement('div'),name=document.createElement('span');row.className='rhythm-target-row';name.textContent=l.id;row.append(name);
+   const settings=Object.fromEntries(Object.entries(targetField).map(([kind,field])=>[kind,host.snapshot().settings[field].some(p=>rhythmKey(p)===key)])),row=document.createElement('div'),name=document.createElement('span');row.className='rhythm-target-row';name.textContent=l.id;row.append(name);
    for(const [kind,label] of [['show','View'],['snap','Snap'],['click','Click']]){
     const wrap=document.createElement('label'),box=document.createElement('input');box.type='checkbox';box.checked=settings[kind];box.dataset.gridId=e.id;box.dataset.levelId=l.id;box.dataset.rhythmTarget=kind;box.setAttribute('aria-label',e.id+' '+l.id+' '+label);wrap.append(box,document.createTextNode(label));row.append(wrap);
-    box.addEventListener('change',()=>{abortGesture();settings[kind]=box.checked;if(kind==='click')stopPlayback();syncHostTargets();drawGrid();drawEvents();});
+    box.addEventListener('change',()=>{abortGesture();const field=targetField[kind],old=host.snapshot().settings[field],next=old.filter(p=>rhythmKey(p)!==key);if(box.checked)next.push({gridId:e.id,levelId:l.id});host.configure({[field]:next});if(kind==='click')stopPlayback();drawGrid();drawEvents();});
    }
    root.append(row);
   }
@@ -234,7 +245,7 @@ function syncRhythm(){
  for(const id of ['rhythm-grid-upsert','rhythm-grid-remove','rhythm-level-add'])$(id).disabled=!m;
  $('rhythm-coincidence').disabled=!c;
  $('rhythm-new-anchor').disabled=!m;if(!m)$('rhythm-new-anchor').value='seconds';
- syncRhythmTargets(d);syncHostTargets();syncTempoEditor(m??null);syncClickOnly();
+ syncRhythmTargets(d);syncTempoEditor(m??null);syncClickOnly();
 }
 function syncRhythmSelection(){
  const d=history.snapshot().value,chosen=d.anchored?.events.filter(e=>selectedIds.has(nativeEventId(e)))??[];
@@ -1012,7 +1023,7 @@ function exportWorkingCopy(){
   try{a.click();}catch(error){host.completeSave(token,{success:false});URL.revokeObjectURL(url);status('Export failed: '+error.message,true);return;}
   finally{a.remove();}
   setTimeout(()=>URL.revokeObjectURL(url),60000);
-  host.completeSave(token,{success:true});updateDocumentUI();queueLegacyRecovery();recovery?.flush();
+  host.completeSave(token,{success:true});updateDocumentUI();queueLegacyRecovery();flushLegacyRecovery();
   status('Project export requested.');
 }
 // A trusted touch pointerup is itself a user activation. Some mobile taps
@@ -1047,24 +1058,24 @@ $('file').addEventListener('change',async()=>{
     if(request!==loadingRevision)return;
     if(host.snapshot().revision!==baseVersion){host.cancelLoad(token);status('Load cancelled; document changed while reading.');return;}
     if(!allowReplacement()){host.cancelLoad(token);status('Load cancelled; current project unchanged.');return;}
-    replaceWorkingCopy(next,{token});recovery?.flush();status('Project loaded.');
+    replaceWorkingCopy(next,{token});flushLegacyRecovery();status('Project loaded.');
   }catch(e){host.cancelLoad(token);if(request===loadingRevision)status('Load: '+e.message,true);}
 });
 window.addEventListener('blur',()=>{endNavigator(true);abortGesture();clearPan();});
 window.addEventListener('pagehide',e=>{
-  recovery?.flush();endNavigator(true);abortGesture();clearPan();stopPlayback();audio.stopAll();
+  flushLegacyRecovery();endNavigator(true);abortGesture();clearPan();stopPlayback();audio.stopAll();
   if(!e.persisted){transport.dispose();void audio.dispose().catch(()=>{});}
 });
 document.addEventListener('visibilitychange',()=>{
   if(document.hidden){
-    recovery?.flush();
+    flushLegacyRecovery();
     const active=['playing','starting'].includes(transport.snapshot().state);
     endNavigator(true);abortGesture();clearPan();if(active)stopPlayback();audio.stopAll();
     if(active)playbackStatus('Playback paused while hidden.');
   }
 });
 new ResizeObserver(()=>{render();}).observe(svg);
-syncReference();syncRhythm();render();updateDocumentUI();syncTransportControls();updateToolHint();
+applyHistory();render();updateDocumentUI();syncTransportControls();updateToolHint();
 installControlHelp($('control-tooltip'));
 let storage;
 try{storage=window.localStorage;}catch{}
@@ -1085,14 +1096,14 @@ $('restore-recovery').addEventListener('click',()=>{
     const saved=recovery.read();if(!saved||!allowReplacement())return;
     if(!recovery.resolve())return;
     loadingRevision++;replaceWorkingCopy(saved.value,{dirty:saved.dirty});
-    recoveryControls();recovery.flush();status('Working copy restored.');
+    recoveryControls();flushLegacyRecovery();status('Working copy restored.');
   }catch(err){status('Recovery: '+err.message,true);}
 });
 $('discard-recovery').addEventListener('click',()=>{
   try{
     if(!window.confirm('Discard the previous local recovery copy?'))return;
     if(recovery.discard()){
-      recoveryControls();queueLegacyRecovery();recovery.flush();
+      recoveryControls();queueLegacyRecovery();flushLegacyRecovery();
     }
   }catch(err){status('Recovery: '+err.message,true);}
 });
