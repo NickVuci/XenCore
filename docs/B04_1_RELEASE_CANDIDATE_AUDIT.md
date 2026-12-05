@@ -73,3 +73,20 @@ The old phase-8a-temperament branch remains a separate 17-file math/catalog/appr
 ### Exit gate
 
 New lockfile regression/reproducibility verification, residual development advisory disposition, successful Pages deployment and hosted smoke are pending. Do not declare B.04.1 accepted until these are recorded; B.04.2 prepared but not executed. Physical acceptance and final release authorization are separate. All corrections limited to test/build tooling, documentation and dependency lock; no musical runtime changes.
+
+### Verification snapshot on corrected candidate 54b2a40 (2026-12-05)
+
+| Workflow | Actual GitHub state at recording |
+|---|---|
+| [Xen Workstation verification](https://github.com/NickVuci/XenCore/actions/runs/47518586882) | in_progress — no final result yet |
+| [Xen Audio verification](https://github.com/NickVuci/XenCore/actions/runs/47518586804) | completed / success |
+| [Core verification](https://github.com/NickVuci/XenCore/actions/runs/47518586807) | completed / success |
+| [Xen Music verification](https://github.com/NickVuci/XenCore/actions/runs/47518586810) | completed / success |
+| [B.04 release candidate evidence](https://github.com/NickVuci/XenCore/actions/runs/47518586883) | completed / success |
+
+B.04 evidence jobs: dependency-candidate: success; reproducibility: success; chromium-fixture (1.63.0): success; chromium-fixture (1.51.1): success.
+The reproducibility job 145669595375 passed two clean candidate builds, comparison to the original accepted executable HTML and LICENSE, and independent wire-level assertions for all ten projects. The actual installed candidate reports 17 development advisory entries (14 moderate, 1 high, 2 critical), down from 26; no runtime claim is inferred from audit. All generated projects and listening lab were also compared byte-for-byte between the earlier two successful evidence artifacts; the portable workstation artifact 15932160365 had HTML SHA-256 c73ab7f838481874fb5ce6701d76685c571073280ef0219ca20ef7d43b1b60fb matching the accepted baseline. New candidate reproducibility confirms that same executable content. Artifact README is intentionally corrected, not a version bump.
+
+Additional phase-8a-temperament reconciliation: old branch has unique catalog and approximate tuning modules (Weil-Euclidean, constrained Weil-Euclidean, prime least-squares and generator form), integer matrix utilities, comma/mapping constructors, val and monzo notation parsing/formatting, and separate tests. RC has its newer exact, general subgroup regular-temperament mapping, kernel validation and realization APIs, but does not contain those old catalog/approximation/notation modules (catalog, linalg and approx/tuning paths absent; commas and notation stubs). This is distinct post-MVP functionality, not evidence of failure of the accepted B.03 scope. Preserve the branch for a deliberate API and numerical reconciliation; no blind merge.
+
+Status remains OPEN: Pages is not enabled, hosted smoke is not performed, residual development-tool advisories need an explicit disposition, and any pending workflow results must be checked before acceptance. B.04.2 checklist prepared; no actual hardware sign-off. The snapshot is a documentation-only record of the pinned tested candidate, not a change to executable code.
