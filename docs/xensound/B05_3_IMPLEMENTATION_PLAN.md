@@ -1,6 +1,6 @@
 # B.05.3 — Additive and spectral synthesis: implementation brief
 
-Status: **Prepared; implementation not started.** Depends on B.05.2 integrated automated verification. Listening and physical acceptance remain open. This document elaborates the approved B.05 architecture; it does not approve new persistence or workstation integration.
+Status: **SUSPENDED by B.04.4. Implementation not started. Do not resume before explicit owner MVP acceptance and authorization.** Depends on B.05.2 integrated automated verification. Listening and physical acceptance remain open. This document elaborates the approved B.05 architecture; it does not approve new persistence or workstation integration.
 
 ## 1. Scope and invariants
 - Add a versioned additive instrument definition and an isolated pure spectrum module. Preserve all B.05.2 definitions, existing public audio APIs, nominal continuous Hz trajectory, event identity, v1–v5 compatibility, rhythmic scheduling, cancellation and legacy PCM.
