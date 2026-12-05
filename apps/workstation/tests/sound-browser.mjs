@@ -121,12 +121,14 @@ export async function verifySoundPCM(browser, url) {
       const first = pcm => pcm.findIndex(value => Math.abs(value) > 1e-5);
       const alignment = first(dry) - first(wet);
 
-      const feedback = await offline(createXenAudioEngine, 1);
+      let stopClock = 0;
+      const feedback = await offline(createXenAudioEngine, 1, {clock: () => stopClock});
       const stopSound = {...emptySound(), defaultInstrument: 'sine', instruments: {sine}, routing: {sine: 'echo'},
         mix: validateMix({buses: [{busId: 'echo', inserts: [{type: 'delay', time: .1, feedback: .8, mix: 1}]}]})};
       const stopped = run(feedback.engine, stopSound);
       if (!await stopped.play(createProject([note('note')]))) throw Error('Tail transport did not start.');
-      void feedback.ctx.suspend(.32).then(() => { stopped.stop(); void feedback.ctx.resume(); });
+      stopClock = .32;
+      stopped.stop();
       const echo = await feedback.render(), postStop = echo.subarray(Math.ceil(.4 * 48000));
       const tailBeforeStop = echo.subarray(14400, 15360).some(value => Math.abs(value) > 1e-5);
       const tailAfterStop = postStop.some(value => Math.abs(value) > 1e-7);
@@ -169,16 +171,17 @@ export async function verifySoundProjectSet(browser, url, directory = 'dist/xens
       for (const {name, wire} of projects) {
         const doc = decodePitchDocument(wire);
         const project = realizePitchContourProject(doc.project);
-        const fixture = await offline(createXenAudioEngine, 1.25, {budget: 512});
-        let failure, tick;
+        let clock = 0, failure, tick;
+        const fixture = await offline(createXenAudioEngine, 1.25, {budget: 512, clock: () => clock});
         const transport = createXenTransport({audio: fixture.engine,
           prepareRun: soundPlayback(fixture.engine, () => doc), lookaheadSeconds: .3,
           onChange: info => { if (info.error) failure = info.error.message; },
           setTimer: fn => { tick = fn; return 1; }, clearTimer: () => { tick = null; }});
         if (!await transport.play(project)) throw Error(name + ': ' + (failure ?? 'playback refused'));
-        for (let step = 1; step <= 10; step++) void fixture.ctx.suspend(step / 10).then(() => {
-          tick?.(); void fixture.ctx.resume();
-        });
+        for (let step = 1; step <= 10; step++) {
+          clock = step / 10;
+          tick?.();
+        }
         const pcm = await fixture.render();
         const measured = peak(pcm);
         if (failure || measured <= 1e-5 || measured > Math.fround(.95)) {
