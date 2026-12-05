@@ -71,6 +71,19 @@ for(const name of engines){
     await page.locator('#file').setInputFiles({name:'project.json',mimeType:'application/json',buffer:Buffer.from(raw)});
     await page.locator('#status').filter({hasText:'Project loaded.'}).waitFor();
     assert.deepEqual(errors,[]);assert.deepEqual(network,[]);
+    // Exercise the actual self-contained file release with storage denied.
+    const fallback=await browser.newPage({viewport:{width:1100,height:850},acceptDownloads:true});
+    try{
+      await fallback.route(/^https?:/i,route=>route.abort());
+      await fallback.addInitScript(()=>Object.defineProperty(window,'indexedDB',{configurable:true,value:undefined}));
+      await fallback.goto(url);await fallback.locator('#status').filter({hasText:'Ready.'}).waitFor();
+      await fallback.locator('#recovery-status[data-state=unavailable]').waitFor();
+      await fallback.locator('#file').setInputFiles({name:'project.json',mimeType:'application/json',buffer:Buffer.from(raw)});
+      await fallback.locator('#status').filter({hasText:'Project loaded.'}).waitFor();
+      const fallbackDownload=fallback.waitForEvent('download');await fallback.locator('#save').click();
+      assert.deepEqual(JSON.parse(await readFile(await (await fallbackDownload).path(),'utf8')),data);
+      console.log('PASS portable offline storage-denied v5 manual round trip: '+name);
+    }finally{await fallback.close();}
     console.log('PASS portable offline file startup, draw, audio clock, stop, save/load: '+name);
   }catch(error){failed++;console.error('FAIL '+name,error);if(page){
     console.error('Status:',await page.locator('#status').textContent({timeout:2000}).catch(()=>'<unavailable>'));

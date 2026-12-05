@@ -56,10 +56,12 @@ export async function verifyFileRecoveryHost(browser,url){
   assert.match(await q(a,'document-state').textContent(),/Unsaved/);
   const flattened=decodePitchDocument(JSON.stringify(copy));assert.equal(flattened.project.context,null);assert.equal(flattened.project.events[0].anchor,'seconds');
   // Invalid load leaves working document, history, canvas, and recovery unchanged.
+  await q(a,'play').click();await q(a,'playback-status').filter({hasText:'Playing.'}).waitFor();
   const shape=await a.locator('[data-event-id="bound"]').getAttribute('d'),bad=structuredClone(current);bad.pitchContext.roots=[];
   await q(a,'file').setInputFiles({name:'bad.json',mimeType:'application/json',buffer:Buffer.from(JSON.stringify(bad))});
   await q(a,'status').filter({hasText:'Load:'}).waitFor();assert.equal(await a.locator('[data-event-id="bound"]').getAttribute('d'),shape);
   assert.equal(await q(a,'undo').isEnabled(),true);assert.match(await q(a,'document-state').textContent(),/Unsaved/);assert.deepEqual(await readSlot(a),edited);
+  assert.equal(await q(a,'pause').isEnabled(),true,'invalid load must not stop active transport');await q(a,'stop').click();
   // Restore prior generation through the actual disclosure, no automatic load.
   await a.reload();await ready(a);await state(a,'restore');assert.equal(await a.locator('[data-event-id]').count(),0);
   await openMenu(a,'recovery-menu');await q(a,'recovery-source').selectOption('previous');await q(a,'restore-recovery').click();

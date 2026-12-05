@@ -1214,8 +1214,8 @@ $('discard-recovery').addEventListener('click',async()=>{
  catch(e){status('Recovery: '+e.message,true);}
  finally{recoveryBusy=false;if(recoveryQueued)queueRecovery();recoveryControls();}
 });
-$('export-recovery-raw').addEventListener('click',async()=>{
- try{const copies=recovery?await recovery.rawCopies():{indexed:null,legacy:recoveryFallback};
+$('export-recovery-raw').addEventListener('click',()=>{
+ try{const copies=recovery?recovery.capturedRawCopies():{indexed:null,legacy:recoveryFallback};
   const raw=JSON.stringify(copies);downloadText(raw,'xen-recovery-raw.json');status('Raw recovery export requested.');
  }catch(e){status('Recovery export: '+e.message,true);}
 });

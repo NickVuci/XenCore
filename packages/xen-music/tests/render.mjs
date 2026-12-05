@@ -4,6 +4,9 @@ const playwright=process.env.PLAYWRIGHT_MODULE?await import(pathToFileURL(proces
 const bundled=await build({stdin:{contents:`
 export * from './index.mjs';
 export {createPitchWorkstationSession} from '../../apps/workstation/pitch-workstation-session.mjs';
+export {openRecoveryDatabase,createIndexedRecoveryStore} from '../../apps/workstation/indexed-recovery-store.mjs';
+export {createTransactionalRecovery} from '../../apps/workstation/transactional-recovery.mjs';
+export {queuePitchRecovery,restorePitchRecovery} from '../../apps/workstation/pitch-recovery-session.mjs';
 export {resizeCommand,moveCommand} from '../../apps/workstation/canvas-host.mjs';
 export {groupBounds} from '../../apps/workstation/selection.mjs';
 export {createPitchDocument,encodePitchDocument,decodePitchDocument} from '../../apps/workstation/pitch-document.mjs';
@@ -174,8 +177,24 @@ try {
     check(host.undo()&&host.redo()&&host.snapshot().value===movePlan.document,'coordinator single history PCM state');
     const nativeSave=host.beginSave();
     check(host.completeSave(nativeSave,{success:true}),'coordinator save baseline');
-    const displacedDoc=decodePitchDocument(nativeSave.text);
-    console.log('Coordinator native PCM fixture prepared');
+    // Persist through actual browser IndexedDB, then reconstruct a fresh
+    // canonical session before rendering the same independently known curve.
+    const {openRecoveryDatabase,createIndexedRecoveryStore,createTransactionalRecovery,queuePitchRecovery,restorePitchRecovery}=await import(url);
+    const recoveryName='xen-pcm-recovery-'+crypto.randomUUID();
+    const recoveryStore=createIndexedRecoveryStore(await openRecoveryDatabase({name:recoveryName}));
+    let displacedDoc;
+    try{
+      const recovery=await createTransactionalRecovery({store:recoveryStore});
+      queuePitchRecovery(host,recovery);check(await recovery.flush(),'native PCM recovery transaction');
+      const reopened=await createTransactionalRecovery({store:recoveryStore});
+      const recoveredHost=createPitchWorkstationSession(createPitchDocument({project:createPitchContourProject()}));
+      const result=await restorePitchRecovery(recoveredHost,reopened,'current');
+      check(result.restored&&result.acknowledged,'native PCM recovery acknowledgment');
+      displacedDoc=recoveredHost.snapshot().value;
+      check(encodePitchDocument(displacedDoc)===nativeSave.text,'recovered native PCM bytes');
+      check(!recoveredHost.snapshot().dirty&&!recoveredHost.snapshot().canUndo,'recovered save baseline and fresh history');
+    }finally{recoveryStore.close();indexedDB.deleteDatabase(recoveryName);}
+    console.log('Native PCM fixture restored through actual IndexedDB');
     check(displacedDoc.project.events[0].knotIndex===1&&displacedDoc.project.events[0].displacementCents===12.5,'persisted displacement and middle knot');
     const dispContext=new OfflineAudioContext(1,2*sr,sr);
     const dispAudio=createXenAudioEngine({createContext:()=>({state:'running',currentTime:0,sampleRate:sr,destination:dispContext.destination,createGain:dispContext.createGain.bind(dispContext),createOscillator:dispContext.createOscillator.bind(dispContext),createWaveShaper:dispContext.createWaveShaper.bind(dispContext)})});
@@ -277,7 +296,7 @@ try {
     check(standalonePCM.slice(prior).every(v=>v===0),'standalone silent tail');
     check(component(standalonePCM,440)>.003&&component(standalonePCM,1600)>.003,'standalone concurrent native frequencies');
     check(emptyProject.events.length===0,'standalone does not modify project');
-    return {canvasHostNativePitchWorst:persistedDisplacementWorst,coordinatorNativePitchWorst:persistedDisplacementWorst,persistedDisplacementWorst,persistedOnsetErrorSamples,degreeTransactionWorst,detachedTransactionWorst,anchoredContourWorst,absoluteContourWorst,pitchEditWorst,standaloneErrorSamples,multiClickErrorSamples,multiMusicOnsetDifferenceSeconds,separateHigh,mergedHigh,separateLow,clickErrorSamples,clickMusicOnsetDifferenceSeconds:Math.abs(noteOn-(clickAnchor+clicks[0].onsetAudioSeconds)),sampleRate:sr,seekedGlideCycles:z.length-1,maxCurveErrorCents:worst,polyphony330:m330,polyphony550:m550,warpedGlideCycles:crossings.length-1,maxWarpedCurveErrorCents:warpWorst};
+    return {indexedRecoveryNativePitchWorst:persistedDisplacementWorst,canvasHostNativePitchWorst:persistedDisplacementWorst,coordinatorNativePitchWorst:persistedDisplacementWorst,persistedDisplacementWorst,persistedOnsetErrorSamples,degreeTransactionWorst,detachedTransactionWorst,anchoredContourWorst,absoluteContourWorst,pitchEditWorst,standaloneErrorSamples,multiClickErrorSamples,multiMusicOnsetDifferenceSeconds,separateHigh,mergedHigh,separateLow,clickErrorSamples,clickMusicOnsetDifferenceSeconds:Math.abs(noteOn-(clickAnchor+clicks[0].onsetAudioSeconds)),sampleRate:sr,seekedGlideCycles:z.length-1,maxCurveErrorCents:worst,polyphony330:m330,polyphony550:m550,warpedGlideCycles:crossings.length-1,maxWarpedCurveErrorCents:warpWorst};
   },url);
   console.log('Model-to-PCM integration passed:',JSON.stringify(metrics));
 }finally{await browser.close();}

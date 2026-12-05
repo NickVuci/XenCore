@@ -140,8 +140,9 @@ export async function createTransactionalRecovery({store,legacyStorage=null,lega
   catch{return false;}
   pending=false;if(latest===oldLatest)latest=null;report(latest?'pending':'empty',latest?'Newer recovery write pending.':'Recovery discarded.');return true;
  });}
- function rawCopies(){return serialize(async()=>freeze({indexed:typeof expected==='string'?expected:null,legacy:typeof legacy==='string'?legacy:null}));}
+ function capturedRawCopies(){return freeze({indexed:typeof expected==='string'?expected:null,legacy:typeof legacy==='string'?legacy:null});}
+ function rawCopies(){return serialize(async()=>capturedRawCopies());}
  function externalChange(){return serialize(async()=>{try{await ensureCurrent();return true;}catch{return false;}});}
  function dispose(){disposed=true;}
- return freeze({snapshot:info,queue,flush,read,acknowledge,discard,rawCopies,externalChange,dispose});
+ return freeze({snapshot:info,queue,flush,read,acknowledge,discard,rawCopies,capturedRawCopies,externalChange,dispose});
 }
