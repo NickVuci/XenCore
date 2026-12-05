@@ -1,4 +1,20 @@
-# Xen Workstation — v0.1.1 (B.01.9e)
+# Xen Workstation — B.04 release candidate
+
+## Current integrated capabilities and usage
+
+This is the accepted B.01–B.03 executable under B.04 release verification, not an official release. The existing v0.1.1 artifact label is retained for compatibility; no release version has been authorized.
+
+- **Start:** from the repository root, run `npm ci`, `npm run build:web`, then `python apps/workstation/serve.py` (Windows: `py` if necessary). Open the printed URL. Alternatively run `npm run release:workstation`, or extract the successful CI artifact, and open the standalone `index.html`. Portable execution does not need network access; some OS file previewers do not execute local HTML.
+- **Compose:** use Note, Curve, Select and Pan; draw arbitrary continuous pitch or explicit snapped events, select/edit groups, use the inspector, undo/redo, and play/pause/stop. Pan and pinch navigate; gesture cancellation must not edit the document.
+- **Pitch:** add equal divisions (including non-octave periods), JI, finite, generator, scale and MOS references. Loaded temperament recipes are preserved. Show and target controls are independent; choose Legacy, Tonal or Off snapping. Drawing and snapping default to absolute pitch. Explicitly bind a selected event and anchor knot to a symbolic interval or qualified degree, with Preserve sound or Align knot. Root and dependency edits require explicit preview/apply and preserve/follow choices. Exact transposition, cents movement, quantization, degree-to-interval conversion and detach/shape-changing retune follow the contextual inspector.
+- **Time:** concurrent rhythmic reference grids, unequal groupings, phase alignment and variable tempo maps are supported. Seconds and beat anchoring are distinct; tempo changes transform beat-anchored contours while leaving absolute seconds events unchanged. Click streams and transport use the accepted scheduling engine.
+- **Save and recovery:** prefer native v5 JSON for exact identities and temporal structure. Legacy imports use the supported upgrade/export paths; lossy copies require explicit reporting. IndexedDB stores working-copy recovery with conflicts and previous generations; it is not durable backup. Export JSON and reopen to verify. Undo history is not persisted. Storage permissions and file download support depend on browser/origin.
+- **Limits:** the editor's historical audible range and resource budgets remain enforced; near-limit and physical-device usability are not guaranteed. No per-knot anchoring or XenSound branch features are included. Desktop automated WebKit is not physical Safari. The listening lab does not replace full editing or physical listening tests.
+- **Verify:** `npm run verify -- --unit`; full browser checks require the pinned Playwright installation and `PLAYWRIGHT_MODULE`. See [B.03 integrated acceptance](../../docs/B03_6G_INTEGRATED_ACCEPTANCE.md), [B.04 audit](../../docs/B04_1_RELEASE_CANDIDATE_AUDIT.md) and [manual checklist](../../docs/B04_2_MANUAL_ACCEPTANCE.md).
+
+## Historical milestone notes
+
+The following sections describe the original B.01 releases and their chronological changes. Statements about missing features, formats, browser coverage and version labels apply to those historical milestones, not the current integrated candidate.
 
 Minimal browser editor using the existing Xen Math, Xen Music and Xen Audio
 packages. No build step or new runtime dependencies.
