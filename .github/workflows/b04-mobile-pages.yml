@@ -1,4 +1,4 @@
-name: Publish XenCore Listening Lab
+name: Publish XenCore Workstation and Listening Lab
 on:
   push:
     branches:
@@ -7,6 +7,18 @@ on:
       - .github/workflows/b04-mobile-pages.yml
       - apps/workstation/tests/generate-mvp-projects.mjs
       - apps/workstation/tests/build-mobile-listener.mjs
+      - apps/workstation/**
+      - packages/**
+      - src/**
+      - package*.json
+  pull_request:
+    branches: [master]
+    paths:
+      - .github/workflows/b04-mobile-pages.yml
+      - apps/workstation/**
+      - packages/**
+      - src/**
+      - package*.json
   workflow_dispatch:
 permissions:
   contents: read
@@ -30,10 +42,17 @@ jobs:
       - run: npm run build:web
       - run: node apps/workstation/tests/generate-mvp-projects.mjs
       - run: node apps/workstation/tests/build-mobile-listener.mjs
-      - name: Stage only the standalone listening page
+      - run: npm run release:workstation
+      - name: Stage workstation, listening lab and acceptance projects
         run: |
-          mkdir -p dist/pages
+          mkdir -p dist/pages/workstation dist/pages/projects
           cp dist/mobile-listener/index.html dist/pages/index.html
+          cp dist/workstation/{index.html,README.txt,LICENSE.txt} dist/pages/workstation/
+          cp dist/mvp-test-projects/*.json dist/pages/projects/
+          cmp dist/workstation/index.html dist/pages/workstation/index.html
+          test -s dist/pages/index.html
+          test -s dist/pages/workstation/index.html
+          test "$(find dist/pages/projects -maxdepth 1 -name '*.json' | wc -l)" -eq 11
           touch dist/pages/.nojekyll
       - uses: actions/upload-pages-artifact@v3
         with:
@@ -49,6 +68,6 @@ jobs:
       name: github-pages
       url: ${{ steps.deployment.outputs.page_url }}
     steps:
-      - name: Deploy listening page to GitHub Pages
+      - name: Deploy workstation and listening lab to GitHub Pages
         id: deployment
         uses: actions/deploy-pages@v4
