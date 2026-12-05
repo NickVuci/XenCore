@@ -1,4 +1,27 @@
-# Xen shared architecture — B.01.8d
+# Xen shared architecture
+
+## Current architecture (master, audited in B.04.3)
+
+| Package | Public entry | Responsibility |
+|---|---|---|
+| Xen Math | `packages/xen-math/index.mjs` | Re-exports the generated bundle of `src/`: exact rationals, interval values, ED/JI/MOS/scales, tuning references, temperament mapping, continuous pitch |
+| Xen Rhythm | `packages/xen-rhythm/index.mjs` | Exact temporal arithmetic, reference grids and collections, phase, patterns, tempo maps, rhythmic editing |
+| Xen Music | `packages/xen-music/index.mjs` | Immutable projects, anchored and contour events, pitch identity and dependencies, history, strict JSON, audio event adapter |
+| Xen Audio | `packages/xen-audio/index.mjs` | Hz voices, envelopes, audible-range constants, output clock, lifecycle |
+| Xen Transport | `packages/xen-transport/index.mjs` | Bounded music and metronome scheduling, seek, transport state, audible position |
+| Workstation | `apps/workstation/` | UI host: canvas, editors, v1–v5 document adapters, recovery (IndexedDB), portable build |
+
+Dependency direction, from static imports, with no cycles:
+
+```
+Math ← Rhythm ← Music → Audio (constants only) ← Transport (→ Music, Rhythm; Audio injected) ← Workstation
+```
+
+Xen Audio imports nothing. No shared package depends on the DOM. Packages are private, source-relative ES modules, so the app is hosted locally with no build step. The committed browser bundle is generated from `src/` and guarded by `bundle.sync.test.ts`. XenSound (B.05) extends Xen Audio on `feature/xen-sound` and does not change this direction.
+
+The sections below record each milestone's boundary decisions as history.
+
+## B.01.8d boundary (historical)
 
 | Package | Public entry | Responsibility |
 |---|---|---|
