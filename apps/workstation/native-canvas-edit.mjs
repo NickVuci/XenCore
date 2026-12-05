@@ -221,6 +221,10 @@ function retuneKnots(doc,settings,op){
   return replaceNative(a,p.context,{curve});
  });
 }
+// Validated tempo maps and rhythm grids/collections serialize canonically
+// (serializeTempoMap/serializeReferenceGrid are JSON of the validated value):
+// an identical replacement is a no-op and must not create history.
+const sameCanonical=(a,b)=>a===b||(a!==null&&b!==null&&JSON.stringify(a)===JSON.stringify(b));
 function boundedTempo(map){
  if(map===null)return null;
  record(map,['format','startSeconds','points'],[],'$.tempoMap');
@@ -293,8 +297,8 @@ export function prepareNativeEdit(doc,settings,op){
    case 'retune-knots':document=retuneKnots(doc,settings,op);break;
    case 'move-rhythm':({document,details}=rhythmicMove(doc,op.ids,op,settings));if(op.deltaCents!==undefined)document=selectedTransform(document,op.ids,e=>music.translatePitchContour(e,p.context,finite(op.deltaCents)));break;
    case 'convert-time':document=convert(doc,op);break;
-   case 'tempo':{const t=boundedTempo(op.tempoMap);document=finish(doc,p.events,{tempoMap:t});break;}
-   case 'rhythm':{const r=boundedRhythm(op.rhythm);document=finish(doc,p.events,{rhythmGrid:r});break;}
+   case 'tempo':{const t=boundedTempo(op.tempoMap);document=sameCanonical(t,p.tempoMap)?doc:finish(doc,p.events,{tempoMap:t});break;}
+   case 'rhythm':{const r=boundedRhythm(op.rhythm);document=sameCanonical(r,doc.rhythm)?doc:finish(doc,p.events,{rhythmGrid:r});break;}
    case 'legacy-reference':{const r=validateReference(op.reference);document=Object.keys(r).every(k=>r[k]===doc.reference[k])?doc:finish(doc,p.events,{reference:r});break;}
   }
   if(['bind','reassign','detach','transpose','convert-degrees'].includes(op.kind))music.validatePitchDependencyProject(document.project);

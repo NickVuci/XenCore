@@ -176,3 +176,12 @@ test('legacy absolute project remains lossless, save upgrade explicit and effect
  const upgrade=h.beginSave({upgrade:true});assert.equal(JSON.parse(upgrade.text).format,'xen-workstation-v5');
  assert.equal(h.completeSave(upgrade,{success:true}),true);assert.equal(h.snapshot().saveFormat,'xen-workstation-v5');
 });
+test('identical tempo map or rhythm replacement is a no-op: no history, revision or host effect',()=>{
+ let effects=0;const h=createPitchWorkstationSession(fixture(),{onChange:()=>effects++}),before=h.snapshot();
+ const same={kind:'tempo',tempoMap:r.createTempoMap({points:[{beat:0,bpm:60,interpolation:'linear-bpm'},{beat:2,bpm:120,interpolation:'step'}]})};
+ const grid2=r.createReferenceCollection([{id:'g',grid:r.createReferenceGrid({period:2,levels:[{id:'pulse',role:'pulse',steps:['1/3','2/3','1/3','2/3'],accents:null}]})}]);
+ for(const op of [same,{kind:'rhythm',rhythm:grid2}]){const p=h.prepare(op);assert.equal(p.document,before.value);assert.equal(h.commit(p),false);}
+ assert.equal(h.snapshot().revision,before.revision);assert.equal(h.snapshot().canUndo,false);assert.equal(effects,0);
+ act(h,{kind:'tempo',tempoMap:r.createTempoMap({points:[{beat:0,bpm:90,interpolation:'linear-bpm'},{beat:2,bpm:120,interpolation:'step'}]})});
+ assert.equal(h.snapshot().canUndo,true);assert.equal(effects,1);assert.deepEqual(h.snapshot().value.project.events,before.value.project.events);
+});
