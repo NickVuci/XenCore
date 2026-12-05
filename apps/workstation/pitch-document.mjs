@@ -15,7 +15,7 @@ const V5=PITCH_WORKSTATION_FORMAT;
 const formats=['xen-workstation-v1','xen-workstation-v2','xen-workstation-v3','xen-workstation-v4'];
 const docs=new WeakSet();
 const freeze=Object.freeze;
-function checked(d){if(!docs.has(d))reject('TYPE','$','expected validated pitch document.');return d;}
+export function assertPitchDocument(d){if(!docs.has(d))reject('TYPE','$','expected validated pitch document.');return d;}
 export function createPitchDocument({project,reference=DEFAULT_REFERENCE,rhythm=null,preferredFormat=V5}={}){
  if(![V5,...formats].includes(preferredFormat))reject('VERSION','$.preferredFormat','unsupported save preference.');
  at('$.music',()=>validatePitchDependencyProject(project));
@@ -85,7 +85,7 @@ export function decodePitchDocument(input){
  }));
 }
 export function encodePitchDocument(doc){
- const d=checked(doc),p=d.project;
+ const d=assertPitchDocument(doc),p=d.project;
  const wire={format:V5,pitchContext:JSON.parse(encodePitchContext(p.context)),music:{format:PITCH_MUSIC_FORMAT,tempoMap:p.tempoMap,events:p.events.map(wireEvent)},rhythm:d.rhythm,reference:d.reference};
  const text=checkedJSON(wire);
  // Validate that our encoder emits a complete playable document within the
@@ -95,7 +95,7 @@ export function encodePitchDocument(doc){
 }
 function legacyTarget(target){if(!formats.includes(target))reject('VERSION','$.target','unknown legacy export target.');return formats.indexOf(target)+1;}
 export function analyzeLegacyExport(doc,target){
- const d=checked(doc),p=d.project,version=legacyTarget(target),context=p.context;
+ const d=assertPitchDocument(doc),p=d.project,version=legacyTarget(target),context=p.context;
  const anchored=p.events.filter(isPitchAnchoredContour),beat=p.events.filter(e=>e.anchor==='beats');
  const incompatibleRhythm=version>=3&&(d.rhythm===null||isReferenceCollection(d.rhythm)!==(version===4));
  const report=freeze({target,detachedEvents:anchored.length,removedRoots:context?.roots.length??0,removedReferences:context?.collection.references.length??0,
@@ -109,7 +109,7 @@ export function analyzeLegacyExport(doc,target){
 // Export only a separate copy. A v3/v4 target requires a compatible existing
 // rhythm structure; never guess which grid to retain or fabricate a grid ID.
 export function exportLegacyCopy(doc,target,{flatten=false,warp={}}={}){
- const d=checked(doc),version=legacyTarget(target),report=analyzeLegacyExport(d,target);
+ const d=assertPitchDocument(doc),version=legacyTarget(target),report=analyzeLegacyExport(d,target);
  if(!report.representable)reject('EXPORT','$.rhythm','target requires matching existing rhythmic grid or collection.');
  if(!report.lossless&&flatten!==true)reject('EXPORT','$','lossy export requires explicit flatten:true.');
  const text=at('$',()=>math.withRationalDocumentBudget(()=>{
@@ -125,7 +125,7 @@ export function exportLegacyCopy(doc,target,{flatten=false,warp={}}={}){
   approximation:report.flattenedBeatEvents?'Seconds projection uses bounded existing tempo warp; native beat coordinates and tempo behavior are lost.':null})});
 }
 export function encodeWorkingPitchDocument(doc,{upgrade=false}={}){
- const d=checked(doc);
+ const d=assertPitchDocument(doc);
  if(d.preferredFormat===V5||upgrade===true)return encodePitchDocument(d);
  return exportLegacyCopy(d,d.preferredFormat).text;
 }
