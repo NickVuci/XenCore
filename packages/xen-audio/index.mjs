@@ -2,6 +2,11 @@
 // B.01.3: shared Hz-first voices and scheduled logarithmic pitch trajectories.
 // One context and one voice lifecycle for all app playback.
 // The caller owns UI selection/highlighting; this module owns sound only.
+// B.05.2 XenSound: instrument voices (scheduleInstrumentVoices, startInstrumentVoice) share the
+// same gate, group, revision, capacity and cancellation shell. The legacy APIs are unchanged.
+import {validateInstance, resolveVoiceParameters, costPerVoice, tailSecondsFor, activeOscillators} from './sound/instrument.mjs';
+import {waveTable} from './sound/waves.mjs';
+import {buildSubtractiveVoice, noiseSamples} from './engines/subtractive.mjs';
 export const MIN_FREQUENCY = 15;
 export const MAX_FREQUENCY = 16000;
 export const frequencyFor = (cents, tonic = 220) => tonic * 2 ** (cents / 1200);
@@ -57,8 +62,10 @@ export function createAudioEngine({
   createContext = () =>
     new (globalThis.AudioContext || globalThis.webkitAudioContext)({latencyHint: 'interactive'}),
   onError = () => {},
-  maxVoices = 512, resumeTimeoutMs = 5000
+  maxVoices = 512, resumeTimeoutMs = 5000, budget = 512
 } = {}) {
+  if (!Number.isFinite(budget) || budget < 1 || budget > 1e6)
+    throw new RangeError('budget must be a number in [1, 1000000] OVE.');
   if (!Number.isFinite(resumeTimeoutMs) || resumeTimeoutMs <= 0)
     throw new RangeError('Invalid audio resume timeout.');
   if (!Number.isSafeInteger(maxVoices) || maxVoices < 1 || maxVoices > 4096)
@@ -69,6 +76,7 @@ export function createAudioEngine({
     clockRevision = 0, protector, master, masterVolume = 1, stateListener, disposed = false, disposal;
   let resumePromise = null;
   let additionalOutputDelayMs = 0;
+  let headroomGain = 1;
   const voices = new Set();
   const pendingHeld = new Set();
   // Voice groups ('live', 'preview', 'transport', ...) let one source cancel its own
@@ -84,13 +92,17 @@ export function createAudioEngine({
     return g;
   };
 
+  // Legacy voices are {oscillator, gain, gate}; instrument voices list their sources and nodes.
+  const voiceSources = voice => voice.sources ?? [voice.oscillator];
+  const voiceNodes = voice => voice.nodes ?? [voice.oscillator, voice.gain, voice.gate];
+  const usedBudget = () => { let sum = 0; for (const v of voices) sum += v.cost ?? 1; return sum; };
   function destroyVoice(voice) {
     if (voice.ended) return;
     voice.ended = true;
     voices.delete(voice);
-    voice.oscillator.onended = null;
-    try { voice.oscillator.stop(); } catch {}
-    for (const n of [voice.oscillator, voice.gain, voice.gate]) {
+    for (const s of voiceSources(voice)) s.onended = null;
+    for (const s of voiceSources(voice)) { try { s.stop(); } catch {} }
+    for (const n of voiceNodes(voice)) {
       try { n.disconnect(); } catch {}
     }
   }
@@ -131,7 +143,7 @@ export function createAudioEngine({
       clockRevision++;
       const input = context.createGain();
       protector = context.createWaveShaper();
-      input.gain.value = 0.25;
+      input.gain.value = 0.25 * headroomGain;
       protector.curve = outputCurve;
       input.connect(protector);
       master = context.createGain();
@@ -263,7 +275,7 @@ export function createAudioEngine({
     }
     voice.releaseAt = at;
     voice.gate.gain.setValueCurveAtTime(fadeOut, at, RELEASE);
-    voice.oscillator.stop(at + RELEASE + STOP_MARGIN);
+    for (const s of voiceSources(voice)) s.stop(at + RELEASE + STOP_MARGIN);
   }
 
   // Ends one voice now: a future note never starts, a sounding one fades out.
@@ -276,7 +288,7 @@ export function createAudioEngine({
       voice.gate.gain.cancelScheduledValues(voice.releaseAt ?? context.currentTime);
       voice.gate.gain.setValueAtTime(0, context.currentTime);
       voice.releaseAt = context.currentTime;
-      voice.oscillator.stop(context.currentTime);
+      for (const s of voiceSources(voice)) s.stop(context.currentTime);
     } else fadeVoice(voice, context.currentTime);
   }
 
@@ -510,6 +522,10 @@ export function createAudioEngine({
       throw new RangeError('Event times must be finite, nonnegative, and strictly ordered.');
     const duration = release - onset;
     const {wave, gain} = directSettings(event);
+    return {voiceId, onset, release, wave, gain, curve: normalizeCurve(event, duration)};
+  }
+
+  function normalizeCurve(event, duration) {
     const hasHz = event.frequencyHz !== undefined, hasCurve = event.pitchCurve !== undefined;
     if (hasHz === hasCurve) throw new TypeError('Supply exactly one of frequencyHz or pitchCurve.');
     const points = hasHz ? [{offsetSeconds: 0, hz: event.frequencyHz}] : event.pitchCurve;
@@ -526,7 +542,7 @@ export function createAudioEngine({
       previous = offset;
       return {offsetSeconds: offset, hz: checkHz(hz)};
     });
-    return {voiceId, onset, release, wave, gain, curve};
+    return curve;
   }
 
   // Late/seeked events enter the original log-frequency path at the correct pitch.
@@ -573,6 +589,243 @@ export function createAudioEngine({
     return tokens;
   }
 
+  // ---- B.05.2 XenSound instrument voices -------------------------------------------------
+  const contextResources = new WeakMap();
+  function resourcesFor(ctx) {
+    let r = contextResources.get(ctx);
+    if (!r) {
+      const waves = new Map();
+      let noise = null;
+      r = {
+        periodicWave(table) {
+          let w = waves.get(table.key);
+          if (!w) { const {real, imag} = table.make(); w = ctx.createPeriodicWave(real, imag); waves.set(table.key, w); }
+          return w;
+        },
+        noiseBuffer() {
+          if (!noise) {
+            const length = 1 << 17;
+            noise = ctx.createBuffer(1, length, ctx.sampleRate);
+            noise.getChannelData(0).set(noiseSamples(length));
+          }
+          return noise;
+        }
+      };
+      contextResources.set(ctx, r);
+    }
+    return r;
+  }
+  // Validation is cached by identity only for immutable instances (as instantiate() returns), so a
+  // mutable object edited after its first use is validated again rather than trusted.
+  const validatedInstances = new WeakMap();
+  const immutable = instance => Object.isFrozen(instance) && Object.isFrozen(instance.definition) &&
+    Object.isFrozen(instance.values) && Object.values(instance.values).every(v => !v || typeof v !== 'object' || Object.isFrozen(v));
+  function instrumentOf(instance) {
+    if (instance && typeof instance === 'object' && validatedInstances.has(instance)) return validatedInstances.get(instance);
+    const valid = validateInstance(instance);
+    if (immutable(instance)) validatedInstances.set(instance, valid);
+    return valid;
+  }
+  function checkDynamic(value) {
+    if (typeof value !== 'number' || !Number.isFinite(value) || value < 0 || value > 1)
+      throw new RangeError('dynamic must be a number within [0, 1].');
+    return value;
+  }
+  const SILENT = Object.freeze({silent: true});
+
+  /** Build one instrument voice through the shared shell. `release` null = held voice. */
+  function createInstrumentVoice({hz, points, at, release, definition, values, dynamic, seed}, group, voiceRevision) {
+    if (disposed || !context) throw Error('Audio engine is unavailable.');
+    if (definition.engine === 'legacy-oscillator') {
+      // The OVE budget applies to every instrument voice, held ones included (one legacy voice = 1 OVE).
+      if (usedBudget() + costPerVoice(definition, values) > budget) throw new RangeError('Audio cost budget exceeded (' + budget + ' OVE).');
+      // The original code path, so the result is sample-identical to scheduleFrequencyVoices/startVoiceHz.
+      return createVoiceHz(hz, values['osc.wave'], at, dynamic * values['output.level'], LIVE_ATTACK,
+        release === null ? undefined : release - at, group, voiceRevision, points, true);
+    }
+    if (definition.engine !== 'subtractive') throw new RangeError('Unsupported synthesis engine ' + definition.engine + '.');
+    const cost = costPerVoice(definition, values);
+    if (voices.size >= maxVoices) throw new RangeError('Audio voice capacity exceeded (' + maxVoices + ').');
+    if (usedBudget() + cost > budget) throw new RangeError('Audio cost budget exceeded (' + budget + ' OVE).');
+    const gate = context.createGain();
+    gate.gain.value = 1;
+    let built;
+    try {
+      built = buildSubtractiveVoice({context, destination: gate, values, at, release, hz, points,
+        gainScale: dynamic * values['output.level'], seed, resources: resourcesFor(context)});
+    } catch (error) { try { gate.disconnect(); } catch {} throw error; }
+    if (!built.sources.length) {
+      // Every component lies above the Nyquist exclusion limit: nothing to play.
+      for (const n of [...built.nodes, gate]) { try { n.disconnect(); } catch {} }
+      return SILENT;
+    }
+    gate.connect(output);
+    const voice = {sources: built.sources, nodes: [...built.nodes, gate], gate, startedAt: at, releaseAt: null,
+      ended: false, group, revision: voiceRevision, cost, handle: built, musicalReleaseAt: release};
+    voices.add(voice);
+    let remaining = built.sources.length;
+    for (const source of built.sources) source.onended = () => {
+      if (--remaining > 0 || voice.ended) return;
+      voice.ended = true;
+      voices.delete(voice);
+      for (const n of voice.nodes) { try { n.disconnect(); } catch {} }
+    };
+    return voice;
+  }
+
+  function normalizeInstrumentEvent(event) {
+    const {voiceId, onsetAudioSeconds: onset, releaseAudioSeconds: release} = event ?? {};
+    if (typeof voiceId !== 'string' || !voiceId)
+      throw new TypeError('Each event needs a nonempty voiceId.');
+    if (!Number.isFinite(onset) || onset < 0 || !Number.isFinite(release) || release <= onset)
+      throw new RangeError('Event times must be finite, nonnegative, and strictly ordered.');
+    const instance = instrumentOf(event.instrument);
+    const {definition, values} = resolveVoiceParameters(instance, event.expression);
+    const seed = event.seed ?? voiceId;
+    if (typeof seed !== 'string') throw new TypeError('seed must be a string.');
+    return {voiceId, onset, release, curve: normalizeCurve(event, release - onset), definition, values,
+      dynamic: checkDynamic(event.dynamic), seed, cost: costPerVoice(definition, values)};
+  }
+
+  /**
+   * Audio-clock instrument events: the scheduleFrequencyVoices contract (frequencyHz or pitchCurve,
+   * onset/release, group and revision) plus {instrument, dynamic, expression?, seed?}. The whole
+   * batch is validated (parameters, curves, voice capacity and OVE budget) before any node exists.
+   */
+  function scheduleInstrumentVoices(list, {groupId, revision: wanted} = {}) {
+    checkGroup(groupId);
+    if (!context || context.state !== 'running')
+      throw new Error('Audio is not ready; call prepare() from a user gesture first.');
+    const g = groupState(groupId);
+    if (wanted !== undefined && wanted !== g.revision) return [];
+    if (!Array.isArray(list)) throw new TypeError('Expected an array of events.');
+    const events = Array.from(list, normalizeInstrumentEvent);
+    const now = context.currentTime, live = events.filter(e => e.release > now);
+    if (live.length + voices.size > maxVoices)
+      throw new RangeError('Audio voice capacity exceeded (' + maxVoices + ').');
+    if (live.reduce((sum, e) => sum + e.cost, usedBudget()) > budget)
+      throw new RangeError('Audio cost budget exceeded (' + budget + ' OVE).');
+    const tokens = [], created = [];
+    try {
+      for (const event of events) {
+        const clock = context.currentTime;
+        if (event.release <= clock) continue;
+        // Late or seeked voices enter the pitch path at the correct position; their envelope starts at entry.
+        const at = Math.max(event.onset, clock);
+        const {hz, points} = remainingCurve(event.curve, at - event.onset);
+        const voice = createInstrumentVoice({hz, points, at, release: event.release, definition: event.definition,
+          values: event.values, dynamic: event.dynamic, seed: event.seed}, groupId, g.revision);
+        if (voice === SILENT) { tokens.push({voiceId: event.voiceId, silent: true, cancel() {}}); continue; }
+        if (voice) {
+          created.push(voice);
+          tokens.push({voiceId: event.voiceId, cancel: () => silence(voice)});
+        }
+      }
+    } catch (error) {
+      for (const voice of created) destroyVoice(voice);
+      throw error;
+    }
+    return tokens;
+  }
+
+  /**
+   * A held instrument voice for live input and previews. release() is the musical release (the
+   * instrument's release tail); cancel() is the 60 ms cancellation fade. Legacy instruments keep the
+   * legacy held-voice behaviour, where release and cancel are the same fade.
+   */
+  function startInstrumentVoice(hz, instrument, options = {}) {
+    if (disposed) throw Error('Audio engine is disposed.');
+    let target = checkHz(hz), voice, cancelled = false, released = false;
+    const {definition, values} = resolveVoiceParameters(instrumentOf(instrument), options.expression);
+    const dynamic = checkDynamic(options.dynamic ?? 0.14);
+    const seed = options.seed ?? 'live';
+    const group = checkGroup(options.groupId ?? 'live');
+    const g = groupState(group), groupRevision = g.revision, request = revision;
+    const current = () => !cancelled && request === revision && groupRevision === g.revision;
+    const cancel = () => {
+      if (cancelled) return;
+      cancelled = true;
+      pendingHeld.delete(pending);
+      if (voice && voice !== SILENT && !voice.ended) silence(voice);
+    };
+    const pending = {group, revision: groupRevision, cancel};
+    function begin(lead) {
+      pendingHeld.delete(pending);
+      if (!current()) return;
+      try {
+        checkHz(target);
+        voice = createInstrumentVoice({hz: target, points: null, at: context.currentTime + lead, release: null,
+          definition, values, dynamic, seed}, group, groupRevision);
+      } catch (error) {
+        cancelled = true;
+        onError(error);
+      }
+    }
+    if (context?.state === 'running') begin(0);
+    else {
+      pendingHeld.add(pending);
+      ready().then(() => begin(0.005)).catch(error => {
+        pendingHeld.delete(pending);
+        if (current()) { cancelled = true; onError(error); }
+      });
+    }
+    const release = () => {
+      if (!voice || voice === SILENT || !voice.handle || voice.ended) { cancel(); return; }
+      if (released || cancelled) return;
+      released = true;
+      pendingHeld.delete(pending);
+      voice.musicalReleaseAt = voice.handle.release(Math.max(context.currentTime, voice.startedAt));
+    };
+    return {
+      release,
+      cancel,
+      retuneHz(next) {
+        if (!current() || released || voice?.ended || voice?.releaseAt != null) return;
+        target = checkHz(next);
+        if (!voice || voice === SILENT) return;
+        const at = Math.max(context.currentTime, voice.startedAt);
+        if (voice.handle) voice.handle.retune(target, at);
+        else voice.oscillator.frequency.setTargetAtTime(target, at, 0.008);
+      }
+    };
+  }
+
+  /** Validate instances and warm per-context resources (wave tables, noise) before playback. */
+  async function prepareInstruments(instances) {
+    if (disposed) throw Error('Audio engine is disposed.');
+    if (!Array.isArray(instances)) throw new TypeError('Expected an array of instrument instances.');
+    const valid = instances.map(instrumentOf);
+    if (context && context.state !== 'closed') {
+      const r = resourcesFor(context);
+      for (const {definition, values} of valid.map(i => resolveVoiceParameters(i))) {
+        if (definition.engine !== 'subtractive') continue;
+        for (const n of activeOscillators(values)) {
+          const table = waveTable(values['osc' + n + '.wave'], {pulseWidth: values['osc' + n + '.pulseWidth'], harmonics: values['osc' + n + '.harmonics']});
+          if (table) r.periodicWave(table);
+        }
+        if (values['noise.level'] > 0) r.noiseBuffer();
+      }
+    }
+    return {instruments: valid.length};
+  }
+
+  function getInstrumentInfo(instance) {
+    const {definition, values} = resolveVoiceParameters(instrumentOf(instance));
+    return {definition: {id: definition.definitionId, version: definition.version}, engine: definition.engine,
+      tailSeconds: tailSecondsFor(definition, values), costPerVoice: costPerVoice(definition, values)};
+  }
+
+  /** Headroom before the output protector, in (0, 1]; default 1 keeps the legacy output unchanged. */
+  function setHeadroomGain(value) {
+    if (!Number.isFinite(value) || value <= 0 || value > 1) throw new RangeError('Headroom gain must be within (0, 1].');
+    if (disposed) throw Error('Audio engine is disposed.');
+    headroomGain = value;
+    if (output && context?.state !== 'closed') {
+      if (context.state === 'running') output.gain.setTargetAtTime(0.25 * value, context.currentTime, 0.008);
+      else output.gain.value = 0.25 * value;
+    }
+  }
+
   function setMasterVolume(value) {
     if (!Number.isFinite(value) || value < 0 || value > 1) throw new RangeError('Master volume must be within [0, 1].');
     if (disposed) throw Error('Audio engine is disposed.');
@@ -589,7 +842,13 @@ export function createAudioEngine({
     stopAll: stop,
     dispose,
     getStatus: () => ({state: disposed ? 'disposed' : context?.state ?? 'none',
-      clockRevision, activeVoices: voices.size, maxVoices}),
+      clockRevision, activeVoices: voices.size, maxVoices, budget, budgetUsed: usedBudget()}),
+    scheduleInstrumentVoices,
+    startInstrumentVoice,
+    prepareInstruments,
+    getInstrumentInfo,
+    setHeadroomGain,
+    getHeadroomGain: () => headroomGain,
     currentTime: () => context?.currentTime ?? null,
     /** Additional device delay for position reporting only; never changes scheduled sound. */
     setAdditionalOutputDelayMs(value) {

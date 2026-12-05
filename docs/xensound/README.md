@@ -1,0 +1,37 @@
+# XenSound (B.05) — generalized musical sound engine
+
+XenSound extends `packages/xen-audio` with a tuning-independent instrument and synthesis framework. This directory holds its development record.
+
+| Document | Purpose |
+|---|---|
+| [XENSOUND_PLAN.md](XENSOUND_PLAN.md) | Stages, B.04 relationship, exit and acceptance criteria |
+| [PROGRESS.md](PROGRESS.md) | Authoritative progress tracker and verification log |
+| [DECISIONS.md](DECISIONS.md) | Decision log (recorded / proposed / accepted) |
+| [B05_1A_AUDIO_AUDIT.md](B05_1A_AUDIO_AUDIT.md) | Existing engine audit and quantitative baseline |
+| [B05_1B_SYNTHESIS_RESEARCH.md](B05_1B_SYNTHESIS_RESEARCH.md) | Synthesis, instrument and tuning–timbre research |
+| [B05_1CDE_ARCHITECTURE_PROPOSAL.md](B05_1CDE_ARCHITECTURE_PROPOSAL.md) | Architecture proposal for approval |
+| [baseline-chromium.json](baseline-chromium.json) | Raw baseline measurements |
+| [B05_2_ACCEPTANCE.md](B05_2_ACCEPTANCE.md) | B.05.2 fundamental synthesis: results, limitations, listening check |
+| [B05_3_IMPLEMENTATION_PLAN.md](B05_3_IMPLEMENTATION_PLAN.md) | Prepared B.05.3 implementation and verification brief |
+| [b05-2-instrument-cost-chromium.json](b05-2-instrument-cost-chromium.json) | Raw per-preset cost measurements |
+
+Re-run the baseline (needs Playwright with Chromium):
+
+```
+node packages/xen-audio/bench/baseline.mjs --out docs/xensound/baseline-chromium.json
+# or PLAYWRIGHT_MODULE=/path/to/playwright/index.mjs node packages/xen-audio/bench/baseline.mjs
+```
+
+## Branch point
+
+| Item | Value |
+|---|---|
+| Authoritative source branch | `claude/gifted-thompson-kif4ek` |
+| Branch point (its tip on 2026-12-05) | `4fcbdf85…` "B.04.1: run reproducibility, project generation and Chromium evidence gates" |
+| Accepted executable contained | `ff0037eee3df777a91a971b5e6da9694161d6bf5` (B03.6g) — verified ancestor |
+| Acceptance record contained | `60d2591f8931e1f642f6af66a7c631efbad23918` — verified ancestor |
+| Commits after the accepted record | 4 B.04.1 commits; files changed: `.github/workflows/b04-release-evidence.yml`, `apps/workstation/tests/b04-chromium-probe.mjs`, `apps/workstation/tests/generate-mvp-projects.mjs`, `docs/B04_1_RELEASE_CANDIDATE_AUDIT.md`. **No product code changed** |
+| master | `e52a23d`; ancestor of the branch point (unchanged) |
+| XenSound branch | `feature/xen-sound`. The mirror `claude/friendly-shannon-xni1sc` had the same commits and was retired at the B.04 MVP merge (2026-12-05). XenSound merges into `master` by pull request. |
+
+The B.04 release evidence workflow runs on selected pushes to master or manual dispatch. A separate XenSound integrated reproducibility workflow gates the combined candidate. Historical branch-point data above is preserved; master was synchronized through #10.

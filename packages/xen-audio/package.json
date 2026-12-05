@@ -7,7 +7,7 @@
     ".": "./index.mjs"
   },
   "scripts": {
-    "test": "node tests/legacy-audio.mjs && node tests/legacy-composition-audio.mjs && node tests/frequency.mjs && node --test tests/output-clock.test.mjs tests/lifecycle.test.mjs tests/master-volume.test.mjs",
+    "test": "node tests/legacy-audio.mjs && node tests/legacy-composition-audio.mjs && node tests/frequency.mjs && node --test tests/output-clock.test.mjs tests/lifecycle.test.mjs tests/master-volume.test.mjs tests/sound.test.mjs tests/instrument.test.mjs",
     "test:render": "node tests/render.mjs"
   }
 }

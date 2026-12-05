@@ -1,14 +1,15 @@
 // Real Chromium Web Audio PCM, not a mocked oscillator or a mathematical synthesizer.
 import assert from 'node:assert/strict';
-import {readFile} from 'node:fs/promises';
 import {pathToFileURL} from 'node:url';
+import {servePackage} from './serve-package.mjs';
 const playwright = process.env.PLAYWRIGHT_MODULE
   ? await import(pathToFileURL(process.env.PLAYWRIGHT_MODULE).href)
   : await import('playwright');
 const browser = await playwright.chromium.launch({headless:true});
 try {
   const page = await browser.newPage();
-  const url = 'data:text/javascript;base64,' + Buffer.from(await readFile(new URL('../index.mjs',import.meta.url))).toString('base64');
+  // Real package modules from a virtual origin (index.mjs has relative imports since B.05.2).
+  const url = (await servePackage(page)) + 'index.mjs';
   const metrics = await page.evaluate(async url => {
     const {createXenAudioEngine} = await import(url);
     const sr=48000;

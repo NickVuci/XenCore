@@ -1,6 +1,6 @@
 # XenCore — xenharmonic workstation MVP
 
-XenCore provides exact and numerical xenharmonic mathematics, musical event models, rhythm, audio and transport, and a browser-based freeform polyphonic workstation. The first MVP (milestones B.01–B.04) merged to `master` on 2026-12-05. B.01–B.03 have integrated acceptance on executable `ff0037e`, and B.04 release consolidation is closed. Physical-device acceptance (B.04.2) is still open, and this is not a versioned release. XenSound (B.05) merges next; see [branches](docs/BRANCHES.md).
+XenCore provides exact and numerical xenharmonic mathematics, musical event models, rhythm, audio and transport, and a browser-based freeform polyphonic workstation. The first MVP (milestones B.01–B.04) merged to `master` on 2026-12-05. B.01–B.03 have integrated acceptance on executable `ff0037e`, and B.04 release consolidation is closed. Physical-device acceptance (B.04.2) is still open, and this is not a versioned release. XenSound (B.05), an instrument engine and sound lab in `packages/xen-audio` that is not yet wired into the workstation, merges next; see [branches](docs/BRANCHES.md) and [XenSound](docs/xensound/README.md).
 
 ## Run the workstation
 
