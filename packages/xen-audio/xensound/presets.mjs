@@ -38,11 +38,14 @@ const RAW = [
     description: 'Carrier 1, modulator 3.5 (inharmonic sidebands), decaying index.',
     definition: fm, values: {algorithm: '2>1', 'op2.ratio': 3.5, 'op2.index': 4, 'op2.decay': 1.2,
       'amp.attack': 0.002, 'amp.decay': 3, 'amp.sustain': 0, 'amp.decayCurve': 0.8, 'amp.release': 0.6, 'output.level': 1.8303}},
-  {presetId: 'xs.fm-keys', name: 'FM keys', category: 'Keys', tags: ['FM', 'harmonic'],
+  // Integer-ratio pairs are phase-sensitive: on native FM nodes their level depends on each engine's
+  // modulator–carrier timing (Firefox −2.96 dB vs Chromium/WebKit, B.05.4 §5), so this design uses the
+  // PM worklet, whose phases are defined by our code and identical in every engine.
+  {presetId: 'xs.pm-keys', name: 'PM keys', category: 'Keys', tags: ['PM', 'harmonic'],
     description: 'Two 1:1 pairs, the second an octave up with a short bright index decay.',
-    definition: fm, values: {algorithm: '2>1,4>3', 'op1.level': 0.8, 'op2.index': 1.2, 'op2.decay': 0.8,
+    definition: pm, values: {algorithm: '2>1,4>3', 'op1.level': 0.8, 'op2.index': 1.2, 'op2.decay': 0.8,
       'op3.ratio': 2, 'op3.level': 0.25, 'op4.ratio': 2, 'op4.index': 2, 'op4.decay': 0.25,
-      'amp.attack': 0.003, 'amp.decay': 1.5, 'amp.sustain': 0.3, 'amp.release': 0.25, 'output.level': 1.7193}},
+      'amp.attack': 0.003, 'amp.decay': 1.5, 'amp.sustain': 0.3, 'amp.release': 0.25, 'output.level': 2.0971}},
   {presetId: 'xs.pm-brass', name: 'PM brass', category: 'Brass', tags: ['PM', 'feedback', 'brass-like'],
     description: 'Phase modulation with operator-2 feedback (sawtooth-like modulator).',
     definition: pm, values: {algorithm: '2>1', 'op2.index': 1.8, 'op2.feedback': 0.9,

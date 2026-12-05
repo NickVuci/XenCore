@@ -128,10 +128,13 @@ output { color: var(--ink); }
 
 /* Spectral Studio (studio.html) */
 [hidden] { display: none !important; }
-.plot { display: block; width: 100%; height: auto; margin: var(--space-2) 0; background: var(--surface-sunk); border: 1px solid var(--hairline); border-radius: var(--radius-sm); }
+.plot { display: block; width: 100%; max-width: 100%; min-width: 0; height: auto; margin: var(--space-2) 0; background: var(--surface-sunk); border: 1px solid var(--hairline); border-radius: var(--radius-sm); }
 .table-wrap { max-height: 280px; overflow: auto; margin: var(--space-2) 0 var(--space-3); border: 1px solid var(--hairline); border-radius: var(--radius-sm); }
 table.partials { width: 100%; border-collapse: collapse; font-size: 13px; line-height: 20px; }
 table.partials th { position: sticky; top: 0; background: var(--surface-raised); font: 600 10px/14px var(--font-sans); letter-spacing: .12em; text-transform: uppercase; color: var(--ink-muted); text-align: left; padding: 6px 8px; border-bottom: 1px solid var(--hairline); }
 table.partials td { padding: 3px 8px; border-bottom: 1px solid var(--hairline); white-space: nowrap; }
 table.partials input { width: 11ch; padding: 3px 6px; font-size: 13px; }
 .studio .row { flex-wrap: wrap; margin-top: var(--space-2); }
+
+/* Panels and main never take their minimum width from wide content (canvases, tables): WebKit sizes them by content. */
+main, .panel { min-width: 0; }

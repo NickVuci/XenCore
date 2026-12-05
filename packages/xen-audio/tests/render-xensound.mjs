@@ -332,19 +332,23 @@ async function run(engine) {
       }
 
       // Diagnostic (informational, not gating): integer-ratio FM output level depends on the modulator–carrier
-      // phase relation, so engine timing differences show up here. Variants of the FM keys pair structure,
-      // RMS relative to the full preset over the loudness window.
+      // phase relation, so engine timing differences show up here (Firefox differs from Chromium/WebKit; this
+      // is why the keys preset uses PM). The PM keys values on the native FM engine; variants are RMS relative to
+      // the full FM design over the loudness window; 'PM (preset engine)' is the same design on the PM worklet.
       {
-        const keys = X.getXensoundPreset('xs.fm-keys'), rms = async values => {
+        const design = {algorithm: '2>1,4>3', 'op1.level': 0.8, 'op2.index': 1.2, 'op2.decay': 0.8, 'op3.ratio': 2, 'op3.level': 0.25,
+          'op4.ratio': 2, 'op4.index': 2, 'op4.decay': 0.25, 'amp.attack': 0.003, 'amp.decay': 1.5, 'amp.sustain': 0.3, 'amp.release': 0.25};
+        const keys = X.getXensoundPreset('xs.pm-keys'), fmDefinition = X.getXensoundPreset('xs.fm-bell').definition;
+        const rms = async (values, definition = fmDefinition) => {
           const {pcm} = await render(1.4, [{voiceId: 'd', frequencyHz: 220, onsetAudioSeconds: 0.1, releaseAudioSeconds: 1.1, dynamic: 0.14,
-            instrument: S.instantiate({definition: keys.definition, values: {...keys.values, ...values}}, {instanceId: 'diag'})}]);
+            instrument: S.instantiate({definition, values: {...design, ...values}}, {instanceId: 'diag'})}]);
           return H.rms(pcm, 0.1, 1.1);
         };
-        const full = await rms({}), out = {};
+        const full = await rms({}), out = {'PM (preset engine)': +H.db(await rms({}, keys.definition) / full).toFixed(3)};
         for (const [label, v] of [['pair 1 only', {'op3.level': 0}], ['pair 2 only', {'op1.level': 0}], ['pair 1 unmodulated', {'op2.index': 0}],
           ['pair 2 unmodulated', {'op4.index': 0}], ['pair 1 ratio 1.37', {'op2.ratio': 1.37}], ['no index decay', {'op2.decay': 0, 'op4.decay': 0}]])
           out[label] = +H.db(await rms(v) / full).toFixed(3);
-        results.push({name: 'diagnostic: FM keys variants, dB re the full preset (informational)', ok: true, value: out});
+        results.push({name: 'diagnostic: integer-ratio FM (keys design on native FM) variants, dB re the full FM design (informational)', ok: true, value: out});
       }
 
       // ---- Loudness normalisation of the xensound presets (D-008 rule) -----------------------------------------
