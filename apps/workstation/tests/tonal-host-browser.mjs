@@ -69,7 +69,7 @@ export async function verifyTonalHost(browser,url){
   const opts=await q('tonal-coincidence-choice').locator('option').allTextContents();
   assert.ok(opts.length>0);
   const coincidence=opts.findIndex(x=>x.includes('300.0000 Hz'));
-  if(coincidence>=0){await q('tonal-coincidence-choice').selectOption(String(coincidence));assert.match(await q('tonal-coincidence-members').textContent(),/ji\/b/);assert.match(await q('tonal-coincidence-members').textContent(),/independent\/c/);}
+  assert.ok(coincidence>=0,'300 Hz coincidence must remain inspectable');await q('tonal-coincidence-choice').selectOption(String(coincidence));assert.match(await q('tonal-coincidence-members').textContent(),/ji\/b/);assert.match(await q('tonal-coincidence-members').textContent(),/independent\/c/);
   await q('tonal-coincidences').locator(':scope > summary').click();
   await add('finite','ratios',{'root-choice':'R',period:'',members:'low 3/4\nhigh 7/3'});
   await add('chain','generator',{'root-choice':'R',period:'3/1',generator:'3/2',seed:'1/1',start:-2,count:5});

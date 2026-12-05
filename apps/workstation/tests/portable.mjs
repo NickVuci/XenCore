@@ -70,7 +70,16 @@ for(const name of engines){
     assert.equal(data.music.events.length,1);
     await page.locator('#file').setInputFiles({name:'project.json',mimeType:'application/json',buffer:Buffer.from(raw)});
     await page.locator('#status').filter({hasText:'Project loaded.'}).waitFor();
-    assert.deepEqual(errors,[]);assert.deepEqual(network,[]);
+    // The portable bundle includes the actual tonal authoring controls.
+    await page.locator('#tonal-panel > summary').click();await page.locator('#tonal-create > summary').click();
+    await page.locator('#tonal-ed-preset').selectOption('13');await page.locator('#tonal-reference-id').fill('tritave');
+    await page.locator('#tonal-preview-create').click();await page.locator('#tonal-preview').waitFor();await page.locator('#tonal-commit').click();
+    await page.locator('[data-tonal-ref=tritave]').waitFor();
+    const refDownload=page.waitForEvent('download');await page.locator('#save').click();
+    const refDoc=JSON.parse(await readFile(await (await refDownload).path(),'utf8'));
+    assert.equal(refDoc.pitchContext.references[0].source.period,'3:1/1');assert.equal(refDoc.pitchContext.references[0].source.members.length,13);
+    assert.deepEqual(refDoc.music,data.music);assert.deepEqual(errors,[]);assert.deepEqual(network,[]);
+    console.log('PASS portable offline tonal reference authoring: '+name);
     // Exercise the actual self-contained file release with storage denied.
     const fallback=await browser.newPage({viewport:{width:1100,height:850},acceptDownloads:true});
     try{

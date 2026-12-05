@@ -217,14 +217,14 @@ try {
     // Author a 13edt reference with the same pure editor and snap source
     // as the live host. Draw absolute, save/reopen and retune its root:
     // the note must not follow the root because snapping never binds.
-    const {proposeTonalContext}=await import(url);
+    const {proposeTonalContext,createSecondsEvent}=await import(url);
     const tonalHost=createPitchWorkstationSession(createPitchDocument({project:createPitchContourProject()}));
     const proposal=proposeTonalContext(null,{kind:'create',spec:{kind:'equal',referenceId:'edt',newRoot:true,rootId:'R',rootHz:240,period:'3/1',divisions:'13'}});
     check(tonalHost.commit(tonalHost.prepareReference(proposal.context,proposal.options)),'tonal editor construction');
     tonalHost.configure({snapSource:'tonal',pitchTargets:[{referenceId:'edt',memberId:'step-7'}],pitchVisible:'none'});
     const expectedHz=240*3**(7/13);
     const snap=tonalHost.snap(hzToPitch(expectedHz*1.002));
-    const note=tonalHost.prepare({kind:'draw',event:createNote({id:'tonal-note',start:0,duration:1,pitch:snap.pitch,amplitude:.2})});
+    const note=tonalHost.prepare({kind:'draw',event:createSecondsEvent(createNote({id:'tonal-note',start:0,duration:1,pitch:snap.pitch,amplitude:.2}))});
     check(tonalHost.commit(note),'tonal absolute note drawing');
     const beforeRoot=tonalHost.snapshot().value.project.events[0];
     const changedRoot=proposeTonalContext(tonalHost.snapshot().value.project.context,{kind:'root-hz',rootId:'R',hz:260});
