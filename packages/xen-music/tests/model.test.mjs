@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import {hzToPitch,pitchToHz} from '../../../public/xen-tune-core.browser.js';
 import {PROJECT_FORMAT,createEvent,createNote,createProject,validateProject,pitchAt,slicePitchCurve,
   addEvent,replaceEvent,removeEvent,moveEvent,resizeEvent,setAmplitude,projectDuration,
-  serializeProject,deserializeProject} from '../model.mjs';
+} from '../model.mjs';
 const note=(id='a',extra={})=>createNote({id,start:.123456789,duration:1.25,pitch:hzToPitch(317.25),...extra});
 const curve=()=>createEvent({id:'curve',start:.25,duration:2,amplitude:.2,
   pitchCurve:[{offsetSeconds:0,pitch:hzToPitch(220)},{offsetSeconds:.5,pitch:hzToPitch(440)},
@@ -88,15 +88,14 @@ test('resize stretches and compresses time without changing pitch',()=>{
   const e=createEvent({...curve(),pitchCurve:[{offsetSeconds:0,pitch:1},{offsetSeconds:2,pitch:2}]});
   assert.equal(resizeEvent(createProject([e]),'curve',.123).events[0].pitchCurve[1].offsetSeconds,.123);
 });
-test('JSON preserves numerical values and version, rejects incompatible formats',()=>{
+test('validation preserves numerical values and the format tag, rejects incompatible shapes',()=>{
   const p=createProject([note(),curve()]);
   assert.equal(p.format,PROJECT_FORMAT);
-  assert.deepEqual(deserializeProject(serializeProject(p)),p);
-  assert.equal(serializeProject(deserializeProject(serializeProject(p))),serializeProject(p));
-  for(const json of ['{','null','[]','{"format":"future","events":[]}',
-    '{"format":"xen-music-v1","events":[],"other":true}','{"format":"xen-music-v1"}'])
-    assert.throws(()=>deserializeProject(json));
-  assert.throws(()=>deserializeProject({}));assert.throws(()=>validateProject({...p,format:'other'}));
+  assert.deepEqual(validateProject(JSON.parse(JSON.stringify(p))),p);
+  for(const value of [null,[],{format:'future',events:[]},
+    {format:PROJECT_FORMAT,events:[],other:true},{format:PROJECT_FORMAT}])
+    assert.throws(()=>validateProject(value));
+  assert.throws(()=>validateProject({}));assert.throws(()=>validateProject({...p,format:'other'}));
 });
 test('invalid event values and malformed curves rejected without coercion',()=>{
   const a=curve();

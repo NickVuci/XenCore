@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {createAnchoredProject,createBeatEvent,createSecondsEvent,createEvent,planPitchTranslation,planPitchAnchorQuantization,planPitchKnotRetuning,commitPitchEdit,beatPitchAt,pitchAt,serializeAnchoredProject,withProjectTempo} from '../index.mjs';
+import {createAnchoredProject,createBeatEvent,createSecondsEvent,createEvent,planPitchTranslation,planPitchAnchorQuantization,planPitchKnotRetuning,commitPitchEdit,beatPitchAt,pitchAt,withProjectTempo} from '../index.mjs';
 import {createTempoMap} from '../../xen-rhythm/index.mjs';
 import {BigRational,makeRationalExpr,normalizeIntervalValue,createEqualDivisionTuning,createTuningPitchReference,createPitchReferenceCollection,hzToPitch} from '../../xen-math/index.mjs';
 const map=createTempoMap({points:[{beat:0,bpm:60,interpolation:'linear-bpm'},{beat:4,bpm:120,interpolation:'step'}]});
@@ -42,7 +42,7 @@ test('per-knot retuning is separate and retains native offsets',()=>{
  assert.deepEqual(retuned.project.events[0].pitchCurve.map(k=>k.pitch),[9000,9300,8900]);
 });
 test('atomic failure, immutable plans, no-op and stale/forged rejection',()=>{
- const before=serializeAnchoredProject(p),plan=planPitchTranslation(p,['b'],50);
+ const before=JSON.stringify(p),plan=planPitchTranslation(p,['b'],50);
  assert.ok(Object.isFrozen(plan));assert.equal(planPitchTranslation(p,['b'],0).project,p);
  assert.throws(()=>commitPitchEdit(plan.project,plan),/stale/);
  assert.throws(()=>commitPitchEdit(p,{...plan}),/stale/);
@@ -51,5 +51,5 @@ test('atomic failure, immutable plans, no-op and stale/forged rejection',()=>{
  assert.throws(()=>planPitchTranslation(p,['missing'],0),/unknown/);
  assert.throws(()=>planPitchTranslation(p,['b'],1e-20),/precision/);
  assert.throws(()=>planPitchKnotRetuning(p,['b'],c,{selection:'none'}),/no eligible/);
- assert.equal(serializeAnchoredProject(p),before);
+ assert.equal(JSON.stringify(p),before);
 });

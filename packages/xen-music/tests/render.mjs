@@ -14,7 +14,7 @@ export {resizeCommand,moveCommand} from '../../apps/workstation/canvas-host.mjs'
 export {groupBounds} from '../../apps/workstation/selection.mjs';
 export {createPitchDocument,encodePitchDocument,decodePitchDocument} from '../../apps/workstation/pitch-document.mjs';
 export {hzToPitch,intervalPitchIdentity,normalizeIntervalValue,makeRationalExpr,BigRational,createPitchIdentityContext,createPitchReferenceCollection,createTuningReference,createTuningPitchReference,degreePitchIdentity} from '../../public/xen-tune-core.browser.js';
-export {createTempoMap,createReferenceGrid,createPulseReferenceCollection,projectBeat} from '../xen-rhythm/index.mjs';
+export {createTempoMap,createReferenceGrid,createReferenceCollection,createPulseReferenceCollection,projectBeat} from '../xen-rhythm/index.mjs';
 export {metronomeAudioEvents,collectionMetronomeAudioEvents,createXenTransport} from '../xen-transport/index.mjs';
 export {createXenAudioEngine} from '../xen-audio/index.mjs';
 `,resolveDir:process.cwd(),sourcefile:'integration-entry.js'},bundle:true,format:'esm',platform:'browser',write:false});
@@ -29,9 +29,9 @@ try {
   await page.route(origin,route=>route.fulfill({status:200,contentType:'text/html',body:'<!doctype html><title>Native PCM recovery test</title>'}));
   await page.goto(origin);
   const metrics=await page.evaluate(async url=>{
-    const {createNote,createEvent,createProject,serializeProject,deserializeProject,toAudioEvents,
+    const {createNote,createEvent,createProject,toAudioEvents,
       hzToPitch,createXenAudioEngine,createTempoMap,createBeatEvent,createAnchoredProject,
-      serializeAnchoredProject,deserializeAnchoredProject,toAnchoredAudioEvents,createReferenceGrid,createPulseReferenceCollection,projectBeat,metronomeAudioEvents,collectionMetronomeAudioEvents,createXenTransport}=await import(url);
+      toAnchoredAudioEvents,createReferenceGrid,createReferenceCollection,createPulseReferenceCollection,projectBeat,metronomeAudioEvents,collectionMetronomeAudioEvents,createXenTransport}=await import(url);
     const sr=48000;
     const check=(ok,msg)=>{if(!ok)throw Error(msg);};
     async function render(project,fromSeconds){
@@ -40,9 +40,9 @@ try {
         destination:c.destination,createGain:c.createGain.bind(c),createOscillator:c.createOscillator.bind(c),
         createWaveShaper:c.createWaveShaper.bind(c)})});
       await audio.prepare();
-      const events=project.format==='xen-music-v2'?
-        toAnchoredAudioEvents(deserializeAnchoredProject(serializeAnchoredProject(project)),{audioStartSeconds:.1,fromSeconds,warp:{maxErrorCents:.05}}):
-        toAudioEvents(deserializeProject(serializeProject(project)),{audioStartSeconds:.1,fromSeconds});
+      const events=project.format==='xen-music-anchored'?
+        toAnchoredAudioEvents(project,{audioStartSeconds:.1,fromSeconds,warp:{maxErrorCents:.05}}):
+        toAudioEvents(project,{audioStartSeconds:.1,fromSeconds});
       const tokens=audio.scheduleFrequencyVoices(events,{groupId:'transport'});
       check(tokens.length===events.length,'voice count');
       return (await c.startRendering()).getChannelData(0);
@@ -176,7 +176,7 @@ try {
       pitchAnchor:degree('a'),knotIndex:1,displacementCents:0,
       offsets:[{offsetBeats:'0/1',cents:-600},{offsetBeats:'1/2',cents:0},{offsetBeats:'3/4',cents:300}]},d3);
     const {createPitchWorkstationSession,resizeCommand,moveCommand,groupBounds}=await import(url);
-    const host=createPitchWorkstationSession(createPitchDocument({project:createPitchContourProject({context:d3,tempoMap:map,events:[displaced]}),rhythm:createReferenceGrid({period:2,levels:[]})}));
+    const host=createPitchWorkstationSession(createPitchDocument({project:createPitchContourProject({context:d3,tempoMap:map,events:[displaced]}),rhythm:createReferenceCollection([{id:'main',grid:createReferenceGrid({period:2,levels:[]})}])}));
     const original=host.snapshot().realized.events[0],duration=2*Math.log(2);
     const resizePlan=host.prepare(resizeCommand(host.snapshot().value,original,'right',{...original,duration},{snap:true,guideBeats:new Map([[duration,'2/1']])}));
     check(host.commit(resizePlan)&&host.snapshot().realized===resizePlan.realized,'coordinator resize preview parity');

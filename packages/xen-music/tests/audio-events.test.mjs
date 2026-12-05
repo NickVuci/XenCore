@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {hzToPitch} from '../../../public/xen-tune-core.browser.js';
 import {createXenAudioEngine} from '../../xen-audio/index.mjs';
-import {createNote,createEvent,createProject,toAudioEvents,serializeProject,deserializeProject} from '../index.mjs';
+import {createNote,createEvent,createProject,toAudioEvents} from '../index.mjs';
 const close=(a,b,tol=1e-9)=>assert.ok(Math.abs(a-b)<tol,`${a} != ${b}`);
 const note=(id,start,duration,hz)=>createNote({id,start,duration,pitch:hzToPitch(hz)});
 const curve=()=>createEvent({id:'glide',start:0,duration:2,amplitude:.2,pitchCurve:[
@@ -37,7 +37,6 @@ test('one-point curve and seek into final hold produce a constant frequency',()=
 test('mathematical pitches outside the audio range fail explicitly only at conversion',()=>{
   for(const hz of [1,20000]){
     const p=createProject([note('x',0,1,hz)]);
-    assert.deepEqual(deserializeProject(serializeProject(p)),p);
     assert.throws(()=>toAudioEvents(p),/frequency bounds/);
   }
   const a=toAudioEvents(createProject([note('a',0,1,15),note('b',0,1,16000)]));
@@ -58,7 +57,7 @@ test('actual Xen Audio accepts serialized project events, curves, polyphony and 
       start(t){this.starts.push(t);},stop(t){this.stops.push(t);}};oscillators.push(o);return o;}};
   const audio=createXenAudioEngine({createContext:()=>ctx});
   await audio.prepare();
-  const p=deserializeProject(serializeProject(createProject([curve(),note('other',.5,1,550)])));
+  const p=createProject([curve(),note('other',.5,1,550)]);
   const events=toAudioEvents(p,{audioStartSeconds:10.1,fromSeconds:.5});
   const tokens=audio.scheduleFrequencyVoices(events,{groupId:'transport',revision:audio.groupRevision('transport')});
   assert.equal(tokens.length,2);assert.equal(oscillators.length,2);

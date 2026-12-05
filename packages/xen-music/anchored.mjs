@@ -1,9 +1,9 @@
-// B.02.4 — explicitly anchored musical events; legacy seconds model unchanged.
-import {createEvent,createProject,validateProject,MAX_POINTS,MAX_EVENTS,pitchAt} from './model.mjs';
+// Explicitly anchored musical events: seconds or exact beats under a tempo map.
+import {createEvent,createProject,MAX_POINTS,MAX_EVENTS,pitchAt} from './model.mjs';
 import {toAudioEvents} from './audio-events.mjs';
 import {canonicalBeat,addBeats,subtractBeats,scaleBeats,compareBeats,evaluateRhythmValue,validateTempoMap,beatToSecondsExact,secondsToBeatExact,beatToSeconds,secondsToBeat,tempoAtBeat} from '../xen-rhythm/index.mjs';
 import {BigRational,interpolatePitch} from '../xen-math/index.mjs';
-export const ANCHORED_PROJECT_FORMAT='xen-music-v2';
+export const ANCHORED_PROJECT_FORMAT='xen-music-anchored';
 export const DEFAULT_WARP_ERROR_CENTS=.1, MAX_REALIZED_POINTS=250000;
 const beatsCache=new WeakSet(),secondsCache=new WeakSet(),projects=new WeakSet();
 const ZERO='0/1';
@@ -15,7 +15,7 @@ function rat(v){const [n,d]=canonicalBeat(v).split('/');return BigRational.from(
 function div(a,b){return rat(a).div(rat(b)).toFractionString();}
 const num=evaluateRhythmValue;
 // Convert the actual IEEE-754 value, not its rounded decimal spelling.
-// Used when explicitly converting a legacy numerical coordinate to a rational.
+// Used when explicitly converting a numerical seconds coordinate to a rational.
 export function numberToExactTime(value){
  finite(value,'Time');if(value===0)return ZERO;
  const view=new DataView(new ArrayBuffer(8));view.setFloat64(0,value);
@@ -45,7 +45,7 @@ export function createBeatEvent(input){
   prior=offsetBeats;
   return Object.freeze({offsetBeats,pitch:finite(p.pitch,'Pitch')});
  }));
- // Reuse legacy validation for IDs, amplitude and representable absolute pitch;
+ // Reuse realized-event validation for IDs, amplitude and representable absolute pitch;
  // synthetic integer offsets here have no temporal meaning.
  const check=createEvent({id:input.id,start:0,duration:pitchCurve.length,amplitude:input.amplitude,pitchCurve:pitchCurve.map((p,i)=>({offsetSeconds:i,pitch:p.pitch}))});
  const result=Object.freeze({anchor:'beats',id:check.id,startBeat,durationBeats,amplitude:check.amplitude,pitchCurve});
@@ -73,12 +73,8 @@ export function createAnchoredProject(spec={}){
  }));
  const result=Object.freeze({format:ANCHORED_PROJECT_FORMAT,tempoMap:map,events:normalized});projects.add(result);return result;
 }
-export function upgradeLegacyProject(project,{tempoMap=null}={}){
- return createAnchoredProject({tempoMap,events:validateProject(project).events.map(createSecondsEvent)});
-}
 export function validateAnchoredProject(p){
  if(projects.has(p))return p;
- if(p?.format==='xen-music-v1')return upgradeLegacyProject(p);
  fields(p,['format','tempoMap','events'],'anchored project');
  if(p.format!==ANCHORED_PROJECT_FORMAT||!Array.isArray(p.events))throw new TypeError('Unsupported anchored project version.');
  for(const e of p.events)if(e?.anchor==='beats'){
@@ -86,8 +82,6 @@ export function validateAnchoredProject(p){
  }
  return createAnchoredProject({tempoMap:p.tempoMap,events:p.events});
 }
-export function serializeAnchoredProject(p){return JSON.stringify(validateAnchoredProject(p));}
-export function deserializeAnchoredProject(json){if(typeof json!=='string')throw new TypeError('Expected project JSON text.');return validateAnchoredProject(JSON.parse(json));}
 export function withProjectTempo(p,tempoMap){
  const project=validateAnchoredProject(p),map=tempoMap===null?null:validateTempoMap(tempoMap);
  if(map===project.tempoMap)return project;
@@ -230,7 +224,7 @@ export function anchorEventToBeats(input,tempoMap,{mode='exact',...settings}={})
  return createBeatEvent({anchor:'beats',id:e.id,startBeat:start,durationBeats:subtractBeats(end,start),amplitude:e.amplitude,pitchCurve:points.map(p=>({offsetBeats:subtractBeats(p.position,start),pitch:p.pitch}))});
 }
 export function anchorEventToSeconds(input,tempoMap,settings){const e=validateAnchoredEvent(input);return e.anchor==='seconds'?e:createSecondsEvent(realizeAnchoredEvent(e,tempoMap,settings));}
-// The output is a validated legacy project, ready for existing transport/audio.
+// The output is a validated realized project, ready for transport/audio.
 export function realizeAnchoredProject(input,settings={}){
  const project=validateAnchoredProject(input);let count=0;
  return createProject(project.events.map(e=>{

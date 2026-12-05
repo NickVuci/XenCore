@@ -1,26 +1,25 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {createEvent,createNote,createProject,serializeProject,deserializeProject,pitchAt,createEditHistory,numberToExactTime,createSecondsEvent,createBeatEvent,createAnchoredProject,validateAnchoredProject,upgradeLegacyProject,serializeAnchoredProject,deserializeAnchoredProject,withProjectTempo,replaceAnchoredEvent,beatPitchAt,realizeAnchoredEvent,realizeAnchoredProject,anchorEventToBeats,anchorEventToSeconds,toAnchoredAudioEvents} from '../index.mjs';
+import {createEvent,createNote,createProject,pitchAt,createEditHistory,numberToExactTime,createSecondsEvent,createBeatEvent,createAnchoredProject,validateAnchoredProject,withProjectTempo,replaceAnchoredEvent,beatPitchAt,realizeAnchoredEvent,realizeAnchoredProject,anchorEventToBeats,anchorEventToSeconds,toAnchoredAudioEvents} from '../index.mjs';
 import {createTempoMap,createConstantTempoMap,beatToSeconds,secondsToBeat,canonicalBeat,subtractBeats,addBeats,evaluateRhythmValue} from '../../xen-rhythm/index.mjs';
 import {hzToPitch,pitchToHz} from '../../xen-math/index.mjs';
 const root=hzToPitch(220),close=(a,b,tol=1e-9)=>assert.ok(Math.abs(a-b)<=tol, a+' != '+b+' (tolerance '+tol+')');
 const beatEvent=(overrides={})=>createBeatEvent({anchor:'beats',id:'glide',startBeat:0,durationBeats:4,amplitude:.2,pitchCurve:[{offsetBeats:0,pitch:root},{offsetBeats:4,pitch:root+1200}],...overrides});
 const tempo=(mode='step',a=60,b=120)=>createTempoMap({points:[{beat:0,bpm:a,interpolation:mode},{beat:2,bpm:b,interpolation:'step'}]});
-test('mixed time project migration preserves legacy events and tempo changes only affect beat anchors',()=>{
- const legacy=createProject([createNote({id:'free',start:.125,duration:.37,pitch:root})]);
- const upgraded=upgradeLegacyProject(deserializeProject(serializeProject(legacy)));
- assert.deepEqual(realizeAnchoredProject(upgraded),legacy);
- assert.deepEqual(deserializeAnchoredProject(serializeProject(legacy)),upgraded);
- const project=createAnchoredProject({tempoMap:createConstantTempoMap(120),events:[...upgraded.events,beatEvent()]});
+test('mixed time projects realize seconds events unchanged and tempo changes only affect beat anchors',()=>{
+ const plain=createProject([createNote({id:'free',start:.125,duration:.37,pitch:root})]);
+ const seconds=createAnchoredProject({events:plain.events.map(createSecondsEvent)});
+ assert.deepEqual(realizeAnchoredProject(seconds),plain);
+ const project=createAnchoredProject({tempoMap:createConstantTempoMap(120),events:[...seconds.events,beatEvent()]});
  const changed=withProjectTempo(project,createConstantTempoMap(60));
  assert.equal(project.events[0],changed.events[0]);assert.equal(project.events[1],changed.events[1]);
  const p=realizeAnchoredProject(project),q=realizeAnchoredProject(changed);
  assert.equal(p.events[0],q.events[0]);assert.equal(p.events[1].duration,2);assert.equal(q.events[1].duration,4);
  assert.deepEqual(p.events[1].pitchCurve.map(v=>v.pitch),q.events[1].pitchCurve.map(v=>v.pitch));
- assert.deepEqual(deserializeAnchoredProject(serializeAnchoredProject(changed)),changed);
+ assert.deepEqual(validateAnchoredProject(JSON.parse(JSON.stringify(changed))),changed);
  assert.equal(validateAnchoredProject(project),project);
  assert.ok(Object.isFrozen(project)&&Object.isFrozen(project.events)&&Object.isFrozen(project.events[1].pitchCurve));
- assert.throws(()=>deserializeProject(serializeAnchoredProject(project))); // no silent loss of v2 metadata
+ assert.throws(()=>validateAnchoredProject(plain)); // a realized project is not an anchored project
 });
 test('exact beat coordinates, signed pickups and held pitch tails',()=>{
  const e=beatEvent({startBeat:'-1/3',durationBeats:'7/3',pitchCurve:[{offsetBeats:0,pitch:root},{offsetBeats:'1/3',pitch:root+100}]});
@@ -84,7 +83,7 @@ test('explicit nonlinear inverse conversion preserves realized shape within samp
   assert.equal(b.id,e.event.id);assert.equal(b.amplitude,e.event.amplitude);
  }
 });
-test('mixed polyphony realizes into legacy playback and seek slices',()=>{
+test('mixed polyphony realizes into playback and seek slices',()=>{
  const m=tempo(),g=beatEvent(),fixed=createSecondsEvent(createNote({id:'fixed',start:1,duration:3,pitch:root+400}));
  const p=createAnchoredProject({tempoMap:m,events:[g,fixed]});
  const voices=toAnchoredAudioEvents(p,{audioStartSeconds:10,fromSeconds:1.5});
