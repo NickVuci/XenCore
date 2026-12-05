@@ -121,7 +121,7 @@
           <form id="sound-level-form"><label>Level (dB) <input id="sound-level" type="number" min="-12" max="12" step="any"></label> <button type="submit">Set level</button></form>
         </div>
       </details>
-      <p id="hint" class="hint">Drag a horizontal note at any pitch.</p><details id="shortcuts" class="shortcuts"><summary>Shortcuts</summary><div class="shortcut-panel"><dl><dt>Play / Pause</dt><dd>Space</dd><dt>Stop / beginning</dt><dd>Home</dd><dt>Note / Curve / Select / Pan</dt><dd>N / C / V / H</dd><dt>Extend selection</dt><dd>Shift + click or drag</dd><dt>Select all / delete</dt><dd>Ctrl or Cmd+A / Delete</dd><dt>Undo / redo</dt><dd>Ctrl or Cmd+Z / Shift+Z</dd><dt>Fit all / focus canvas</dt><dd>F / Shift+F</dd><dt>Pan / zoom</dt><dd>Arrow keys / Ctrl or Cmd+wheel</dd><dt>Apply / cancel numeric edits</dt><dd>Enter / Escape</dd></dl></div></details>
+      <p id="hint" class="hint">Drag a horizontal note at any pitch.</p><details id="shortcuts" class="shortcuts"><summary>Shortcuts</summary><div class="shortcut-panel"><dl><dt>Play / Pause</dt><dd>Space</dd><dt>Stop / beginning</dt><dd>Home</dd><dt>Note / Curve / Select / Pan</dt><dd>N / C / V / H</dd><dt>Extend selection</dt><dd>Shift + click or drag</dd><dt>Select all / delete</dt><dd>Ctrl or Cmd+A / Delete</dd><dt>Undo / redo</dt><dd>Ctrl or Cmd+Z / Shift+Z</dd><dt>Fit all / focus canvas</dt><dd>F / Shift+F</dd><dt>Tuning panel</dt><dd>T</dd><dt>Pan / zoom</dt><dd>Arrow keys / Ctrl or Cmd+wheel</dd><dt>Apply / cancel numeric edits</dt><dd>Enter / Escape</dd></dl></div></details>
     </section>
     <section id="sound-loss" class="sound-loss" aria-label="Sound availability" hidden>
       <p id="sound-loss-message" role="status"></p>
@@ -161,6 +161,63 @@
   <span class="navigator-grip end" data-nav-part="low" tabindex="0" role="slider" aria-label="Resize low pitch"></span>
  </div><span class="navigator-marker" aria-hidden="true"></span></div>
           </div>
+          <aside id="tuning-rail" class="tuning-rail" aria-label="Tuning and scale" data-expanded="false">
+            <button id="tuning-rail-toggle" type="button" class="tuning-rail-tab" aria-expanded="false" aria-controls="tuning-rail-panel" data-help="Tuning, root, period and scale · T">
+              <svg viewBox="0 0 16 16" width="14" height="14" aria-hidden="true" focusable="false"><path d="M2 3h12M2 6.5h12M2 10h12M2 13.5h12" stroke="currentColor" stroke-width="1.3" fill="none"/><circle cx="6" cy="6.5" r="1.6" fill="currentColor"/><circle cx="10" cy="10" r="1.6" fill="currentColor"/></svg>
+              <span id="tuning-rail-summary" class="tuning-rail-tab-label">Free pitch</span>
+            </button>
+            <div id="tuning-rail-panel" class="tuning-rail-panel" hidden>
+              <div class="rail-head"><h2>Tuning</h2><span id="rail-headline" class="subtle"></span><button id="tuning-rail-close" type="button" aria-label="Collapse tuning panel" title="Collapse · T or Escape">‹</button></div>
+              <section id="rail-dependencies" class="rail-dependencies" hidden aria-label="Bound notes">
+                <p id="rail-dependency-text"></p>
+                <div class="rail-row"><button id="rail-dep-follow" type="button">Move with tuning</button><button id="rail-dep-preserve" type="button">Keep pitch</button><button id="rail-dep-cancel" type="button">Cancel</button></div>
+              </section>
+              <section class="rail-section" aria-labelledby="rail-root-title">
+                <h3 id="rail-root-title">Root</h3>
+                <div class="rail-row rail-root-row">
+                  <select id="rail-root-note" aria-label="Root note name"></select>
+                  <input id="rail-root-octave" type="number" min="0" max="9" step="1" aria-label="Root octave">
+                  <input id="rail-root-hz" type="number" min="15" max="16000" step="any" aria-label="Root frequency in Hz"><span class="rail-unit">Hz</span>
+                </div>
+                <div class="rail-row"><button id="rail-root-down" type="button" title="Root down one octave">÷2</button><button id="rail-root-up" type="button" title="Root up one octave">×2</button><span id="rail-root-readout" class="rail-hint"></span></div>
+              </section>
+              <section class="rail-section" aria-labelledby="rail-period-title">
+                <h3 id="rail-period-title">Period</h3>
+                <div id="rail-period-choices" class="rail-segmented" role="radiogroup"></div>
+                <input id="rail-period-custom" type="text" placeholder="Exact ratio, e.g. 5/2" aria-label="Custom period ratio" spellcheck="false" hidden>
+                <p id="rail-period-readout" class="rail-hint"></p>
+              </section>
+              <section class="rail-section" aria-labelledby="rail-tuning-title">
+                <h3 id="rail-tuning-title">Tuning</h3>
+                <div id="rail-family" class="rail-segmented" role="radiogroup"></div>
+                <div data-rail-family="off" class="rail-family-body"><p class="rail-hint">Notes are free pitch. Choose a tuning type to add guide lines and snapping.</p></div>
+                <div data-rail-family="equal" class="rail-family-body" hidden>
+                  <div class="rail-row rail-stepper"><button id="rail-div-down" type="button" aria-label="One fewer division">−</button><input id="rail-divisions" type="number" min="1" max="512" step="1" aria-label="Equal divisions of the period"><button id="rail-div-up" type="button" aria-label="One more division">+</button><span class="rail-unit">steps</span></div>
+                  <div id="rail-edo-chips" class="rail-chips" role="group" aria-label="Common equal divisions"></div>
+                  <p id="rail-edo-name" class="rail-hint"></p>
+                </div>
+                <div data-rail-family="just" class="rail-family-body" hidden>
+                  <label>Preset <select id="rail-ji-preset"></select></label>
+                  <label>Ratios <textarea id="rail-ji-ratios" rows="3" spellcheck="false" maxlength="32768"></textarea></label>
+                  <div class="rail-row"><button id="rail-ji-apply" type="button">Apply ratios</button><span class="rail-hint">Reduced into the period</span></div>
+                </div>
+                <div data-rail-family="temperament" class="rail-family-body" hidden>
+                  <label>Preset <select id="rail-temp-preset"></select></label>
+                  <label>Generator <span class="rail-row"><input id="rail-generator" type="text" spellcheck="false" aria-describedby="rail-generator-cents"><span id="rail-generator-cents" class="rail-hint"></span></span></label>
+                  <div class="rail-row"><label>Notes <input id="rail-temp-count" type="number" min="1" max="512" step="1"></label><label>Below root <input id="rail-temp-down" type="number" min="0" max="511" step="1"></label></div>
+                </div>
+              </section>
+              <section id="rail-scale-section" class="rail-section" aria-labelledby="rail-scale-title" hidden>
+                <h3 id="rail-scale-title">Scale <span id="rail-scale-size" class="rail-hint"></span></h3>
+                <select id="rail-scale" aria-label="Scale"></select>
+                <label id="rail-mode-label" hidden>Mode <select id="rail-mode"></select></label>
+                <div id="rail-degrees" class="rail-degrees" role="group" aria-label="Scale degrees: click to add or remove"></div>
+              </section>
+              <label class="rail-snap"><input id="rail-snap" type="checkbox"> Snap notes to <span id="rail-snap-target">tuning</span></label>
+              <p id="rail-message" class="rail-message" role="status"></p>
+              <p class="rail-foot"><button id="rail-advanced" type="button" class="rail-link">Advanced references…</button> <span id="rail-others" class="rail-hint"></span></p>
+            </div>
+          </aside>
           <div id="plot-shell" class="plot-shell">
       <svg id="canvas" viewBox="0 0 1000 440" preserveAspectRatio="none" role="application" tabindex="0" aria-label="Continuous pitch-time canvas">
         <defs><clipPath id="plot-clip"><rect x="82" y="28" width="902" height="390"/></clipPath></defs>
@@ -193,7 +250,7 @@
       <span id="guide-info" class="subtle" aria-live="polite"></span>
           </section>
           <details class="property-section tonal-panel" id="tonal-panel">
-            <summary>Tonal references</summary>
+            <summary>Advanced tonal references</summary>
             <p id="tonal-state" class="subtle"></p>
             <label>Pitch snap source <select id="tonal-snap-source"><option value="off">Off</option><option value="tonal">Tonal</option></select></label>
             <p class="subtle">Drawing always creates absolute pitches. Show and Target are independent and session-only.</p>

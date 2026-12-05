@@ -14,6 +14,7 @@ import {nativeEventId} from './native-canvas-edit.mjs';
 import {soundPlayback} from './sound-playback.mjs';
 import {createSoundControls} from './sound-controls.mjs';
 import {createTonalEditor} from './tonal-editor.mjs';
+import {createTuningRail} from './tuning-rail.mjs';
 import {createTransformEditor} from './transform-editor.mjs';
 import {createEventIdentityEditor} from './event-identity-editor.mjs';
 import {findNative,drawCommand,moveCommand,resizeCommand,inspectorCommand} from './canvas-host.mjs';
@@ -60,7 +61,7 @@ const history=Object.freeze({snapshot(){const h=host.snapshot();return {...h,ver
  undo:host.undo,redo:host.redo});
 const canonical=()=>host.snapshot().value;
 let soundControls=null;
-let transformEditor=null,transformGhosts=null,tonalEditor=null,identityEditor=null,identityGhosts=null,identityKinds=new Map(),identityKindsProject=null,tonalGhosts=null,tonalProjection=null,tonalSnapCache=null,visibleTonalGuides=[];
+let transformEditor=null,transformGhosts=null,tonalEditor=null,tuningRail=null,identityEditor=null,identityGhosts=null,identityKinds=new Map(),identityKindsProject=null,tonalGhosts=null,tonalProjection=null,tonalSnapCache=null,visibleTonalGuides=[];
 let recovery=null,recoveryStore=null,recoveryTimer=null,recoveryQueued=false,recoveryBusy=false,recoveryInit=0;
 let recoveryChannel=null;
 function cancelRecoveryTimer(){if(recoveryTimer!==null){clearTimeout(recoveryTimer);recoveryTimer=null;}}
@@ -111,7 +112,7 @@ function applyHistory({sync=true,queue=true}={}){
   const existing=new Set(project.events.map(e=>e.id));
   setSelection([...selectedIds].filter(id=>existing.has(id)));
   if(sync)syncPitchLock();
-  syncRhythm();tonalEditor?.sync();identityEditor?.sync(selectedIds);transformEditor?.sync(selectedIds);
+  syncRhythm();tonalEditor?.sync();tuningRail?.sync();identityEditor?.sync(selectedIds);transformEditor?.sync(selectedIds);
   updateDocumentUI();soundControls?.sync();
   if(queue)queueRecovery();
 }
@@ -128,7 +129,7 @@ function changeHistory(direction){
   if(history[direction]()){applyHistory();render();editNotice(history.snapshot().lastAction+'.');}
 }
 function afterReplacement({queue=true}={}){
- tonalEditor?.cancel();identityEditor?.cancel();transformEditor?.cancel();const next=canonical();
+ tonalEditor?.cancel();tuningRail?.cancel();identityEditor?.cancel();transformEditor?.cancel();const next=canonical();
  abortGesture();stopPlayback(true);soundControls?.stopPreview();audio.stopAll();setSelection([]);overlapIds=[];
  rhythmTargetKey=null;tempoEditorKey=null;$('rhythm-click-only').checked=false;
  initializeRhythmTargets(next,{reset:true});
@@ -183,7 +184,7 @@ function timeStep(span){
 }
 function syncPitchLock(){
   $('pitch-lock').checked=host.snapshot().settings.snapSource==='tonal';
-  $('pitch-lock').dataset.help='Snap drawn and moved pitches to the selected tonal targets. Choose targets in Tonal references.';
+  $('pitch-lock').dataset.help='Snap drawn and moved pitches to the selected tonal targets. Choose a tuning and scale in the Tuning panel at the left of the piano roll.';
 }
 // Cents above the first stable tonal root, or null when there are no roots.
 function rootPitch(){const root=canonical().project.context?.roots[0];return root?hzToPitch(root.hz):null;}
@@ -335,19 +336,34 @@ function drawGrid(){
       grid.append(node('line',{x1:x(g.seconds),x2:x(g.seconds),y1:plot.top,y2:plot.bottom,class:'rhythm-guide'+(g.members.some(m=>m.role==='cycle')?' cycle-guide':''),'data-beat':g.beat,'data-grid-ids':[...new Set(g.members.map(m=>m.gridId))].join(' ')}));
     }}catch(err){$('rhythm-density').textContent='Guides hidden: '+err.message;}
   }
+  const tonal=tonalGuides();visibleTonalGuides=tonal.guides;tonalEditor?.setGuides(tonal);
+  // The tuning rail's degrees label the gutter like piano-roll note names;
+  // without them the gutter shows numeric Hz. Labels never overlap.
+  const canvasRect=svg.getBoundingClientRect(),unitsPerPx=440/Math.max(1,canvasRect.height);
+  const degreeLabels=[];
+  for(const g of tonal.guides){const label=g.members.map(member=>tuningRail?.labelFor(member)).find(Boolean);if(label)degreeLabels.push({...label,py:y(g.pitch),pitch:g.pitch});}
+  const labelled=degreeLabels.length>=2;
   // Numeric Hz axis labels are independent of optional guides.
-  const pitchTicks=Math.max(3,Math.min(12,Math.floor(svg.getBoundingClientRect().height/65)));
+  const pitchTicks=Math.max(3,Math.min(12,Math.floor(canvasRect.height/65)));
   for(let i=0;i<=pitchTicks;i++){
     const p=view.low+view.range*i/pitchTicks,py=y(p);
     grid.append(node('line',{x1:plot.left,x2:plot.right,y1:py,y2:py,class:'grid-line'}));
-    if(i>0&&i<pitchTicks)grid.append(node('text',{x:plot.left-7*1000/svg.getBoundingClientRect().width,y:py+4,'text-anchor':'end',class:'tick-label','data-axis-tick':'pitch'},fmt(hz(p))));
+    if(!labelled&&i>0&&i<pitchTicks)grid.append(node('text',{x:plot.left-7*1000/canvasRect.width,y:py+4,'text-anchor':'end',class:'tick-label','data-axis-tick':'pitch'},fmt(hz(p))));
   }
-  const tonal=tonalGuides();visibleTonalGuides=tonal.guides;tonalEditor?.setGuides(tonal);
+  const roots=new Set(degreeLabels.filter(l=>l.root).map(l=>l.pitch));
   for(const g of tonal.guides){
     const py=y(g.pitch),line=node('line',{x1:plot.left,x2:plot.right,y1:py,y2:py,
-      class:'tonal-guide'+(g.members.length>1?' coincident':''),'data-tonal-pitch':g.pitch,'data-tonal-count':g.members.length,'data-tonal-coincidence':g.coincidence});
+      class:'tonal-guide'+(g.members.length>1?' coincident':'')+(roots.has(g.pitch)?' root-guide':''),'data-tonal-pitch':g.pitch,'data-tonal-count':g.members.length,'data-tonal-coincidence':g.coincidence});
     line.append(node('title',{},describeGuide(g)));grid.append(line);
-    if(g.members.length>1)grid.append(node('text',{x:plot.left+4,y:clamp(py-3,plot.top+10,plot.bottom-3),class:'guide-label','data-tonal-alias-count':g.members.length},'×'+g.members.length));
+    if(g.members.length>1&&!labelled)grid.append(node('text',{x:plot.left+4,y:clamp(py-3,plot.top+10,plot.bottom-3),class:'guide-label','data-tonal-alias-count':g.members.length},'×'+g.members.length));
+  }
+  if(labelled){
+    const placed=[],gap=13*unitsPerPx;
+    // Roots first so period boundaries always keep their label.
+    for(const l of [...degreeLabels].sort((a,b)=>Number(b.root)-Number(a.root))){
+      if(l.py<plot.top+15*unitsPerPx||l.py>plot.bottom-15*unitsPerPx||placed.some(q=>Math.abs(q-l.py)<gap))continue;placed.push(l.py);
+      grid.append(node('text',{x:plot.left-7*1000/canvasRect.width,y:l.py+4*unitsPerPx,'text-anchor':'end',class:'degree-label'+(l.root?' root':''),'data-axis-tick':'degree','data-degree':l.index},l.text));
+    }
   }
   const settings=host.snapshot().settings,info=[];
   if(tonal.dense)info.push('Dense tonal guides hidden (128-line limit); zoom or hide members. Snap targets unchanged.');
@@ -355,7 +371,7 @@ function drawGrid(){
   if(settings.snapSource==='tonal')info.push(settings.pitchTargets.length?'Tonal lock · '+settings.pitchTargets.length+' nominal targets.':'Tonal lock · no target selected; drawing cannot snap.');
   $('guide-info').textContent=info.join(' ');
   grid.append(node('path',{d:'M'+plot.left+' '+plot.top+'V'+plot.bottom+'H'+plot.right,fill:'none',class:'axis'}),
-    node('text',{x:8,y:18,class:'tick-label'},'Hz'));
+    node('text',{x:8,y:18,class:'tick-label','data-axis-title':'pitch'},labelled?(degreeLabels[0].family==='just'?'Ratio':'Step'):'Hz'));
   grid.append(node('rect',{x:plot.left,y:0,width:plot.width,height:plot.top,class:'ruler-surface','aria-hidden':'true'}),node('rect',{x:0,y:plot.top,width:plot.left,height:plot.height,class:'pitch-surface','aria-hidden':'true'}));
   $('view').textContent=fmt(view.start)+'–'+fmt(view.start+view.span)+' s · '+fmt(hz(view.low))+'–'+fmt(hz(view.low+view.range))+' Hz';
   $('time-range').textContent=fmt(view.start)+'–'+fmt(view.start+view.span)+' s';
@@ -838,7 +854,7 @@ $('audition').addEventListener('change',()=>{if(!$('audition').checked){gesture?
 document.addEventListener('keydown',e=>{
   // Preserve native keyboard activation of contextual controls. Space on
   // a focused button/summary must not toggle transport.
-  if((e.code==='Space'||e.key===' '||e.key==='Enter')&&e.target.closest?.('button,summary,a[href]')&&e.target.closest?.('.transform-panel,.identity-panel,.tonal-panel'))return;
+  if((e.code==='Space'||e.key===' '||e.key==='Enter')&&e.target.closest?.('button,summary,a[href]')&&e.target.closest?.('.transform-panel,.identity-panel,.tonal-panel,.tuning-rail'))return;
   if(e.defaultPrevented||e.isComposing||e.target.closest?.('input,textarea,select,[contenteditable]:not([contenteditable=false])'))return;
   if((e.ctrlKey||e.metaKey)&&!e.altKey&&e.key.toLowerCase()==='a'){
     e.preventDefault();if(!e.repeat)selectAll();return;
@@ -853,6 +869,7 @@ document.addEventListener('keydown',e=>{
     if(shortcuts[e.key.toLowerCase()]){e.preventDefault();setTool(shortcuts[e.key.toLowerCase()]);}
     else if(e.code==='Space'||e.key===' '){e.preventDefault();if(!e.repeat){abortGesture();clearPan();togglePlayback();}}
     else if(e.key==='Home'){e.preventDefault();if(!e.repeat)stopAndReset();}
+    else if(e.key.toLowerCase()==='t'&&!e.shiftKey){e.preventDefault();if(!e.repeat)tuningRail?.toggle();}
     else if(e.key.toLowerCase()==='f'){e.preventDefault();if(!e.repeat){if(e.shiftKey)toggleCanvasFocus();else fitView();}}
     else if(e.key==='ArrowLeft'){e.preventDefault();timePan(-.2);}
     else if(e.key==='ArrowRight'){e.preventDefault();timePan(.2);}
@@ -1041,7 +1058,7 @@ $('master-volume').addEventListener('input',()=>{
   const value=$('master-volume').valueAsNumber;audio.setMasterVolume(value);$('volume-value').textContent=Math.round(value*100)+'%';
 });
 function configureTonal(patch){
- abortGesture();host.configure(patch);syncPitchLock();tonalEditor?.sync();identityEditor?.sync(selectedIds);transformEditor?.sync(selectedIds);drawGrid();drawEvents();refreshGridTooltip();
+ abortGesture();host.configure(patch);syncPitchLock();tonalEditor?.sync();tuningRail?.sync();identityEditor?.sync(selectedIds);transformEditor?.sync(selectedIds);drawGrid();drawEvents();refreshGridTooltip();
 }
 $('pitch-lock').addEventListener('change',()=>configureTonal({snapSource:$('pitch-lock').checked?'tonal':'off'}));
 function downloadText(text,name){
@@ -1129,6 +1146,13 @@ tonalEditor=createTonalEditor(host,{
  onSettings:configureTonal,
  onPreview:ghosts=>{if(tonalGhosts===ghosts)return;tonalGhosts=ghosts;drawEvents();},
  onError:message=>status(message,true)
+});
+tuningRail=createTuningRail(host,{
+ onBegin:()=>{abortGesture();tonalEditor?.cancel();identityEditor?.cancel();transformEditor?.cancel();},
+ onCommit:(plan,label)=>{abortGesture();const changed=assignPrepared(plan,label);if(changed){stopPlayback();render();editNotice(label+'.');}},
+ onSettings:configureTonal,
+ onError:message=>status(message,true),
+ onAdvanced:()=>{if(document.querySelector('main').classList.contains('canvas-focus'))toggleCanvasFocus();$('properties').open=true;$('tonal-panel').open=true;$('tonal-panel').scrollIntoView({block:'nearest'});$('tonal-panel').querySelector('summary').focus({preventScroll:true});}
 });
 transformEditor=createTransformEditor(host,{
  onBegin:()=>{abortGesture();identityEditor?.cancel();tonalEditor?.cancel();},
