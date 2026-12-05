@@ -127,10 +127,20 @@ async function check(engine, mode) {
     await page.setViewportSize({width: 360, height: 760});
     const overflow = await page.evaluate(() => {
       const width = document.documentElement.clientWidth;
-      // On failure, name the widest elements that extend past the viewport.
-      const wide = [...document.querySelectorAll('body *')].map(e => ({e, r: e.getBoundingClientRect()})).filter(x => x.r.right > width + 0.5 && x.r.width > 0)
-        .sort((a, b) => b.r.width - a.r.width).slice(0, 6).map(x => x.e.tagName.toLowerCase() + (x.e.id ? '#' + x.e.id : '') + (x.e.className && typeof x.e.className === 'string' ? '.' + x.e.className.trim().split(/\s+/).join('.') : '') + ' ' + Math.round(x.r.width) + 'px');
-      return {pixels: document.documentElement.scrollWidth - width, wide};
+      // On failure, name what reaches furthest right: element boxes and text runs (text overflow has no box),
+      // each with its ancestor chain, so the cause is identifiable from a CI log.
+      const label = e => e.tagName.toLowerCase() + (e.id ? '#' + e.id : '') + (typeof e.className === 'string' && e.className.trim() ? '.' + e.className.trim().split(/\s+/).join('.') : '');
+      const chain = e => { const out = []; for (let x = e; x && x !== document.body; x = x.parentElement) out.push(label(x)); return out.join(' < '); };
+      const items = [...document.querySelectorAll('body *')].map(e => ({e, r: e.getBoundingClientRect()}))
+        .filter(x => x.r.right > width + 0.5).map(x => ({what: chain(x.e), left: Math.round(x.r.left), right: Math.round(x.r.right)}));
+      const walker = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
+      for (let n; (n = walker.nextNode());) {
+        if (!n.textContent.trim()) continue;
+        const range = document.createRange(); range.selectNodeContents(n);
+        const r = range.getBoundingClientRect();
+        if (r.right > width + 0.5) items.push({what: 'text "' + n.textContent.trim().slice(0, 40) + '" in ' + chain(n.parentElement), left: Math.round(r.left), right: Math.round(r.right)});
+      }
+      return {pixels: document.documentElement.scrollWidth - width, furthest: items.sort((a, b) => b.right - a.right).slice(0, 8)};
     });
     ok('no horizontal scroll at 360 px', overflow.pixels <= 0, overflow);
     ok('no page errors', errors.length === 0, errors);
