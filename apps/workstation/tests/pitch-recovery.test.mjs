@@ -188,3 +188,12 @@ test('save baseline changes during acknowledgment are recovered even without an 
  assert.equal((await restoring).acknowledged,true);assert.equal(await b.flush(),true);
  assert.equal(JSON.parse(store.raw()).current.dirty,false);
 });
+
+test('invalid history labels reject before mutating document or history',()=>{
+ const h=createPitchDocumentSession(doc()),before=h.snapshot();
+ for(const label of [Symbol('bad'),{},'',null]){
+  assert.throws(()=>h.edit(()=>doc(1),label),/invalid document edit/);
+  assert.deepEqual(h.snapshot(),before);
+ }
+ assert.equal(h.edit(()=>doc(1),'Valid edit'),true);assert.equal(h.undo(),true);assert.equal(h.redo(),true);
+});

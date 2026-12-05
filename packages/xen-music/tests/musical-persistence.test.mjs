@@ -163,3 +163,82 @@ test('seeded native round trips and independent trajectory oracles across JI, ED
   assert.deepEqual(flattened.project.events,reopened.project.events.map(x=>realizeNativePitchContour(x,reopened.project.context)));
  }
 });
+
+test('integrated exact identity, retuning, freeform translation, tempo replacement, persistence and legacy flattening',async()=>{
+ const {translatePitchContourProject,withPitchContourTempo,pitchDependencyIndex}=await import('../index.mjs');
+ const {createPitchDocumentSession}=await import('../../../apps/workstation/pitch-document-session.mjs');
+ const original=fixture(),bytes=encodePitchDocument(original),session=createPitchDocumentSession(decodePitchDocument(bytes));
+ const p=session.snapshot().value.project,h=createPitchDependencyHistory(p),a=p.events[0].pitchAnchor,b=p.events[1].pitchAnchor;
+ assert.equal(m.compareMusicalPitchExact(p.context,a,b),true);
+ assert.notEqual(a.position.memberId,b.position.memberId);
+ assert.equal(m.compareMusicalPitchExact(p.context,m.intervalPitchIdentity('other',v(2n,3n)),a),null);
+ const next=context(240,v(5n,4n),v(3n,2n));
+ const first=h.plan(next,{retainReferenceIds:['ref']});
+ assert.throws(()=>h.plan(next),/continuity/);assert.equal(h.snapshot().value,p);
+ assert.equal(h.commit(first),true);
+ const moved=translatePitchContourProject(h.snapshot().value,['glide','free'],17.25);
+ const shifted=transposePitchContourProjectExact(moved,['interval'],v(7n,5n));
+ assert.equal(m.intervalValueKey(shifted.events[2].pitchAnchor.interval),m.intervalValueKey(v(21n,10n)));
+ assert.equal(shifted.events[0].displacementCents,29.75);
+ assert.deepEqual(shifted.events[0].offsets,p.events[0].offsets);
+ assert.equal(isPitchAnchoredContour(shifted.events[3]),false);
+ const periodMap=createTempoMap({points:[{beat:0,bpm:60,interpolation:'linear-period'},{beat:2,bpm:120,interpolation:'step'}]});
+ const warped=withPitchContourTempo(shifted,periodMap);
+ assert.deepEqual(warped.events,shifted.events);
+ const newDoc=createPitchDocument({...session.snapshot().value,project:warped});
+ assert.equal(session.edit(()=>newDoc,'Integrated musical edit'),true);
+ const staleSave=session.beginSave();assert.equal(session.undo(),true);
+ assert.equal(session.completeSave(staleSave,{success:true}),false);
+ assert.equal(encodePitchDocument(session.snapshot().value),bytes);assert.equal(session.redo(),true);
+ const save=session.beginSave();assert.equal(session.completeSave(save,{success:true}),true);
+ const saved=decodePitchDocument(save.text);assert.equal(encodePitchDocument(saved),save.text);
+ const reopenedHistory=createPitchDependencyHistory(saved.project);
+ assert.throws(()=>reopenedHistory.commit(first),/stale/);
+ assert.deepEqual(saved.rhythm,original.rhythm);assert.deepEqual(saved.reference,original.reference);
+ const realized=realizePitchContourProject(saved.project,{maxErrorCents:.025}).events[0];
+ near(realized.duration,1.5,1e-12);
+ for(let j=0;j<=2000;j++){
+  const t=1.5*j/2000,beat=4*(1-Math.sqrt(1-t/2));
+  near(pitchAt(realized,Math.min(t,realized.duration)),cents(150)+29.75-600+600*Math.min(beat,1.5),.025001);
+ }
+ const dep=pitchDependencyIndex(saved.project);assert.deepEqual(dep.positions.map(x=>x.key),['ref:a:-1','ref:b:-1']);
+ assert.equal(m.compareMusicalPitchExact(saved.project.context,saved.project.events[0].pitchAnchor,saved.project.events[1].pitchAnchor),false);
+ const detached=reopenedHistory.plan(null,{actions:saved.project.events.filter(isPitchAnchoredContour).map(e=>({eventId:e.id,kind:'detach'}))});
+ assert.deepEqual(toPitchContourAudioEvents(detached.project),toPitchContourAudioEvents(saved.project));
+ assert.equal(reopenedHistory.commit(detached),true);
+ const flat=exportLegacyCopy(saved,'xen-workstation-v4',{flatten:true}),legacy=decodePitchDocument(flat.text);
+ assert.deepEqual(legacy.project.events,detached.project.events);assert.deepEqual(legacy.rhythm,saved.rhythm);
+ assert.equal(flat.report.detachedEvents,3);assert.equal(flat.report.flattenedBeatEvents,0);
+ assert.equal(reopenedHistory.undo(),true);assert.equal(reopenedHistory.snapshot().value,saved.project);
+ const bad=session.beginLoad();const corrupted=JSON.parse(save.text);corrupted.pitchContext.roots=[];
+ assert.throws(()=>session.prepareLoad(bad,JSON.stringify(corrupted)));
+ assert.equal(session.snapshot().value,newDoc);assert.equal(session.snapshot().dirty,false);
+ const token=session.beginLoad(),candidate=session.prepareLoad(token,bytes);
+ assert.equal(session.commitLoad(candidate).canUndo,false);assert.equal(encodePitchDocument(session.snapshot().value),bytes);
+});
+test('nonadjacent distinct contour offsets cannot silently collapse in a persisted event',()=>{
+ const original=fixture(),w=JSON.parse(encodePitchDocument(original));
+ const event=w.music.events[2];
+ event.pitch.knots=[{offsetSeconds:0,cents:0},{offsetSeconds:.05,cents:100},{offsetSeconds:.1,cents:200},{offsetSeconds:.15,cents:100+2**-46}];
+ assert.notEqual(event.pitch.knots[1].cents,event.pitch.knots[3].cents);
+ assert.throws(()=>decodePitchDocument(JSON.stringify(w)),/contour collapses/);
+});
+test('distinct exact anchors with different cents but identical binary64 frequency cannot coexist under one root',()=>{
+ const c=m.createPitchIdentityContext([{id:'r',hz:220},{id:'other',hz:220}],m.createPitchReferenceCollection(),[]);
+ let previous,pair;
+ for(let j=0;j<300;j++){
+  const a=m.intervalPitchIdentity('r',m.powerIntervalValue(v(2n),m.BigRational.from(500000000000000n+BigInt(j),1000000000000000n)));
+  const r=m.resolveMusicalPitch(c,a);
+  if(previous&&previous.pitch!==r.pitch&&previous.hz===r.hz){pair=[previous.identity,a];break;}
+  previous=r;
+ }
+ assert.ok(pair,'fixture must exhibit cents-to-Hz collapse');
+ const event=(id,pitchAnchor)=>reconstructPitchContour({anchor:'seconds',id,start:0,duration:1,amplitude:.1,pitchAnchor,knotIndex:0,displacementCents:0,offsets:[{offsetSeconds:0,cents:0}]},c);
+ const a=event('a',pair[0]),b=event('b',pair[1]);
+ const invalid=createPitchContourProject({context:c,events:[a,b]});
+ assert.throws(()=>createPitchDocument({project:invalid}),/collapse numerically in frequency/);
+ const valid=createPitchContourProject({context:c,events:[a,event('b',m.intervalPitchIdentity('other',pair[1].interval))]});
+ const saved=decodePitchDocument(encodePitchDocument(createPitchDocument({project:valid})));
+ assert.equal(saved.project.events[1].pitchAnchor.rootId,'other');
+ assert.equal(m.compareMusicalPitchExact(saved.project.context,saved.project.events[0].pitchAnchor,saved.project.events[1].pitchAnchor),null);
+});

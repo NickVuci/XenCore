@@ -22,3 +22,16 @@ for(const [label,m] of [['source',source],['browser',browser]] as const)describe
   expect(m.parseIntervalValueKey('2:20000/1').terms.length).toBe(1);
  });
 });
+
+for(const [label,m] of [['source',source],['browser',browser]] as const)describe('B.03.5e integrated symbolic work '+label,()=>{
+ it('charges repeated exact key materialization and numerical evaluation without resetting the document scope',()=>{
+  const v=m.parseIntervalValueKey('2:-1/1;3:1/1');
+  for(const operation of [()=>m.intervalValueKey(v),()=>m.evaluateIntervalValueCents(v)]){
+   expect(()=>m.withSymbolicDocumentBudget(()=>{
+    m.chargeSymbolicDocumentWork('termWork',m.SYMBOLIC_DOCUMENT_LIMITS.termWork-1);
+    operation();
+   })).toThrow(/document termWork/);
+  }
+  expect(m.intervalValueKey(v)).toBe('2:-1/1;3:1/1');
+ });
+});
