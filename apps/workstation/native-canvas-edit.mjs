@@ -251,7 +251,7 @@ const specs={
  draw:[['kind','event'],['snap']],delete:[['kind','ids'],[]],
  move:[['kind','ids'],['time','deltaCents']],resize:[['kind','id','side','edge'],[]],
  'set-event':[['kind','id'],['start','duration','amplitude','firstPitch']],gain:[['kind','ids','amplitude'],[]],bind:[['kind','id','identity'],['knotIndex','mode']],
- detach:[['kind','ids'],[]],transpose:[['kind','ids','interval'],['degreePolicy']],
+ reassign:[['kind','id','identity','mode'],[]],detach:[['kind','ids'],[]],transpose:[['kind','ids','interval'],['degreePolicy']],
  'quantize-pitch':[['kind','ids','anchor'],['targetPitch']],
  'retune-knots':[['kind','ids'],['detach','legacy']],
  'move-rhythm':[['kind','ids'],['targetSeconds','snap','tie','deltaCents']],
@@ -272,6 +272,7 @@ export function prepareNativeEdit(doc,settings,op){
    case 'set-event':document=setEvent(doc,op);break;
    case 'gain':document=selectedTransform(doc,op.ids,e=>replaceNative(e,p.context,{amplitude:finite(op.amplitude)}));break;
    case 'bind':document=selectedTransform(doc,[op.id],e=>music.bindPitchContour(e,p.context,op.identity,{knotIndex:op.knotIndex??0,mode:op.mode??'preserve'}));break;
+   case 'reassign':document=selectedTransform(doc,[op.id],e=>music.reassignPitchContour(e,p.context,p.context,op.identity,{mode:op.mode}));break;
    case 'detach':document=selectedTransform(doc,op.ids,e=>bound(e)?music.detachPitchContour(e,p.context):e);break;
    case 'transpose':document=selectedTransform(doc,op.ids,e=>music.transposePitchContourExact(e,p.context,op.interval,{degreePolicy:op.degreePolicy??'reject'}));break;
    case 'quantize-pitch':({document,details}=quantize(doc,settings,op));break;
@@ -282,6 +283,7 @@ export function prepareNativeEdit(doc,settings,op){
    case 'rhythm':{const r=boundedRhythm(op.rhythm);document=finish(doc,p.events,{rhythmGrid:r});break;}
    case 'legacy-reference':{const r=validateReference(op.reference);document=Object.keys(r).every(k=>r[k]===doc.reference[k])?doc:finish(doc,p.events,{reference:r});break;}
   }
+  if(['bind','reassign','detach'].includes(op.kind))music.validatePitchDependencyProject(document.project);
   if(document.project.context!==p.context)fail('context changes require dependency transaction.');
   return freeze({document,realized:music.realizePitchContourProject(document.project),details});
  }));

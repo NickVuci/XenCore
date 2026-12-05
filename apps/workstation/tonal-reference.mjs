@@ -89,7 +89,7 @@ export function proposeTonalContext(context,command){
   let summary;
   function addRoot(rootId,frequency){id(rootId);if(roots.some(r=>r.id===rootId))fail('root ID already exists; explicitly select the existing root.');const root=freeze({id:rootId,hz:hz(frequency)});roots.push(root);return root;}
   if(!command||typeof command!=='object')fail('expected authoring command.');
-  const shape={'add-root':['kind','rootId','hz'],'root-hz':['kind','rootId','hz'],'remove-root':['kind','rootId'],'remove-reference':['kind','referenceId'],'create':['kind','spec']}[command.kind];
+  const shape={'add-root':['kind','rootId','hz'],'root-hz':['kind','rootId','hz'],'remove-root':['kind','rootId'],'remove-reference':['kind','referenceId'],'create':['kind','spec'],'replace':['kind','spec','continuity'],'remove-root-and-references':['kind','rootId']}[command.kind];
   if(!Array.isArray(shape))fail('unknown reference action.');record(command,shape,[],'$.command');
   switch(command.kind){
    case 'add-root':addRoot(command.rootId,command.hz);summary='Create independent root '+command.rootId;break;
@@ -102,6 +102,12 @@ export function proposeTonalContext(context,command){
     }
     summary='Change stable root '+root.id+' from '+root.hz+' to '+frequency+' Hz; '+retain.length+' references follow.';break;
    }
+   case 'remove-root-and-references':{
+    const root=byId(roots,id(command.rootId));const removed=new Set(bindings.filter(b=>b.rootId===root.id).map(b=>b.referenceId));
+    for(let i=references.length-1;i>=0;i--)if(removed.has(references[i].id))references.splice(i,1);
+    for(let i=bindings.length-1;i>=0;i--)if(removed.has(bindings[i].referenceId))bindings.splice(i,1);
+    roots.splice(roots.indexOf(root),1);summary='Remove root '+root.id+' and '+removed.size+' references';break;
+   }
    case 'remove-root':{
     const root=byId(roots,id(command.rootId));
     if(bindings.some(b=>b.rootId===root.id))fail('remove its references first; root dependencies are checked separately.');
@@ -111,15 +117,23 @@ export function proposeTonalContext(context,command){
     const ref=byId(references,id(command.referenceId));references.splice(references.indexOf(ref),1);
     bindings.splice(bindings.findIndex(b=>b.referenceId===ref.id),1);summary='Remove reference '+ref.id;break;
    }
+   case 'replace':
    case 'create':{
     const spec=command.spec;
     record(spec,['referenceId','kind','newRoot','rootId'],['rootHz','period','divisions','members','source','memberIds','generator','seed','start','count','large','small','largeWeight','smallWeight','rotation','transpose','mode'],'$.spec');
     if(typeof spec.newRoot!=='boolean')fail('root choice must be explicit.');const refId=id(spec.referenceId);
-    if(references.some(r=>r.id===refId))fail('reference ID already exists; choose a new identity.');
+    const old=references.find(r=>r.id===refId),replacing=command.kind==='replace';
+    if(replacing?!old:!!old)fail(replacing?'unknown reference to replace.':'reference ID already exists; choose a new identity.');
+    if(replacing&&typeof command.continuity!=='boolean')fail('explicit continuity decision required.');
     const root=spec.newRoot?addRoot(spec.rootId,spec.rootHz):byId(roots,id(spec.rootId));
     const built=construct(spec,root,c);
-    references.push(built.ref);bindings.push({referenceId:refId,rootId:root.id});added.push(refId);
-    summary=built.summary+' · '+refId+' · '+built.ref.members.length+' nominal members';break;
+    if(replacing){
+     const b=bindings.find(b=>b.referenceId===refId);
+     if(command.continuity&&b.rootId!==root.id)fail('nominal continuity requires unchanged root identity.');
+     if(command.continuity)retain.push(refId);
+     references[references.indexOf(old)]=built.ref;bindings[bindings.indexOf(b)]={referenceId:refId,rootId:root.id};
+    }else{references.push(built.ref);bindings.push({referenceId:refId,rootId:root.id});added.push(refId);}
+    summary=(replacing?'Replace: ':'')+built.summary+' · '+refId+' · '+built.ref.members.length+' nominal members';break;
    }
    default:fail('unknown reference action.');
   }
