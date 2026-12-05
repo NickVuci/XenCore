@@ -1,10 +1,10 @@
 import {hzToPitch,pitchToHz} from '../../packages/xen-math/index.mjs';
 import {createXenAudioEngine,MIN_FREQUENCY,MAX_FREQUENCY} from '../../packages/xen-audio/index.mjs';
 import {createXenTransport,MAX_STANDALONE_METRONOME_SECONDS} from '../../packages/xen-transport/index.mjs';
-import {createProject,createNote,createEvent,addEvent,replaceEvent,stretchedEvent,replaceEvents,removeEvents,
+import {createProject,createNote,createEvent,stretchedEvent,
   findEvent,projectDuration,toAudioEvents,MAX_POINTS} from '../../packages/xen-music/index.mjs';
 
-import {DEFAULT_REFERENCE,validateReference,parsePeriod,displayPeriod,snapPitch,visibleGuides,retuneEvent}
+import {DEFAULT_REFERENCE,validateReference,parsePeriod,displayPeriod,snapPitch,visibleGuides}
   from './reference.mjs';
 import {createConstantTempoMap,createReferenceGrid,equalReferenceLevel,subdivideReferenceLevel,projectRhythmicGuides,snapRhythmicTime,projectCollectionGuides,snapCollectionTime,withReferenceCollectionGrid,removeReferenceCollectionGrid,createGroupedReferenceGrid,appendReferenceSubdivision,subdivideDuration} from '../../packages/xen-rhythm/index.mjs';
 import {createPitchContourProject,isPitchAnchoredContour} from '../../packages/xen-music/index.mjs';
@@ -15,8 +15,8 @@ import {createPitchWorkstationSession} from './pitch-workstation-session.mjs';
 import {nativeEventId} from './native-canvas-edit.mjs';
 import {findNative,drawCommand,moveCommand,resizeCommand,inspectorCommand,legacyHostTarget,legacyRecoveryText} from './canvas-host.mjs';
 import {createRecovery,RECOVERY_KEY} from './recovery.mjs';
-import {resizeFromLeft,numericalEdit,anchoredView,segmentDistance} from './precision.mjs';
-import {selectionRect,marqueeIds,groupBounds,groupShift,previewGroup} from './selection.mjs';
+import {resizeFromLeft,anchoredView,segmentDistance} from './precision.mjs';
+import {selectionRect,marqueeIds,groupBounds} from './selection.mjs';
 import {viewportFromRanges,viewportRanges,fitEvents} from './viewport.mjs';
 import {navigatorDomain,navigatorInterval,dragInterval,intervalView,intervalFractions} from './navigator.mjs';
 import {tooltipPosition,installControlHelp} from './tooltips.mjs';
@@ -43,8 +43,8 @@ let loadingRevision=0, durationCache=0, pendingPaint=0;
 const MAX_FILE_BYTES=32*1024*1024;
 const host=createPitchWorkstationSession(createPitchDocument({project:createPitchContourProject(),reference,preferredFormat:'xen-workstation-v1'}));
 // All snapshots below are immutable derived views; no independent history.
-const history={snapshot(){const h=host.snapshot();return {...h,version:h.revision,value:Object.freeze({music:h.realized,anchored:h.value.project,reference:h.value.reference,rhythm:h.value.rhythm})};},
- undo:host.undo,redo:host.redo};
+const history=Object.freeze({snapshot(){const h=host.snapshot();return {...h,version:h.revision,value:Object.freeze({music:h.realized,anchored:h.value.project,reference:h.value.reference,rhythm:h.value.rhythm})};},
+ undo:host.undo,redo:host.redo});
 const canonical=()=>host.snapshot().value;
 function legacyRecoveryEligible(){const d=canonical();return d.preferredFormat!=='xen-workstation-v5'&&d.project.context===null;}
 function queueLegacyRecovery(){

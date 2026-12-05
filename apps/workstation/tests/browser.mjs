@@ -34,7 +34,7 @@ try{
   await verifyNativeCanvas(browser,url);
   for(const name of ['firefox','webkit']){
     const other=await playwright[name].launch({headless:true});
-    try{await verifyIndexedRecovery(other,url);console.log('IndexedDB engine verified: '+name);}finally{await other.close();}
+    try{await verifyIndexedRecovery(other,url);console.log('IndexedDB engine verified: '+name);await verifyNativeCanvas(other,url);console.log('Native canvas engine verified: '+name);}finally{await other.close();}
   }
   // The actual launcher's URL resolves all shared engine modules and provides MIME types.
   for(const path of ['apps/workstation/app.mjs','public/xen-tune-core.browser.js',

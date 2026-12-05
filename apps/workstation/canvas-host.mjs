@@ -50,7 +50,9 @@ export function resizeCommand(doc,original,side,preview,options){
  const e=findNative(doc,original.id);
  if(!e)throw RangeError('Unknown selected event.');
  const edge=side==='left'?preview.start:preview.start+preview.duration;
- return {kind:'resize',id:original.id,side,edge:e.anchor==='seconds'?edge:canvasBeat(doc,edge,options)};
+ const originalEdge=side==='left'?original.start:original.start+original.duration;
+ const nativeEdge=e.anchor==='seconds'?edge:edge===originalEdge?(side==='left'?e.startBeat:addBeats(e.startBeat,e.durationBeats)):canvasBeat(doc,edge,options);
+ return {kind:'resize',id:original.id,side,edge:nativeEdge};
 }
 export function inspectorCommand(doc,original,fields,options){
  const e=findNative(doc,original.id),next=numericalEdit(original,fields);

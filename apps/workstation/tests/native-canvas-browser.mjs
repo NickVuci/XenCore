@@ -34,9 +34,18 @@ export async function verifyNativeCanvas(browser,url){
   const resized=await save(),a=resized.music.events[0],old=initial.music.events[0];
   assert.deepEqual(a.pitch.anchor,old.pitch.anchor);assert.equal(a.pitch.knotIndex,1);assert.equal(a.pitch.displacementCents,12.5);
   assert.deepEqual(a.pitch.knots.map(k=>k.cents),old.pitch.knots.map(k=>k.cents));assert.notEqual(a.time.durationBeats,old.time.durationBeats);
+  // Native onset shift under nonlinear tempo; the displayed curve changes
+  // geometry, but its native pitch offsets and selected anchor do not.
+  const moveHit=await path().evaluate(el=>{const p=el.getPointAtLength(el.getTotalLength()/2).matrixTransform(el.getScreenCTM());return {x:p.x,y:p.y};});
+  await page.mouse.move(moveHit.x,moveHit.y);await page.mouse.down();await page.mouse.move(moveHit.x+20,moveHit.y,{steps:8});
+  await page.waitForFunction(old=>document.querySelector('[data-event-id="bound"]').getAttribute('d')!==old,preview);
+  await page.evaluate(()=>new Promise(resolve=>requestAnimationFrame(resolve)));
+  const movePreview=await path().getAttribute('d');await page.mouse.up();assert.equal(await path().getAttribute('d'),movePreview);
+  const moved=await save();assert.notEqual(moved.music.events[0].time.startBeat,a.time.startBeat);
+  assert.equal(moved.music.events[0].time.durationBeats,a.time.durationBeats);assert.deepEqual(moved.music.events[0].pitch,a.pitch);
   await q('event-gain').fill('.35');await q('event-gain').press('Enter');
-  const gain=await save();assert.equal(gain.music.events[0].amplitude,.35);assert.deepEqual(gain.music.events[0].pitch,a.pitch);assert.deepEqual(gain.music.events[0].time,a.time);
-  await q('undo').click();assert.deepEqual(await save(),resized);await q('redo').click();assert.deepEqual(await save(),gain);
+  const gain=await save();assert.equal(gain.music.events[0].amplitude,.35);assert.deepEqual(gain.music.events[0].pitch,a.pitch);assert.deepEqual(gain.music.events[0].time,moved.music.events[0].time);
+  await q('undo').click();assert.deepEqual(await save(),moved);await q('redo').click();assert.deepEqual(await save(),gain);
   await q('rhythm-panel').locator('summary').click();assert.equal(await q('rhythm-seconds').isDisabled(),true);
   await q('rhythm-bpm').fill('90');await q('rhythm-tempo-apply').click();
   const retimed=await save();assert.deepEqual(retimed.music.events,gain.music.events);assert.deepEqual(retimed.pitchContext,initial.pitchContext);
@@ -46,6 +55,6 @@ export async function verifyNativeCanvas(browser,url){
   // An explicit legacy reference setting never changes symbolic identity.
   await q('show-guides').uncheck();const guides=await save();assert.deepEqual(guides.music.events,retimed.music.events);
   assert.deepEqual(errors,[]);
-  console.log('B03.6b native canvas browser passed: loaded symbolic v5, native resize preview parity, gain, single history, tempo, playback and exact save');
+  console.log('B03.6b native canvas browser passed: loaded symbolic v5, native resize and move preview parity, gain, single history, tempo, playback and exact save');
  }finally{await page.close();}
 }
