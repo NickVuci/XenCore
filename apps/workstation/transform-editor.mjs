@@ -30,7 +30,7 @@ export function createTransformEditor(host,{onBegin,onCommit,onPreview,onError})
   $('transform-count').textContent=selected.length+' selected events · '+selected.filter(music.isPitchAnchoredContour).length+' bound';
   $('transform-convert').checked=false;$('transform-detach').checked=false;
   const ev=$('transform-event');ev.replaceChildren(...selected.map(e=>el('option',nativeEventId(e)+' · '+e.anchor,{value:nativeEventId(e)})));
-  knots();fields();
+  if($('transform-controls').open&&$('transform-kind').value==='quantize')knots();fields();
  }
  function prepare(){
   cancel();try{
@@ -47,7 +47,7 @@ export function createTransformEditor(host,{onBegin,onCommit,onPreview,onError})
    const set=new Set(ids);onPreview(plan.realized.events.filter(e=>set.has(e.id)).slice(0,128));notice('');
   }catch(e){notice(e.message,true);}
  }
- $('transform-kind').addEventListener('change',()=>{cancel();fields();});
+ $('transform-kind').addEventListener('change',()=>{cancel();fields();if($('transform-kind').value==='quantize')knots();});
  $('transform-event').addEventListener('change',knots);
  $('transform-fields').addEventListener('input',()=>cancel());$('transform-fields').addEventListener('change',()=>cancel());
  $('transform-prepare').addEventListener('click',prepare);
@@ -56,7 +56,7 @@ export function createTransformEditor(host,{onBegin,onCommit,onPreview,onError})
   try{if(!same(ids,p.ids))throw RangeError('Selection changed.');onCommit(p.plan,p.spec.label);notice('Transformation applied.');}
   catch(e){host.cancel(p.plan);notice(e.message,true);}
  });
- $('transform-controls').addEventListener('toggle',()=>{if(!$('transform-controls').open)cancel();});
+ $('transform-controls').addEventListener('toggle',()=>{if(!$('transform-controls').open)cancel();else if($('transform-kind').value==='quantize')knots();});
  $('transform-controls').addEventListener('keydown',e=>{if(e.key==='Escape'&&preview){e.stopPropagation();e.preventDefault();cancel('Preview cancelled.');$('transform-prepare').focus();}});
  return Object.freeze({sync,cancel});
 }

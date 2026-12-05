@@ -4,6 +4,7 @@ import {verifyNativeCanvas} from './native-canvas-browser.mjs';
 import {verifyFileRecoveryHost} from './file-recovery-host-browser.mjs';
 import {verifyTonalHost} from './tonal-host-browser.mjs';
 import {verifyIdentityHost} from './identity-host-browser.mjs';
+import {verifyTransformHost} from './transform-host-browser.mjs';
 import {spawn} from 'node:child_process';
 import {once} from 'node:events';
 import {readFile} from 'node:fs/promises';
@@ -40,10 +41,10 @@ try{
   await verifyIndexedRecovery(browser,url);
   await verifyNativeCanvas(browser,url);
   await verifyFileRecoveryHost(browser,url);
-  await verifyTonalHost(browser,url);await verifyIdentityHost(browser,url);
+  await verifyTonalHost(browser,url);await verifyIdentityHost(browser,url);await verifyTransformHost(browser,url);
   for(const name of ['firefox','webkit']){
     const other=await playwright[name].launch({headless:true});
-    try{await verifyIndexedRecovery(other,url);console.log('IndexedDB engine verified: '+name);await verifyNativeCanvas(other,url);console.log('Native canvas engine verified: '+name);await verifyFileRecoveryHost(other,url);console.log('File/recovery host engine verified: '+name);await verifyTonalHost(other,url);console.log('Tonal host engine verified: '+name);await verifyIdentityHost(other,url);console.log('Identity host engine verified: '+name);}finally{await other.close();}
+    try{await verifyIndexedRecovery(other,url);console.log('IndexedDB engine verified: '+name);await verifyNativeCanvas(other,url);console.log('Native canvas engine verified: '+name);await verifyFileRecoveryHost(other,url);console.log('File/recovery host engine verified: '+name);await verifyTonalHost(other,url);console.log('Tonal host engine verified: '+name);await verifyIdentityHost(other,url);console.log('Identity host engine verified: '+name);await verifyTransformHost(other,url);console.log('Transform host engine verified: '+name);}finally{await other.close();}
   }
   // The actual launcher's URL resolves all shared engine modules and provides MIME types.
   for(const path of ['apps/workstation/app.mjs','public/xen-tune-core.browser.js',
