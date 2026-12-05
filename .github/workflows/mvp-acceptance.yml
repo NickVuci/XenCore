@@ -81,6 +81,7 @@ jobs:
           name: xencore-mvp-release-candidate
           if-no-files-found: error
           path: |
+            public/xen-tune-core.browser.js
             dist/workstation/
             dist/mvp-test-projects/
             dist/mobile-listener/
