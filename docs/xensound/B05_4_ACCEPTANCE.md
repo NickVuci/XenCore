@@ -1,6 +1,6 @@
 # B.05.4 — Frequency and phase modulation: acceptance record
 
-Status: **Implemented; locally verified (Chromium); CI matrix results in [PROGRESS](PROGRESS.md#verification-log).** Listening and physical devices: **not performed.** Commit `07c6e5c`. Decision: D-028.
+Status: **Implemented; CI verified in Chromium, Firefox and WebKit** (commit `057cdc1`, run 47551200104; history in [PROGRESS](PROGRESS.md#verification-log)). Listening and physical devices: **not performed.** Commit `07c6e5c`. Decision: D-028.
 
 ## 1. What was built
 
@@ -28,7 +28,7 @@ Status: **Implemented; locally verified (Chromium); CI matrix results in [PROGRE
 | `fm.index` factor lane 2 (I 1.5 → 3), J1/J0 vs theory 2.304 dB | ±0.5 dB; carrier ≤ 0.1 c | 2.3035 dB | 2.3043 dB |
 | Aliasing guard: carrier at 24 kHz | silent | peak 0 | — |
 | PM feedback determinism | bit-identical; adds harmonics | — | identical; h2 −8.2 dB |
-| Worklet from `file:` (Q3) | works or explicit unavailable state | n/a (native) | Chromium portable studio: Bessel check passes; Firefox/WebKit: CI |
+| Worklet from `file:` (Q3) | works or explicit unavailable state | n/a (native) | Portable studio Bessel check passes in Chromium, Firefox and WebKit (CI `057cdc1`) |
 
 Determinism: FM uses native nodes (deterministic per engine); PM is computed in JavaScript (bit-identical renders verified).
 

@@ -1,6 +1,6 @@
 # B.05.5–B.05.7 — Samples, expression, mixing: acceptance record
 
-Status: **Implemented in memory and in the standalone lab; locally verified (Chromium); CI matrix results in [PROGRESS](PROGRESS.md#verification-log).** No persistence, no workstation connection (D-023). Listening and physical devices: **not performed.** Commit `07c6e5c`. Decisions: D-029, D-030, D-031.
+Status: **Implemented in memory and in the standalone lab; CI verified in Chromium, Firefox and WebKit** (commit `057cdc1`, run 47551200104; history in [PROGRESS](PROGRESS.md#verification-log)). No persistence, no workstation connection (D-023). Listening and physical devices: **not performed.** Commit `07c6e5c`. Decisions: D-029, D-030, D-031.
 
 ## 1. B.05.5 samples
 

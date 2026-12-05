@@ -1,6 +1,6 @@
 # B.05.3 — Additive and spectral synthesis: acceptance record
 
-Status: **Implemented; locally verified (Chromium); CI verification in Chromium, Firefox and WebKit recorded in [PROGRESS](PROGRESS.md#verification-log).** Owner listening and physical-device checks: **not performed.** Commit: `07c6e5c` (implementation), records in the following commit.
+Status: **CI verified in Chromium, Firefox and WebKit** (PCM and Spectral Studio, served and portable, commit `057cdc1`, run 47551200104; history in [PROGRESS](PROGRESS.md#verification-log)). Owner listening and physical-device checks: **not performed.** Commit: `07c6e5c` (implementation), records in the following commit.
 
 Authorisation: D-023. Plan: [B05_3_IMPLEMENTATION_PLAN.md](B05_3_IMPLEMENTATION_PLAN.md). Decisions: D-025, D-026, D-027 (default runtime **proposed**).
 
@@ -38,7 +38,7 @@ Measured in real browser `OfflineAudioContext` PCM by `tests/render-xensound.mjs
 | Dissonance minima refinement vs an independent 0.01 c grid of the same curve | ≤ 1 c | ≤ 0.0063 c over all 40 study curves | pass |
 | Numerical study S4/S5 | reported as model predictions | §4 | done |
 | Partial-count and voice limits, native vs worklet | measured | §5 | done |
-| Worklet runtime from `file:` in three engines (Q3) | works or explicit unavailable state | Chromium: portable studio passes with the worklet runtime (data: URL); Firefox/WebKit: CI | Chromium pass; see PROGRESS for CI |
+| Worklet runtime from `file:` in three engines (Q3) | works or explicit unavailable state | Portable studio passes with the worklet runtime in Chromium, Firefox and WebKit (CI `057cdc1`) | pass |
 
 Studio browser test (`tests/studio.mjs`, Chromium, served and portable): measured partial frequencies 0.024 c and amplitudes 8e−7 dB in both runtimes; S4 frozen derivation and explicit re-derivation; harmonic curve minimum at 701.955 c; partial editing; FM/PM/sample measurements; real-time audition with Stop; mixer routing; no horizontal scroll at 360 px; no page errors.
 
