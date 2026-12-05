@@ -79,7 +79,7 @@ export function createTonalEditor(host,{onCommit,onSettings,onPreview,onError,on
   $('tonal-preview-summary').textContent=p.proposal.summary+' · '+ids.length+' affected anchored events. '+p.warning;
   const items=$('tonal-preview-events');items.replaceChildren();
   const report=describeEventPreview(p.before,p.plan,ids.slice(0,32));
-  for(const row of report)items.append(el('p',row.id+' · '+row.before+' → '+row.after+' · '+row.deltaCents.toFixed(6)+' cents sounding shift · '+row.beforeHz.map(x=>x.toFixed(3)).join('–')+' → '+row.afterHz.map(x=>x.toFixed(3)).join('–')+' Hz · duration change '+row.durationDelta.toFixed(6)+' s'));
+  for(const row of report)items.append(el('p',row.id+' · '+row.before+' → '+row.after+' · '+row.deltaCents.toFixed(6)+' cents sounding shift · '+(row.anchorDeltaCents===null?'':'anchor shift '+row.anchorDeltaCents.toFixed(6)+' cents · ')+row.beforeHz.map(x=>x.toFixed(3)).join('–')+' → '+row.afterHz.map(x=>x.toFixed(3)).join('–')+' Hz · duration change '+row.durationDelta.toFixed(6)+' s'));
   if(ids.length>32)items.append(el('p','… '+(ids.length-32)+' additional events affected; all validated.'));
   const selected=new Set(ids);
   onPreview(ids.length?p.plan.realized.events.filter(e=>selected.has(e.id)).slice(0,128):null);

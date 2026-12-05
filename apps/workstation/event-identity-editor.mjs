@@ -30,7 +30,7 @@ export function createEventIdentityEditor(host,{onCommit,onPreview,onError,onBeg
    $('identity-preview').hidden=false;
    $('identity-preview-summary').textContent=ids.length+' event(s) · '+(kind==='detach'?'Detach to absolute, preserve native sound':$('identity-mode').selectedOptions[0].textContent);
    const list=$('identity-preview-events');list.replaceChildren();
-   for(const r of report)list.append(el('p',r.id+' · '+r.before+' → '+r.after+' · '+r.deltaCents.toFixed(6)+' cents sounding shift · '+r.anchor+' · duration change '+r.durationDelta.toFixed(6)+' s'+(r.anchorHz===null?'':' · anchor '+r.anchorHz.toFixed(4)+' Hz · displacement '+r.displacementCents.toFixed(6)+' cents')));
+   for(const r of report)list.append(el('p',r.id+' · '+r.before+' → '+r.after+' · '+r.deltaCents.toFixed(6)+' cents sounding shift · '+r.anchor+' · duration change '+r.durationDelta.toFixed(6)+' s'+(r.anchorHz===null?'':' · anchor '+r.anchorHz.toFixed(4)+' Hz · '+(r.anchorDeltaCents===null?'':'anchor shift '+r.anchorDeltaCents.toFixed(6)+' cents · ')+'displacement '+r.displacementCents.toFixed(6)+' cents')));
    if(ids.length>32)list.append(el('p','… '+(ids.length-32)+' additional events validated.'));
    const set=new Set(ids);onPreview(plan.realized.events.filter(e=>set.has(e.id)).slice(0,128));notice('');
   }catch(e){notice(e.message,true);}

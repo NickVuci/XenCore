@@ -5,6 +5,7 @@ const bundled=await build({stdin:{contents:`
 export * from './index.mjs';
 export {createPitchWorkstationSession} from '../../apps/workstation/pitch-workstation-session.mjs';
 export {proposeTonalContext} from '../../apps/workstation/tonal-reference.mjs';
+export {parseIdentityTarget,dependencyOptions} from '../../apps/workstation/event-identity.mjs';
 export {openRecoveryDatabase,createIndexedRecoveryStore} from '../../apps/workstation/indexed-recovery-store.mjs';
 export {createTransactionalRecovery} from '../../apps/workstation/transactional-recovery.mjs';
 export {queuePitchRecovery,restorePitchRecovery} from '../../apps/workstation/pitch-recovery-session.mjs';
@@ -240,6 +241,43 @@ try {
     check(tonalCrossings.length>200&&tonalSnapWorst<.5,'authored 13edt absolute snap PCM '+tonalSnapWorst);
     check(tonalPCM.slice(Math.ceil(1.2*sr)).every(x=>x===0),'tonal note silent tail');
     }
+    let identityInteractionWorst=0;
+    {
+      const {proposeTonalContext,parseIdentityTarget,dependencyOptions,createPitchWorkstationSession,createPitchDocument,encodePitchDocument,decodePitchDocument,createPitchContourProject,createBeatEvent,realizePitchContourProject,isPitchAnchoredContour,openRecoveryDatabase,createIndexedRecoveryStore,createTransactionalRecovery,queuePitchRecovery,restorePitchRecovery}=await import(url);
+      const c=proposeTonalContext(null,{kind:'create',spec:{kind:'ratios',referenceId:'ji',rootId:'R',newRoot:true,rootHz:240,period:'2/1',members:'a 1/1\nb 5/4\nc 10/8'}}).context;
+      const native=createBeatEvent({id:'identity-curve',startBeat:'0/1',durationBeats:'2/1',amplitude:.2,pitchCurve:[{offsetBeats:'0/1',pitch:hzToPitch(220)},{offsetBeats:'1/1',pitch:hzToPitch(275)},{offsetBeats:'3/2',pitch:hzToPitch(330)}]});
+      const host=createPitchWorkstationSession(createPitchDocument({project:createPitchContourProject({context:c,tempoMap:map,events:[native]})}));
+      const target=id=>parseIdentityTarget(host.snapshot().value.project.context,{kind:'degree',referenceId:'ji',memberId:id,periodIndex:'0'});
+      const commit=command=>check(host.commit(host.prepare(command)),'identity interaction command '+command.kind);
+      commit({kind:'bind',id:'identity-curve',identity:target('c'),knotIndex:1,mode:'align'});
+      commit({kind:'reassign',id:'identity-curve',identity:target('b'),mode:'preserve'});
+      const proposal=proposeTonalContext(c,{kind:'root-hz',rootId:'R',hz:264});
+      const choices=dependencyOptions(host.snapshot().value.project,proposal,[{eventId:'identity-curve',kind:'retain',mode:'follow'}]);
+      check(host.commit(host.prepareReference(proposal.context,choices)),'identity root follow transaction');
+      const beforeDetach=host.snapshot().value,pre=encodePitchDocument(beforeDetach);
+      const db=createIndexedRecoveryStore(await openRecoveryDatabase({name:'xen-identity-pcm-'+crypto.randomUUID()}));
+      let recovered;
+      try{
+       const rec=await createTransactionalRecovery({store:db});queuePitchRecovery(host,rec);check(await rec.flush(),'identity recovery flush');
+       const fresh=createPitchWorkstationSession(createPitchDocument({project:createPitchContourProject()}));
+       const reopened=await createTransactionalRecovery({store:db});
+       const result=await restorePitchRecovery(fresh,reopened,'current');check(result.restored&&result.acknowledged,'identity recovery acknowledgment');
+       check(encodePitchDocument(fresh.snapshot().value)===pre,'identity recovery canonical bytes');
+       recovered=fresh.snapshot().value;
+       check(fresh.commit(fresh.prepare({kind:'detach',ids:['identity-curve']})),'identity detach after recovery');
+       check(!isPitchAnchoredContour(fresh.snapshot().value.project.events[0]),'absolute after detach');
+       check(JSON.stringify(realizePitchContourProject(fresh.snapshot().value.project))===JSON.stringify(realizePitchContourProject(recovered.project)),'detach exact realization');
+      }finally{db.close();}
+      const reopened=decodePitchDocument(encodePitchDocument(recovered));
+      const pcm=await render(realizePitchContourProject(reopened.project),0),crossings=[];
+      for(let i=Math.ceil(.16*sr);i<Math.floor(1.43*sr);i++)if(pcm[i-1]<=0&&pcm[i]>0)crossings.push((i-1-pcm[i-1]/(pcm[i]-pcm[i-1]))/sr);
+      // Middle knot aligns to 300 Hz; following a 240->264 root multiplies
+      // the entire contour by 1.1. Independent inverse tempo integral.
+      const oracle=t=>{const b=Math.max(0,2*Math.expm1((t-.1)/2));return 330*(b<=1?(220/275)**(1-b):(330/275)**Math.min(1,(b-1)*2));};
+      for(let i=1;i<crossings.length;i++){const x=crossings[i-1],y=crossings[i],avg=(oracle(x)+4*oracle((x+y)/2)+oracle(y))/6;identityInteractionWorst=Math.max(identityInteractionWorst,Math.abs(1200*Math.log2(1/(y-x)/avg)));}
+      check(crossings.length>250&&identityInteractionWorst<.5,'identity binding/reassignment/retune/recovery PCM '+identityInteractionWorst);
+      check(pcm.slice(Math.ceil(1.6*sr)).every(x=>x===0),'identity recovery silent tail');
+    }
     const persistedOnsetErrorSamples=Math.abs(dispPCM.findIndex(x=>Math.abs(x)>1e-7)-.1*sr);
     check(persistedOnsetErrorSamples<=3,'persisted onset samples '+persistedOnsetErrorSamples);
     check(dispPCM.slice(Math.ceil(1.6*sr)).every(x=>x===0),'persisted displacement silent tail');
@@ -329,7 +367,7 @@ try {
     check(standalonePCM.slice(prior).every(v=>v===0),'standalone silent tail');
     check(component(standalonePCM,440)>.003&&component(standalonePCM,1600)>.003,'standalone concurrent native frequencies');
     check(emptyProject.events.length===0,'standalone does not modify project');
-    return {tonalSnapWorst,indexedRecoveryNativePitchWorst:persistedDisplacementWorst,canvasHostNativePitchWorst:persistedDisplacementWorst,coordinatorNativePitchWorst:persistedDisplacementWorst,persistedDisplacementWorst,persistedOnsetErrorSamples,degreeTransactionWorst,detachedTransactionWorst,anchoredContourWorst,absoluteContourWorst,pitchEditWorst,standaloneErrorSamples,multiClickErrorSamples,multiMusicOnsetDifferenceSeconds,separateHigh,mergedHigh,separateLow,clickErrorSamples,clickMusicOnsetDifferenceSeconds:Math.abs(noteOn-(clickAnchor+clicks[0].onsetAudioSeconds)),sampleRate:sr,seekedGlideCycles:z.length-1,maxCurveErrorCents:worst,polyphony330:m330,polyphony550:m550,warpedGlideCycles:crossings.length-1,maxWarpedCurveErrorCents:warpWorst};
+    return {identityInteractionWorst,tonalSnapWorst,indexedRecoveryNativePitchWorst:persistedDisplacementWorst,canvasHostNativePitchWorst:persistedDisplacementWorst,coordinatorNativePitchWorst:persistedDisplacementWorst,persistedDisplacementWorst,persistedOnsetErrorSamples,degreeTransactionWorst,detachedTransactionWorst,anchoredContourWorst,absoluteContourWorst,pitchEditWorst,standaloneErrorSamples,multiClickErrorSamples,multiMusicOnsetDifferenceSeconds,separateHigh,mergedHigh,separateLow,clickErrorSamples,clickMusicOnsetDifferenceSeconds:Math.abs(noteOn-(clickAnchor+clicks[0].onsetAudioSeconds)),sampleRate:sr,seekedGlideCycles:z.length-1,maxCurveErrorCents:worst,polyphony330:m330,polyphony550:m550,warpedGlideCycles:crossings.length-1,maxWarpedCurveErrorCents:warpWorst};
   },url);
   console.log('Model-to-PCM integration passed:',JSON.stringify(metrics));
 }finally{await browser.close();}
