@@ -16,7 +16,7 @@ Open the printed local URL (normally http://127.0.0.1:8000/apps/workstation/). P
 
 ## Capabilities
 
-Freeform continuous pitch drawing, polyphony, native note and contour editing, selection, history, transport and numerical precision; concurrent rhythm reference grids, phase and variable tempo; exact equal divisions, just intervals, generator chains, finite references, scales and MOS, shared/independent roots and explicit event-level symbolic interval and qualified degree identity; transactional retuning, group transformations, v5 JSON persistence, legacy import and IndexedDB recovery. No per-knot anchoring, expanded XenSound instruments or new release version is included.
+Freeform continuous pitch drawing, polyphony, native note and contour editing, selection, history, transport and numerical precision; concurrent rhythm reference grids, phase and variable tempo; exact equal divisions, just intervals, generator chains, finite references, scales and MOS, shared/independent roots and explicit event-level symbolic interval and qualified degree identity; transactional retuning, group transformations, one JSON project format (`xen-workstation-project-v1`) and IndexedDB recovery. Until the first versioned release there are no legacy formats or import converters ([D-022](docs/xensound/DECISIONS.md)). No per-knot anchoring, expanded XenSound instruments or new release version is included.
 
 ## Verification and documentation
 
