@@ -3,7 +3,7 @@
 States: Planned → Researched → Architecturally approved → Implemented → Locally verified → CI verified → Physically verified → Accepted; or Blocked.
 A stage is **not** complete because code exists. Physical-device and listening states require actual tests.
 
-Last updated: 2026-12-05 (B.05.3–B.05.7 implemented; B.05.8 proposal awaiting owner approval), branch point `4fcbdf8`.
+Last updated: 2026-12-05 (B.05.8 workstation integration implemented, B.05.9 automated acceptance added).
 
 Listening checks are acceptance items, not merge gates: a stage can be CI verified and mergeable while its listening and physical-device checks are recorded as **not performed**.
 
@@ -18,10 +18,10 @@ Listening checks are acceptance items, not merge gates: a stage can be CI verifi
 | B.05.3 | Additive and spectral synthesis | **CI verified** (PCM and Spectral Studio, Chromium, Firefox, WebKit; `057cdc1`) | [Acceptance record](B05_3_ACCEPTANCE.md); [study](B05_3_DISSONANCE_STUDY.md); cost JSON (local + three-engine CI) | Owner: D-027/D-034 (runtime default, cost models); listening check; acceptance |
 | B.05.4 | Frequency and phase modulation | **CI verified** (PCM in three engines after D-033; `057cdc1`) | [Acceptance record](B05_4_ACCEPTANCE.md) | Owner: review D-028, D-033; listening |
 | B.05.5 | Sample-based instruments | **Implemented; CI verified** (PCM, three engines); generated CC0 tone only, nothing bundled | [Record §1](B05_5_7_ACCEPTANCE.md#1-b055-samples) | Optional packs need licence confirmation (D-012) |
-| B.05.6 | Modulation and musical expression | **Implemented in memory; CI verified** (PCM, three engines); no persistence | [Record §2](B05_5_7_ACCEPTANCE.md#2-b056-modulation-and-expression) | Storage awaits B.05.8 approval |
-| B.05.7 | Mixing, effects and output | **Implemented; CI verified** (PCM, three engines); transport latency compensation not done | [Record §3](B05_5_7_ACCEPTANCE.md#3-b057-mixing-effects-and-output) | B.05.8 (latency, tails, effect budget) |
-| B.05.8 | Editor, presets, workstation integration | **Audit and proposal written; awaiting owner approval** (D-023). Nothing integrated, no schema | [Proposal](B05_8_INTEGRATION_PROPOSAL.md) | **Owner gate:** decisions Q1–Q10 (§12) |
-| B.05.9 | Integrated acceptance | Planned; **not started** (gated on B.05.8 approval) | Plan; proposal §13 | B.05.8 implementation; listening protocol and physical devices outstanding |
+| B.05.6 | Modulation and musical expression | **Implemented in memory; CI verified** (PCM, three engines); no persistence | [Record §2](B05_5_7_ACCEPTANCE.md#2-b056-modulation-and-expression) | Workstation storage and editor in B.05.8 |
+| B.05.7 | Mixing, effects and output | **Implemented; CI verified** (PCM, three engines); workstation compensation in B.05.8 | [Record §3](B05_5_7_ACCEPTANCE.md#3-b057-mixing-effects-and-output) | B.05.8 (latency, tails, effect budget) |
+| B.05.8 | Editor, presets, workstation integration | **Implemented** under D-035, including transport, picker and advanced editor | [Proposal](B05_8_INTEGRATION_PROPOSAL.md) | Browser, PCM and project acceptance in B.05.9 |
+| B.05.9 | Integrated acceptance | Automated checks and eleven project fixtures added | [Acceptance](B05_9_ACCEPTANCE.md) | Owner listening and physical devices outstanding |
 
 ## Verification log
 
@@ -66,6 +66,7 @@ Listening checks are acceptance items, not merge gates: a stage can be CI verifi
 | 2026-12-05 | B.05.8a commit | Local: `sound` section (`apps/workstation/sound-document.mjs`): sound-document tests 7/7 (byte-identical files without sound, canonical round trip with sound, 17 rejection cases, unknown definitions kept verbatim, loss report, recovery); workstation unit 81/81; persistence capacity; portable build; workstation browser suite and portable (Chromium; Firefox/WebKit not installed locally). Generated MVP projects byte-identical to the `32c3257` baseline's; `INTEGRATED_ORACLE` line identical (D-036) | pass |
 | 2026-12-05 | B.05.8b local | Sound follows its events inside every musical transaction (`carrySound` in `finish`, the reference-dependency path and resize, D-030 left-edge rule); `editSound` session transaction (one history entry per sound edit, music unchanged); fix: `mapLanes` now shifts only event-time lanes (rhythmic lanes follow the tempo map), unit test added (xensound 63/63). Seeded sound oracle (`sound-oracle.test.mjs`, 3000 steps, seed 0x5d0b): after every step music bytes equal a sound-free twin's, sound equals an independent model, undo/redo walks one shared history, refused commands change nothing; 63 left resizes with expression. `npm run verify -- --unit` and lint pass; `INTEGRATED_ORACLE` line identical to baseline | pass |
 | 2026-12-05 | c6f14c8 CI | All verification workflows pass. `XenSound baseline measurements` Firefox cost job failed: the bench still measured native additive at 32+ partials, which D-034 now refuses in Firefox. Bench fixed to record budget-refused configurations as `refused` (not measured), and its "16 decaying partials" native row now sets `runtime:'native'` explicitly (it had silently become worklet under the new default). Local Chromium bench: 29 rows, 0 refused, models ≥ measured | fail → fixed |
+| 2026-12-05 | B.05.8c–e | Workstation transport, picker and advanced controls; existing sound-free project fixtures and 4,000-operation oracle match D-036 baseline; dedicated sound playback unit tests and browser checks added | See [acceptance](B05_9_ACCEPTANCE.md) |
 | — | — | Physical devices / listening | **not performed** |
 
 ## Merge readiness into master

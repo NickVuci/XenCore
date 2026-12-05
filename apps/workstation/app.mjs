@@ -11,6 +11,8 @@ import {formatTempoEditor,parseTempoEditor} from './tempo-editor.mjs';
 import {createPitchDocument,decodePitchDocument} from './pitch-document.mjs';
 import {createPitchWorkstationSession} from './pitch-workstation-session.mjs';
 import {nativeEventId} from './native-canvas-edit.mjs';
+import {soundPlayback} from './sound-playback.mjs';
+import {createSoundControls} from './sound-controls.mjs';
 import {createTonalEditor} from './tonal-editor.mjs';
 import {createTransformEditor} from './transform-editor.mjs';
 import {createEventIdentityEditor} from './event-identity-editor.mjs';
@@ -48,6 +50,7 @@ const host=createPitchWorkstationSession(createPitchDocument({project:createPitc
 const history=Object.freeze({snapshot(){const h=host.snapshot();return {...h,version:h.revision,value:Object.freeze({music:h.realized,anchored:h.value.project,rhythm:h.value.rhythm})};},
  undo:host.undo,redo:host.redo});
 const canonical=()=>host.snapshot().value;
+let soundControls=null;
 let transformEditor=null,transformGhosts=null,tonalEditor=null,identityEditor=null,identityGhosts=null,identityKinds=new Map(),identityKindsProject=null,tonalGhosts=null,tonalProjection=null,tonalSnapCache=null,visibleTonalGuides=[];
 let recovery=null,recoveryStore=null,recoveryTimer=null,recoveryQueued=false,recoveryBusy=false,recoveryInit=0;
 let recoveryChannel=null;
@@ -99,7 +102,7 @@ function applyHistory({sync=true,queue=true}={}){
   setSelection([...selectedIds].filter(id=>existing.has(id)));
   if(sync)syncPitchLock();
   syncRhythm();tonalEditor?.sync();identityEditor?.sync(selectedIds);transformEditor?.sync(selectedIds);
-  updateDocumentUI();
+  updateDocumentUI();soundControls?.sync();
   if(queue)queueRecovery();
 }
 function assignPrepared(plan,label){
@@ -114,7 +117,7 @@ function changeHistory(direction){
 }
 function afterReplacement({queue=true}={}){
  tonalEditor?.cancel();identityEditor?.cancel();transformEditor?.cancel();const next=canonical();
- abortGesture();stopPlayback(true);audio.stopAll();setSelection([]);overlapIds=[];
+ abortGesture();stopPlayback(true);soundControls?.stopPreview();audio.stopAll();setSelection([]);overlapIds=[];
  rhythmTargetKey=null;tempoEditorKey=null;$('rhythm-click-only').checked=false;
  initializeRhythmTargets(next,{reset:true});
  applyHistory({queue});viewportDirty.clear();fitView();syncViewportFields(true);
@@ -137,7 +140,7 @@ function metronomeConfig(){
  const selection=rhythmSelection('click');
  return {collection:d.rhythm,tempoMap:d.anchored.tempoMap,...standalone,options:{coincidence:$('rhythm-coincidence').value,streams:d.rhythm.grids.map((e,i)=>({id:e.id,selection:selection.filter(s=>s.gridId===e.id),frequencyHz:Math.min(3000,660+i*110),accentHz:Math.min(4500,990+i*165)}))}};
 }
-const transport=createXenTransport({audio,groupId:'transport',getMetronome:metronomeConfig,onChange:transportChanged,
+const transport=createXenTransport({audio,prepareRun:soundPlayback(audio,canonical,()=>soundControls?.sync()),groupId:'transport',getMetronome:metronomeConfig,onChange:transportChanged,
   onNotice:()=>status('Playback timing warning: late note resumed at its current pitch.',true)});
 const clamp=(x,a,b)=>Math.max(a,Math.min(b,x));
 const ns='http://www.w3.org/2000/svg';
@@ -394,6 +397,7 @@ function syncInspector(force=false){
     (e.pitchCurve.length>1?(root===null?'':' · ')+'First pitch transposes the whole curve; duration stretches it.':'');
 }
 function drawEvents(){
+  soundControls?.sync();
   if(pendingPaint){cancelAnimationFrame(pendingPaint);pendingPaint=0;}
   const preview=gesture?.previewEvent, previews=gesture?.previewEvents, key=[view.start,view.span,view.low,view.range,plot.left,plot.right].join('/');
   const nativeProject=canonical().project;if(nativeProject!==identityKindsProject){identityKindsProject=nativeProject;identityKinds=new Map(nativeProject.events.map(e=>[nativeEventId(e),isPitchAnchoredContour(e)?e.pitchAnchor.kind:'absolute']));}
@@ -524,7 +528,7 @@ function transportActive(){return ['playing','starting'].includes(transport.snap
 function syncTransportControls(active=transportActive()){
   $('play').disabled=active;$('pause').disabled=!active;
   for(const id of ['sync-delay','apply-sync','reset-sync'])$(id).disabled=active;
-  updateSyncInfo();
+  updateSyncInfo();soundControls?.updateCost();
 }
 function updateSyncInfo(){
   const reported=audio.outputLatency();
@@ -563,7 +567,7 @@ function stopPlayback(reset=false){
 }
 function frameTick(){
   if(transport.snapshot().state!=='playing')return;
-  position=transport.currentPosition();
+  position=transport.currentPosition();soundControls?.updateCost();
   if(!navGesture&&$('follow-playhead').checked&&(position<view.start||position>view.start+view.span*.9)){
     setView({...view,start:Math.max(0,position-view.span*.15)});
   }else drawCursor();
@@ -594,7 +598,7 @@ function abortGesture(){
 }
 function beginAudition(g,p){
   if(!$('audition').checked)return;
-  try{g.voice=audio.startVoiceHz(hz(p),{groupId:'draw',gain:.10});}
+  try{g.voice=soundControls.startDraw(hz(p),g.tool==='move'?g.id:null);}
   catch(e){status('Audition: '+e.message,true);}
 }
 function retune(g,p){
@@ -796,7 +800,7 @@ $('undo').addEventListener('click',()=>changeHistory('undo'));
 $('redo').addEventListener('click',()=>changeHistory('redo'));
 $('play').addEventListener('click',()=>{abortGesture();clearPan();void play();});
 $('pause').addEventListener('click',()=>{abortGesture();clearPan();pausePlayback();});
-function stopAndReset(){seekDraft=false;endNavigator(false);abortGesture();clearPan();stopPlayback(true);audio.stopAll();playbackStatus('Stopped.');}
+function stopAndReset(){seekDraft=false;endNavigator(false);abortGesture();clearPan();stopPlayback(true);soundControls?.stopPreview();audio.stopAll();playbackStatus('Stopped.');}
 $('stop').addEventListener('click',stopAndReset);
 $('center-playhead').addEventListener('click',()=>setView({...view,start:Math.max(0,position-view.span/2)}));
 let priorPropertiesOpen=true;
@@ -1077,18 +1081,23 @@ $('file').addEventListener('change',async()=>{
 });
 window.addEventListener('blur',()=>{endNavigator(true);abortGesture();clearPan();});
 window.addEventListener('pagehide',e=>{
-  void flushRecovery();endNavigator(true);abortGesture();clearPan();stopPlayback();audio.stopAll();
+  void flushRecovery();endNavigator(true);abortGesture();clearPan();stopPlayback();soundControls?.stopPreview();audio.stopAll();
   if(!e.persisted){transport.dispose();void audio.dispose().catch(()=>{});}
 });
 document.addEventListener('visibilitychange',()=>{
   if(document.hidden){
     void flushRecovery();
     const active=['playing','starting'].includes(transport.snapshot().state);
-    endNavigator(true);abortGesture();clearPan();if(active)stopPlayback();audio.stopAll();
+    endNavigator(true);abortGesture();clearPan();if(active)stopPlayback();soundControls?.stopPreview();audio.stopAll();
     if(active)playbackStatus('Playback paused while hidden.');
   }
 });
 new ResizeObserver(()=>{render();}).observe(svg);
+soundControls=createSoundControls({audio,document:canonical,selection:()=>selectedIds,
+  commit(transform,label){
+    abortGesture();stopPlayback();
+    if(host.editSound(transform,label)){applyHistory();editNotice(label+'.');}
+  },notice:status});
 identityEditor=createEventIdentityEditor(host,{
  onBegin:()=>{abortGesture();tonalEditor?.cancel();transformEditor?.cancel();},
  onCommit:(plan,label)=>{abortGesture();const changed=assignPrepared(plan,label);if(changed){stopPlayback();render();editNotice(label+'.');}},

@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import {verifySoundPCM,verifySoundProjectSet,verifySoundUI} from './sound-browser.mjs';
 import {verifyIndexedRecovery} from './indexed-recovery-browser.mjs';
 import {verifyNativeCanvas} from './native-canvas-browser.mjs';
 import {verifyFileRecoveryHost} from './file-recovery-host-browser.mjs';
@@ -63,13 +64,14 @@ let browser;
 const close=(actual,expected,tol)=>assert.ok(Math.abs(actual-expected)<tol,actual+' != '+expected);
 try{
   browser=await playwright.chromium.launch({headless:true,args:['--autoplay-policy=no-user-gesture-required']});
+  await verifySoundPCM(browser,url);await verifySoundProjectSet(browser,url);await verifySoundUI(browser,url);
   await verifyIndexedRecovery(browser,url);
   await verifyNativeCanvas(browser,url);
   await verifyFileRecoveryHost(browser,url);
   await verifyTonalHost(browser,url);await verifyIdentityHost(browser,url);await verifyTransformHost(browser,url);await verifyIntegratedWorkflows(browser,url);await measureInteractionLatency(browser,url,'chromium');
   for(const name of ['firefox','webkit']){
     const other=await playwright[name].launch({headless:true});
-    try{await verifyIndexedRecovery(other,url);console.log('IndexedDB engine verified: '+name);await verifyNativeCanvas(other,url);console.log('Native canvas engine verified: '+name);await verifyFileRecoveryHost(other,url);console.log('File/recovery host engine verified: '+name);await verifyTonalHost(other,url);console.log('Tonal host engine verified: '+name);await verifyIdentityHost(other,url);console.log('Identity host engine verified: '+name);await verifyTransformHost(other,url);console.log('Transform host engine verified: '+name);await verifyIntegratedWorkflows(other,url);console.log('Integrated workflows engine verified: '+name);await measureInteractionLatency(other,url,name);}finally{await other.close();}
+    try{await verifySoundPCM(other,url);await verifySoundProjectSet(other,url);await verifySoundUI(other,url);await verifyIndexedRecovery(other,url);console.log('IndexedDB engine verified: '+name);await verifyNativeCanvas(other,url);console.log('Native canvas engine verified: '+name);await verifyFileRecoveryHost(other,url);console.log('File/recovery host engine verified: '+name);await verifyTonalHost(other,url);console.log('Tonal host engine verified: '+name);await verifyIdentityHost(other,url);console.log('Identity host engine verified: '+name);await verifyTransformHost(other,url);console.log('Transform host engine verified: '+name);await verifyIntegratedWorkflows(other,url);console.log('Integrated workflows engine verified: '+name);await measureInteractionLatency(other,url,name);}finally{await other.close();}
   }
   // The actual launcher's URL resolves all shared engine modules and provides MIME types.
   for(const path of ['apps/workstation/app.mjs','public/xen-tune-core.browser.js',

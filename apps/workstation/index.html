@@ -49,7 +49,26 @@
         <span id="selection" class="subtle">No selection</span>
       </div>
       <div class="buttons tool-options" role="group" aria-label="Tool options"><label id="add-option" hidden title="Touch selection: tap to toggle or drag to extend"><input id="add-selection" type="checkbox" disabled> Add selection</label><label><input id="audition" type="checkbox" checked> Audition</label></div>
+      <details id="sound-picker" class="sound-picker">
+        <summary>Instrument</summary>
+        <div class="sound-picker-body">
+          <p id="sound-assignment" class="subtle"></p>
+          <label>Choose instrument <select id="sound-choice"></select></label>
+          <p id="sound-preset-description" class="subtle"></p>
+          <div class="buttons"><button id="sound-apply" type="button">Set instrument</button><button id="sound-preview" type="button">Preview</button></div>
+          <form id="sound-level-form"><label>Level (dB) <input id="sound-level" type="number" min="-12" max="12" step="any"></label> <button type="submit">Set level</button></form>
+        </div>
+      </details>
       <p id="hint" class="hint">Drag a horizontal note at any pitch.</p><details id="shortcuts" class="shortcuts"><summary>Shortcuts</summary><div class="shortcut-panel"><dl><dt>Play / Pause</dt><dd>Space</dd><dt>Stop / beginning</dt><dd>Home</dd><dt>Note / Curve / Select / Pan</dt><dd>N / C / V / H</dd><dt>Extend selection</dt><dd>Shift + click or drag</dd><dt>Select all / delete</dt><dd>Ctrl or Cmd+A / Delete</dd><dt>Undo / redo</dt><dd>Ctrl or Cmd+Z / Shift+Z</dd><dt>Fit all / focus canvas</dt><dd>F / Shift+F</dd><dt>Pan / zoom</dt><dd>Arrow keys / Ctrl or Cmd+wheel</dd><dt>Apply / cancel numeric edits</dt><dd>Enter / Escape</dd></dl></div></details>
+    </section>
+    <section id="sound-loss" class="sound-loss" aria-label="Sound availability" hidden>
+      <p id="sound-loss-message" role="status"></p>
+      <details><summary>Details</summary><ul id="sound-loss-details"></ul></details>
+      <button id="sound-use-default" type="button" hidden>Use default for affected events</button>
+      <label id="sound-locate-label" hidden>Missing sample <select id="sound-locate-choice"></select>
+        <button id="sound-locate" type="button">Locate asset…</button>
+        <input id="sound-asset-file" type="file" accept="audio/*,.f32,.f32le" hidden>
+      </label>
     </section>
     <div class="workspace">
       <section class="editor" aria-label="Pitch and time editor">
@@ -93,10 +112,20 @@
 
           <span id="time-range" class="sr-only"></span>
         </div>
+          <details id="sound-expression" class="property-section" hidden>
+            <summary>Expression for selected event</summary>
+            <div id="sound-expression-editor"></div>
+          </details>
       </section>
       <details id="properties" class="properties" open>
         <summary>Properties</summary>
         <div class="property-body">
+          <details id="sound-advanced" class="property-section">
+            <summary>Advanced sound</summary>
+            <div id="sound-editor"></div>
+            <div id="sound-mixer"></div>
+            <p id="sound-cost" class="subtle"></p>
+          </details>
           <section class="property-section reference" aria-label="Pitch snapping"><h2>Pitch snapping</h2>
       <label><input id="pitch-lock" type="checkbox"> Lock pitch to tonal targets</label>
       <span id="guide-info" class="subtle" aria-live="polite"></span>

@@ -225,17 +225,37 @@ function buildEffect(context, e, nodes, sources) {
  * Attach a mixer to an engine (createXenAudioEngine). Call after engine.prepare(). Instrument voices
  * with `busId` are routed to that bus; everything else is unchanged.
  */
-export function createMixer(engine, description) {
+export function createMixer(engine, description, {compensate = false} = {}) {
   const mix = validateMix(description);
   const target = engine.getMixInput();
   if (!target) throw new Error('Mixer: the audio engine is not prepared.');
   const {context, node: mixInput} = target;
+  const report = mixReport(mix);
+  const busReports = new Map(report.buses.map(bus => [bus.busId, bus]));
+  const returnReports = new Map(report.returns.map(ret => [ret.returnId, ret.effect]));
+  const latency = Math.max(report.maxLatencySeconds, ...mix.buses.flatMap(bus => bus.sends.map(send =>
+    busReports.get(bus.busId).latencySeconds + returnReports.get(send.returnId).latency.seconds)));
   let graph = null;
   const soloActive = () => mix.buses.some(b => b.solo);
 
   function buildGraph() {
     const nodes = [], sources = [], inputs = new Map(), gates = [];
     const make = n => { nodes.push(n); return n; };
+    const connectAligned = (source, destination, seconds) => {
+      if (!compensate || !(seconds > 0)) { source.connect(destination); return; }
+      const delay = make(context.createDelay(1));
+      delay.delayTime.value = seconds;
+      source.connect(delay);
+      delay.connect(destination);
+    };
+    let direct;
+    if (compensate) {
+      direct = make(context.createGain());
+      const gate = make(context.createGain());
+      connectAligned(direct, gate, latency);
+      gate.connect(mixInput);
+      gates.push(gate);
+    }
     const returnInputs = new Map();
     for (const r of mix.returns) {
       const fx = buildEffect(context, {...r.effect, mix: 1}, nodes, sources), gain = make(context.createGain()), gate = make(context.createGain());
@@ -256,49 +276,69 @@ export function createMixer(engine, description) {
       // equal-power law (a mono source at pan 0 would be −3 dB per channel, which is why it is omitted).
       if (b.pan !== 0) { const pan = make(context.createStereoPanner()); pan.pan.value = b.pan; gain.connect(pan); pan.connect(mute); }
       else gain.connect(mute);
-      mute.connect(gate); gate.connect(mixInput);
+      const busLatency = busReports.get(b.busId).latencySeconds;
+      connectAligned(mute, gate, latency - busLatency);
+      gate.connect(mixInput);
       for (const s of b.sends) {
         const send = make(context.createGain());
         send.gain.value = dbToGain(s.levelDb);
-        mute.connect(send); send.connect(returnInputs.get(s.returnId));
+        mute.connect(send);
+        connectAligned(send, returnInputs.get(s.returnId),
+          latency - busLatency - returnReports.get(s.returnId).latency.seconds);
       }
       inputs.set(b.busId, input); gates.push(gate);
     }
-    return {nodes, sources, inputs, gates};
+    return {nodes, sources, inputs, gates, direct};
   }
 
   graph = buildGraph();
   engine.setVoiceRouter(busId => graph?.inputs.get(busId) ?? null);
-  const removeStop = engine.addStopListener(() => {
-    // Fade the old chains out over 60 ms, then discard them; new voices use fresh chains at once.
-    const old = graph, now = context.currentTime;
-    for (const g of old.gates) { g.gain.cancelScheduledValues(now); g.gain.setValueCurveAtTime(fadeOut, now, RELEASE); }
-    // Discard the old chains on the AUDIO clock, after the voices' own 60 ms fades have stopped their
-    // sources. A wall-clock timer can run ahead of a slow audio clock; disconnecting a chain while a
-    // voice still feeds it orphans that voice, and WebKit then never renders it to its 'ended' event
-    // (the voice is never retired). The timer is a silent source kept on the live output path.
+  function destroy(old) {
+    for (const source of old.sources) { try { source.stop(); } catch {} }
+    for (const node of old.nodes) { try { node.disconnect(); } catch {} }
+  }
+
+  function retire(old, fade) {
+    if (!fade || context.state !== 'running') { destroy(old); return; }
+    const now = context.currentTime;
+    for (const gate of old.gates) {
+      gate.gain.cancelScheduledValues(now);
+      gate.gain.setValueCurveAtTime(fadeOut, now, RELEASE);
+    }
+    // Keep the old graph connected until the audio clock has rendered its cancellation fades.
     const timer = context.createConstantSource(), silent = context.createGain();
-    silent.gain.value = 0; timer.connect(silent); silent.connect(mixInput);
+    silent.gain.value = 0;
+    timer.connect(silent); silent.connect(mixInput);
     timer.onended = () => {
-      for (const s of old.sources) { try { s.stop(); } catch {} }
-      for (const n of old.nodes) { try { n.disconnect(); } catch {} }
-      try { timer.disconnect(); silent.disconnect(); } catch {}
+      destroy(old);
+      timer.disconnect(); silent.disconnect();
     };
     timer.start(now); timer.stop(now + RELEASE + 0.05);
-    graph = buildGraph();   // fresh chains hold no residual signal, so they start at unity immediately
+  }
+
+  const removeStop = engine.addStopListener(() => {
+    if (context.state !== 'running') return;
+    const old = graph;
+    graph = buildGraph();
+    retire(old, true);
   });
-  const report = mixReport(mix);
   return {
     description: mix, report,
     tailSeconds: () => report.tailSeconds,
-    latencySeconds: () => report.maxLatencySeconds,
-    inputOf: busId => graph.inputs.get(busId) ?? null,
-    /** Detach the mixer: voices without a mixer fall back to the existing direct output path. */
-    dispose() {
+    tailFor(busId) {
+      const bus = mix.buses.find(candidate => candidate.busId === busId);
+      if (!bus || bus.mute || (soloActive() && !bus.solo)) return 0;
+      return busReports.get(busId).tailSeconds +
+        Math.max(0, ...bus.sends.map(send => returnReports.get(send.returnId).tailSeconds));
+    },
+    latencySeconds: () => compensate ? latency : report.maxLatencySeconds,
+    inputOf: busId => graph?.inputs.get(busId) ?? null,
+    directInput: () => graph?.direct,
+    dispose({fade = false} = {}) {
+      if (!graph) return;
       removeStop();
       engine.setVoiceRouter(null);
-      for (const s of graph.sources) { try { s.stop(); } catch {} }
-      for (const n of graph.nodes) { try { n.disconnect(); } catch {} }
+      retire(graph, fade);
       graph = null;
     }
   };

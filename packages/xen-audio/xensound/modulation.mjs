@@ -118,6 +118,8 @@ export function validateModulator(m, i) {
   const base = {type: m.type, target: m.target, depth, delay: m.delay ?? 0};
   finite(base.delay, where + 'delay');
   if (base.delay < 0 || base.delay > 60) fail(where + 'delay must lie in [0, 60] s.');
+  const timeOffset = m.timeOffset ?? 0;
+  if (!Number.isFinite(timeOffset) || timeOffset < 0) fail(where + 'invalid time offset.');
   if (m.type === 'lfo') {
     const shape = m.shape ?? 'sine';
     if (!['sine', 'triangle', 'square', 'sawtooth'].includes(shape)) fail(where + 'unknown LFO shape.');
@@ -125,17 +127,18 @@ export function validateModulator(m, i) {
     if (!(rateHz > 0 && rateHz <= 200)) fail(where + 'rateHz must lie in (0, 200].');
     finite(fadeIn, where + 'fadeIn');
     if (fadeIn < 0 || fadeIn > 60) fail(where + 'fadeIn must lie in [0, 60] s.');
-    return freeze({...base, shape, rateHz, fadeIn, timeOffset: m.timeOffset ?? 0});
+    return freeze({...base, shape, rateHz, fadeIn, timeOffset});
   }
   if (m.type === 'random') {
     const rateHz = finite(m.rateHz, where + 'rateHz'), smooth = m.smooth ?? 'step';
     if (!(rateHz > 0 && rateHz <= 200)) fail(where + 'rateHz must lie in (0, 200].');
     if (!['step', 'linear'].includes(smooth)) fail(where + 'smooth must be step or linear.');
-    if (m.seed !== undefined && typeof m.seed !== 'string') fail(where + 'seed must be a string.');
-    return freeze({...base, rateHz, smooth, seed: m.seed ?? null, timeOffset: m.timeOffset ?? 0});
+    if (m.seed != null && typeof m.seed !== 'string') fail(where + 'seed must be a string.');
+    return freeze({...base, rateHz, smooth, seed: m.seed ?? null, timeOffset});
   }
-  const env = {attack: m.attack ?? 0.01, attackCurve: 0, decay: m.decay ?? 0.1, decayCurve: 0, sustain: m.sustain ?? 0,
-    release: m.release ?? 0.1, releaseCurve: 0};
+  const source = m.envelope ?? m;
+  const env = {attack: source.attack ?? 0.01, attackCurve: 0, decay: source.decay ?? 0.1,
+    decayCurve: 0, sustain: source.sustain ?? 0, release: source.release ?? 0.1, releaseCurve: 0};
   for (const [k, v] of Object.entries(env)) finite(v, where + k);
   if (!(env.attack > 0 && env.decay > 0 && env.release > 0 && env.sustain >= 0 && env.sustain <= 1)) fail(where + 'invalid envelope.');
   return freeze({...base, envelope: freeze(env)});
@@ -188,10 +191,33 @@ function scheduleLinearLane(param, lane, at, transform = v => v) {
   }
 }
 
-function apply({context, targets, at, release, expression, seed}) {
+function offsetLane(lane, elapsed) {
+  if (!elapsed) return lane;
+  return {...lane, knots: [{t: 0, v: sampleLane(lane, elapsed)},
+    ...lane.knots.filter(k => k.t > elapsed).map(k => ({t: k.t - elapsed, v: k.v}))]};
+}
+
+function phaseOscillator(context, oscillator, shape, phase) {
+  if (!phase) { oscillator.type = shape; return; }
+  // Rotate the Fourier coefficients so a newly scheduled oscillator begins at the original phase.
+  const count = shape === 'sine' ? 1 : 64;
+  const real = new Float32Array(count + 1), imag = new Float32Array(count + 1);
+  for (let k = 1; k <= count; k++) {
+    let amplitude = 1;
+    if (shape === 'square') amplitude = k % 2 ? 4 / (Math.PI * k) : 0;
+    if (shape === 'sawtooth') amplitude = (k % 2 ? 2 : -2) / (Math.PI * k);
+    if (shape === 'triangle') amplitude = k % 2 ? 8 * (-1) ** ((k - 1) / 2) / (Math.PI * k) ** 2 : 0;
+    real[k] = amplitude * Math.sin(2 * Math.PI * k * phase);
+    imag[k] = amplitude * Math.cos(2 * Math.PI * k * phase);
+  }
+  oscillator.setPeriodicWave(context.createPeriodicWave(real, imag, {disableNormalization: true}));
+}
+
+function apply({context, targets, at, release, expression, elapsed = 0, seed}) {
   const nodes = [], sources = [], startAtOnset = [];
   const end = release === null ? RANDOM_HORIZON : Math.max(0.001, release - at) + 30;
-  for (const [path, lane] of Object.entries(expression.automation ?? {})) {
+  for (const [path, original] of Object.entries(expression.automation ?? {})) {
+    const lane = offsetLane(original, elapsed);
     const target = targets[path];
     if (!target) fail('this voice exposes no ' + path + ' target.');
     if (path === 'amp.level') {
@@ -204,38 +230,49 @@ function apply({context, targets, at, release, expression, seed}) {
     // Cents and factor lanes: a ConstantSource carries the lane value, added to each target parameter.
     const src = context.createConstantSource();
     src.offset.value = 0;
-    scheduleLinearLane(src.offset, lane, at, v => lane.mode === 'relative' || path !== 'fm.index' ? v : v - 1);
+    if (lane.interpolation === 'log' && path === 'fm.index' && lane.mode === 'absolute') {
+      const bias = context.createConstantSource();
+      bias.offset.value = -1;
+      connectSignal(bias, target, nodes);
+      sources.push(bias); startAtOnset.push(bias);
+      scheduleLinearLane(src.offset, lane, at);
+    } else scheduleLinearLane(src.offset, lane, at, v => lane.mode === 'relative' || path !== 'fm.index' ? v : v - 1);
     connectSignal(src, target, nodes);
     sources.push(src); startAtOnset.push(src);
   }
   (expression.modulators ?? []).forEach((m, i) => {
     const target = targets[m.target];
     if (!target) fail('this voice exposes no ' + m.target + ' target.');
-    const depth = context.createGain(), begin = at + m.delay;
+    const depth = context.createGain(), local = Math.max(0, elapsed - m.delay);
+    const delay = Math.max(0, m.delay - elapsed), begin = at + delay;
     depth.gain.value = 0;
     if (m.type === 'lfo') {
       const osc = context.createOscillator();
-      osc.type = m.shape;
+      phaseOscillator(context, osc, m.shape, (m.rateHz * (local + m.timeOffset)) % 1);
       osc.frequency.value = m.rateHz;
       osc.connect(depth);
-      depth.gain.setValueAtTime(0, at);
-      if (m.fadeIn > 0) { depth.gain.setValueAtTime(0, begin); depth.gain.linearRampToValueAtTime(m.depth, begin + m.fadeIn); }
-      else depth.gain.setValueAtTime(m.depth, begin);
-      // A split continues the LFO phase: start the oscillator earlier by timeOffset (never before 0).
-      osc.start(Math.max(0, begin - m.timeOffset));
+      const fade = m.fadeIn ? Math.min(1, local / m.fadeIn) : 1;
+      depth.gain.setValueAtTime(m.depth * fade, begin);
+      if (fade < 1) depth.gain.linearRampToValueAtTime(m.depth, begin + m.fadeIn - local);
+      osc.start(begin);
       sources.push(osc);
       nodes.push(osc);
     } else if (m.type === 'random') {
       const src = context.createConstantSource(), random = seededRandom((m.seed ?? seed) + '|' + m.target + '|' + i);
+      const position = (m.timeOffset + local) * m.rateHz;
+      const index = Math.min(LANE_LIMITS.randomSteps - 1, Math.floor(position));
+      let current;
+      for (let s = 0; s <= index; s++) current = random() * 2 - 1;
+      const fraction = position - Math.floor(position);
+      const remaining = Math.min(LANE_LIMITS.randomSteps - 1 - index, Math.ceil((end - delay) * m.rateHz));
       src.offset.value = 0;
-      const steps = Math.min(LANE_LIMITS.randomSteps, Math.ceil((end - m.delay) * m.rateHz) + 1);
-      // Skip values consumed before a split point so the sequence continues.
-      const skip = Math.round(m.timeOffset * m.rateHz);
-      for (let s = 0; s < skip; s++) random();
-      for (let s = 0; s < steps; s++) {
-        const value = random() * 2 - 1, t = begin + s / m.rateHz;
-        if (m.smooth === 'step' || s === 0) src.offset.setValueAtTime(value, t);
-        else src.offset.linearRampToValueAtTime(value, t);
+      let next = remaining > 0 ? random() * 2 - 1 : current;
+      src.offset.setValueAtTime(m.smooth === 'linear' ? current + (next - current) * fraction : current, begin);
+      for (let s = 1; s <= remaining; s++) {
+        const t = begin + (s - fraction) / m.rateHz;
+        if (m.smooth === 'step') src.offset.setValueAtTime(next, t);
+        else src.offset.linearRampToValueAtTime(next, t);
+        next = random() * 2 - 1;
       }
       src.connect(depth);
       depth.gain.setValueAtTime(m.depth, at);
@@ -244,10 +281,11 @@ function apply({context, targets, at, release, expression, seed}) {
     } else {
       const src = context.createConstantSource();
       src.offset.value = 0;
-      const relAt = release === null ? null : release - begin;
-      const plan = planEnvelope(m.envelope, {end: relAt === null ? m.envelope.attack + m.envelope.decay : Math.max(relAt, m.envelope.attack + m.envelope.decay) + m.envelope.release, releaseAt: relAt});
-      src.offset.setValueAtTime(plan[0].v, begin);
-      for (let j = 1; j < plan.length; j++) src.offset.linearRampToValueAtTime(plan[j].v, begin + plan[j].t);
+      const relAt = release === null ? null : Math.max(0, release - begin + local);
+      const adsEnd = m.envelope.attack + m.envelope.decay;
+      const plan = planEnvelope(m.envelope, {end: relAt === null ? adsEnd : Math.max(relAt, adsEnd) + m.envelope.release, releaseAt: relAt});
+      src.offset.setValueAtTime(envelopeValue(m.envelope, local, relAt), begin);
+      for (const point of plan) if (point.t > local) src.offset.linearRampToValueAtTime(point.v, begin + point.t - local);
       src.connect(depth);
       depth.gain.setValueAtTime(m.depth, at);
       sources.push(src); startAtOnset.push(src);
@@ -274,12 +312,12 @@ export function modulatorValue(m, t, {releaseAt = null, seed = ''} = {}) {
   }
   if (m.type === 'envelope') return m.depth * envelopeValue(m.envelope, local, releaseAt === null ? null : releaseAt - m.delay);
   const random = seededRandom((m.seed ?? seed) + '|' + m.target + '|0');
-  const skip = Math.round(m.timeOffset * m.rateHz), index = Math.floor(local * m.rateHz + 1e-9);
+  const position = (local + m.timeOffset) * m.rateHz;
+  const index = Math.min(LANE_LIMITS.randomSteps - 1, Math.floor(position));
   let a = 0, b = 0;
-  for (let s = 0; s < skip; s++) random();
   for (let s = 0; s <= index + 1; s++) { const v = random() * 2 - 1; if (s === index) a = v; if (s === index + 1) b = v; }
-  if (m.smooth === 'step') return m.depth * a;
-  const u = local * m.rateHz - index;
+  if (m.smooth === 'step' || index === LANE_LIMITS.randomSteps - 1) return m.depth * a;
+  const u = position - index;
   return m.depth * (a + (b - a) * u);
 }
 

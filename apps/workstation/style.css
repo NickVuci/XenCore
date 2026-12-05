@@ -146,3 +146,19 @@ input[type=number],input[type=text],select{font:inherit;color:inherit;background
 .identity-panel{min-width:0;border-top:1px solid var(--border);padding-top:5px}.identity-panel label,.identity-target label{display:grid;gap:3px;font-size:11px;min-width:0}.identity-panel select,.identity-target select,.identity-target input{min-width:0;width:100%;max-width:100%;padding:5px;background:var(--panel);border:1px solid var(--border);border-radius:4px;font:inherit;color:inherit}.identity-target{display:grid;gap:4px}.identity-panel button{font-size:11px;white-space:normal;margin:3px 0}.dependency-row{border:1px solid var(--border);border-radius:4px;padding:5px;margin:5px 0;overflow-wrap:anywhere}.dependency-row label{display:grid;gap:3px}.identity-summary-text{font-size:12px;overflow-wrap:anywhere}.event.identity-bound{stroke-dasharray:8 2}.identity-preview-ghost{fill:none;stroke:var(--accent);stroke-width:2;stroke-dasharray:4 3;vector-effect:non-scaling-stroke;pointer-events:none}#identity-preview,#tonal-dependencies{border:1px solid var(--border);border-radius:4px;padding:5px;margin:5px 0}#identity-error[data-error=true]{color:var(--cursor)}@media(max-width:600px){.identity-panel button,.identity-panel select,.identity-target input,.identity-target select{min-height:40px}}
 
 .transform-panel input:not([type=checkbox]){width:100%;max-width:100%;min-width:0;padding:5px;background:var(--panel);border:1px solid var(--border);border-radius:4px;color:inherit;font:inherit}.transform-panel label{margin:4px 0;overflow-wrap:anywhere}.transform-panel [hidden]{display:none!important}#transform-preview{border:1px solid var(--border);padding:5px;border-radius:4px;margin:5px 0;overflow-wrap:anywhere}#transform-error[data-error=true]{color:var(--cursor)}.transform-preview-ghost{fill:none;stroke:var(--accent);stroke-width:2;stroke-dasharray:3 5;vector-effect:non-scaling-stroke;pointer-events:none}@media(max-width:600px){.transform-panel input:not([type=checkbox]),.transform-panel button,.transform-panel select{min-height:44px}}
+
+/* XenSound controls share the workstation's native form styles. */
+.sound-picker { position: relative; }
+.sound-picker-body { position: absolute; padding: .75rem; z-index: 6; width: min(20rem, 75vw); background: Canvas; color: CanvasText; border: 1px solid currentColor; border-radius: .4rem; right: 0; }
+.sound-picker-body select, #sound-advanced select, #sound-loss select, #sound-expression select { max-width: 100%; }
+.sound-picker-body p, .sound-loss p { margin: .35rem 0; }
+#sound-level-form { margin-top: .5rem; }
+#sound-level { width: 5rem; }
+.sound-loss { padding: .5rem .75rem; border: 1px solid currentColor; border-radius: .4rem; margin-block: .4rem; overflow-wrap: anywhere; }
+#sound-advanced form, #sound-expression form { display: grid; gap: .45rem; margin: .6rem 0; min-width: 0; }
+#sound-advanced label, #sound-expression label { min-width: 0; }
+#sound-advanced input, #sound-advanced textarea, #sound-expression input, #sound-expression textarea { max-width: 100%; min-width: 0; }
+.sound-table { overflow-x: auto; }
+.sound-table input[type=number] { width: 5rem; }
+.sound-chart { width: 100%; height: 6rem; display: block; }
+@media (max-width: 600px) { .sound-picker-body { position: static; width: min(20rem, 80vw); } }

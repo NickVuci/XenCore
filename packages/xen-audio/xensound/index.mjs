@@ -1,7 +1,6 @@
 // xen-audio/xensound — B.05.3+ synthesis, analysis, modulation and mixing layer (decision D-025).
 // Importing this module registers its definitions, engines and the expression handler with the shared
-// xen-audio voice shell. The workstation does not import it (no workstation integration before the
-// B.05.8 approval).
+// xen-audio voice shell. The workstation includes it starting with B.05.8.
 import './register.mjs';
 export * from './spectra.mjs';
 export * from './dissonance.mjs';

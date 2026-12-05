@@ -116,7 +116,7 @@ export const isEmptySound=s=>s===null||(s.defaultInstrument===null&&!Object.keys
 /** The instance an event plays, or null for the built-in basic oscillator. */
 export function instrumentFor(sound,eventId){
  if(!sound)return null;
- const id=sound.events[eventId]?.instrument??sound.defaultInstrument;
+ const id=(eventId===null?undefined:sound.events[eventId]?.instrument)??sound.defaultInstrument;
  return id===null||id===undefined?null:sound.instruments[id];
 }
 
@@ -169,9 +169,11 @@ export function addInstrument(sound,instance){
 export function assignInstrument(sound,eventIds,instanceId){
  const s=base(sound);
  if(instanceId!==null&&!own(s.instruments,instanceId))throw new RangeError('Unknown instrument '+instanceId+'.');
- let events=s.events;
- for(const id of eventIds){const entry=events[id];
-  events=setEntry(events,id,instanceId===null?entryWithout(entry,'instrument'):{...entry,instrument:instanceId});}
+ const events={...s.events};
+ for(const id of eventIds){
+  const entry=events[id],next=instanceId===null?entryWithout(entry,'instrument'):{...entry,instrument:instanceId};
+  if(next)events[id]=next;else delete events[id];
+ }
  return withEvents(s,events);
 }
 export function setDefaultInstrument(sound,instanceId){
@@ -200,7 +202,8 @@ export function makeUnique(sound,eventIds,instanceId,newId){
  if(!inst)throw new RangeError('Unknown instrument '+instanceId+'.');
  if(own(s.instruments,newId))throw new RangeError('Instrument id '+newId+' is taken.');
  const copy=plainCopy({...inst,instanceId:newId});
- return assignInstrument({...s,instruments:{...s.instruments,[newId]:copy}},eventIds,newId);
+ const routing=s.routing[instanceId]===undefined?s.routing:{...s.routing,[newId]:s.routing[instanceId]};
+ return assignInstrument({...s,instruments:{...s.instruments,[newId]:copy},routing},eventIds,newId);
 }
 /** Remove instruments no event, default or route uses. */
 export function removeUnusedInstruments(sound){
