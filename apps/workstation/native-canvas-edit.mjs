@@ -2,7 +2,7 @@
 import * as math from '../../packages/xen-math/index.mjs';
 import * as music from '../../packages/xen-music/index.mjs';
 import * as rhythm from '../../packages/xen-rhythm/index.mjs';
-import {rationalString,record} from '../../packages/xen-music/strict-json.mjs';
+import {rationalString,record,PERSISTENCE_LIMITS} from '../../packages/xen-music/strict-json.mjs';
 import {createPitchDocument,assertPitchDocument} from './pitch-document.mjs';
 import {asReferenceCollection,validateDocumentRhythm} from './rhythm-document.mjs';
 import {MIN_PITCH,MAX_PITCH,snapPitch,validateReference} from './reference.mjs';
@@ -69,6 +69,8 @@ function move(doc,ids,time){
 // absolute pitch curves over symbolic events.
 function rhythmicMove(doc,ids,op,settings){
  const p=doc.project,{events}=select(p,ids);
+ if(op.snap!==undefined&&typeof op.snap!=='boolean'||op.tie!==undefined&&!['earlier','later'].includes(op.tie))fail('invalid onset edit policy.');
+ if(op.targetSeconds!==undefined&&finite(op.targetSeconds)<0)fail('negative target seconds.');
  if(op.snap===false&&!doc.rhythm){
   if(op.targetSeconds===undefined)fail('unsnapped onset requires target.');
   const target=finite(op.targetSeconds),domain=events[0].anchor;
@@ -155,7 +157,13 @@ function draw(doc,settings,op){
  // Explicit native input with no symbolic fields. A branded bound event is
  // rejected, as are structural attempts to insert a bound spec.
  if(bound(op.event))fail('new events are absolute; bind explicitly.');
+ if(op.event?.anchor==='beats'){
+  beat(op.event.startBeat);beat(op.event.durationBeats);
+  if(!Array.isArray(op.event.pitchCurve)||op.event.pitchCurve.length>music.MAX_POINTS)fail('invalid native curve.');
+  for(const k of op.event.pitchCurve)beat(k.offsetBeats);
+ }
  let e=music.validateAnchoredEvent(op.event);
+ if(new TextEncoder().encode(native(e).id).length>PERSISTENCE_LIMITS.eventIdBytes)fail('event ID exceeds persistence limit.');
  if(op.snap===true){
   const n=native(e),curve=n.pitchCurve.map(k=>({...k,pitch:snapGuide(doc,settings,k.pitch).pitch}));
   e=replaceNative(e,p.context,{curve});

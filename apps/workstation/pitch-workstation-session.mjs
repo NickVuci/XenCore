@@ -11,8 +11,9 @@ import {asReferenceCollection} from './rhythm-document.mjs';
 import {record} from '../../packages/xen-music/strict-json.mjs';
 const freeze=Object.freeze,empty=math.createPitchReferenceCollection();
 function fail(code,message){throw Object.assign(new Error(message),{code});}
-const pitchPairs=(doc,selection)=>freeze(math.selectPitchReferenceMembers(doc.project.context?.collection??empty,selection).map(x=>freeze({referenceId:x.referenceId,memberId:x.memberId})));
-const rhythmPairs=(doc,selection)=>freeze(collectionSelectedLevels(asReferenceCollection(doc.rhythm),{selection}).flatMap(x=>x.levelIds.map(levelId=>freeze({gridId:x.gridId,levelId}))));
+function explicitSelection(selection){if(selection!=='all'&&selection!=='none'&&!Array.isArray(selection))fail('TYPE','Invalid qualified selection.');return selection;}
+const pitchPairs=(doc,selection)=>freeze(math.selectPitchReferenceMembers(doc.project.context?.collection??empty,explicitSelection(selection)).map(x=>freeze({referenceId:x.referenceId,memberId:x.memberId})));
+const rhythmPairs=(doc,selection)=>freeze(collectionSelectedLevels(asReferenceCollection(doc.rhythm),{selection:explicitSelection(selection)}).flatMap(x=>x.levelIds.map(levelId=>freeze({gridId:x.gridId,levelId}))));
 const pk=x=>x.referenceId+':'+x.memberId,rk=x=>x.gridId+':'+x.levelId;
 function filterPairs(old,all,key){const keys=new Set(all.map(key));return freeze(old.filter(x=>keys.has(key(x))));}
 function same(a,b){return JSON.stringify(a)===JSON.stringify(b);}
@@ -21,11 +22,11 @@ function initialSettings(doc){
   rhythmTargets:rhythmPairs(doc,'all'),rhythmVisible:rhythmPairs(doc,'all'),rhythmClick:rhythmPairs(doc,'all')});
 }
 function reconcile(settings,doc,{load=false,legacyChanged=false}={}){
- // A newly loaded document is a different identity namespace: never infer
- // that a nominally identical ID denotes the same target. Reset on load.
- if(load)return initialSettings(doc);
+ // Intersect qualified selections with available members; never replace an
+ // empty target set with all. Reset active snap source to persisted legacy
+ // policy on whole-document replacement.
  const p=pitchPairs(doc,'all'),r=rhythmPairs(doc,'all');
- return freeze({snapSource:legacyChanged&&settings.snapSource!=='tonal'?(doc.reference.snapEnabled?'legacy':'off'):settings.snapSource,
+ return freeze({snapSource:load||legacyChanged&&settings.snapSource!=='tonal'?(doc.reference.snapEnabled?'legacy':'off'):settings.snapSource,
   pitchVisible:filterPairs(settings.pitchVisible,p,pk),pitchTargets:filterPairs(settings.pitchTargets,p,pk),
   rhythmTargets:filterPairs(settings.rhythmTargets,r,rk),rhythmVisible:filterPairs(settings.rhythmVisible,r,rk),rhythmClick:filterPairs(settings.rhythmClick,r,rk)});
 }
@@ -71,6 +72,7 @@ export function createPitchWorkstationSession(initial,{initiallyDirty=false,limi
     const document=preview.project===base.value.project?base.value:createPitchDocument({...base.value,project:preview.project});
     return {dependency,preview,document};
    }));
+   if(document!==base.value&&document.project.context!==base.value.project.context)music.encodePitchContext(document.project.context);
    return tokenFor(base,{document,realized:music.realizePitchContourProject(document.project),details:freeze({report:preview.report,dependencies:preview.dependencies})},'reference',{dependency,preview});
   });
  }
