@@ -1,0 +1,98 @@
+name: B.04 release candidate evidence
+on:
+  push:
+    branches: ['claude/gifted-thompson-kif4ek']
+    paths:
+      - '.github/workflows/b04-release-evidence.yml'
+      - 'apps/workstation/tests/generate-mvp-projects.mjs'
+      - 'apps/workstation/tests/b04-chromium-probe.mjs'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  reproducibility:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22.23.5'
+      - name: Two independent clean builds of accepted executable
+        shell: bash
+        run: |
+          set -euo pipefail
+          baseline=ff0037eee3df777a91a971b5e6da9694161d6bf5
+          git merge-base --is-ancestor "$baseline" HEAD
+          mkdir -p "$RUNNER_TEMP/build-a" "$RUNNER_TEMP/build-b" dist/b04-evidence
+          for name in a b; do
+            dir="$RUNNER_TEMP/build-$name"
+            git archive "$baseline" | tar -x -C "$dir"
+            (
+              cd "$dir"
+              npm ci
+              npm run build
+              npm run build:web
+              npm run release:workstation
+              sha256sum public/xen-tune-core.browser.js dist/workstation/{index.html,README.txt,LICENSE.txt} > "$RUNNER_TEMP/build-$name.sha256"
+            )
+          done
+          diff -u "$RUNNER_TEMP/build-a.sha256" "$RUNNER_TEMP/build-b.sha256"
+          cp "$RUNNER_TEMP/build-a.sha256" dist/b04-evidence/portable-sha256.txt
+          diff -u public/xen-tune-core.browser.js "$RUNNER_TEMP/build-a/public/xen-tune-core.browser.js"
+          node --version
+          npm --version
+      - name: Dependency advisory evidence (triage required for nonzero)
+        shell: bash
+        run: |
+          set +e
+          npm audit --json > dist/b04-evidence/npm-audit.json
+          result=$?
+          echo "$result" > dist/b04-evidence/npm-audit-exit.txt
+          echo "npm audit exit $result; report requires human triage, not an automatic pass."
+      - name: Generate and canonical-roundtrip all musical projects
+        run: |
+          npm ci
+          npm run build:web
+          node apps/workstation/tests/generate-mvp-projects.mjs
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: b04-release-evidence
+          path: |
+            dist/b04-evidence/
+            dist/mvp-test-projects/
+          if-no-files-found: error
+  chromium-fixture:
+    runs-on: ubuntu-24.04
+    strategy:
+      fail-fast: false
+      matrix:
+        playwright: ['1.51.1','1.63.0']
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22.23.5'
+      - run: npm ci
+      - name: Install exact browser test version
+        run: |
+          npm install --prefix "$RUNNER_TEMP/b04-browser" --no-package-lock playwright@${{ matrix.playwright }}
+          "$RUNNER_TEMP/b04-browser/node_modules/.bin/playwright" install --with-deps chromium
+      - name: Set up virtual audio
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y pulseaudio pulseaudio-utils
+          pulseaudio --start --exit-idle-time=-1
+          pactl load-module module-null-sink sink_name=xen_ci rate=48000
+          pactl set-default-sink xen_ci
+          echo "PULSE_SINK=xen_ci" >> "$GITHUB_ENV"
+      - name: Unmodified assertions — isolated and original preceding fixture order
+        run: PLAYWRIGHT_MODULE="$RUNNER_TEMP/b04-browser/node_modules/playwright/index.mjs" node apps/workstation/tests/b04-chromium-probe.mjs
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: b04-chromium-${{ matrix.playwright }}
+          path: dist/b04-chromium/
+          if-no-files-found: warn
