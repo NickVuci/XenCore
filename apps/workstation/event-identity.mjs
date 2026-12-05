@@ -62,7 +62,6 @@ export function dependencyOptions(project,proposal,choices){
  return m.withRationalDocumentBudget(()=>m.withSymbolicDocumentBudget(()=>{
  const affected=affectedDependenciesWithinBudget(project,proposal),byId=new Map(affected.map(r=>[r.eventId,r]));
  if(!Array.isArray(choices)||choices.length!==affected.length)throw RangeError('Choose an action for every affected event.');
- return m.withRationalDocumentBudget(()=>m.withSymbolicDocumentBudget(()=>{
  const seen=new Set(),actions=[];
  for(const choice of choices){
   const row=byId.get(choice?.eventId);if(!row||seen.has(row.eventId))throw RangeError('Unknown or duplicate dependency choice.');
