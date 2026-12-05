@@ -15,10 +15,10 @@ if(!mode){
  }
 }else{
  const large=size==='near-limit',symbolic=mode!=='absolute',mixed=mode==='mixed';
- const count=mode==='absolute'?(large?15625:10000):mixed?(large?8000:1000):(large?4096:512);
+ const count=mode==='absolute'?(large?15625:10000):mixed?(large?16000:1000):(large?4096:512);
  const roots=symbolic?Array.from({length:large?64:4},(_,i)=>({id:'root'+i,hz:220+i})):null;
- const refs=symbolic?Array.from({length:large?32:4},(_,i)=>({id:'ref'+i,rootId:'root'+i,source:{kind:'tuning',tuningId:'t'+i,period:'2:1/1',origin:'',members:Array.from({length:large?128:32},(_,j)=>({id:'m'+j,interval:j%16===0?'':'2:'+(j%16)+'/16'})).map(x=>{
-  if(!x.interval)return x;let n=Number(x.interval.split(':')[1].split('/')[0]),d=16;while(n%2===0){n/=2;d/=2;}return {...x,interval:'2:'+n+'/'+d};
+ const refs=symbolic?Array.from({length:large?32:4},(_,i)=>({id:'ref'+i,rootId:'root'+i,source:{kind:'tuning',tuningId:'t'+i,period:'2:1/1',origin:'',members:Array.from({length:large?128:32},(_,j)=>({id:'m'+j,interval:j%128===0?'':'2:'+(j%128)+'/128'})).map(x=>{
+  if(!x.interval)return x;let n=Number(x.interval.split(':')[1].split('/')[0]),d=128;while(n%2===0){n/=2;d/=2;}return {...x,interval:'2:'+n+'/'+d};
  })}})):null;
  const events=Array.from({length:count},(_,i)=>{
   const beats=mixed&&i%2===0,anchored=symbolic&&(!mixed||i%4===0),ref=refs?.[i%refs.length],member=ref?.source.members[i%ref.source.members.length];
@@ -38,6 +38,11 @@ if(!mode){
  }
  console.log('PERSISTENCE_CAPACITY '+JSON.stringify({mode,size,events:count,nativeKnots,realizedKnots,roots:roots?.length??0,references:refs?.length??0,members:refs?.reduce((n,r)=>n+r.source.members.length,0)??0,bytes:Buffer.byteLength(input),decodeMs:Math.round(decodeMs),heapDeltaMiB:Math.round((after.heapUsed-before.heapUsed)/1048576*10)/10,rssDeltaMiB:Math.round((after.rss-before.rss)/1048576*10)/10,processMaxRSSKiB:rss,node:process.version,platform:process.platform,arch:process.arch}));
  // Avoid holding several large decoded copies simultaneously on CI.
+ if(large&&mode==='absolute'){
+  wire.music.events.at(-1).pitch.knots.push({offsetSeconds:.99,pitch:10000});
+  assert.throws(()=>decodePitchDocument(JSON.stringify(wire)),/aggregate native point limit/);
+  wire.music.events.at(-1).pitch.knots.pop();
+ }
  const encoded=encodePitchDocument(d);
  assert.equal(encodePitchDocument(decodePitchDocument(encoded)),encoded);
 }

@@ -62,7 +62,7 @@ test('seeded independent document history state-machine comparison',()=>{
  const values=Array.from({length:12},(_,i)=>doc(i)),h=createPitchDocumentSession(values[0],{limit:64});
  let current=0,baseline=0,past=[],future=[],revision=0,seed=123456;
  const rand=()=>{seed=(Math.imul(seed,1664525)+1013904223)>>>0;return seed;};
- for(let i=0;i<400;i++){
+ for(let i=0;i<4000;i++){
   const op=(rand()>>>16)%6,n=(rand()>>>16)%values.length;
   if(op===0){const changed=n!==current;assert.equal(h.edit(()=>values[n]),changed);if(changed){past.push(current);if(past.length>64)past.shift();current=n;future=[];revision++;}}
   else if(op===1){assert.equal(h.undo(),past.length>0);if(past.length){future.push(current);current=past.pop();revision++;}}

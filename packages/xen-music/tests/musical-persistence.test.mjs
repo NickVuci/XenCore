@@ -136,3 +136,30 @@ test('legacy aggregate native point limit is rejected before reconstruction',()=
  const events=Array.from({length:16},(_,i)=>({id:'a'+i,start:0,duration:15626,amplitude:.1,pitchCurve:knots}));
  assert.throws(()=>decodePitchDocument(JSON.stringify({format:'xen-music-v1',events})),/native point count exceeded/);
 });
+
+test('seeded native round trips and independent trajectory oracles across JI, ED, finite and non-octave references',()=>{
+ let seed=0x5d4;const random=n=>{seed=(Math.imul(seed,1664525)+1013904223)>>>0;return (seed>>>8)%n;};
+ const centsOf=hz=>1200*Math.log2(hz);
+ for(let run=0;run<80;run++){
+  const hz=180+random(240),divisions=7+random(24),steps=random(divisions),period=run%3===0?3:2,finite=run%5===0;
+  const exact=run%2===0?m.powerIntervalValue(v(BigInt(period)),m.BigRational.from(BigInt(steps),BigInt(divisions))):v(5n,4n);
+  const numerical=run%2===0?period**(steps/divisions):1.25;
+  const tuning=m.createTuningReference({id:'t',rootHz:hz,period:finite?null:v(BigInt(period)),members:[{id:'a',interval:exact},{id:'alias',interval:exact}]});
+  const c=m.createPitchIdentityContext([{id:'r',hz},{id:'other',hz}],m.createPitchReferenceCollection([m.createTuningPitchReference('ref',tuning)]),[{referenceId:'ref',rootId:'r'}]);
+  const index=finite?0:random(3)-1,displacement=(random(81)-40)/8,delta=25+random(700),beat=run%2===0;
+  const anchor=run%4===0?m.intervalPitchIdentity('other',exact):m.degreePitchIdentity({referenceId:'ref',memberId:run%2===0?'a':'alias',periodIndex:BigInt(index)});
+  const expectedRoot=centsOf(hz*numerical*(anchor.kind==='degree'?period**index:1));
+  const e=reconstructPitchContour({anchor:beat?'beats':'seconds',id:'e',...(beat?{startBeat:'0/1',durationBeats:'2/1'}:{start:0,duration:2}),amplitude:.2,pitchAnchor:anchor,knotIndex:1,displacementCents:displacement,
+   offsets:beat?[{offsetBeats:'0/1',cents:-delta},{offsetBeats:'1/1',cents:0},{offsetBeats:'3/2',cents:delta/2}]:[{offsetSeconds:0,cents:-delta},{offsetSeconds:1,cents:0},{offsetSeconds:1.5,cents:delta/2}]},c);
+  const free=createSecondsEvent({id:'free',start:3,duration:1,amplitude:.2,pitchCurve:[{offsetSeconds:0,pitch:10000.123456789}]});
+  const d=createPitchDocument({project:createPitchContourProject({context:c,tempoMap:map,events:[e,free]})});
+  const encoded=encodePitchDocument(d),reopened=decodePitchDocument(encoded);
+  assert.equal(encodePitchDocument(reopened),encoded);
+  assert.deepEqual(reopened.project.events,d.project.events);
+  const realized=realizePitchContourProject(reopened.project,{maxErrorCents:.025}).events[0];
+  for(let j=0;j<=100;j++){const t=(beat?2*Math.log(2):2)*j/100,b=beat?2*Math.expm1(t/2):t;
+   near(pitchAt(realized,Math.min(t,realized.duration)),expectedRoot+displacement-delta+delta*Math.min(b,1.5),.025001);}
+  const flattened=decodePitchDocument(exportLegacyCopy(reopened,'xen-workstation-v2',{flatten:true}).text);
+  assert.deepEqual(flattened.project.events,reopened.project.events.map(x=>realizeNativePitchContour(x,reopened.project.context)));
+ }
+});
