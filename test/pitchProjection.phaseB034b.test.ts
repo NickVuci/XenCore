@@ -37,7 +37,7 @@ for(const [label,m] of [['source',source],['browser',browser]] as const){
    expect(m.snapPitchReference(c,p,{direction:'lower',minPitch:p+1})).toBeNull();
    expect(m.snapPitchReference(c,p,{direction:'higher',maxPitch:p-1})).toBeNull();
   });
-  it('tie policy matches legacy higher choice and supports lower choice',()=>{
+  it('tie policy defaults to the higher choice and supports lower choice',()=>{
    const c=m.createPitchReferenceCollection([ref('a',1,2,1)]);
    expect(m.snapPitchReference(c,600)!.pitch).toBe(1200);expect(m.snapPitchReference(c,600,{tie:'lower'})!.pitch).toBe(0);
    expect(m.snapPitchReference(c,-600)!.pitch).toBe(0);expect(m.snapPitchReference(c,-600,{tie:'lower'})!.pitch).toBe(-1200);
