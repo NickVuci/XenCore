@@ -214,6 +214,8 @@ try {
     let persistedDisplacementWorst=0;
     for(let i=1;i<dispCrossings.length;i++){const x=dispCrossings[i-1],y=dispCrossings[i],avg=(dispOracle(x)+4*dispOracle((x+y)/2)+dispOracle(y))/6;persistedDisplacementWorst=Math.max(persistedDisplacementWorst,Math.abs(1200*Math.log2(1/(y-x)/avg)));}
     check(dispCrossings.length>300&&persistedDisplacementWorst<.5,'coordinator edited and persisted displaced native PCM '+persistedDisplacementWorst);
+    let tonalSnapWorst=0;
+    {
     // Author a 13edt reference with the same pure editor and snap source
     // as the live host. Draw absolute, save/reopen and retune its root:
     // the note must not follow the root because snapping never binds.
@@ -233,10 +235,11 @@ try {
     const savedTonal=decodePitchDocument(encodePitchDocument(tonalHost.snapshot().value));
     const tonalProject=await import(url),tonalPCM=await render(tonalProject.realizePitchContourProject(savedTonal.project),0),tonalCrossings=[];
     for(let i=Math.ceil(.2*sr);i<Math.floor(.95*sr);i++)if(tonalPCM[i-1]<=0&&tonalPCM[i]>0)tonalCrossings.push((i-1-tonalPCM[i-1]/(tonalPCM[i]-tonalPCM[i-1]))/sr);
-    let tonalSnapWorst=0;
+    tonalSnapWorst=0;
     for(let i=1;i<tonalCrossings.length;i++)tonalSnapWorst=Math.max(tonalSnapWorst,Math.abs(1200*Math.log2(1/(tonalCrossings[i]-tonalCrossings[i-1])/tonalExpectedHz)));
     check(tonalCrossings.length>200&&tonalSnapWorst<.5,'authored 13edt absolute snap PCM '+tonalSnapWorst);
     check(tonalPCM.slice(Math.ceil(1.2*sr)).every(x=>x===0),'tonal note silent tail');
+    }
     const persistedOnsetErrorSamples=Math.abs(dispPCM.findIndex(x=>Math.abs(x)>1e-7)-.1*sr);
     check(persistedOnsetErrorSamples<=3,'persisted onset samples '+persistedOnsetErrorSamples);
     check(dispPCM.slice(Math.ceil(1.6*sr)).every(x=>x===0),'persisted displacement silent tail');
