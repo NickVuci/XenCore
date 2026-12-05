@@ -1,5 +1,5 @@
 # B.03.6 — Xen Tonal Workstation Integration
-**Status: PROPOSED — NOT APPROVED OR IMPLEMENTED.** 2026-12-04 (Toronto). Baseline B.03.5 final acceptance a3cd4a7, executable aa8b9de; all mandatory gates passed. This document is a decision proposal, not authority to modify the runtime. No UI, schema, package, release or master changes.
+**Status: APPROVED by user — staged implementation authorized.** 2026-12-04 (Toronto). Baseline B.03.5 final acceptance a3cd4a7, executable aa8b9de; all mandatory gates passed. This document is a decision proposal, not authority to modify the runtime. No UI, schema, package, release or master changes.
 
 ## 1. Objective and non-goals
 Make the existing freeform piano roll a usable xenharmonic composition environment using the accepted B.03 mathematical, editing, persistence and recovery capabilities. A user must be able to draw a melody without learning tuning theory; adding references or anchoring is optional and deliberate. No mandatory scale, equal division, octave, staff notation, grid, or MIDI. Time and pitch anchors are orthogonal; guides are aids, not constraints. Keep Note / Curve / Select / Pan, existing gestures, inspector, keyboard shortcuts, Xen Rhythm, transport, and offline portable release. No per-knot identities, new theory engines, scalar-transposition algorithm, automated harmony, imported tuning-format support, external services, new schema, or redesign of the entire interface.
@@ -112,3 +112,6 @@ G. Explicit upgrades and flattened-copy reports, new document v5 preference, one
 H. Initial authoring scope ED/JI/finite/scale/MOS/generator; preserve loaded temperament source, advanced temperament editor optional separate approval; no separate persisted MOS recipe or UI label schema: recommend yes.
 I. Seven implementation stages, strict acceptance and provisional performance targets: recommend yes.
 User may approve all, alter any item, or ask for a refined proposal. No code or UI modifications authorized by this document.
+
+## Approval record
+2026-12-04 Toronto: user explicitly approved A–I, no additional requirements. Proceed with 6a headless coordinator only. No visible UI changes authorized in 6a.
