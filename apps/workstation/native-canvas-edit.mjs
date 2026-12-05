@@ -288,7 +288,7 @@ export function prepareNativeEdit(doc,settings,op){
    case 'rhythm':{const r=boundedRhythm(op.rhythm);document=finish(doc,p.events,{rhythmGrid:r});break;}
    case 'legacy-reference':{const r=validateReference(op.reference);document=Object.keys(r).every(k=>r[k]===doc.reference[k])?doc:finish(doc,p.events,{reference:r});break;}
   }
-  if(['bind','reassign','detach'].includes(op.kind))music.validatePitchDependencyProject(document.project);
+  if(['bind','reassign','detach','transpose'].includes(op.kind))music.validatePitchDependencyProject(document.project);
   if(document.project.context!==p.context)fail('context changes require dependency transaction.');
   return freeze({document,realized:music.realizePitchContourProject(document.project),details});
  }));

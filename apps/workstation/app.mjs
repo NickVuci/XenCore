@@ -14,6 +14,7 @@ import {createPitchDocument,decodePitchDocument} from './pitch-document.mjs';
 import {createPitchWorkstationSession} from './pitch-workstation-session.mjs';
 import {nativeEventId} from './native-canvas-edit.mjs';
 import {createTonalEditor} from './tonal-editor.mjs';
+import {createTransformEditor} from './transform-editor.mjs';
 import {createEventIdentityEditor} from './event-identity-editor.mjs';
 import {findNative,drawCommand,moveCommand,resizeCommand,inspectorCommand,legacyHostTarget} from './canvas-host.mjs';
 import {RECOVERY_KEY} from './recovery.mjs';
@@ -51,7 +52,7 @@ const host=createPitchWorkstationSession(createPitchDocument({project:createPitc
 const history=Object.freeze({snapshot(){const h=host.snapshot();return {...h,version:h.revision,value:Object.freeze({music:h.realized,anchored:h.value.project,reference:h.value.reference,rhythm:h.value.rhythm})};},
  undo:host.undo,redo:host.redo});
 const canonical=()=>host.snapshot().value;
-let tonalEditor=null,identityEditor=null,identityGhosts=null,identityKinds=new Map(),identityKindsProject=null,tonalGhosts=null,tonalProjection=null,tonalSnapCache=null,visibleTonalGuides=[];
+let transformEditor=null,transformGhosts=null,tonalEditor=null,identityEditor=null,identityGhosts=null,identityKinds=new Map(),identityKindsProject=null,tonalGhosts=null,tonalProjection=null,tonalSnapCache=null,visibleTonalGuides=[];
 let recovery=null,recoveryStore=null,recoveryTimer=null,recoveryQueued=false,recoveryBusy=false,recoveryInit=0,recoveryFallback=null;
 let recoveryChannel=null;
 function cancelRecoveryTimer(){if(recoveryTimer!==null){clearTimeout(recoveryTimer);recoveryTimer=null;}}
@@ -102,7 +103,7 @@ function applyHistory({sync=true,queue=true}={}){
   const existing=new Set(project.events.map(e=>e.id));
   setSelection([...selectedIds].filter(id=>existing.has(id)));
   if(sync)syncReference();
-  syncRhythm();tonalEditor?.sync();identityEditor?.sync(selectedIds);
+  syncRhythm();tonalEditor?.sync();identityEditor?.sync(selectedIds);transformEditor?.sync(selectedIds);
   updateDocumentUI();
   if(queue)queueRecovery();
 }
@@ -117,7 +118,7 @@ function changeHistory(direction){
   if(history[direction]()){applyHistory();render();editNotice(history.snapshot().lastAction+'.');}
 }
 function afterReplacement({queue=true}={}){
- tonalEditor?.cancel();identityEditor?.cancel();const next=canonical();
+ tonalEditor?.cancel();identityEditor?.cancel();transformEditor?.cancel();const next=canonical();
  abortGesture();stopPlayback(true);audio.stopAll();setSelection([]);overlapIds=[];
  rhythmTargetKey=null;tempoEditorKey=null;$('rhythm-click-only').checked=false;
  if(host.snapshot().saveFormat!=='xen-workstation-v5')initializeRhythmTargets(next,{reset:true});
@@ -412,7 +413,7 @@ function isVisible(e){
   return b.high>=view.low-margin&&b.low<=view.low+view.range+margin;
 }
 function syncInspector(force=false){
-  syncRhythmSelection();identityEditor?.sync(selectedIds);
+  syncRhythmSelection();identityEditor?.sync(selectedIds);transformEditor?.sync(selectedIds);
   const e=selected?findEvent(project,selected):null;
   $('inspector').hidden=!e;
   if(!e){inspectorEvent=null;inspectorFields=null;
@@ -479,6 +480,7 @@ function drawEvents(){
     }
   }
   if(tonalGhosts)for(const e of tonalGhosts.slice(0,128))if(isVisible(e))draftLayer.append(node('path',{d:eventPath(e),class:'tonal-preview-ghost','data-tonal-ghost':e.id}));
+  if(transformGhosts)for(const e of transformGhosts)if(isVisible(e))draftLayer.append(node('path',{d:eventPath(e),class:'transform-preview-ghost','data-transform-ghost':e.id}));
   if(identityGhosts)for(const e of identityGhosts)if(isVisible(e))draftLayer.append(node('path',{d:eventPath(e),class:'identity-preview-ghost','data-identity-ghost':e.id}));
   if(gesture?.draft)draftLayer.append(node('path',{d:eventPath(gesture.prepared?findEvent(gesture.prepared.realized,gesture.id):gesture.draft),class:'event draft'}));
   if(gesture?.marquee){
@@ -1074,7 +1076,7 @@ $('period-unit').addEventListener('change',()=>{
 });
 $('show-guides').addEventListener('change',()=>changeReference({...reference,showGuides:$('show-guides').checked},false));
 function configureTonal(patch){
- abortGesture();host.configure(patch);syncReference(false);tonalEditor?.sync();identityEditor?.sync(selectedIds);drawGrid();drawEvents();refreshGridTooltip();
+ abortGesture();host.configure(patch);syncReference(false);tonalEditor?.sync();identityEditor?.sync(selectedIds);transformEditor?.sync(selectedIds);drawGrid();drawEvents();refreshGridTooltip();
 }
 $('pitch-lock').addEventListener('change',()=>{
  const enabled=$('pitch-lock').checked,source=host.snapshot().settings.snapSource;
@@ -1183,16 +1185,21 @@ document.addEventListener('visibilitychange',()=>{
 });
 new ResizeObserver(()=>{render();}).observe(svg);
 identityEditor=createEventIdentityEditor(host,{
- onBegin:()=>{abortGesture();tonalEditor?.cancel();},
+ onBegin:()=>{abortGesture();tonalEditor?.cancel();transformEditor?.cancel();},
  onCommit:(plan,label)=>{abortGesture();const changed=assignPrepared(plan,label);if(changed){stopPlayback();render();editNotice(label+'.');}},
  onPreview:ghosts=>{if(identityGhosts===ghosts)return;identityGhosts=ghosts;drawEvents();},onError:message=>status(message,true)
 });
 tonalEditor=createTonalEditor(host,{
- onBegin:()=>{abortGesture();identityEditor?.cancel();},
+ onBegin:()=>{abortGesture();identityEditor?.cancel();transformEditor?.cancel();},
  onCommit:(plan,label)=>{abortGesture();const changed=assignPrepared(plan,label);if(changed){stopPlayback();render();editNotice('Tonal reference transaction applied.');}},
  onSettings:configureTonal,
  onPreview:ghosts=>{if(tonalGhosts===ghosts)return;tonalGhosts=ghosts;drawEvents();},
  onError:message=>status(message,true)
+});
+transformEditor=createTransformEditor(host,{
+ onBegin:()=>{abortGesture();identityEditor?.cancel();tonalEditor?.cancel();},
+ onCommit:(plan,label)=>{abortGesture();const changed=assignPrepared(plan,label);if(changed){stopPlayback();render();editNotice(label+'.');}},
+ onPreview:ghosts=>{if(transformGhosts===ghosts)return;transformGhosts=ghosts;drawEvents();},onError:message=>status(message,true)
 });
 applyHistory({queue:false});render();updateDocumentUI();syncTransportControls();updateToolHint();
 installControlHelp($('control-tooltip'));
