@@ -240,10 +240,10 @@ fifth 3/2</textarea></label>
  <details id="transform-controls"><summary>Pitch transformations</summary>
  <p id="transform-count" class="subtle"></p><p id="transform-source-state" class="subtle"></p>
  <div id="transform-fields">
- <label>Operation <select id="transform-kind"><option value="interval">Exact interval</option><option value="ed">Equal division steps</option><option value="cents">Numerical cents</option><option value="quantize">Quantize group by knot</option><option value="retune">Retune each knot (shape change)</option></select></label>
+ <label>Operation <select id="transform-kind"><option value="interval">Exact interval</option><option value="ed">Equal division steps</option><option value="convert">Convert degrees to intervals</option><option value="cents">Numerical cents</option><option value="quantize">Quantize group by knot</option><option value="retune">Retune each knot (shape change)</option></select></label>
  <label data-transform-kind="interval">Exact ratio or key: <input id="transform-interval" value="3/2" maxlength="8192" spellcheck="false"></label>
  <div data-transform-kind="ed"><label>Exact period <input id="transform-period" value="2/1" maxlength="8192"></label><label>Divisions <input id="transform-divisions" value="22" inputmode="numeric"></label><label>Signed steps <input id="transform-steps" value="1" inputmode="text"></label></div>
- <label data-transform-kind="interval ed"><span><input id="transform-convert" type="checkbox"> Explicitly convert selected degree identities to intervals</span></label>
+ <label data-transform-kind="interval ed convert"><span><input id="transform-convert" type="checkbox"> Explicitly convert selected degree identities to intervals</span></label>
  <label data-transform-kind="cents">Signed cents <input id="transform-cents" value="100" inputmode="decimal"></label>
  <div data-transform-kind="quantize"><label>Anchor event <select id="transform-event"></select></label><label>Native knot <select id="transform-knot"></select></label><p class="subtle">Use the active snap source. One common pitch shift; no time or identity change.</p></div>
  <div data-transform-kind="retune"><label>Target source <select id="transform-retune-source"><option value="legacy">Legacy period guides</option><option value="active">Active snap source</option></select></label><label><span><input id="transform-detach" type="checkbox"> Explicitly detach bound events before retuning</span></label><p class="subtle">This can change the shape of a contour.</p></div>

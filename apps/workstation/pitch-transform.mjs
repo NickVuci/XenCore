@@ -26,6 +26,10 @@ export function transformationCommand(snapshot,ids,draft){
   command={kind:'transpose',ids:[...ids],interval,degreePolicy:draft.convert===true?'to-interval':'reject'};
   label='Exact transpose · '+exactIntervalLabel(interval);
   if(interval.terms.length&&degrees.length)warning=degrees.length+' qualified degree identities will become exact intervals on their existing stable roots. Absolute events remain absolute.';
+ }else if(draft.kind==='convert'){
+  if(!degrees.length)fail('No qualified degree identities selected.');
+  if(draft.convert!==true)fail('Confirm explicit degree-to-interval conversion.');
+  command={kind:'convert-degrees',ids:[...ids],confirmed:true};label='Convert degree identities to exact intervals';warning=degrees.length+' degree identities change to exact intervals on their existing stable roots; all sound, displacement and native timing preserved.';
  }else if(draft.kind==='cents'){
   command={kind:'move',ids:[...ids],deltaCents:numeric(draft.cents)};label='Translate pitch numerically';warning='Preserves identity and contour; bound displacement changes.';
  }else if(draft.kind==='quantize'){

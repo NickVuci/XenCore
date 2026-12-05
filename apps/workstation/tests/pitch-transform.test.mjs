@@ -126,3 +126,15 @@ test('representative multi-event transform planning is bounded and preserves ide
  samples.sort((a,b)=>a-b);console.log('TRANSFORM_CAPACITY '+JSON.stringify({events:64,knots:128,samples:20,p50Ms:samples[9],p95Ms:samples[18],node:process.version}));
  assert.equal(h.snapshot().value,before.value);assert.equal(h.snapshot().dirty,false);
 });
+
+test('explicit standalone conversion keeps exact resolved interval, displacement, sound, native knot and root',()=>{
+ const h=createPitchWorkstationSession(fixture());bind(h,'glide',deg('c','ji','-1'),1,'preserve');
+ const old=h.snapshot().value,original=nativePair(h);
+ assert.throws(()=>transform(h,{kind:'convert'}),/explicit degree-to-interval/);
+ const {p}=transform(h,{kind:'convert',convert:true});
+ assert.equal(p.document.project.events[0].pitchAnchor.rootId,'R');assert.equal(m.intervalValueKey(p.document.project.events[0].pitchAnchor.interval),'2:-3/1;5:1/1');
+ assert.equal(p.document.project.events[0].displacementCents,old.project.events[0].displacementCents);
+ assert.deepEqual(p.document.project.events[0].offsets,old.project.events[0].offsets);assert.equal(p.document.project.events[0].knotIndex,1);
+ checkNative(p.document.project.events[0],original[0],ctx(h));assert.equal(p.document.project.events[1],old.project.events[1]);
+ assert.equal(h.commit(p),true);assert.equal(h.undo(),true);assert.equal(h.snapshot().value,old);
+});

@@ -861,6 +861,9 @@ $('seek').addEventListener('keydown',e=>{if(e.key==='Enter'||e.key==='Escape'){
 }});
 $('audition').addEventListener('change',()=>{if(!$('audition').checked){gesture?.voice?.release();if(gesture)gesture.voice=null;audio.cancelGroup('draw');}});
 document.addEventListener('keydown',e=>{
+  // Preserve native keyboard activation of contextual controls. Space on
+  // a focused button/summary must not toggle transport.
+  if((e.code==='Space'||e.key===' '||e.key==='Enter')&&e.target.closest?.('button,summary,a[href]'))return;
   if(e.defaultPrevented||e.isComposing||e.target.closest?.('input,textarea,select,[contenteditable]:not([contenteditable=false])'))return;
   if((e.ctrlKey||e.metaKey)&&!e.altKey&&e.key.toLowerCase()==='a'){
     e.preventDefault();if(!e.repeat)selectAll();return;

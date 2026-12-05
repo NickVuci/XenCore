@@ -252,6 +252,7 @@ const specs={
  move:[['kind','ids'],['time','deltaCents']],resize:[['kind','id','side','edge'],[]],
  'set-event':[['kind','id'],['start','duration','amplitude','firstPitch']],gain:[['kind','ids','amplitude'],[]],bind:[['kind','id','identity'],['knotIndex','mode']],
  reassign:[['kind','id','identity','mode'],[]],detach:[['kind','ids'],[]],transpose:[['kind','ids','interval'],['degreePolicy']],
+ 'convert-degrees':[['kind','ids','confirmed'],[]],
  'quantize-pitch':[['kind','ids','anchor'],['targetPitch']],
  'retune-knots':[['kind','ids'],['detach','legacy']],
  'move-rhythm':[['kind','ids'],['targetSeconds','snap','tie','deltaCents']],
@@ -280,6 +281,14 @@ export function prepareNativeEdit(doc,settings,op){
    });break;
    case 'detach':document=selectedTransform(doc,op.ids,e=>bound(e)?music.detachPitchContour(e,p.context):e);break;
    case 'transpose':document=selectedTransform(doc,op.ids,e=>music.transposePitchContourExact(e,p.context,op.interval,{degreePolicy:op.degreePolicy??'reject'}));break;
+   case 'convert-degrees':{
+    if(op.confirmed!==true)fail('explicit degree-to-interval conversion required.');
+    document=selectedTransform(doc,op.ids,e=>{
+     if(!bound(e)||e.pitchAnchor.kind!=='degree')return e;
+     const old=math.resolveMusicalPitch(p.context,e.pitchAnchor);
+     return music.reassignPitchContour(e,p.context,p.context,math.intervalPitchIdentity(old.rootId,old.interval),{mode:'follow'});
+    });break;
+   }
    case 'quantize-pitch':({document,details}=quantize(doc,settings,op));break;
    case 'retune-knots':document=retuneKnots(doc,settings,op);break;
    case 'move-rhythm':({document,details}=rhythmicMove(doc,op.ids,op,settings));if(op.deltaCents!==undefined)document=selectedTransform(document,op.ids,e=>music.translatePitchContour(e,p.context,finite(op.deltaCents)));break;
@@ -288,7 +297,7 @@ export function prepareNativeEdit(doc,settings,op){
    case 'rhythm':{const r=boundedRhythm(op.rhythm);document=finish(doc,p.events,{rhythmGrid:r});break;}
    case 'legacy-reference':{const r=validateReference(op.reference);document=Object.keys(r).every(k=>r[k]===doc.reference[k])?doc:finish(doc,p.events,{reference:r});break;}
   }
-  if(['bind','reassign','detach','transpose'].includes(op.kind))music.validatePitchDependencyProject(document.project);
+  if(['bind','reassign','detach','transpose','convert-degrees'].includes(op.kind))music.validatePitchDependencyProject(document.project);
   if(document.project.context!==p.context)fail('context changes require dependency transaction.');
   return freeze({document,realized:music.realizePitchContourProject(document.project),details});
  }));

@@ -23,6 +23,11 @@ export async function verifyTransformHost(browser,url){
   await page.goto(url);await q('status').filter({hasText:'Ready.'}).waitFor();await q('audition').uncheck();
   await q('file').setInputFiles({name:'transform.json',mimeType:'application/json',buffer:Buffer.from(JSON.stringify(initial))});await q('status').filter({hasText:'Project loaded.'}).waitFor();
   await q('select-all').click();await menu('transform-controls');
+  await choice('kind','convert');await q('transform-prepare').click();assert.match(await q('transform-error').textContent(),/explicit degree-to-interval/);
+  await q('transform-convert').check();await q('transform-prepare').press('Space');await q('transform-preview').waitFor();assert.match(await q('playback-status').textContent(),/Stopped/);
+  await apply();const converted=await save();assert.equal(converted.music.events[0].pitch.anchor.interval,'2:-2/1;5:1/1');
+  assert.equal(converted.music.events[0].pitch.displacementCents,initial.music.events[0].pitch.displacementCents);
+  await q('undo').click();assert.deepEqual(await save(),initial);
   await choice('kind','interval');await fill('interval','3/2');
   await q('transform-prepare').click();assert.match(await q('transform-error').textContent(),/explicit degree-to-interval/);
   await q('transform-convert').check();await preview();assert.equal(await page.locator('[data-transform-ghost]').count(),2);assert.deepEqual(await save(),initial);

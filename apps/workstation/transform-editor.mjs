@@ -17,6 +17,9 @@ export function createTransformEditor(host,{onBegin,onCommit,onPreview,onError})
   for(const p of info.knots)k.append(el('option',(p.index+1)+' · '+p.offset+' '+(info.anchor==='beats'?'beats':'s')+' · '+p.hz.toFixed(4)+' Hz',{value:String(p.index)}));
   k.value=String(info.knotIndex??0);
  }
+ function eventChoices(){
+  const ev=$('transform-event'),prior=ev.value;ev.replaceChildren(...selected.map(e=>el('option',nativeEventId(e)+' · '+e.anchor,{value:nativeEventId(e)})));if(selected.some(e=>nativeEventId(e)===prior))ev.value=prior;knots();
+ }
  function fields(){const kind=$('transform-kind').value;for(const n of $('transform-controls').querySelectorAll('[data-transform-kind]'))n.hidden=!n.dataset.transformKind.split(' ').includes(kind);}
  function sync(selection){
   const s=host.snapshot(),next=[...selection].sort(),changed=!same(ids,next)||s.revision!==revision||s.generation!==generation,settingChanged=s.settingsRevision!==settings;
@@ -29,8 +32,7 @@ export function createTransformEditor(host,{onBegin,onCommit,onPreview,onError})
   $('transform-panel').hidden=!selected.length;
   $('transform-count').textContent=selected.length+' selected events · '+selected.filter(music.isPitchAnchoredContour).length+' bound';
   $('transform-convert').checked=false;$('transform-detach').checked=false;
-  const ev=$('transform-event'),prior=ev.value;ev.replaceChildren(...selected.map(e=>el('option',nativeEventId(e)+' · '+e.anchor,{value:nativeEventId(e)})));if(selected.some(e=>nativeEventId(e)===prior))ev.value=prior;
-  if($('transform-controls').open&&$('transform-kind').value==='quantize')knots();fields();
+  if($('transform-controls').open&&$('transform-kind').value==='quantize')eventChoices();fields();
  }
  function prepare(){
   cancel();try{
@@ -47,7 +49,7 @@ export function createTransformEditor(host,{onBegin,onCommit,onPreview,onError})
    const set=new Set(ids);onPreview(plan.realized.events.filter(e=>set.has(e.id)).slice(0,128));notice('');
   }catch(e){notice(e.message,true);}
  }
- $('transform-kind').addEventListener('change',()=>{cancel();fields();if($('transform-kind').value==='quantize')knots();});
+ $('transform-kind').addEventListener('change',()=>{cancel();fields();if($('transform-kind').value==='quantize')eventChoices();});
  $('transform-event').addEventListener('change',knots);
  $('transform-fields').addEventListener('input',()=>cancel());$('transform-fields').addEventListener('change',()=>cancel());
  $('transform-prepare').addEventListener('click',prepare);
