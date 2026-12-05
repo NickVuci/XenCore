@@ -23,3 +23,9 @@ Final integrated acceptance withheld until current executable all mandatory gate
 
 ### Cross-engine precision correction
 Expanded 0535124 workstation 47458855030 failed in Firefox after successful Chromium loaded-v5 move/resize. A gain-only inspector edit re-read untouched displayed seconds/Hz through browser valueAsNumber; tiny conversion differences changed native beat duration/offsets and displacement (12.5 -> 12.500000000001819). This is a real precision issue, not a failed test assertion. Host now captures actual displayed field strings on synchronization and submits only changed fields; adapter never sends unchanged native timing/pitch fields. Stale inspector draft rejected. Added partial inspector regression; existing Firefox/WebKit exact byte comparisons retained. Prior benchmark 200 events/2000 knots, selection 20, 40 samples: p50 2.168232 ms, p95 4.872959 ms; measures planning, not SVG frame latency. Prior corrected Music 47459093036 passed actual canvasHostNativePitchWorst 0.04454631885538259 cents, onset 1 sample, click/music onset difference zero. Final gates required on this correction.
+
+Pre-fix executable 9f99cfc reproduced the Firefox precision failure in Workstation 47459093117; Core and Music passed, unified unit/build passed. Corrective executable 4939dffbecc51ca2a4da4ca3acab37b0ea535b56 includes the production partial-inspector fix and regression, not a relaxed assertion.
+- Core verification [47459391880](https://github.com/NickVuci/XenCore/actions/runs/47459391880): success
+- Xen Workstation verification [47459391879](https://github.com/NickVuci/XenCore/actions/runs/47459391879): in_progress
+- Xen Music verification [47459391866](https://github.com/NickVuci/XenCore/actions/runs/47459391866): in_progress
+Corrected unified unit/build: in_progress. Final acceptance requires corrected logs, including exact symbolic state in all three browsers.
