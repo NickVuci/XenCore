@@ -140,7 +140,27 @@ async function check(engine, mode) {
         const r = range.getBoundingClientRect();
         if (r.right > width + 0.5) items.push({what: 'text "' + n.textContent.trim().slice(0, 40) + '" in ' + chain(n.parentElement), left: Math.round(r.left), right: Math.round(r.right)});
       }
-      return {pixels: document.documentElement.scrollWidth - width, furthest: items.sort((a, b) => b.right - a.right).slice(0, 8)};
+      const pixels = document.documentElement.scrollWidth - width;
+      // Elimination: hide each child in turn and descend into the one whose removal clears the overflow
+      // (finds overflow that no box or text rect shows).
+      const culprit = [];
+      if (pixels > 0) {
+        let parent = document.body;
+        for (let depth = 0; depth < 12 && parent; depth++) {
+          let found = null;
+          for (const child of parent.children) {
+            const saved = child.style.display; child.style.display = 'none';
+            const cleared = document.documentElement.scrollWidth - width <= 0;
+            child.style.display = saved;
+            if (cleared) { found = child; break; }
+          }
+          if (!found) break;
+          const r = found.getBoundingClientRect();
+          culprit.push(label(found) + ' [' + Math.round(r.left) + '..' + Math.round(r.right) + ', scrollWidth ' + found.scrollWidth + ']');
+          parent = found;
+        }
+      }
+      return {pixels, body: Math.round(document.body.getBoundingClientRect().width), bodyScroll: document.body.scrollWidth, culprit, furthest: items.sort((a, b) => b.right - a.right).slice(0, 3)};
     });
     ok('no horizontal scroll at 360 px', overflow.pixels <= 0, overflow);
     ok('no page errors', errors.length === 0, errors);
