@@ -35,3 +35,5 @@ Corrected verification commit aa8b9dea0885fef13baf31268657cb8571651847.
 - Core verification [47455208805](https://github.com/NickVuci/XenCore/actions/runs/47455208805): in_progress
 - Xen Workstation verification [47455208762](https://github.com/NickVuci/XenCore/actions/runs/47455208762): in_progress
 Final integrated acceptance withheld until all corrected gates and actual capacity/browser logs pass. B.03.6 remains gated on acceptance and user approval of architectural/UX proposal.
+
+Corrected verification update: Core and Music workflows completed successfully on aa8b9de. Actual Music log job 145466801163 confirms 71/71 tests twice, 15/15 Audio tests, all three new integrated/precision fixtures (including legitimate repeated offsets), persisted native PCM max 0.04454631885538259 cents and onset 1 sample. Latest workstation unified unit/build: success. Full gate: in_progress.
