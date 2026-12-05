@@ -66,7 +66,7 @@ for(const name of engines){
     assert.equal(await page.locator('#position').textContent(),'0.00 s');
     const download=page.waitForEvent('download');await page.locator('#save').click();
     const d=await download,raw=await readFile(await d.path(),'utf8'),data=JSON.parse(raw);
-    assert.equal(data.format,'xen-workstation-v5');assert.equal(data.music.events[0].pitch.kind,'absolute');
+    assert.equal(data.format,'xen-workstation-project-v1');assert.equal(data.music.events[0].pitch.kind,'absolute');
     assert.equal(data.music.events.length,1);
     await page.locator('#file').setInputFiles({name:'project.json',mimeType:'application/json',buffer:Buffer.from(raw)});
     await page.locator('#status').filter({hasText:'Project loaded.'}).waitFor();

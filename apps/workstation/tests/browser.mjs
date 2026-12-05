@@ -32,8 +32,31 @@ try {
     server.once('exit',code=>finish(reject,Error('Local server exited: '+code)));
   });
 }catch(e){server.kill();throw e;}
-async function loadLegacyEmpty(p){
- await p.locator('#file').setInputFiles({name:'legacy-empty.json',mimeType:'application/json',buffer:Buffer.from(JSON.stringify({format:'xen-music-v1',events:[]}))});
+// Test-only views of the project file. Fixtures are written as plain seconds
+// events ({events:[{id,start,duration,amplitude,pitchCurve}]}) or as an anchored
+// view ({anchor:'seconds',event} / {anchor:'beats',id,startBeat,...}); every load
+// and save goes through the one project file format.
+const PROJECT='xen-workstation-project-v1',MUSIC='xen-music-contour-v1';
+function wireEvent(e){
+ if(e.time)return e;
+ if(e.anchor==='beats')return {id:e.id,time:{kind:'beats',startBeat:e.startBeat,durationBeats:e.durationBeats},amplitude:e.amplitude,pitch:{kind:'absolute',knots:e.pitchCurve.map(k=>({offsetBeats:k.offsetBeats,pitch:k.pitch}))}};
+ const n=e.anchor==='seconds'?e.event:e;
+ return {id:n.id,time:{kind:'seconds',start:n.start,duration:n.duration},amplitude:n.amplitude,pitch:{kind:'absolute',knots:n.pitchCurve.map(k=>({offsetSeconds:k.offsetSeconds,pitch:k.pitch}))}};
+}
+function viewEvent(w){
+ assert.equal(w.pitch.kind,'absolute','browser.mjs fixtures use absolute pitch only');
+ const pitchCurve=w.pitch.knots.map(k=>({...k}));
+ if(w.time.kind==='beats')return {anchor:'beats',id:w.id,startBeat:w.time.startBeat,durationBeats:w.time.durationBeats,amplitude:w.amplitude,pitchCurve};
+ return {anchor:'seconds',event:{id:w.id,start:w.time.start,duration:w.time.duration,amplitude:w.amplitude,pitchCurve}};
+}
+function wire(doc){
+ if(!doc.format)return {format:PROJECT,pitchContext:null,music:{format:MUSIC,tempoMap:null,events:doc.events.map(wireEvent)},rhythm:null};
+ return {...doc,music:{...doc.music,events:doc.music.events.map(wireEvent)}};
+}
+function view(doc){assert.equal(doc.format,PROJECT);return {...doc,music:{...doc.music,events:doc.music.events.map(viewEvent)}};}
+const plain=doc=>({events:doc.music.events.map(e=>{assert.equal(e.anchor,'seconds');return e.event;})});
+async function loadEmpty(p){
+ await p.locator('#file').setInputFiles({name:'empty.json',mimeType:'application/json',buffer:Buffer.from(JSON.stringify(wire({events:[]})))});
  await p.locator('#status').filter({hasText:'Project loaded.'}).waitFor();
 }
 let browser;
@@ -112,7 +135,7 @@ try{
   });
   await page.goto(url);
   await page.locator('#status').filter({hasText:'Ready.'}).waitFor();
-  await loadLegacyEmpty(page);
+  await loadEmpty(page);
   const paths=page.locator('#events .event:not(.draft)');
   const box=async()=>{const b=await page.locator('#canvas').boundingBox(),p=await page.locator('#plot-clip rect').evaluate(el=>({left:Number(el.getAttribute('x')),width:Number(el.getAttribute('width'))}));return {...b,plotLeft:p.left,plotWidth:p.width};};
   async function pt(t,p){
@@ -124,18 +147,18 @@ try{
   }
   async function saveDocument(){
     const p=page.waitForEvent('download');await page.locator('#save').click();
-    const d=await p;return JSON.parse(await readFile(await d.path(),'utf8'));
+    const d=await p;return view(JSON.parse(await readFile(await d.path(),'utf8')));
   }
-  async function save(){return (await saveDocument()).music;}
+  async function save(){return plain(await saveDocument());}
   async function load(project){
-    await page.locator('#file').setInputFiles({name:'project.json',mimeType:'application/json',buffer:Buffer.from(JSON.stringify(project))});
+    await page.locator('#file').setInputFiles({name:'project.json',mimeType:'application/json',buffer:Buffer.from(JSON.stringify(wire(project)))});
     await page.locator('#status').filter({hasText:'Project loaded.'}).waitFor({timeout:30000});
   }
   // Two overlapping continuous-pitch events; notes need one point only.
   await drag(await pt(.12,.48),await pt(.4,.48));
   await drag(await pt(.22,.68),await pt(.48,.68));
   assert.equal(await paths.count(),2);
-  let p=await save();assert.equal(p.format,'xen-music-v1');
+  assert.equal((await saveDocument()).format,PROJECT);let p=await save();
   close(p.events[0].start,.96,.03);close(p.events[0].duration,2.24,.03);
   assert.equal(p.events[0].pitchCurve.length,1);
   assert.ok(p.events[0].start+p.events[0].duration>p.events[1].start);
@@ -182,7 +205,7 @@ try{
   await page.locator('#status[data-error=true]').waitFor();
   assert.deepEqual(await save(),p,'invalid import must not overwrite project');
   // Playback and seek use real Xen Audio oscillator scheduling, including curves.
-  const fixture={format:'xen-music-v1',events:[
+  const fixture={events:[
     {id:'note',start:0,duration:3,amplitude:.12,pitchCurve:[{offsetSeconds:0,pitch:1200*Math.log2(330)}]},
     {id:'curve',start:.2,duration:3,amplitude:.12,pitchCurve:[
       {offsetSeconds:0,pitch:1200*Math.log2(220)},{offsetSeconds:3,pitch:1200*Math.log2(880)}]}]};
@@ -255,7 +278,7 @@ try{
   // Real browser integration: a distant future note must not allocate a node
   // before it enters the rolling window; pause/repeated seek invalidates old work.
   await page.locator('#stop').click();
-  const distant={format:'xen-music-v1',events:[
+  const distant={events:[
     {id:'near',start:0,duration:2,amplitude:.12,pitchCurve:[{offsetSeconds:0,pitch:1200*Math.log2(330)}]},
     {id:'far',start:10,duration:1,amplitude:.12,pitchCurve:[{offsetSeconds:0,pitch:1200*Math.log2(777)}]}]};
   await load(distant);
@@ -268,135 +291,21 @@ try{
   await page.waitForFunction(()=>__trace.some(x=>x.method==='start'&&Math.abs(x.hz-777)<.01));
   await page.locator('#stop').click();
   await load(fixture);
-  // Reference settings are optional and never implicitly retune the composition.
+  // A project without tonal references has no pitch guides; snapping cannot be
+  // turned on silently and saving never adds a reference.
   await page.locator('#stop').click();
   const original=await save();
-  async function apply(root,period,unit='ratio'){
-    await page.locator('#period-unit').selectOption(unit);
-    await page.locator('#root-hz').fill(String(root));
-    await page.locator('#period-value').fill(String(period));
-    await page.locator('#apply-reference').click();
-    await page.locator('#status').filter({hasText:'Reference updated'}).waitFor();
-  }
-  const rootGuide=page.locator('[data-period-index="0"]');
-  await apply(220,'3/2');
-  assert.equal(await rootGuide.count(),1);
-  for(const i of [0,1,2]){
-    const guide=page.locator('[data-period-index="'+i+'"]');
-    assert.equal(await guide.count(),1);
-    close(2**(Number(await guide.getAttribute('data-pitch'))/1200),220*1.5**i,1e-7);
-  }
-  assert.deepEqual(await save(),original);
-  await page.locator('#pitch-lock').check();
-  await page.locator('#show-guides').uncheck();
-  assert.equal(await page.locator('.period-guide').count(),0);
-  assert.deepEqual(await save(),original);
-  await page.locator('#show-guides').check();
-  await page.locator('[data-tool=note]').click();
-  async function guidePoint(index,t,delta=0){
-    const b=await box(),g=page.locator('[data-period-index="'+index+'"]');
-    const y=Number(await g.getAttribute('y1'))+delta;
-    return {x:b.x+(b.plotLeft+t*b.plotWidth)*b.width/1000,y:b.y+y*b.height/440};
-  }
-  await drag(await guidePoint(1,.5,9),await guidePoint(1,.65,9));
-  let locked=await save();close(2**(locked.events.at(-1).pitchCurve[0].pitch/1200),330,1e-7);
-  // Locked curves quantize knots, while leaving interpolation continuous.
-  await page.locator('[data-tool=curve]').click();
-  await drag(await guidePoint(0,.55,-8),await guidePoint(2,.8,7),12);
-  const lockedCurve=(await save()).events.at(-1);
-  for(const p of lockedCurve.pitchCurve){
-    const k=(p.pitch-1200*Math.log2(220))/(1200*Math.log2(1.5));
-    close(k,Math.round(k),1e-9);
-  }
-  // Changing settings leaves every event unchanged, including locked events.
-  const beforeChange=await save();
-  await apply(432,1200,'cents');assert.deepEqual(await save(),beforeChange);
-  // Explicit retune uses the current reference, not the one at drawing time.
-  await page.locator('#retune').click();
-  const retuned=await save();
-  assert.deepEqual(retuned.events.slice(0,-1),beforeChange.events.slice(0,-1));
-  for(const p of retuned.events.at(-1).pitchCurve){
-    const k=(p.pitch-1200*Math.log2(432))/1200;close(k,Math.round(k),1e-9);
-  }
-  // Unlocked drawing remains continuous with visible guides.
-  await page.locator('#pitch-lock').uncheck();
-  await page.locator('[data-tool=note]').click();
-  await drag(await guidePoint(0,.7,11),await guidePoint(0,.85,11));
-  let unrestricted=await save();
-  const k=(unrestricted.events.at(-1).pitchCurve[0].pitch-1200*Math.log2(432))/1200;
-  assert.ok(Math.abs(k-Math.round(k))>.01,'unlocked pitch is not quantized');
-  await page.locator('#pitch-lock').check();
-  // Locked horizontal move/selection must not retune a pre-existing off-grid note.
-  await page.locator('[data-tool=select]').click();
-  const unlockedId=unrestricted.events.at(-1).id;
-  // Saving and inspector visibility can change layout. Resolve the actual
-  // rendered note center immediately before each gesture instead of reusing
-  // a guide-derived coordinate across toolbar changes.
-  async function unlockedCenter(){
-    await page.locator('#canvas').scrollIntoViewIfNeeded();
-    return page.locator('[data-event-id]').evaluateAll((paths,id)=>{
-      const p=paths.find(el=>el.dataset.eventId===id);
-      const q=p.getPointAtLength(p.getTotalLength()/2);
-      const xy=new DOMPoint(q.x,q.y).matrixTransform(p.getScreenCTM());
-      const hit=document.elementFromPoint(xy.x,xy.y);
-      return {x:xy.x,y:xy.y,hit:hit?.dataset.hitId??hit?.dataset.eventId??null};
-    },unlockedId);
-  }
-  let unlockedPoint=await unlockedCenter();
-  console.log('Locked movement target diagnostic: '+JSON.stringify(unlockedPoint));
-  assert.equal(unlockedPoint.hit,unlockedId,'expected rendered note hit');
-  await page.mouse.click(unlockedPoint.x,unlockedPoint.y);
-  assert.equal(await page.locator('.event.selected').getAttribute('data-event-id'),unlockedId);
-  assert.deepEqual(await save(),unrestricted);
-  unlockedPoint=await unlockedCenter();
-  const b2=await box(),dx=b2.width*b2.plotWidth/1000*.025;
-  await drag(unlockedPoint,{x:unlockedPoint.x+dx,y:unlockedPoint.y});
-  const horizontal=await save();
-  assert.ok(horizontal.events.at(-1).start>unrestricted.events.at(-1).start,'horizontal move must actually move the note');
-  assert.equal(horizontal.events.at(-1).pitchCurve[0].pitch,unrestricted.events.at(-1).pitchCurve[0].pitch);
-  const m2=await unlockedCenter();
-  assert.equal(m2.hit,unlockedId);
-  await drag(m2,{x:m2.x,y:m2.y-20});
-  const movedLocked=await save();
-  const movedK=(movedLocked.events.at(-1).pitchCurve[0].pitch-1200*Math.log2(432))/1200;
-  close(movedK,Math.round(movedK),1e-9);
-  // Dense display remains bounded and snap remains independent.
-  await apply(432,'.01','cents');
-  assert.match(await page.locator('#guide-info').textContent(),/Dense/);
-  assert.ok(await page.locator('.period-guide').count()<=1);
-  await apply(432,'3','ratio');
+  assert.equal(await page.locator('.tonal-guide').count(),0);
+  assert.equal(await page.locator('#pitch-lock').isChecked(),false);
   const envelope=await saveDocument();
-  assert.equal(envelope.format,'xen-workstation-v1');
-  assert.equal(envelope.reference.rootHz,432);assert.equal(envelope.reference.snapEnabled,true);
-  close(envelope.reference.periodCents,1200*Math.log2(3),1e-9);
-  await apply(220,1200,'cents');
-  await load(envelope);assert.deepEqual(await saveDocument(),envelope);
-  // Invalid settings and invalid envelope do not replace the committed reference.
-  await page.locator('#period-value').fill('0');
-  await page.locator('#apply-reference').click();
-  await page.locator('#status[data-error=true]').waitFor();
-  assert.deepEqual(await saveDocument(),envelope);
+  assert.equal(envelope.format,PROJECT);assert.equal(envelope.pitchContext,null);assert.equal('reference' in envelope,false);
+  assert.deepEqual(plain(envelope),original);
   await page.locator('#file').setInputFiles({name:'bad-ref.json',mimeType:'application/json',
-    buffer:Buffer.from(JSON.stringify({...envelope,reference:{...envelope.reference,rootHz:0}}))});
+    buffer:Buffer.from(JSON.stringify({...wire(envelope),reference:{rootHz:220,periodCents:1200,showGuides:true,snapEnabled:false}}))});
   await page.locator('#status[data-error=true]').waitFor();
   assert.deepEqual(await saveDocument(),envelope);
-  await load(original);
-  const legacy=await saveDocument();
-  assert.deepEqual(legacy.music,original);
-  assert.deepEqual(legacy.reference,{rootHz:220,periodCents:1200,showGuides:true,snapEnabled:false});
   assert.deepEqual(errors,[]);
-  console.log('PASS: arbitrary period guides, locking, free drawing, non-destructive reference changes, locked movement, retune, dense guides and versioned reference persistence.');
-  // Release regressions: switching display unit must preserve an unapplied edit.
-  await page.locator('#period-unit').selectOption('ratio');
-  await page.locator('#period-value').fill('3/2');
-  await page.locator('#root-hz').fill('432');
-  await page.locator('#show-guides').uncheck();
-  assert.equal(await page.locator('#root-hz').inputValue(),'432');
-  assert.equal(await page.locator('#period-value').inputValue(),'3/2');
-  await page.locator('#period-unit').selectOption('cents');
-  close(Number(await page.locator('#period-value').inputValue()),1200*Math.log2(1.5),1e-8);
-  await page.locator('#apply-reference').click();
-  close((await saveDocument()).reference.periodCents,1200*Math.log2(1.5),1e-8);
+  console.log('PASS: no implicit pitch guides, one project format, unknown fields rejected without replacing the document.');
   await load(fixture);
   await page.locator('#play').click();
   await page.locator('#playback-status').filter({hasText:'Playing.'}).waitFor();
@@ -405,7 +314,7 @@ try{
   assert.equal(await page.locator('#position').textContent(),'3.20 s');
   // A performance smoke test with 500 events / 5,000 pitch points. Measure
   // full load + fit and 12 view updates, not an audio hardware benchmark.
-  const large={format:'xen-music-v1',events:Array.from({length:500},(_,i)=>({
+  const large={events:Array.from({length:500},(_,i)=>({
     id:'stress-'+i,start:(i%50)*.12,duration:.3,amplitude:.02,
     pitchCurve:Array.from({length:10},(_,j)=>({offsetSeconds:j*.03,pitch:1200*Math.log2(160+(i%12)*25+j)}))
   }))};
@@ -420,7 +329,7 @@ try{
   await load(fixture);
   assert.deepEqual(errors,[]);
   // Integrated large-project smoke: 5,000 events and 50,000 points.
-  const big={format:'xen-music-v1',events:Array.from({length:5000},(_,i)=>({
+  const big={events:Array.from({length:5000},(_,i)=>({
     id:'big-'+i,start:i*.1,duration:.12,amplitude:.02,
     pitchCurve:Array.from({length:10},(_,j)=>({offsetSeconds:j*.01,pitch:1200*Math.log2(220+(i%12)*20+j)}))
   }))};
@@ -446,7 +355,7 @@ try{
   await page.locator('#redo').click();assert.equal(await paths.count(),3);
   // Reject replacing unsaved work, including file imports from the OS picker.
   rejectNextConfirm=true;
-  await page.locator('#file').setInputFiles({name:'other.json',mimeType:'application/json',buffer:Buffer.from(JSON.stringify(original))});
+  await page.locator('#file').setInputFiles({name:'other.json',mimeType:'application/json',buffer:Buffer.from(JSON.stringify(wire(original)))});
   await page.locator('#status').filter({hasText:'Load cancelled'}).waitFor();
   assert.equal(await paths.count(),3);
   await page.locator('#recovery-status[data-state=saved]').waitFor();
@@ -470,7 +379,7 @@ try{
   assert.deepEqual(errors,[]);
   console.log('PASS undo/redo, dirty indicator, cancelled replacement, recovery reload, export baseline and explicit discard.');
   // Precision editing and incremental rendering: identical overlapping notes.
-  const precisionProject={format:'xen-music-v1',events:[
+  const precisionProject={events:[
     {id:'one',start:1,duration:2,amplitude:.14,pitchCurve:[{offsetSeconds:0,pitch:1200*Math.log2(330)}]},
     {id:'two',start:1,duration:2,amplitude:.14,pitchCurve:[{offsetSeconds:0,pitch:1200*Math.log2(330)}]},
     {id:'third',start:4,duration:1,amplitude:.14,pitchCurve:[{offsetSeconds:0,pitch:1200*Math.log2(440)}]}]};
@@ -526,7 +435,7 @@ try{
   console.log('PASS precision inspector, overlap cycling, left resize, retained SVG nodes, pan, anchored zoom, master volume and follow.');
   {
   // B.01.9a group selection: partial segments, reverse drag and atomic history.
-  const groupFixture={format:'xen-music-v1',events:[
+  const groupFixture={events:[
     {id:'a',start:1,duration:1,amplitude:.14,pitchCurve:[{offsetSeconds:0,pitch:1200*Math.log2(330)}]},
     {id:'b',start:2,duration:1,amplitude:.14,pitchCurve:[{offsetSeconds:0,pitch:1200*Math.log2(440)},{offsetSeconds:.7,pitch:1200*Math.log2(495)}]},
     {id:'c',start:5,duration:1,amplitude:.14,pitchCurve:[{offsetSeconds:0,pitch:1200*Math.log2(330)}]}]};
@@ -545,7 +454,7 @@ try{
     const [x1,y1,x2,y2]=d.match(/-?\d+(?:\.\d+)?(?:e[+-]?\d+)?/gi).map(Number);
     const r=await box();return {x:r.x+(x1+x2)/2*r.width/1000,y:r.y+(y1+y2)/2*r.height/440};
   };
-  const aMid=await centerOf('a'),cMid=await centerOf('c');
+  let aMid=await centerOf('a');const cMid=await centerOf('c');
   await page.mouse.move((await pt(.60,.10)).x,(await pt(.60,.10)).y);await page.mouse.down();
   const cancelPoint=await pt(.90,.90);await page.mouse.move(cancelPoint.x,cancelPoint.y,{steps:5});
   await page.keyboard.press('Escape');await page.mouse.up();
@@ -559,10 +468,13 @@ try{
   await page.keyboard.down('Shift');await page.mouse.click(cMid.x,cMid.y);await page.keyboard.up('Shift');
   assert.deepEqual(await selectedIds(),['a','b']);
   // Escape during a group drag restores geometry and selection, with no edit.
+  // Selection changes can move the layout: measure the event again before each drag.
+  aMid=await centerOf('a');
   await page.mouse.move(aMid.x,aMid.y);await page.mouse.down();
   await page.mouse.move(aMid.x+40,aMid.y-20,{steps:4});await page.keyboard.press('Escape');await page.mouse.up();
   assert.deepEqual(await selectedIds(),['a','b']);assert.equal(await page.locator('#undo').isDisabled(),true);
   assert.deepEqual(await save(),groupFixture);
+  aMid=await centerOf('a');
   await drag(aMid,{x:aMid.x+40,y:aMid.y-20});
   assert.match(await page.locator('#undo').getAttribute('aria-label'),/Move 2 events/);
   assert.equal(await page.locator('#edit-action').textContent(),'Move 2 events');
@@ -588,7 +500,7 @@ try{
   await page.locator('#playback-status').filter({hasText:'Playing.'}).waitFor();
   await page.keyboard.press('Space');await page.locator('#playback-status').filter({hasText:'Paused.'}).waitFor();
   await page.keyboard.press('Home');assert.equal(await page.locator('#position').textContent(),'0.00 s');
-  await page.locator('#root-hz').focus();await page.keyboard.press('Control+a');
+  await page.locator('#view-start').focus();await page.keyboard.press('Control+a');
   assert.deepEqual(await selectedIds(),[]);assert.deepEqual(errors,[]);
   console.log('PASS marquee, additive selection, select all, atomic group move/delete, gesture cancellation, transaction labels and keyboard focus.');
   }
@@ -691,10 +603,10 @@ try{
       const c=document.querySelector('#canvas').getBoundingClientRect(),clip=document.querySelector('#plot-clip rect');
       return {gutter:Number(clip.getAttribute('x'))*c.width/1000,canvasWidth:c.width,canvasHeight:c.height,overflow:document.documentElement.scrollWidth>innerWidth,
         panel:document.querySelector('#properties').open,
-        reference:!!document.querySelector('#properties #reference-form'),retune:!!document.querySelector('#inspector #retune'),
+        reference:!!document.querySelector('#properties #tonal-panel'),
         recovery:!document.querySelector('#recovery-menu').open};
     });
-    assert.ok(!geometry.overflow&&geometry.panel&&geometry.reference&&geometry.retune&&geometry.recovery);
+    assert.ok(!geometry.overflow&&geometry.panel&&geometry.reference&&geometry.recovery);
     close(geometry.gutter,56,1);
     const timeStart=await read('view-start'),span=await read('view-end')-timeStart,low=await read('view-low');
     const thumb=page.locator('#time-navigator .navigator-body');
@@ -747,8 +659,6 @@ try{
     assert.equal(await page.locator('#position').textContent(),'5.00 s');
     await page.locator('#seek').fill('9');await page.locator('#seek').press('Escape');
     assert.equal(await page.locator('#position').textContent(),'5.00 s');
-    await page.locator('#root-hz').fill('333');await page.locator('#root-hz').press('Escape');
-    close(Number(await page.locator('#root-hz').inputValue()),before.reference.rootHz,1e-8);
     await page.locator('#view-start').fill('3');await page.locator('#view-start').press('Escape');
     assert.equal(Number(await page.locator('#view-start').inputValue()),0);
     await page.locator('#select-all').click();
@@ -820,7 +730,7 @@ try{
   const touchErrors=[];touch.on('pageerror',e=>touchErrors.push(e.message));
   await touch.goto(url);
   await touch.locator('#status').filter({hasText:'Ready.'}).waitFor();
-  await loadLegacyEmpty(touch);
+  await loadEmpty(touch);
   assert.ok(await touch.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
   // Toolbars wrap and selection/history text changes their height on narrow
   // screens. Never reuse viewport coordinates across independent gestures.
@@ -887,11 +797,9 @@ try{
   await touch.locator('#play').tap();
   await touch.locator('#playback-status').filter({hasText:'Playing.'}).waitFor();
   await touch.locator('#stop').tap();
-  await touch.locator('#pitch-lock').check();
   await touch.locator('[data-tool=note]').tap();
   const tb2=await freshBox();
-  const guideY=Number(await touch.locator('[data-period-index="0"]').getAttribute('y1'));
-  const touchPoint=t=>({x:tb2.x+(tb2.plotLeft+t*tb2.plotWidth)*tb2.width/1000,y:tb2.y+(guideY-8)*tb2.height/440});
+  const touchPoint=t=>({x:tb2.x+(tb2.plotLeft+t*tb2.plotWidth)*tb2.width/1000,y:tb2.y+212*tb2.height/440});
   await stroke([touchPoint(.5),touchPoint(.6),touchPoint(.7)]);
   // The previous two CI attempts timed out here. Settle the scroll from
   // the canvas to the toolbar before the trusted tap; never synthesize a
@@ -924,9 +832,9 @@ try{
     throw error;
   }
   assert.ok(await touch.evaluate(()=>window.__touchExportTrace.some(x=>x.name==='pointerup'&&x.pointer==='touch'&&x.target==='save'&&x.trusted)),'export must be activated by a trusted touch release');
-  const touchFile=JSON.parse(await readFile(await td.path(),'utf8'));
+  const touchFile=view(JSON.parse(await readFile(await td.path(),'utf8')));
   assert.equal(exportCount,1,'one tap must export exactly one file');touch.off('download',countExport);
-  close(2**(touchFile.music.events.at(-1).pitchCurve[0].pitch/1200),220,1e-7);
+  assert.equal(touchFile.music.events.length,2);assert.equal(touchFile.music.events.at(-1).anchor,'seconds');
   // Select all and additive toggle are available without a hardware keyboard.
   await touch.locator('#select-all').tap();
   assert.equal(await touch.locator('.event.selected').count(),2);
@@ -980,7 +888,7 @@ try{
   close(Number.parseFloat(await touch.locator('#position').textContent()),2,.05);
   await touch.locator('#stop').tap();
   const navDownload=touch.waitForEvent('download');await touch.locator('#save').tap();
-  const navFile=JSON.parse(await readFile(await (await navDownload).path(),'utf8'));
+  const navFile=view(JSON.parse(await readFile(await (await navDownload).path(),'utf8')));
   assert.deepEqual(navFile,touchFile);
   assert.deepEqual(touchErrors,[]);
   console.log('PASS touch axis controls, exact range, timeline scrub and unchanged project: '+JSON.stringify(touchLayout));
@@ -1001,7 +909,7 @@ try{
   const rhythmPage=await browser.newPage({viewport:{width:1100,height:850},acceptDownloads:true});
   rhythmPage.on('dialog',d=>d.accept());await rhythmPage.goto(url);
   await rhythmPage.locator('#status').filter({hasText:'Ready.'}).waitFor();
-  await rhythmPage.locator('#file').setInputFiles({name:'rhythm.json',mimeType:'application/json',buffer:Buffer.from(JSON.stringify({format:'xen-music-v1',events:[{id:'r',start:.125,duration:.5,amplitude:.14,pitchCurve:[{offsetSeconds:0,pitch:9000},{offsetSeconds:.5,pitch:9100}]}]}))});
+  await rhythmPage.locator('#file').setInputFiles({name:'rhythm.json',mimeType:'application/json',buffer:Buffer.from(JSON.stringify(wire({events:[{id:'r',start:.125,duration:.5,amplitude:.14,pitchCurve:[{offsetSeconds:0,pitch:9000},{offsetSeconds:.5,pitch:9100}]}]})))});
   await rhythmPage.locator('#status').filter({hasText:'Project loaded.'}).waitFor();
   await rhythmPage.locator('#rhythm-panel summary').click();
   await rhythmPage.locator('#rhythm-tempo-apply').click();
@@ -1012,16 +920,16 @@ try{
   await rhythmPage.locator('#rhythm-beats').click();
   await rhythmPage.locator('#rhythm-quantize').click();
   const rd= rhythmPage.waitForEvent('download');await rhythmPage.locator('#save').click();
-  const rf=JSON.parse(await readFile(await (await rd).path(),'utf8'));
-  assert.equal(rf.format,'xen-workstation-v3');assert.equal(rf.music.events[0].startBeat,'0/1');
+  const rf=view(JSON.parse(await readFile(await (await rd).path(),'utf8')));
+  assert.equal(rf.format,PROJECT);assert.equal(rf.music.events[0].startBeat,'0/1');
   assert.equal(rf.music.events[0].durationBeats,'1/1');assert.equal(rf.music.events[0].pitchCurve.at(-1).offsetBeats,'1/1');
   await rhythmPage.locator('#undo').click();
   const ud=rhythmPage.waitForEvent('download');await rhythmPage.locator('#save').click();
-  const uf=JSON.parse(await readFile(await (await ud).path(),'utf8'));assert.equal(uf.music.events[0].startBeat,'1/4');
+  const uf=view(JSON.parse(await readFile(await (await ud).path(),'utf8')));assert.equal(uf.music.events[0].startBeat,'1/4');
   await rhythmPage.locator('#rhythm-bpm').fill('60');await rhythmPage.locator('#rhythm-tempo-apply').click();
   close(Number(await rhythmPage.locator('#event-start').inputValue()),.25,1e-8);
   close(Number(await rhythmPage.locator('#event-duration').inputValue()),1,1e-8);
-  await rhythmPage.locator('#file').setInputFiles({name:'v3.json',mimeType:'application/json',buffer:Buffer.from(JSON.stringify(rf))});
+  await rhythmPage.locator('#file').setInputFiles({name:'one-grid.json',mimeType:'application/json',buffer:Buffer.from(JSON.stringify(wire(rf)))});
   await rhythmPage.locator('#status').filter({hasText:'Project loaded.'}).waitFor();
   await rhythmPage.locator('#rhythm-snap').check();await rhythmPage.locator('#reset-camera').click();
   await rhythmPage.locator('[data-tool=note]').click();
@@ -1031,7 +939,7 @@ try{
   const px=t=>rb.x+(rp.left+(t-vs)/(ve-vs)*rp.width)*rb.width/1000,py=rb.y+(28+.65*390)*rb.height/440;
   await rhythmPage.mouse.move(px(.43),py);await rhythmPage.mouse.down();await rhythmPage.mouse.move(px(.8),py,{steps:6});await rhythmPage.mouse.up();
   const sd=rhythmPage.waitForEvent('download');await rhythmPage.locator('#save').click();
-  const sf=JSON.parse(await readFile(await (await sd).path(),'utf8'));
+  const sf=view(JSON.parse(await readFile(await (await sd).path(),'utf8')));
   assert.equal(sf.music.events.length,2);assert.equal(sf.music.events[1].anchor,'seconds');close(sf.music.events[1].event.start,.5,1e-8);close(sf.music.events[1].event.duration,.25,1e-8);
   assert.deepEqual(sf.music.events[0],rf.music.events[0]);
   await rhythmPage.locator('#rhythm-new-anchor').selectOption('beats');await rhythmPage.locator('#canvas').scrollIntoViewIfNeeded();
@@ -1039,7 +947,7 @@ try{
   const px2=t=>rb2.x+(rp2.left+(t-vs)/(ve-vs)*rp2.width)*rb2.width/1000,py2=rb2.y+(28+.4*390)*rb2.height/440;
   await rhythmPage.mouse.move(px2(1.04),py2);await rhythmPage.mouse.down();await rhythmPage.mouse.move(px2(1.46),py2,{steps:6});await rhythmPage.mouse.up();
   const bd=rhythmPage.waitForEvent('download');await rhythmPage.locator('#save').click();
-  const bf=JSON.parse(await readFile(await (await bd).path(),'utf8'));assert.equal(bf.music.events.length,3);assert.equal(bf.music.events[2].anchor,'beats');assert.equal(bf.music.events[2].startBeat,'2/1');assert.equal(bf.music.events[2].durationBeats,'1/1');
+  const bf=view(JSON.parse(await readFile(await (await bd).path(),'utf8')));assert.equal(bf.music.events.length,3);assert.equal(bf.music.events[2].anchor,'beats');assert.equal(bf.music.events[2].startBeat,'2/1');assert.equal(bf.music.events[2].durationBeats,'1/1');
   // Visible note/curve strokes stop at their actual endpoints, including selected drafts.
   assert.equal(await rhythmPage.locator('[data-event-id]').first().evaluate(el=>getComputedStyle(el).strokeLinecap),'butt');
   // Draw from both sides of a guide; a raw point before a later snapped
@@ -1056,7 +964,7 @@ try{
     await rhythmPage.mouse.move(cx(rawStart+.045),cy(.62));
     await rhythmPage.mouse.move(cx(rawEnd),cy(.3),{steps:8});await rhythmPage.mouse.up();
     const download=rhythmPage.waitForEvent('download');await rhythmPage.locator('#save').click();
-    const saved=JSON.parse(await readFile(await (await download).path(),'utf8'));
+    const saved=view(JSON.parse(await readFile(await (await download).path(),'utf8')));
     assert.equal(saved.music.events.length,++expectedEventCount,'Each gesture must create a new event');
     const curve=saved.music.events.at(-1).event;
     close(curve.start,expectedStart,1e-8);close(curve.duration,.5,1e-8);
@@ -1070,13 +978,13 @@ try{
   const tapBox=await rhythmPage.locator('#canvas').boundingBox(),tapPlot=await rhythmPage.locator('#plot-clip rect').evaluate(el=>({left:Number(el.getAttribute('x')),width:Number(el.getAttribute('width'))}));
   await rhythmPage.mouse.click(tapBox.x+(tapPlot.left+(3.42-vs)/(ve-vs)*tapPlot.width)*tapBox.width/1000,tapBox.y+(28+.5*390)*tapBox.height/440);
   const tapDownload=rhythmPage.waitForEvent('download');await rhythmPage.locator('#save').click();
-  const tapSaved=JSON.parse(await readFile(await (await tapDownload).path(),'utf8'));
+  const tapSaved=view(JSON.parse(await readFile(await (await tapDownload).path(),'utf8')));
   assert.equal(tapSaved.music.events.length,++expectedEventCount);
   const tapEvent=tapSaved.music.events.at(-1).event;
   close(tapEvent.start,3.5,1e-8);close(tapEvent.duration,.25,1e-8);assert.equal(tapEvent.pitchCurve.length,1);
   await rhythmPage.locator('#rhythm-click').check();await rhythmPage.locator('#play').click();
   await rhythmPage.locator('#stop').click();
-  // Explicit promotion of v3 to v4; existing grid and events must survive.
+  // Adding a second grid keeps the existing grid and events.
   await rhythmPage.locator('#rhythm-grid-id').fill('triples');
   await rhythmPage.locator('#rhythm-period').fill('2');
   await rhythmPage.locator('#rhythm-weights').fill('1,1,1');
@@ -1093,11 +1001,11 @@ try{
   assert.equal(await rhythmPage.locator('[data-grid-id="triples"][data-level-id="pulse"][data-rhythm-target="snap"]').isChecked(),true);
   assert.equal(await rhythmPage.locator('[data-grid-id="triples"][data-level-id="pulse"][data-rhythm-target="click"]').isChecked(),true);
   const multiDownload=rhythmPage.waitForEvent('download');await rhythmPage.locator('#save').click();
-  const mf=JSON.parse(await readFile(await (await multiDownload).path(),'utf8'));
-  assert.equal(mf.format,'xen-workstation-v4');assert.deepEqual(mf.rhythm.grids.map(g=>g.id),['main','triples']);assert.deepEqual(mf.music,tapSaved.music);
-  await rhythmPage.locator('#undo').click();assert.ok((await rhythmPage.locator('#rhythm-state').textContent()).includes('cycle 4/1'));
+  const mf=view(JSON.parse(await readFile(await (await multiDownload).path(),'utf8')));
+  assert.equal(mf.format,PROJECT);assert.deepEqual(mf.rhythm.grids.map(g=>g.id),['main','triples']);assert.deepEqual(mf.music,tapSaved.music);
+  await rhythmPage.locator('#undo').click();assert.ok((await rhythmPage.locator('#rhythm-state').textContent()).includes('· 1 grid'));
   await rhythmPage.locator('#redo').click();assert.ok((await rhythmPage.locator('#rhythm-state').textContent()).includes('2 independent grids'));
-  await rhythmPage.locator('#file').setInputFiles({name:'v4.json',mimeType:'application/json',buffer:Buffer.from(JSON.stringify(mf))});
+  await rhythmPage.locator('#file').setInputFiles({name:'two-grids.json',mimeType:'application/json',buffer:Buffer.from(JSON.stringify(wire(mf)))});
   await rhythmPage.locator('#status').filter({hasText:'Project loaded.'}).waitFor();
   await rhythmPage.locator('#rhythm-click').check();await rhythmPage.locator('#rhythm-coincidence').selectOption('separate');
   await rhythmPage.locator('#play').click();await rhythmPage.locator('#stop').click();
@@ -1108,7 +1016,7 @@ try{
   }
   async function saveRhythm(){
     const dl=rhythmPage.waitForEvent('download');await rhythmPage.locator('#save').click();
-    return JSON.parse(await readFile(await (await dl).path(),'utf8'));
+    return view(JSON.parse(await readFile(await (await dl).path(),'utf8')));
   }
   async function coordinates(){
     await rhythmPage.locator('#canvas').scrollIntoViewIfNeeded();
@@ -1147,7 +1055,7 @@ try{
     {anchor:'beats',id:'move-a',startBeat:'1/2',durationBeats:'2/3',amplitude:.1,pitchCurve:[{offsetBeats:'0/1',pitch:9000}]},
     {anchor:'beats',id:'move-b',startBeat:'5/6',durationBeats:'2/3',amplitude:.1,pitchCurve:[{offsetBeats:'0/1',pitch:9400},{offsetBeats:'2/3',pitch:9600}]}
   ]}};
-  await rhythmPage.locator('#file').setInputFiles({name:'nonlinear-v4.json',mimeType:'application/json',buffer:Buffer.from(JSON.stringify(fixture))});
+  await rhythmPage.locator('#file').setInputFiles({name:'nonlinear.json',mimeType:'application/json',buffer:Buffer.from(JSON.stringify(wire(fixture)))});
   await rhythmPage.locator('#status').filter({hasText:'Project loaded.'}).waitFor();
   await selectTripleSnap();await rhythmPage.locator('[data-tool=select]').click();await rhythmPage.locator('#select-all').click();
   await rhythmPage.locator('#reset-camera').click();xy=await coordinates();
@@ -1162,17 +1070,17 @@ try{
   assert.equal(await secondPath.getAttribute('d'),movePreview,'native nonlinear move must commit the displayed preview');
   const moved=await saveRhythm();assert.equal(moved.music.events[0].startBeat,'4/3');assert.equal(moved.music.events[1].startBeat,'5/3');
   assert.deepEqual(moved.music.events[1].pitchCurve,fixture.music.events[1].pitchCurve);
-  // Save flushes the v4 recovery record. Reload and explicitly restore it.
+  // Save flushes the recovery record. Reload and explicitly restore it.
   await rhythmPage.locator('#recovery-status[data-state=saved]').waitFor();
   await rhythmPage.reload();await rhythmPage.locator('#status').filter({hasText:'Ready.'}).waitFor();
   await rhythmPage.locator('#recovery-menu summary').click();await rhythmPage.locator('#restore-recovery').click();
   await rhythmPage.locator('#status').filter({hasText:'Working copy restored.'}).waitFor();
   assert.deepEqual(await saveRhythm(),moved);
   await rhythmPage.close();
-  console.log('PASS rhythm controls, exact quantization, undo, v3 export/reload and metronome transport.');
+  console.log('PASS rhythm controls, exact quantization, undo, export/reload and metronome transport.');
   }
   // B.02.6e user acceptance: exercise the actual form and native browser
-  // transport, supplementing the earlier v3/v4 and nonlinear gesture cases.
+  // transport, supplementing the earlier grid and nonlinear gesture cases.
   {
     const p=await browser.newPage({viewport:{width:1100,height:850},acceptDownloads:true});
     p.on('dialog',d=>d.accept());
@@ -1192,15 +1100,15 @@ try{
       window.AudioContext=ObservedContext;
     });
     await p.goto(url);await p.locator('#status').filter({hasText:'Ready.'}).waitFor();
-    await loadLegacyEmpty(p);
+    await loadEmpty(p);
     await p.locator('#rhythm-panel summary').click();
     const q=id=>p.locator('#'+id);
     async function save(){
       const dl=p.waitForEvent('download');await q('save').click();
-      return JSON.parse(await readFile(await (await dl).path(),'utf8'));
+      return view(JSON.parse(await readFile(await (await dl).path(),'utf8')));
     }
     async function load(data){
-      await q('file').setInputFiles({name:'acceptance.json',mimeType:'application/json',buffer:Buffer.from(JSON.stringify(data))});
+      await q('file').setInputFiles({name:'acceptance.json',mimeType:'application/json',buffer:Buffer.from(JSON.stringify(wire(data)))});
       await q('status').filter({hasText:'Project loaded.'}).waitFor();
     }
     async function grid(id,period,origin,weights,groups,sub){
@@ -1227,7 +1135,7 @@ try{
     await grid('additive','7/2','0','1,1,1,1,1,1,1','2,2,3','2,1');
     await q('rhythm-show').check();
     let config=await save();
-    assert.equal(config.format,'xen-workstation-v4');
+    assert.equal(config.format,PROJECT);
     assert.deepEqual(config.rhythm.grids.map(e=>e.id),['duples','triples','additive']);
     assert.deepEqual(config.rhythm.grids.map(e=>e.grid.period),['4/1','4/1','7/2']);log(2,'three independent grids');
     const additive=config.rhythm.grids[2].grid;
@@ -1253,7 +1161,7 @@ try{
     const free=await save();assert.equal(free.music.events.length,3);
     assert.ok(free.music.events.every(e=>e.anchor==='seconds'));
     assert.ok(Math.abs(free.music.events[0].event.start-.17)<.03);
-    assert.ok(free.music.events[2].event.pitchCurve.length>2);log(1,'freeform notes and curves in v4');
+    assert.ok(free.music.events[2].event.pitchCurve.length>2);log(1,'freeform notes and curves');
     await only('snap',[['triples','pulse']]);await q('rhythm-snap').check();
     await p.locator('[data-tool=select]').click();await q('select-all').click();await q('rhythm-quantize').click();
     const quantized=await save(),delta=free.music.events[0].event.start;
@@ -1294,7 +1202,7 @@ try{
     await q('undo').click();assert.deepEqual(await save(),replaced);
     await q('redo').click();assert.deepEqual(await save(),removed);
     log(16,'replace/remove/undo/redo are atomic and preserve music');
-    await load(removed);assert.deepEqual(await save(),removed);log(17,'v4 load and re-export');
+    await load(removed);assert.deepEqual(await save(),removed);log(17,'load and re-export');
     // Observe real oscillator starts made by the normal workstation transport.
     // The existing offline PCM fixture separately verifies their actual waveforms.
     const audioFixture={...removed,music:{...removed.music,events:[{anchor:'seconds',event:{id:'held',start:0,duration:4,amplitude:.14,pitchCurve:[{offsetSeconds:0,pitch:9000}]}}]}};
@@ -1401,7 +1309,7 @@ try{
     console.log('ACCEPTANCE B02.7 PASS accelerating phase-shifted additive/swing and concurrent grids with mixed-anchor music and recovery');
     assert.deepEqual(errors,[]);
     await p.close();
-    console.log('ACCEPTANCE B02.6e 9,14,18 PASS preceding nonlinear preview and v4 recovery browser assertions');
+    console.log('ACCEPTANCE B02.6e 9,14,18 PASS preceding nonlinear preview and recovery browser assertions');
   }
   console.log('PASS: browser drawing, polyphony, curve audition, move, resize, delete, pan/zoom, save/load, invalid import, playback, seek, pause/stop, touch drawing/selection and cancellation.');
 }finally{

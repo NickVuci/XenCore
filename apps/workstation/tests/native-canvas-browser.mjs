@@ -15,7 +15,7 @@ export async function verifyNativeCanvas(browser,url){
   const tempoMap=r.createTempoMap({points:[{beat:0,bpm:60,interpolation:'linear-bpm'},{beat:4,bpm:120,interpolation:'step'}]});
   const event=music.reconstructPitchContour({anchor:'beats',id:'bound',startBeat:'0/1',durationBeats:'2/1',amplitude:.2,pitchAnchor:m.degreePitchIdentity({referenceId:'ref',memberId:'b',periodIndex:0n}),knotIndex:1,displacementCents:12.5,offsets:[{offsetBeats:'0/1',cents:-300},{offsetBeats:'1/1',cents:0},{offsetBeats:'3/2',cents:150}]},context);
   const grid=r.createReferenceGrid({period:2,levels:[{id:'pulse',role:'pulse',steps:['1/3','2/3','1/3','2/3']}]});
-  const initial=JSON.parse(encodePitchDocument(createPitchDocument({project:music.createPitchContourProject({context,tempoMap,events:[event]}),rhythm:grid})));
+  const initial=JSON.parse(encodePitchDocument(createPitchDocument({project:music.createPitchContourProject({context,tempoMap,events:[event]}),rhythm:r.createReferenceCollection([{id:'main',grid}])})));
   const q=id=>page.locator('#'+id),path=()=>page.locator('[data-event-id="bound"]');
   async function save(){const p=page.waitForEvent('download');await q('save').click();return JSON.parse(await readFile(await (await p).path(),'utf8'));}
   await page.goto(url);await q('status').filter({hasText:'Ready.'}).waitFor();
@@ -25,7 +25,7 @@ export async function verifyNativeCanvas(browser,url){
   await q('canvas').scrollIntoViewIfNeeded();await page.locator('[data-tool=select]').click();
   const hit=await path().evaluate(el=>{const p=el.getPointAtLength(el.getTotalLength()/2).matrixTransform(el.getScreenCTM());return {x:p.x,y:p.y};});
   await page.mouse.click(hit.x,hit.y);
-  assert.equal(await q('retune').isDisabled(),true);
+  await q('inspector').waitFor();
   const grip=await page.locator('[data-resize-id="bound"]').boundingBox(),prior=await path().getAttribute('d');
   await page.mouse.move(grip.x+grip.width/2,grip.y+grip.height/2);await page.mouse.down();await page.mouse.move(grip.x+grip.width/2+30,grip.y+grip.height/2,{steps:8});
   await page.waitForFunction(old=>document.querySelector('[data-event-id="bound"]').getAttribute('d')!==old,prior);
@@ -53,8 +53,6 @@ export async function verifyNativeCanvas(browser,url){
   assert.equal(retimed.music.tempoMap.points[0].bpm,'90/1');
   await q('play').click();await q('playback-status').filter({hasText:'Playing.'}).waitFor();await q('stop').click();
   assert.deepEqual(await save(),retimed);
-  // An explicit legacy reference setting never changes symbolic identity.
-  await q('show-guides').uncheck();const guides=await save();assert.deepEqual(guides.music.events,retimed.music.events);
   assert.deepEqual(errors,[]);
   console.log('B03.6b native canvas browser passed: loaded symbolic v5, native resize and move preview parity, gain, single history, tempo, playback and exact save');
  }finally{await page.close();}

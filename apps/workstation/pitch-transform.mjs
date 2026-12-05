@@ -35,13 +35,12 @@ export function transformationCommand(snapshot,ids,draft){
  }else if(draft.kind==='quantize'){
   const knotIndex=signed(draft.knotIndex,0,16383);
   if(!selected.has(draft.eventId))fail('Choose a native knot of a selected event.');
-  if(snapshot.settings.snapSource==='off')fail('Select Legacy or Tonal snap source first.');
+  if(snapshot.settings.snapSource==='off')fail('Turn on tonal pitch snapping first.');
   command={kind:'quantize-pitch',ids:[...ids],anchor:{eventId:draft.eventId,knotIndex}};label='Quantize group by native knot';warning='One common numerical shift; relative pitch geometry and identities retained.';
  }else if(draft.kind==='retune'){
   if(bound.length&&draft.detach!==true)fail('Confirm detach before shape-changing retune.');
-  if(!['legacy','active'].includes(draft.source))fail('Choose retune source.');
-  if(draft.source==='active'&&snapshot.settings.snapSource==='off')fail('Active snap source is Off.');
-  command={kind:'retune-knots',ids:[...ids],legacy:draft.source==='legacy',detach:draft.detach===true};label='Retune each native knot';warning='Shape may change independently at each knot. '+(bound.length?bound.length+' bound events become absolute.':'All selected events remain absolute.');
+  if(snapshot.settings.snapSource==='off')fail('Turn on tonal pitch snapping first.');
+  command={kind:'retune-knots',ids:[...ids],detach:draft.detach===true};label='Retune each native knot';warning='Shape may change independently at each knot. '+(bound.length?bound.length+' bound events become absolute.':'All selected events remain absolute.');
  }else fail('Unknown operation.');
  return freeze({command:freeze(command),label,warning});
 }

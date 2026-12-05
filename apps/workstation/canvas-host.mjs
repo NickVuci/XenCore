@@ -3,13 +3,11 @@
 // pitch arrays or a second mutable document/history.
 import {BigRational,pitchToHz} from '../../packages/xen-math/index.mjs';
 import {createSecondsEvent,createBeatEvent,anchorEventToBeats,isPitchAnchoredContour} from '../../packages/xen-music/index.mjs';
-import {inverseProjectedBeat,addBeats,subtractBeats,scaleBeats,snapCollectionTime,snapRhythmicTime} from '../../packages/xen-rhythm/index.mjs';
+import {inverseProjectedBeat,addBeats,subtractBeats,scaleBeats,snapCollectionTime} from '../../packages/xen-rhythm/index.mjs';
 import {nativeEventId} from './native-canvas-edit.mjs';
-import {MIN_PITCH,MAX_PITCH} from './reference.mjs';
+import {MIN_PITCH,MAX_PITCH} from './pitch-range.mjs';
 import {groupShift} from './selection.mjs';
 import {numericalEdit} from './precision.mjs';
-import {isReferenceCollection} from './rhythm-document.mjs';
-import {exportLegacyCopy} from './pitch-document.mjs';
 export function findNative(doc,id){return doc.project.events.find(e=>nativeEventId(e)===id);}
 export function canvasBeat(doc,seconds,{snap=false,selection='all',guideBeats}={}){
  if(!doc.project.tempoMap)throw RangeError('A tempo map is required.');
@@ -19,7 +17,7 @@ export function canvasBeat(doc,seconds,{snap=false,selection='all',guideBeats}={
    const close=[...guideBeats].filter(([s])=>Math.abs(s-seconds)<=Math.max(1,Math.abs(seconds))*Number.EPSILON*8);
    if(close.length===1)return close[0][1];
   }
-  const g=isReferenceCollection(doc.rhythm)?snapCollectionTime(doc.rhythm,doc.project.tempoMap,seconds,{selection,minSeconds:0}):snapRhythmicTime(doc.rhythm,doc.project.tempoMap,seconds,{minSeconds:0});
+  const g=snapCollectionTime(doc.rhythm,doc.project.tempoMap,seconds,{selection,minSeconds:0});
   if(g&&Math.abs(g.seconds-seconds)<=Math.max(1,Math.abs(seconds))*Number.EPSILON*8)return g.beat;
  }
  return inverseProjectedBeat(doc.project.tempoMap,seconds);
@@ -34,7 +32,7 @@ export function drawCommand(doc,draft,anchor,options){
  const factor=ratio(durationBeats,converted.durationBeats);
  return {kind:'draw',event:createBeatEvent({...converted,startBeat,durationBeats,pitchCurve:converted.pitchCurve.map(p=>({...p,offsetBeats:scaleBeats(p.offsetBeats,factor)}))})};
 }
-export function moveCommand(doc,originals,anchor,bounds,deltaSeconds,deltaCents,reference,{vertical=true,horizontal=true,snap=false,pitchSource=reference.snapEnabled?'legacy':'off',pitchSnap}={}){
+export function moveCommand(doc,originals,anchor,bounds,deltaSeconds,deltaCents,{vertical=true,horizontal=true,snap=false,pitchSource='off',pitchSnap}={}){
  const ids=originals.map(e=>e.id),native=ids.map(id=>findNative(doc,id));
  if(native.some(e=>!e))throw RangeError('Unknown selected event.');
  const mixed=native.some(e=>e.anchor!==native[0].anchor),strict=mixed||native.some(isPitchAnchoredContour);
@@ -48,7 +46,7 @@ export function moveCommand(doc,originals,anchor,bounds,deltaSeconds,deltaCents,
   const snapped=vertical?pitchSnap(anchor+cents,anchor+min,anchor+max):anchor;
   if(!Number.isFinite(snapped))throw RangeError('No tonal guide can accommodate this selection.');
   shift={deltaSeconds:Math.max(-bounds.start,deltaSeconds)||0,deltaCents:snapped-anchor};
- }else if(pitchSource==='legacy'||pitchSource==='off')shift=groupShift(bounds,anchor,deltaSeconds,deltaCents,{...reference,snapEnabled:pitchSource==='legacy'},vertical);
+ }else if(pitchSource==='off')shift=groupShift(bounds,deltaSeconds,deltaCents);
  else throw RangeError('Unknown pitch source.');
  if(!horizontal||shift.deltaSeconds===0)return {kind:'move',ids,deltaCents:shift.deltaCents};
  if(mixed)throw RangeError('Move same temporal-anchor groups separately.');
@@ -85,14 +83,4 @@ export function inspectorCommand(doc,original,fields,options){
   if(changedDuration)command.duration=subtractBeats(canvasBeat(doc,next.start+next.duration,options),nativeStart);
  }
  return command;
-}
-// Transitional host policy preserves historical automatic promotion among
-// v1-v4 when a user creates tempo/rhythm. Never flatten a v5 context.
-export function legacyHostTarget(doc){
- if(doc.rhythm)return isReferenceCollection(doc.rhythm)?'xen-workstation-v4':'xen-workstation-v3';
- return doc.project.tempoMap||doc.preferredFormat==='xen-workstation-v2'?'xen-workstation-v2':'xen-workstation-v1';
-}
-export function legacyRecoveryText(doc){
- if(doc.preferredFormat==='xen-workstation-v5'||doc.project.context!==null)throw RangeError('v5 recovery deferred; save a project file manually.');
- return exportLegacyCopy(doc,legacyHostTarget(doc)).text;
 }

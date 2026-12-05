@@ -98,13 +98,13 @@ export async function verifyTonalHost(browser,url){
   const context=m.createPitchIdentityContext([{id:'R',hz:240}],m.createPitchReferenceCollection([m.createScalePitchReference('temp',scale,240)]),[{referenceId:'temp',rootId:'R'}]);
   const tempoMap=rhythm.createTempoMap({points:[{beat:0,bpm:60,interpolation:'linear-bpm'},{beat:2,bpm:120,interpolation:'step'}]});
   const bound=music.reconstructPitchContour({anchor:'beats',id:'bound',startBeat:'0/1',durationBeats:'2/1',amplitude:.2,pitchAnchor:m.degreePitchIdentity({referenceId:'temp',memberId:'pyth',periodIndex:0n}),knotIndex:1,displacementCents:12.5,offsets:[{offsetBeats:'0/1',cents:-100},{offsetBeats:'1/1',cents:0}]},context);
-  const doc=JSON.parse(encodePitchDocument(createPitchDocument({project:music.createPitchContourProject({context,tempoMap,events:[bound]}),rhythm:rhythm.createReferenceGrid({period:2,levels:[]})})));
+  const doc=JSON.parse(encodePitchDocument(createPitchDocument({project:music.createPitchContourProject({context,tempoMap,events:[bound]}),rhythm:rhythm.createReferenceCollection([{id:'main',grid:rhythm.createReferenceGrid({period:2,levels:[]})}])})));
   await load(doc);await menu('tonal-panel');await menu('tonal-roots');await box('temp','pitchVisible').check();await box('temp','pitchTargets').check();
   assert.ok(await page.locator('.tonal-guide[data-tonal-coincidence=exact]').count()>0);
   await page.locator('[data-tonal-remove=temp]').click();await q('tonal-dependencies').waitFor();assert.match(await q('tonal-error').textContent(),/explicit action/);await q('tonal-dependency-cancel').click();
   await page.locator('[data-tonal-root-hz=R]').fill('260');await page.locator('[data-tonal-root-preview=R]').click();
   await q('tonal-dependencies').waitFor();await q('tonal-dependency-follow').click();await q('tonal-dependency-preview').click();await q('tonal-preview').waitFor();assert.match(await q('tonal-preview-summary').textContent(),/1 affected anchored events/);
-  await choice('snap-source','legacy');await q('tonal-preview').waitFor({state:'hidden'});assert.equal(await page.locator('[data-tonal-ghost=bound]').count(),0);
+  await choice('snap-source','tonal');await q('tonal-preview').waitFor({state:'hidden'});await choice('snap-source','off');assert.equal(await page.locator('[data-tonal-ghost=bound]').count(),0);
   await page.locator('[data-tonal-root-preview=R]').click();await q('tonal-dependency-follow').click();await q('tonal-dependency-preview').click();await q('tonal-preview').waitFor();
   assert.ok(await page.locator('[data-tonal-ghost=bound]').count()>0);
   await q('tonal-commit').click();const retuned=await save();

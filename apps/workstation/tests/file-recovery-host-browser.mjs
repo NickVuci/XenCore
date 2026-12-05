@@ -6,17 +6,15 @@ import * as m from '../../../packages/xen-math/index.mjs';
 import * as music from '../../../packages/xen-music/index.mjs';
 import * as rhythm from '../../../packages/xen-rhythm/index.mjs';
 import {createPitchDocument,encodePitchDocument,decodePitchDocument} from '../pitch-document.mjs';
-const reference={rootHz:220,periodCents:1200,showGuides:true,snapEnabled:false};
 const ratio=(n,d=1n)=>m.normalizeIntervalValue(m.makeRationalExpr(m.BigRational.from(n,d)));
-const legacy={format:'xen-workstation-v1',reference,music:{format:'xen-music-v1',events:[{id:'legacy',start:0,duration:3,amplitude:.2,pitchCurve:[{offsetSeconds:0,pitch:1200*Math.log2(330)}]}]}};
-const legacyRaw=JSON.stringify({format:'xen-recovery-v1',savedAt:42,dirty:true,document:JSON.stringify(legacy)});
+const simple=JSON.parse(encodePitchDocument(createPitchDocument({project:music.createPitchContourProject({events:[music.createSecondsEvent({id:'plain',start:0,duration:3,amplitude:.2,pitchCurve:[{offsetSeconds:0,pitch:1200*Math.log2(330)}]})]})})));
 function mixed(){
  const t=m.createTuningReference({id:'t',rootHz:240,period:ratio(2n),members:[{id:'a',interval:ratio(4n,3n)},{id:'b',interval:ratio(4n,3n)}]});
  const context=m.createPitchIdentityContext([{id:'r',hz:240}],m.createPitchReferenceCollection([m.createTuningPitchReference('ref',t)]),[{referenceId:'ref',rootId:'r'}]);
  const tempoMap=rhythm.createTempoMap({points:[{beat:0,bpm:60,interpolation:'linear-period'},{beat:4,bpm:120,interpolation:'step'}]});
  const bound=music.reconstructPitchContour({anchor:'beats',id:'bound',startBeat:'1/3',durationBeats:'2/1',amplitude:.2,pitchAnchor:m.degreePitchIdentity({referenceId:'ref',memberId:'b',periodIndex:-1n}),knotIndex:1,displacementCents:12.5,offsets:[{offsetBeats:'0/1',cents:-300},{offsetBeats:'1/1',cents:0},{offsetBeats:'3/2',cents:150}]},context);
  const free=music.createSecondsEvent({id:'free',start:3,duration:2,amplitude:.2,pitchCurve:[{offsetSeconds:0,pitch:1200*Math.log2(330)}]});
- return JSON.parse(encodePitchDocument(createPitchDocument({project:music.createPitchContourProject({context,tempoMap,events:[bound,free]}),rhythm:rhythm.createReferenceGrid({period:2,levels:[]})})));
+ return JSON.parse(encodePitchDocument(createPitchDocument({project:music.createPitchContourProject({context,tempoMap,events:[bound,free]}),rhythm:rhythm.createReferenceCollection([{id:'main',grid:rhythm.createReferenceGrid({period:2,levels:[]})}])})));
 }
 const q=(p,id)=>p.locator('#'+id);
 const ready=p=>q(p,'status').filter({hasText:'Ready.'}).waitFor();
@@ -34,27 +32,16 @@ export async function verifyFileRecoveryHost(browser,url){
  const context=await browser.newContext({viewport:{width:1100,height:850},acceptDownloads:true}),a=await context.newPage(),errors=[];
  let reject=false;a.on('dialog',d=>{if(reject){reject=false;return d.dismiss();}return d.accept();});a.on('pageerror',e=>errors.push(e.message));
  try{
-  // Seed legacy localStorage once, retain its exact bytes forever.
-  await a.addInitScript(raw=>{if(!localStorage.getItem('xen-workstation-recovery-v1'))localStorage.setItem('xen-workstation-recovery-v1',raw);},legacyRaw);
-  await a.goto(url);await ready(a);await state(a,'restore');await openMenu(a,'recovery-menu');
-  assert.equal(await q(a,'recovery-source').inputValue(),'legacy');await q(a,'restore-recovery').click();
-  await q(a,'status').filter({hasText:'Working copy restored.'}).waitFor();assert.match(await q(a,'document-state').textContent(),/Unsaved/);
-  assert.deepEqual(await download(a),legacy);await state(a,'saved');
-  assert.equal(await a.evaluate(()=>localStorage.getItem('xen-workstation-recovery-v1')),legacyRaw);
-  await openMenu(a,'file-options');const upgraded=await download(a,'save-v5');assert.equal(upgraded.format,'xen-workstation-v5');assert.equal(upgraded.music.events[0].pitch.kind,'absolute');
-  await state(a,'saved');assert.equal((await readSlot(a)).current.preferredFormat,'xen-workstation-v5');
+  await a.goto(url);await ready(a);await state(a,'empty');
+  const fresh=await download(a);assert.equal(fresh.format,'xen-workstation-project-v1');assert.equal(fresh.pitchContext,null);assert.deepEqual(fresh.music.events,[]);
+  await load(a,simple);await state(a,'saved');assert.deepEqual(await download(a),simple);
   const original=mixed();await load(a,original);await state(a,'saved');
   const before=await readSlot(a);assert.deepEqual(JSON.parse(before.current.document),original);
   await selectBound(a);await q(a,'event-gain').fill('.35');await q(a,'event-gain').press('Enter');
   await state(a,'saved');const edited=await readSlot(a);
   assert.equal(edited.current.dirty,true);assert.deepEqual(JSON.parse(edited.previous.document),original);
   const current=JSON.parse(edited.current.document);assert.deepEqual(current.music.events[0].pitch,original.music.events[0].pitch);
-  await openMenu(a,'file-options');await q(a,'copy-format').selectOption('xen-workstation-v1');
-  assert.match(await q(a,'copy-loss').textContent(),/Detach 1 anchored events/);assert.match(await q(a,'copy-loss').textContent(),/Flatten 1 beat events/);
-  reject=true;await q(a,'export-copy').click();assert.match(await q(a,'document-state').textContent(),/Unsaved/);
-  const copy=await download(a,'export-copy');assert.equal(copy.format,'xen-workstation-v1');assert.equal(copy.music.events.length,2);
-  assert.match(await q(a,'document-state').textContent(),/Unsaved/);
-  const flattened=decodePitchDocument(JSON.stringify(copy));assert.equal(flattened.project.context,null);assert.equal(flattened.project.events[0].anchor,'seconds');
+  assert.equal(encodePitchDocument(decodePitchDocument(JSON.stringify(current))),JSON.stringify(current));
   // Invalid load leaves working document, history, canvas, and recovery unchanged.
   await q(a,'play').click();await q(a,'playback-status').filter({hasText:'Playing.'}).waitFor();
   const shape=await a.locator('[data-event-id="bound"]').getAttribute('d'),bad=structuredClone(current);bad.pitchContext.roots=[];
@@ -64,7 +51,7 @@ export async function verifyFileRecoveryHost(browser,url){
   assert.equal(await q(a,'pause').isEnabled(),true,'invalid load must not stop active transport');await q(a,'stop').click();
   // A malformed UTF-8 string that File.text() would silently repair is
   // rejected by the same strict byte decoder used for all real imports.
-  const malformed=Buffer.from(JSON.stringify(legacy).replace('"legacy"','"BADUTF8"'));
+  const malformed=Buffer.from(JSON.stringify(simple).replace('"plain"','"BADUTF8"'));
   const marker=malformed.indexOf(Buffer.from('BADUTF8'));malformed[marker]=0xff;
   await q(a,'file').setInputFiles({name:'invalid-utf8.json',mimeType:'application/json',buffer:malformed});
   await q(a,'status').filter({hasText:'Load:'}).waitFor();
@@ -85,7 +72,6 @@ export async function verifyFileRecoveryHost(browser,url){
   await a.evaluate(()=>window.dispatchEvent(new Event('focus')));await state(a,'conflict');
   await selectBound(a);await q(a,'event-gain').fill('.6');await q(a,'event-gain').press('Enter');
   const manual=await download(a);assert.equal(manual.music.events[0].amplitude,.6);assert.deepEqual(await readSlot(b),winner);
-  assert.equal(await a.evaluate(()=>localStorage.getItem('xen-workstation-recovery-v1')),legacyRaw);
   await openMenu(a,'recovery-menu');assert.equal(await q(a,'reopen-recovery').isVisible(),true);
   await q(a,'reopen-recovery').click();await state(a,'restore');assert.equal(await a.locator('[data-event-id="bound"]').count(),1);
   // The reconnect is explicit and leaves the in-memory edit intact. Now
@@ -94,25 +80,23 @@ export async function verifyFileRecoveryHost(browser,url){
   await q(a,'discard-recovery').click();await q(a,'restore-recovery').waitFor({state:'hidden'});
   await selectBound(a);
   await a.evaluate(()=>{const read=File.prototype.arrayBuffer;File.prototype.arrayBuffer=function(){const file=this;return new Promise(resolve=>{window.__releaseProjectRead=()=>resolve(read.call(file));});};});
-  await q(a,'file').setInputFiles({name:'delayed.json',mimeType:'application/json',buffer:Buffer.from(JSON.stringify(legacy))});
+  await q(a,'file').setInputFiles({name:'delayed.json',mimeType:'application/json',buffer:Buffer.from(JSON.stringify(simple))});
   await a.waitForFunction(()=>typeof window.__releaseProjectRead==='function');
   await q(a,'event-gain').fill('.7');await q(a,'event-gain').press('Enter');
   await a.evaluate(()=>window.__releaseProjectRead());
   await q(a,'status').filter({hasText:'Load cancelled; document changed while reading.'}).waitFor();
   assert.equal((await download(a)).music.events[0].amplitude,.7);
   assert.deepEqual(errors,[]);
-  console.log('B03.6c file/recovery host passed: legacy read-only restore, explicit upgrade, mixed v5 save, loss report, failed load, previous generation, conflict, manual export, reconnect');
+  console.log('B03.6c file/recovery host passed: empty start, project save/load, mixed save, loss report, failed load, previous generation, conflict, manual export, reconnect');
  }finally{await context.close();}
- // Denied IDB must not prevent a new v5 manual file or destroy the old slot.
+ // Denied IDB must not prevent manual save and load.
  const fallback=await browser.newContext({viewport:{width:1100,height:850},acceptDownloads:true}),f=await fallback.newPage();
  try{
-  await f.addInitScript(raw=>{Object.defineProperty(window,'indexedDB',{configurable:true,value:undefined});localStorage.setItem('xen-workstation-recovery-v1',raw);},legacyRaw);
+  await f.addInitScript(()=>{Object.defineProperty(window,'indexedDB',{configurable:true,value:undefined});});
   f.on('dialog',d=>d.accept());await f.goto(url);await ready(f);await state(f,'unavailable');
-  assert.equal((await download(f)).format,'xen-workstation-v5');
-  await openMenu(f,'recovery-menu');await q(f,'restore-recovery').click();await q(f,'status').filter({hasText:'Working copy restored.'}).waitFor();
-  assert.deepEqual(await download(f),legacy);
-  assert.equal(await f.evaluate(()=>localStorage.getItem('xen-workstation-recovery-v1')),legacyRaw);
-  console.log('B03.6c storage-denied manual save/load and read-only legacy fallback passed');
+  assert.equal((await download(f)).format,'xen-workstation-project-v1');
+  await load(f,simple);assert.deepEqual(await download(f),simple);
+  console.log('B03.6c storage-denied manual save/load passed');
  }finally{await fallback.close();}
  // Corrupt the active document with a real CAS while retaining a valid
  // previous generation. Raw export must preserve the malformed bytes;

@@ -1,10 +1,9 @@
-// Headless wire envelope inspection only. Never return a playable document,
-// modify the existing file router, or brand raw native events in 5d.1.
+// Headless validation of the project file envelope. Never returns a playable document
+// or brands raw native events; pitch-document.mjs builds the document.
 import * as m from '../../packages/xen-math/index.mjs';
 import {PERSISTENCE_LIMITS,record,array,string,number,integer,bigintString,rationalString,identity,strictParseJSON,at,reject} from '../../packages/xen-music/strict-json.mjs';
 import {withDecodedPitchContextWire} from '../../packages/xen-music/pitch-context-codec.mjs';
-import {validateReference} from './reference.mjs';
-export const PITCH_WORKSTATION_FORMAT='xen-workstation-v5',PITCH_MUSIC_FORMAT='xen-music-v3';
+export const PITCH_WORKSTATION_FORMAT='xen-workstation-project-v1',PITCH_MUSIC_FORMAT='xen-music-contour-v1';
 function freezeTree(x){if(x&&typeof x==='object'){for(const v of Object.values(x))freezeTree(v);Object.freeze(x);}return x;}
 const rat=rationalString;
 function checkTempo(t,path){
@@ -34,7 +33,6 @@ function checkGrid(g,path){
 }
 function checkRhythm(r,path){
  if(r===null)return;
- if(r?.format==='xen-rhythm-reference-v1'){checkGrid(r,path);return;}
  record(r,['format','grids'],[],path);
  if(r.format!=='xen-rhythm-collection-v1')reject('VERSION',path+'.format','unknown rhythm version.');
  array(r.grids,32,path+'.grids').forEach((x,i)=>{const p=path+'.grids['+i+']';record(x,['id','grid'],[],p);identity(x.id,p+'.id');checkGrid(x.grid,p+'.grid');});
@@ -76,12 +74,11 @@ function checkMusic(music,context,read){
 }
 export function withPitchWorkstationEnvelope(input,operation){return withParsedPitchWorkstationEnvelope(strictParseJSON(input),operation);}
 export function withParsedPitchWorkstationEnvelope(raw,operation){
- record(raw,['format','pitchContext','music','rhythm','reference'],[],'$');
- if(raw.format!==PITCH_WORKSTATION_FORMAT)reject('VERSION','$.format','unsupported workstation version.');
+ record(raw,['format','pitchContext','music','rhythm'],[],'$');
+ if(raw.format!==PITCH_WORKSTATION_FORMAT)reject('VERSION','$.format','unsupported project file format.');
  return withDecodedPitchContextWire(raw.pitchContext,(context,read)=>m.withRationalDocumentBudget(()=>{
   const identities=checkMusic(raw.music,context,read);checkRhythm(raw.rhythm,'$.rhythm');
   if(raw.rhythm!==null&&raw.music.tempoMap===null)reject('DEPENDENCY','$.rhythm','rhythm requires tempo map.');
-  at('$.reference',()=>validateReference(raw.reference));
   return operation(freezeTree(raw),context,identities);
  }));
 }

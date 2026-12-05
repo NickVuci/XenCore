@@ -47,7 +47,7 @@ test('native compound moves, exact left/right resize, inspector and gain preserv
 test('absolute drawing, independent show and target, explicit anchor and common translation',()=>{
  const d=fixture(),h=createPitchWorkstationSession(d);
  const s=h.snapshot();assert.equal(h.configure({snapSource:'tonal',pitchVisible:'none',pitchTargets:[{referenceId:'ref',memberId:'b'}]}),true);
- assert.equal(h.snapshot().revision,s.revision);assert.equal(h.snapshot().dirty,false);assert.equal(h.guides(cents(100),cents(500)).tonal.guides.length,0);
+ assert.equal(h.snapshot().revision,s.revision);assert.equal(h.snapshot().dirty,false);assert.equal(h.guides(cents(100),cents(500)).guides.length,0);
  const p=act(h,{kind:'draw',event:abs('new',4,cents(161)),snap:true});
  const n=p.document.project.events.at(-1);assert.equal(music.isPitchAnchoredContour(n),false);near(n.event.pitchCurve[0].pitch,cents(160));
  const before=music.realizePitchContourProject(p.document.project).events.at(-1);
@@ -62,7 +62,7 @@ test('absolute drawing, independent show and target, explicit anchor and common 
 });
 test('reference dependencies share undo with musical edits, and equal-Hz roots are distinct guide groups',()=>{
  const d=fixture(),h=createPitchWorkstationSession(d),before=h.snapshot();
- const guide=h.guides(cents(159),cents(161)).tonal.guides[0];assert.equal(guide.coincidence,'numeric');assert.equal(guide.exactGroups.length,2);
+ const guide=h.guides(cents(159),cents(161)).guides[0];assert.equal(guide.coincidence,'numeric');assert.equal(guide.exactGroups.length,2);
  assert.equal(guide.members.length,3);
  const next=context(240,ratio(5n,4n),ratio(3n,2n));
  assert.throws(()=>h.prepareReference(next),/continuity/);assert.deepEqual(h.snapshot(),before);
@@ -160,21 +160,20 @@ test('seconds group translation, exact guide selection and unrelated settings ch
  assert.throws(()=>h.prepare({kind:'quantize-pitch',ids:['free'],anchor:{eventId:'free',knotIndex:0}}),/no eligible/);
 });
 
-test('legacy absolute project remains lossless, save upgrade explicit and effect failures separate from commit',()=>{
- const legacy=decodePitchDocument(JSON.stringify({format:'xen-workstation-v1',music:{format:'xen-music-v1',events:[]},reference:{rootHz:220,periodCents:1200,showGuides:true,snapEnabled:true}}));
- let effects=0,errors=0;const h=createPitchWorkstationSession(legacy,{onChange:()=>{effects++;throw Error('host effect');},onEffectError:()=>errors++});
- assert.equal(h.snapshot().settings.snapSource,'legacy');
+test('new empty project starts without pitch guides; adding a reference keeps one save format; effect failures separate from commit',()=>{
+ const empty=createPitchDocument({project:music.createPitchContourProject({events:[]})});
+ let effects=0,errors=0;const h=createPitchWorkstationSession(empty,{onChange:()=>{effects++;throw Error('host effect');},onEffectError:()=>errors++});
+ assert.equal(h.snapshot().settings.snapSource,'off');assert.equal(h.guides(cents(100),cents(500)).guides.length,0);
  assert.throws(()=>h.prepare({kind:'draw',event:abs('\ud800',0)}),{code:'STRING'});
  assert.equal(effects,0);
- act(h,{kind:'draw',event:abs('free',0,cents(222)),snap:true});
- assert.equal(effects,1);assert.equal(errors,1);near(h.snapshot().value.project.events[0].event.pitchCurve[0].pitch,cents(220));
- const save=h.beginSave();assert.equal(JSON.parse(save.text).format,'xen-workstation-v1');
+ act(h,{kind:'draw',event:abs('free',0,cents(222))});
+ assert.equal(effects,1);assert.equal(errors,1);near(h.snapshot().value.project.events[0].event.pitchCurve[0].pitch,cents(222));
+ const save=h.beginSave();assert.equal(JSON.parse(save.text).format,'xen-workstation-project-v1');
  assert.equal(h.completeSave(save,{success:true}),true);assert.equal(h.snapshot().dirty,false);
- const ctx=context();const plan=h.prepareReference(ctx);assert.equal(h.commit(plan),true);
- assert.throws(()=>h.beginSave(),/flatten:true/);
- const copy=h.exportLegacyCopy('xen-workstation-v1',{flatten:true});assert.equal(copy.report.pitchContextOmitted,true);assert.equal(h.snapshot().dirty,true);
- const upgrade=h.beginSave({upgrade:true});assert.equal(JSON.parse(upgrade.text).format,'xen-workstation-v5');
- assert.equal(h.completeSave(upgrade,{success:true}),true);assert.equal(h.snapshot().saveFormat,'xen-workstation-v5');
+ const plan=h.prepareReference(context());assert.equal(h.commit(plan),true);
+ const withContext=h.beginSave();assert.equal(JSON.parse(withContext.text).format,'xen-workstation-project-v1');
+ assert.equal(encodePitchDocument(decodePitchDocument(withContext.text)),withContext.text);
+ assert.equal(h.completeSave(withContext,{success:true}),true);assert.equal(h.snapshot().dirty,false);
 });
 test('identical tempo map or rhythm replacement is a no-op: no history, revision or host effect',()=>{
  let effects=0;const h=createPitchWorkstationSession(fixture(),{onChange:()=>effects++}),before=h.snapshot();

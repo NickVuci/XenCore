@@ -22,7 +22,7 @@ function fixture(){
    offsets:Array.from({length:10},(_,k)=>({offsetSeconds:k*.05,cents:k*4}))},c));
   else events.push(music.createSecondsEvent({id:'e'+i,start,duration:.6,amplitude:.1,pitchCurve:Array.from({length:10},(_,k)=>({offsetSeconds:k*.05,pitch:cents(base)+k*4}))}));
  }
- return JSON.parse(encodePitchDocument(createPitchDocument({project:music.createPitchContourProject({context:c,tempoMap,events}),rhythm:rhythm.createReferenceGrid({period:2,levels:[{id:'pulse',role:'pulse',steps:['1/2','1/2','1/2','1/2']}]})})));
+ return JSON.parse(encodePitchDocument(createPitchDocument({project:music.createPitchContourProject({context:c,tempoMap,events}),rhythm:rhythm.createReferenceCollection([{id:'main',grid:rhythm.createReferenceGrid({period:2,levels:[{id:'pulse',role:'pulse',steps:['1/2','1/2','1/2','1/2']}]})}])})));
 }
 const stats=a=>{const s=[...a].sort((x,y)=>x-y),q=p=>s.length?s[Math.min(s.length-1,Math.ceil(p*s.length)-1)]:null;return {n:s.length,p50:q(.5),p95:q(.95),max:s.at(-1)??null};};
 const round=o=>JSON.parse(JSON.stringify(o,(k,v)=>typeof v==='number'?Math.round(v*1000)/1000:v));

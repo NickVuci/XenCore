@@ -35,7 +35,7 @@ export async function verifyIntegratedWorkflows(browser,url){
   const tempoMap=rhythm.createTempoMap({points:[{beat:0,bpm:60,interpolation:'linear-bpm'},{beat:4,bpm:120,interpolation:'step'}]});
   const glide=music.reconstructPitchContour({anchor:'beats',id:'glide',startBeat:'1/3',durationBeats:'2/1',amplitude:.2,pitchAnchor:m.degreePitchIdentity({referenceId:'ji',memberId:'c',periodIndex:0n}),knotIndex:1,displacementCents:cents(275/300),offsets:[{offsetBeats:'0/1',cents:cents(220/275)},{offsetBeats:'2/3',cents:0},{offsetBeats:'3/2',cents:cents(330/275)}]},c);
   const free=music.createSecondsEvent({id:'free',start:2,duration:1,amplitude:.2,pitchCurve:[{offsetSeconds:0,pitch:cents(330)},{offsetSeconds:.5,pitch:cents(345)}]});
-  const initial=JSON.parse(encodePitchDocument(createPitchDocument({project:music.createPitchContourProject({context:c,tempoMap,events:[glide,free]}),rhythm:rhythm.createReferenceGrid({period:2,levels:[{id:'pulse',role:'pulse',steps:['1/3','2/3','1/3','2/3']}]})})));
+  const initial=JSON.parse(encodePitchDocument(createPitchDocument({project:music.createPitchContourProject({context:c,tempoMap,events:[glide,free]}),rhythm:rhythm.createReferenceCollection([{id:'main',grid:rhythm.createReferenceGrid({period:2,levels:[{id:'pulse',role:'pulse',steps:['1/3','2/3','1/3','2/3']}]})}])})));
   await page.goto(url);await q('status').filter({hasText:'Ready.'}).waitFor();await q('audition').uncheck();
   await q('file').setInputFiles({name:'workflows.json',mimeType:'application/json',buffer:Buffer.from(JSON.stringify(initial))});await q('status').filter({hasText:'Project loaded.'}).waitFor();
   await q('view-low').fill('100');await q('view-high').fill('1000');await q('apply-view').click();
@@ -66,7 +66,7 @@ export async function verifyIntegratedWorkflows(browser,url){
   await menu('tonal-panel');await page.locator('[data-tonal-remove=tri]').click();await q('tonal-dependencies').waitFor();
   await page.locator('[data-dependency-action="free"]').selectOption('detach');await q('tonal-dependency-preview').click();await q('tonal-preview').waitFor();
   // Session setting change inside the panel cancels the preview.
-  await q('tonal-snap-source').selectOption('legacy');await q('tonal-preview').waitFor({state:'hidden'});assert.deepEqual(await save(),bound);
+  await q('tonal-snap-source').selectOption('tonal');await q('tonal-preview').waitFor({state:'hidden'});await q('tonal-snap-source').selectOption('off');assert.deepEqual(await save(),bound);
   // Revision change outside the panel (undo/redo ABA, same document) reports a stale preview.
   await page.locator('[data-tonal-remove=tri]').click();await q('tonal-dependencies').waitFor();
   await page.locator('[data-dependency-action="free"]').selectOption('detach');await q('tonal-dependency-preview').click();await q('tonal-preview').waitFor();

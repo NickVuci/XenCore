@@ -16,7 +16,7 @@ const members=(d,id)=>ref(d,id).source.members;
 const counts=[3,14,14,7,9,8,3,4,4,200];
 const knots=[8,14,14,7,9,8,3,10,12,2000];
 docs.forEach((d,i)=>{
- assert.equal(d.format,'xen-workstation-v5');
+ assert.equal(d.format,'xen-workstation-project-v1');
  assert.equal(events(d).length,counts[i]);assert.equal(manifest[i].events,counts[i]);
  assert.equal(events(d).reduce((n,e)=>n+e.pitch.knots.length,0),knots[i]);assert.equal(manifest[i].knots,knots[i]);
  assert.equal(new Set(events(d).map(e=>e.id)).size,counts[i]);

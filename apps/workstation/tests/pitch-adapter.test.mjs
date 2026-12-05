@@ -1,48 +1,20 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {createPitchAdapter,projectAdapterGuides,snapAdapterPitch,prepareAdapterPitchEdit,commitAdapterPitchEdit,projectLegacyPitchGuides,snapLegacyPitch} from '../pitch-adapter.mjs';
-import {DEFAULT_REFERENCE,visibleGuides,snapPitch} from '../reference.mjs';
-import {createProject,createNote,createAnchoredProject,createBeatEvent,createSecondsEvent} from '../../../packages/xen-music/index.mjs';
-import {createTempoMap} from '../../../packages/xen-rhythm/index.mjs';
-import {realizedMusic,encodeRhythmDocument,decodeRhythmDocument} from '../rhythm-document.mjs';
+import {createPitchAdapter,projectAdapterGuides} from '../pitch-adapter.mjs';
 import {BigRational,makeRationalExpr,normalizeIntervalValue,createEqualDivisionTuning,createTuningPitchReference,createPitchReferenceCollection} from '../../../packages/xen-math/index.mjs';
 const period=normalizeIntervalValue(makeRationalExpr(BigRational.from(2n)));
 const ref=(id,n)=>createTuningPitchReference(id,createEqualDivisionTuning({id,rootHz:32,period,divisions:n}));
 const c=createPitchReferenceCollection([ref('a',12),ref('b',22)]);
-test('independent display and target selections, density and no target',()=>{
+test('independent display selection and guide density',()=>{
  const s=createPitchAdapter(c,{visible:[{referenceId:'a',memberId:'step-0'}],targets:[{referenceId:'b',memberId:'step-0'}]});
  assert.equal(projectAdapterGuides(s,6000,6000).guides[0].members[0].referenceId,'a');
- assert.equal(snapAdapterPitch(s,6000).members[0].referenceId,'b');
+ assert.deepEqual(s.targets,[{referenceId:'b',memberId:'step-0'}]);
  const dense=createPitchAdapter(c);assert.equal(projectAdapterGuides(dense,6000,7200,1).dense,true);
- assert.equal(snapAdapterPitch(dense,6000).members.length,2);
- assert.equal(snapAdapterPitch(createPitchAdapter(c,{targets:'none'}),6000),null);
+ assert.equal(createPitchAdapter(c,{targets:'none'}).targets,'none');
 });
-test('legacy parity and legacy storage preserved',()=>{
- const r={...DEFAULT_REFERENCE,periodCents:701.955};
- for(let p=5000;p<14000;p+=37)assert.equal(snapLegacyPitch(r,p),snapPitch(p,r));
- assert.deepEqual(projectLegacyPitchGuides(r,5000,14000,2),visibleGuides(r,5000,14000,2));
- const doc={music:createProject([createNote({id:'n',start:0,duration:1,pitch:9000})]),reference:r},s=createPitchAdapter(c);
- const plan=prepareAdapterPitchEdit(doc,s,['n'],{kind:'translation',deltaCents:37}),next=commitAdapterPitchEdit(doc,s,plan);
- assert.equal(next,plan.next);assert.equal(next.music.events[0].pitchCurve[0].pitch,9037);assert.equal(next.anchored,undefined);
- assert.equal(JSON.parse(encodeRhythmDocument(next)).format,'xen-workstation-v1');
- assert.equal(decodeRhythmDocument(encodeRhythmDocument(next)).music.events[0].pitchCurve[0].pitch,9037);
- assert.throws(()=>commitAdapterPitchEdit(doc,createPitchAdapter(c),plan),/Stale/);
- assert.throws(()=>commitAdapterPitchEdit({...doc},s,plan),/Stale/);
- assert.throws(()=>commitAdapterPitchEdit(doc,s,{...plan}),/Stale/);
- r.periodCents+=1;assert.throws(()=>commitAdapterPitchEdit(doc,s,plan),/Stale/);
-});
-test('native mixed anchor preview, exact offsets and no-op',()=>{
- const map=createTempoMap({points:[{beat:0,bpm:60,interpolation:'linear-bpm'},{beat:4,bpm:120,interpolation:'step'}]});
- const b=createBeatEvent({anchor:'beats',id:'b',startBeat:'1/3',durationBeats:'7/3',amplitude:.2,pitchCurve:[{offsetBeats:'0/1',pitch:9037},{offsetBeats:'2/3',pitch:9337}]});
- const a=createAnchoredProject({tempoMap:map,events:[b,createSecondsEvent(createNote({id:'s',start:.2,duration:1,pitch:9137}))]});
- const doc={anchored:a,music:realizedMusic(a),reference:DEFAULT_REFERENCE,rhythm:null},s=createPitchAdapter(c,{targets:[{referenceId:'a',memberId:'step-0'},{referenceId:'a',memberId:'step-6'}]});
- const plan=prepareAdapterPitchEdit(doc,s,['b','s'],{kind:'anchor-quantization',anchor:{eventId:'b',knotIndex:0}});
- const next=commitAdapterPitchEdit(doc,s,plan);
- assert.equal(next.music,plan.edit.realized);assert.equal(next.anchored.tempoMap,map);
- assert.equal(next.anchored.events[0].startBeat,'1/3');assert.equal(next.anchored.events[0].durationBeats,'7/3');
- assert.deepEqual(next.anchored.events[0].pitchCurve.map(k=>k.offsetBeats),['0/1','2/3']);
- assert.equal(next.anchored.events[0].pitchCurve[1].pitch-next.anchored.events[0].pitchCurve[0].pitch,300);
- assert.equal(prepareAdapterPitchEdit(doc,s,['b'],{kind:'translation',deltaCents:0}).next,doc);
- assert.throws(()=>prepareAdapterPitchEdit(doc,s,['b'],{kind:'translation',deltaCents:1e-20}),/precision/);
- assert.throws(()=>prepareAdapterPitchEdit(doc,createPitchAdapter(c,{targets:'none'}),['b'],{kind:'knot-retuning'}),/no eligible/);
+test('invalid adapters and viewports are rejected',()=>{
+ assert.throws(()=>createPitchAdapter({}),TypeError);
+ assert.throws(()=>createPitchAdapter(c,{snapEnabled:'yes'}),TypeError);
+ assert.throws(()=>projectAdapterGuides({},0,1),TypeError);
+ assert.throws(()=>projectAdapterGuides(createPitchAdapter(c),2,1),RangeError);
 });

@@ -19,7 +19,7 @@ export async function verifyTransformHost(browser,url){
   const tempoMap=rhythm.createTempoMap({points:[{beat:0,bpm:60,interpolation:'linear-bpm'},{beat:4,bpm:120,interpolation:'step'}]});
   const glide=music.reconstructPitchContour({anchor:'beats',id:'glide',startBeat:'1/3',durationBeats:'2/1',amplitude:.2,pitchAnchor:m.degreePitchIdentity({referenceId:'ji',memberId:'c',periodIndex:0n}),knotIndex:1,displacementCents:cents(275/300),offsets:[{offsetBeats:'0/1',cents:cents(220/275)},{offsetBeats:'2/3',cents:0},{offsetBeats:'3/2',cents:cents(330/275)}]},c);
   const free=music.createSecondsEvent({id:'free',start:2,duration:1,amplitude:.2,pitchCurve:[{offsetSeconds:0,pitch:cents(300)},{offsetSeconds:.5,pitch:cents(320)}]});
-  const initial=JSON.parse(encodePitchDocument(createPitchDocument({project:music.createPitchContourProject({context:c,tempoMap,events:[glide,free]}),rhythm:rhythm.createReferenceGrid({period:2,levels:[{id:'pulse',role:'pulse',steps:['1/3','2/3','1/3','2/3']}]})})));
+  const initial=JSON.parse(encodePitchDocument(createPitchDocument({project:music.createPitchContourProject({context:c,tempoMap,events:[glide,free]}),rhythm:rhythm.createReferenceCollection([{id:'main',grid:rhythm.createReferenceGrid({period:2,levels:[{id:'pulse',role:'pulse',steps:['1/3','2/3','1/3','2/3']}]})}])})));
   await page.goto(url);await q('status').filter({hasText:'Ready.'}).waitFor();await q('audition').uncheck();
   await q('file').setInputFiles({name:'transform.json',mimeType:'application/json',buffer:Buffer.from(JSON.stringify(initial))});await q('status').filter({hasText:'Project loaded.'}).waitFor();
   await q('view-low').fill('100');await q('view-high').fill('1000');await q('apply-view').click();
@@ -44,10 +44,10 @@ export async function verifyTransformHost(browser,url){
   await page.locator('[data-tonal-reference=ji][data-tonal-field=pitchTargets]:not([data-tonal-member])').check();
   await choice('kind','quantize');await choice('event','glide');await choice('knot','1');await preview();assert.match(await q('transform-summary').textContent(),/300.0000 Hz/);
   // Session settings changes reject the preview, even without document changes.
-  await q('tonal-snap-source').selectOption('legacy');await q('transform-preview').waitFor({state:'hidden'});assert.deepEqual(await save(),initial);
+  await q('tonal-snap-source').selectOption('off');await q('transform-preview').waitFor({state:'hidden'});assert.deepEqual(await save(),initial);
   await q('tonal-snap-source').selectOption('tonal');await preview();await apply();const quantized=await save();
   assert.deepEqual(quantized.music.events[0].pitch.anchor,initial.music.events[0].pitch.anchor);near(quantized.music.events[1].pitch.knots[0].pitch,cents(300*300/275));
-  await choice('kind','retune');await choice('retune-source','active');await q('transform-prepare').click();assert.match(await q('transform-error').textContent(),/detach/);
+  await choice('kind','retune');await q('transform-prepare').click();assert.match(await q('transform-error').textContent(),/detach/);
   await q('transform-detach').check();await preview();await apply();const retuned=await save();
   assert.ok(retuned.music.events.every(e=>e.pitch.kind==='absolute'));assert.deepEqual(retuned.music.events.map(e=>e.time),initial.music.events.map(e=>e.time));assert.deepEqual(retuned.rhythm,initial.rhythm);
   await q('undo').click();assert.deepEqual(await save(),quantized);await q('redo').click();assert.deepEqual(await save(),retuned);

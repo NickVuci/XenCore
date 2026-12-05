@@ -1,11 +1,11 @@
-// B.03.6a native-domain commands. Canvas projections are never edit inputs.
+// Native-domain commands. Canvas projections are never edit inputs.
 import * as math from '../../packages/xen-math/index.mjs';
 import * as music from '../../packages/xen-music/index.mjs';
 import * as rhythm from '../../packages/xen-rhythm/index.mjs';
 import {rationalString,record,string,PERSISTENCE_LIMITS} from '../../packages/xen-music/strict-json.mjs';
 import {createPitchDocument,assertPitchDocument} from './pitch-document.mjs';
 import {asReferenceCollection,validateDocumentRhythm} from './rhythm-document.mjs';
-import {MIN_PITCH,MAX_PITCH,snapPitch,validateReference} from './reference.mjs';
+import {MIN_PITCH,MAX_PITCH} from './pitch-range.mjs';
 const freeze=Object.freeze, bound=music.isPitchAnchoredContour;
 export function nativeEventId(e){return bound(e)||e.anchor==='beats'?e.id:e.event.id;}
 const native=e=>bound(e)||e.anchor==='beats'?e:e.event;
@@ -44,13 +44,13 @@ function replaceNative(e,context,{start,duration,amplitude,curve}={}){
 function checkNativeTimes(e){
  if(e.anchor==='beats'){const n=native(e);beat(n.startBeat);beat(n.durationBeats);for(const k of points(e))beat(k.offsetBeats);}
 }
-function finish(doc,events,{tempoMap=doc.project.tempoMap,rhythmGrid=doc.rhythm,reference=doc.reference}={}){
+function finish(doc,events,{tempoMap=doc.project.tempoMap,rhythmGrid=doc.rhythm}={}){
  const p=doc.project;
- if(events.length===p.events.length&&events.every((e,i)=>e===p.events[i])&&tempoMap===p.tempoMap&&rhythmGrid===doc.rhythm&&reference===doc.reference)return doc;
+ if(events.length===p.events.length&&events.every((e,i)=>e===p.events[i])&&tempoMap===p.tempoMap&&rhythmGrid===doc.rhythm)return doc;
  const original=new Set(p.events);
  for(const e of events)if(!original.has(e))checkNativeTimes(e);
  const project=events.length===p.events.length&&events.every((e,i)=>e===p.events[i])&&tempoMap===p.tempoMap?p:music.createPitchContourProject({context:p.context,tempoMap,events});
- return createPitchDocument({...doc,project,rhythm:rhythmGrid,reference});
+ return createPitchDocument({project,rhythm:rhythmGrid});
 }
 function selectedTransform(doc,ids,fn){const {set}=select(doc.project,ids);return finish(doc,doc.project.events.map(e=>set.has(nativeEventId(e))?fn(e):e));}
 function transformTime(e,c,start,duration){
@@ -70,7 +70,7 @@ function move(doc,ids,time){
  if(d===0||d===zero)return doc;
  return selectedTransform(doc,ids,e=>replaceNative(e,p.context,{start:e.anchor==='seconds'?checkedAdd(native(e).start,d):canonical(rat(native(e).startBeat).add(rat(d)))}));
 }
-// Legacy rhythm planner is used ONLY to calculate timing. Never copy its
+// The anchored-project onset planner is used ONLY to calculate timing. Never copy its
 // absolute pitch curves over symbolic events.
 function rhythmicMove(doc,ids,op,settings){
  const p=doc.project,{events}=select(p,ids);
@@ -147,10 +147,6 @@ export function stableGroups(guide,context){
 
 export function snapGuide(doc,settings,target,min=MIN_PITCH,max=MAX_PITCH){
  if(settings.snapSource==='off')fail('pitch snapping is off.');
- if(settings.snapSource==='legacy'){
-  const pitch=snapPitch(target,doc.reference,min,max);if(pitch===null)fail('no eligible pitch guide.');
-  return freeze({pitch,source:'legacy'});
- }
  if(!doc.project.context)fail('no tonal references.');
  const guide=math.snapPitchReference(doc.project.context.collection,target,{selection:settings.pitchTargets,minPitch:min,maxPitch:max,tie:'higher'});
  if(!guide)fail('no eligible pitch guide.');
@@ -208,13 +204,12 @@ function convert(doc,op){
 function retuneKnots(doc,settings,op){
  const p=doc.project,{events}=select(p,op.ids);
  if(events.some(bound)&&op.detach!==true)fail('shape-changing retune requires explicit detach.');
- if(op.legacy!==undefined&&typeof op.legacy!=='boolean')fail('invalid legacy policy.');
  if(op.detach!==undefined&&typeof op.detach!=='boolean')fail('invalid detach policy.');
  const cache=new Map();
  return selectedTransform(doc,op.ids,e=>{
   const a=bound(e)?music.detachPitchContour(e,p.context):e;
   const curve=native(a).pitchCurve.map(k=>{
-   if(!cache.has(k.pitch)){if(cache.size>=music.PITCH_EDIT_LIMITS.snapQueries)fail('snap query limit exceeded.');cache.set(k.pitch,snapGuide(doc,op.legacy===true?{...settings,snapSource:'legacy'}:settings,k.pitch).pitch);}
+   if(!cache.has(k.pitch)){if(cache.size>=music.PITCH_EDIT_LIMITS.snapQueries)fail('snap query limit exceeded.');cache.set(k.pitch,snapGuide(doc,settings,k.pitch).pitch);}
    return {...k,pitch:cache.get(k.pitch)};
   });
   if(curve.every((k,i)=>k.pitch===points(a)[i].pitch))return a;
@@ -233,9 +228,13 @@ function boundedTempo(map){
  for(const p of map.points){record(p,['beat','bpm','interpolation'],[],'$.tempoPoint');beat(p.beat);beat(p.bpm);}
  return rhythm.validateTempoMap(map);
 }
-function boundedRhythm(grid){
- if(grid===null)return null;
- function one(g){
+function boundedRhythm(collection){
+ if(collection===null)return null;
+ record(collection,['format','grids'],[],'$.rhythmCollection');
+ if(collection.format!==rhythm.REFERENCE_COLLECTION_FORMAT)fail('rhythm must be a reference collection.');
+ if(!Array.isArray(collection.grids)||collection.grids.length>32)fail('rhythmic collection limit exceeded.');
+ for(const e of collection.grids){
+  record(e,['id','grid'],[],'$.grid');const g=e.grid;
   record(g,['format','period','origin','levels'],[],'$.rhythmGrid');beat(g.period);beat(g.origin);
   if(!Array.isArray(g.levels)||g.levels.length>32)fail('rhythmic level limit exceeded.');
   for(const l of g.levels){
@@ -244,12 +243,7 @@ function boundedRhythm(grid){
    for(const x of l.steps)beat(x);if(l.accents!==null)for(const x of l.accents)beat(x);
   }
  }
- if(grid.format===rhythm.REFERENCE_COLLECTION_FORMAT){
-  record(grid,['format','grids'],[],'$.rhythmCollection');
-  if(!Array.isArray(grid.grids)||grid.grids.length>32)fail('rhythmic collection limit exceeded.');
-  for(const e of grid.grids){record(e,['id','grid'],[],'$.grid');one(e.grid);}
- }else one(grid);
- return validateDocumentRhythm(grid);
+ return validateDocumentRhythm(collection);
 }
 const specs={
  draw:[['kind','event'],['snap']],delete:[['kind','ids'],[]],
@@ -258,10 +252,10 @@ const specs={
  reassign:[['kind','id','identity','mode'],[]],detach:[['kind','ids'],[]],transpose:[['kind','ids','interval'],['degreePolicy']],
  'convert-degrees':[['kind','ids','confirmed'],[]],
  'quantize-pitch':[['kind','ids','anchor'],['targetPitch']],
- 'retune-knots':[['kind','ids'],['detach','legacy']],
+ 'retune-knots':[['kind','ids'],['detach']],
  'move-rhythm':[['kind','ids'],['targetSeconds','snap','tie','deltaCents']],
  'convert-time':[['kind','ids','anchor'],['mode']],tempo:[['kind','tempoMap'],[]],
- rhythm:[['kind','rhythm'],[]],'legacy-reference':[['kind','reference'],[]]
+ rhythm:[['kind','rhythm'],[]]
 };
 export function prepareNativeEdit(doc,settings,op){
  assertPitchDocument(doc);
@@ -299,7 +293,6 @@ export function prepareNativeEdit(doc,settings,op){
    case 'convert-time':document=convert(doc,op);break;
    case 'tempo':{const t=boundedTempo(op.tempoMap);document=sameCanonical(t,p.tempoMap)?doc:finish(doc,p.events,{tempoMap:t});break;}
    case 'rhythm':{const r=boundedRhythm(op.rhythm);document=sameCanonical(r,doc.rhythm)?doc:finish(doc,p.events,{rhythmGrid:r});break;}
-   case 'legacy-reference':{const r=validateReference(op.reference);document=Object.keys(r).every(k=>r[k]===doc.reference[k])?doc:finish(doc,p.events,{reference:r});break;}
   }
   if(['bind','reassign','detach','transpose','convert-degrees'].includes(op.kind))music.validatePitchDependencyProject(document.project);
   if(document.project.context!==p.context)fail('context changes require dependency transaction.');

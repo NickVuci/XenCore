@@ -1,7 +1,7 @@
 import {createEvent,stretchedEvent,shiftedEvent} from '../../packages/xen-music/index.mjs';
 import {hzToPitch,pitchToHz} from '../../packages/xen-math/index.mjs';
 import {MIN_FREQUENCY,MAX_FREQUENCY} from '../../packages/xen-audio/index.mjs';
-import {MIN_PITCH,MAX_PITCH} from './reference.mjs';
+import {MIN_PITCH,MAX_PITCH} from './pitch-range.mjs';
 export function resizeFromLeft(event,start,minDuration=.025){
   if(!Number.isFinite(start)||!Number.isFinite(minDuration)||minDuration<=0)throw new RangeError('Invalid resize.');
   if(start===event.start)return event;

@@ -26,7 +26,7 @@ export function createTransformEditor(host,{onBegin,onCommit,onPreview,onError})
   if(!changed&&!settingChanged)return;
   ids=next;revision=s.revision;generation=s.generation;settings=s.settingsRevision;
   if(preview)cancel('Preview stale; prepare again.');
-  $('transform-source-state').textContent='Active snap: '+s.settings.snapSource+' · '+s.settings.pitchTargets.length+' tonal targets';
+  $('transform-source-state').textContent='Pitch snapping: '+(s.settings.snapSource==='tonal'?'on':'off')+' · '+s.settings.pitchTargets.length+' tonal targets';
   if(!changed)return;
   const set=new Set(ids);selected=s.value.project.events.filter(e=>set.has(nativeEventId(e)));
   $('transform-panel').hidden=!selected.length;
@@ -37,7 +37,7 @@ export function createTransformEditor(host,{onBegin,onCommit,onPreview,onError})
  function prepare(){
   cancel();try{
    onBegin();const before=host.snapshot();
-   const draft={kind:$('transform-kind').value,interval:$('transform-interval').value.trim(),period:$('transform-period').value.trim(),divisions:$('transform-divisions').value.trim(),steps:$('transform-steps').value.trim(),cents:$('transform-cents').value.trim(),convert:$('transform-convert').checked,detach:$('transform-detach').checked,eventId:$('transform-event').value,knotIndex:$('transform-knot').value,source:$('transform-retune-source').value};
+   const draft={kind:$('transform-kind').value,interval:$('transform-interval').value.trim(),period:$('transform-period').value.trim(),divisions:$('transform-divisions').value.trim(),steps:$('transform-steps').value.trim(),cents:$('transform-cents').value.trim(),convert:$('transform-convert').checked,detach:$('transform-detach').checked,eventId:$('transform-event').value,knotIndex:$('transform-knot').value};
    const spec=transformationCommand(before,ids,draft),plan=host.prepare(spec.command);
    const report=transformationReport(before,plan,ids.slice(0,32));
    preview={plan,spec,ids:[...ids]};$('transform-preview').hidden=false;

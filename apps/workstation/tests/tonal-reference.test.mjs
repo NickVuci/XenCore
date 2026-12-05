@@ -94,18 +94,18 @@ test('show/target separation, stable-root coincidences, dense display and no-tar
  assert.throws(()=>h.snap(cents(300)),/eligible/);
  const pair={referenceId:'ji',memberId:'b'};
  h.configure({pitchVisible:'none',pitchTargets:[pair]});
- assert.equal(h.guides(cents(110),cents(880)).tonal.guides.length,0);
+ assert.equal(h.guides(cents(110),cents(880)).guides.length,0);
  near(h.snap(cents(302)).pitch,cents(300));
  assert.equal(h.snapshot().dirty,false);
  h.configure({pitchVisible:'all',pitchTargets:'all'});
- const g=h.guides(cents(299),cents(301)).tonal.guides[0];
+ const g=h.guides(cents(299),cents(301)).guides[0];
  assert.equal(g.members.length,4);assert.equal(g.exactGroups.length,2);assert.equal(g.coincidence,'numeric');
  assert.equal(g.exactGroups[0].members.length,2);
  const next=proposeTonalContext(c,{kind:'create',spec:spec('dense','equal',{divisions:'256'})});
  const p=h.prepareReference(next.context,next.options);assert.equal(h.commit(p),true);
  h.configure({pitchVisible:newReferenceVisibility(next.context,h.snapshot().settings,next.added)});
  assert.equal(h.snapshot().settings.pitchTargets.length,6);
- assert.equal(h.guides(cents(110),cents(880)).tonal.dense,true);
+ assert.equal(h.guides(cents(110),cents(880)).dense,true);
  near(h.snap(cents(302)).pitch,cents(300));
  h.configure({snapSource:'off'});assert.equal(h.snap(cents(302)),null);
 });
@@ -136,13 +136,13 @@ test('tonal canvas group translation is numerical, keeps absolute identity and h
  h.configure({snapSource:'tonal',pitchTargets:'all',pitchVisible:'none'});
  const orig=h.snapshot().realized.events,anchor=orig[0].pitchCurve[0].pitch,bounds=groupBounds(orig);
  const opts={pitchSource:'tonal',pitchSnap:(p,min,max)=>h.snap(p,min,max).pitch};
- const horizontal=h.prepare(moveCommand(doc,orig,anchor,bounds,.25,0,doc.reference,{...opts,vertical:false}));
+ const horizontal=h.prepare(moveCommand(doc,orig,anchor,bounds,.25,0,{...opts,vertical:false}));
  assert.equal(horizontal.realized.events[0].pitchCurve[0].pitch,anchor);
- const vertical=h.prepare(moveCommand(doc,orig,anchor,bounds,0,35,doc.reference,{...opts,horizontal:false}));
+ const vertical=h.prepare(moveCommand(doc,orig,anchor,bounds,0,35,{...opts,horizontal:false}));
  near(vertical.realized.events[0].pitchCurve[0].pitch,cents(300));near(vertical.realized.events[0].pitchCurve[1].pitch,cents(300)+60);
  assert.equal(music.isPitchAnchoredContour(vertical.document.project.events[0]),false);
  assert.equal(h.commit(vertical),true);
- h.configure({pitchTargets:'none'});assert.throws(()=>moveCommand(doc,orig,anchor,bounds,0,35,doc.reference,opts),/eligible/);
+ h.configure({pitchTargets:'none'});assert.throws(()=>moveCommand(doc,orig,anchor,bounds,0,35,opts),/eligible/);
 });
 test('representative projection and snap query benchmark',()=>{
  const c=create(create(root(),spec('edo')) ,spec('mos','mos',{large:'5',small:'2',largeWeight:'2',smallWeight:'1',rotation:'0'}));
