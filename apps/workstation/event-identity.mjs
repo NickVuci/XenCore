@@ -86,6 +86,6 @@ export function describeEventPreview(before,plan,ids){
   const old=a.get(id),next=b.get(id),oe=oldNative.get(id),ne=newNative.get(id);
   if(!old||!next||!oe||!ne)throw RangeError('Unknown preview event.');
   const oi=nativeIdentityInfo(oe,before.value.project.context),ni=nativeIdentityInfo(ne,plan.document.project.context);
-  return freeze({id,before:oi.description,after:ni.description,beforeHz:bounds(old),afterHz:bounds(next),deltaCents:next.pitchCurve[0].pitch-old.pitchCurve[0].pitch,anchorHz:ni.anchorHz,displacementCents:ni.displacementCents,knotIndex:ni.knotIndex,anchor:ni.anchor,durationDelta:next.duration-old.duration});
+  return freeze({id,before:oi.description,after:ni.description,beforeHz:bounds(old),afterHz:bounds(next),deltaCents:next.pitchCurve[0].pitch-old.pitchCurve[0].pitch,anchorDeltaCents:oi.anchorHz===null||ni.anchorHz===null?null:1200*Math.log2(ni.anchorHz/oi.anchorHz),anchorHz:ni.anchorHz,displacementCents:ni.displacementCents,knotIndex:ni.knotIndex,anchor:ni.anchor,durationDelta:next.duration-old.duration});
  }));
 }

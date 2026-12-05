@@ -272,7 +272,12 @@ export function prepareNativeEdit(doc,settings,op){
    case 'set-event':document=setEvent(doc,op);break;
    case 'gain':document=selectedTransform(doc,op.ids,e=>replaceNative(e,p.context,{amplitude:finite(op.amplitude)}));break;
    case 'bind':document=selectedTransform(doc,[op.id],e=>music.bindPitchContour(e,p.context,op.identity,{knotIndex:op.knotIndex??0,mode:op.mode??'preserve'}));break;
-   case 'reassign':document=selectedTransform(doc,[op.id],e=>music.reassignPitchContour(e,p.context,p.context,op.identity,{mode:op.mode}));break;
+   case 'reassign':document=selectedTransform(doc,[op.id],e=>{
+    if(!bound(e)||!['preserve','follow'].includes(op.mode))fail('explicit bound reassignment required.');
+    math.resolveMusicalPitch(p.context,op.identity);const a=e.pitchAnchor,b=op.identity;
+    if(a.kind===b.kind&&(a.kind==='interval'?a.rootId===b.rootId&&math.equalIntervalValues(a.interval,b.interval):math.qualifiedPitchPositionKey(a.position)===math.qualifiedPitchPositionKey(b.position)))return e;
+    return music.reassignPitchContour(e,p.context,p.context,b,{mode:op.mode});
+   });break;
    case 'detach':document=selectedTransform(doc,op.ids,e=>bound(e)?music.detachPitchContour(e,p.context):e);break;
    case 'transpose':document=selectedTransform(doc,op.ids,e=>music.transposePitchContourExact(e,p.context,op.interval,{degreePolicy:op.degreePolicy??'reject'}));break;
    case 'quantize-pitch':({document,details}=quantize(doc,settings,op));break;
