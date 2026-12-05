@@ -215,3 +215,11 @@ Open **Instrument** to choose and preview a preset. With events selected, **Assi
 Use **Advanced sound** in Properties for instrument parameters, partials, measured offline spectra, and bus routing. Select one event to open its expression lanes beneath the piano roll. Sound settings are included in saved projects and recovery. If a sample is unavailable, **Locate asset…** accepts mono audio or little-endian float32 PCM that matches the project's SHA-256 manifest. **Use default for affected events** applies an undoable assignment change.
 
 The playhead stops at the last event and playback continues while instrument and effect tails ring. **Stop** clears the tail. See the [XenSound acceptance project set](../../docs/xensound/B05_9_ACCEPTANCE.md) for examples.
+
+## Testing Centre and feedback
+
+Open **Test Mode** in the workstation header. The Testing Centre opens the same workstation in a separate scratch tab. Begin with **Quick smoke** or pick a domain, then follow the displayed task on the regular canvas and controls. Automatic checkpoints observe actual edits. Use **Record outcome** to enter what you saw or heard. **Reports** offers JSON, CSV, a text summary, defect import and retest manifests.
+
+Test sessions save locally when browser storage is available. Resuming a task that depends on transient history or audio restarts its fixture and keeps the prior attempt. Recovery exercises open a separate disposable recovery sandbox. Ordinary working copies use their own recovery slot.
+
+**Report feedback** is available in either mode. Review the included diagnostics. Attach the current project or screenshots only if you want them included in the individual defect export. The optional GitHub draft opens for review before posting. See [B.06](../../docs/B06_INTEGRATED_EVALUATION.md) for the acceptance matrix and listening method.

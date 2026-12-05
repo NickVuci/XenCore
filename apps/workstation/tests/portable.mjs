@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import {verifyEvaluation} from './evaluation-browser.mjs';
 import {verifySoundUI} from './sound-browser.mjs';
 import {readFile} from 'node:fs/promises';
 import {pathToFileURL,fileURLToPath} from 'node:url';
@@ -11,6 +12,7 @@ for(const name of engines){
   try{
     browser=await playwright[name].launch({headless:true});
     await verifySoundUI(browser,url);
+    await verifyEvaluation(browser,url,{portable:true});
     page=await browser.newPage({viewport:{width:1100,height:850},acceptDownloads:true});
     // Block external HTTP requests rather than offline-emulating file navigation
     // (WebKit's offline emulation can itself reject local file loads).
