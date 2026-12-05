@@ -1,0 +1,55 @@
+name: XenSound integrated reproducibility
+on:
+  pull_request:
+    branches: [master]
+    paths:
+      - 'packages/**'
+      - 'apps/workstation/**'
+      - 'src/**'
+      - 'public/**'
+      - 'package*.json'
+      - '.github/workflows/xensound-integrated-reproducibility.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  reproduce:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22.23.5'
+      - name: Independent clean builds and musical acceptance projects
+        shell: bash
+        run: |
+          set -euo pipefail
+          git merge-base --is-ancestor ff0037eee3df777a91a971b5e6da9694161d6bf5 HEAD
+          for name in a b; do
+            dir="$RUNNER_TEMP/xen-build-$name"
+            mkdir -p "$dir"
+            git archive HEAD | tar -x -C "$dir"
+            (
+              cd "$dir"
+              npm ci
+              npm run build
+              npm run build:web
+              npm run release:workstation
+              node apps/workstation/tests/generate-mvp-projects.mjs
+              node apps/workstation/tests/verify-mvp-projects.mjs
+              node apps/workstation/tests/build-mobile-listener.mjs
+              node packages/xen-audio/scripts/build-lab.mjs
+              { sha256sum public/xen-tune-core.browser.js; find dist/workstation dist/mvp-test-projects dist/mobile-listener dist/xensound-lab -type f -print0 | sort -z | xargs -0 sha256sum; } > "$RUNNER_TEMP/xen-build-$name.sha256"
+            )
+          done
+          diff -u "$RUNNER_TEMP/xen-build-a.sha256" "$RUNNER_TEMP/xen-build-b.sha256"
+          cmp public/xen-tune-core.browser.js "$RUNNER_TEMP/xen-build-a/public/xen-tune-core.browser.js"
+          mkdir -p dist/integration-evidence
+          cp "$RUNNER_TEMP/xen-build-a.sha256" dist/integration-evidence/
+      - uses: actions/upload-artifact@v4
+        with:
+          name: xensound-integrated-build-hashes
+          path: dist/integration-evidence/
+          if-no-files-found: error
