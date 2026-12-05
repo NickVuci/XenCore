@@ -863,7 +863,7 @@ $('audition').addEventListener('change',()=>{if(!$('audition').checked){gesture?
 document.addEventListener('keydown',e=>{
   // Preserve native keyboard activation of contextual controls. Space on
   // a focused button/summary must not toggle transport.
-  if((e.code==='Space'||e.key===' '||e.key==='Enter')&&e.target.closest?.('button,summary,a[href]'))return;
+  if((e.code==='Space'||e.key===' '||e.key==='Enter')&&e.target.closest?.('button,summary,a[href]')&&e.target.closest?.('.transform-panel,.identity-panel,.tonal-panel'))return;
   if(e.defaultPrevented||e.isComposing||e.target.closest?.('input,textarea,select,[contenteditable]:not([contenteditable=false])'))return;
   if((e.ctrlKey||e.metaKey)&&!e.altKey&&e.key.toLowerCase()==='a'){
     e.preventDefault();if(!e.repeat)selectAll();return;

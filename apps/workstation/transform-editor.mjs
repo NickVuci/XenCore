@@ -58,7 +58,7 @@ export function createTransformEditor(host,{onBegin,onCommit,onPreview,onError})
   try{if(!same(ids,p.ids))throw RangeError('Selection changed.');onCommit(p.plan,p.spec.label);notice('Transformation applied.');}
   catch(e){host.cancel(p.plan);notice(e.message,true);}
  });
- $('transform-controls').addEventListener('toggle',()=>{if(!$('transform-controls').open)cancel();else if($('transform-kind').value==='quantize')knots();});
+ $('transform-controls').addEventListener('toggle',()=>{if(!$('transform-controls').open)cancel();else if($('transform-kind').value==='quantize')eventChoices();});
  $('transform-controls').addEventListener('keydown',e=>{if(e.key==='Escape'&&preview){e.stopPropagation();e.preventDefault();cancel('Preview cancelled.');$('transform-prepare').focus();}});
  return Object.freeze({sync,cancel});
 }
