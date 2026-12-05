@@ -5,7 +5,7 @@
 //   noise -> mixN ─┼-> [biquad] -> amp (dynamic x level x ADS) -> rel (R) -> shell gate
 //
 // Pitch: every oscillator follows the nominal log-frequency trajectory times ratio * 2^(detune/1200),
-// using the same exponential ramps as the legacy voice. Filter frequency follows
+// using the same exponential ramps as the basic oscillator voice. Filter frequency follows
 // cutoff * (f0 / reference)^keyTrack (also exponential between pitch knots, hence exact); the filter
 // envelope is applied in cents on the biquad's detune parameter.
 import {envelopeFrom, planEnvelope, planRelease, envelopeValue} from '../sound/envelope.mjs';
@@ -143,7 +143,7 @@ export function buildSubtractiveVoice(v) {
         for (const s of sources) s.stop(stop);
         return stop;
       },
-      /** Glide a held voice (8 ms time constant, as the legacy held voice). */
+      /** Glide a held voice (8 ms time constant, as the basic held voice). */
       retune(next, now) {
         for (const o of oscillators) {
           o.osc.frequency.setTargetAtTime(next * o.ratio, now, RETUNE_TIME_CONSTANT);

@@ -35,7 +35,7 @@ function requireStepCount(
   return count;
 }
 
-function legacyPeriodicMos(pattern : ExactScaleStepPattern ){
+function isBalancedTwoSizeCycle(pattern : ExactScaleStepPattern ){
  const steps=pattern.cyclicSteps,n=steps.length;
  if(n<2||pattern.distinctStepSizesDesc.length!==2)return false;
  const large=pattern.distinctStepSizesDesc[0] ! ,bits=steps.map(s=>s.size.eq(large)?1:0);
@@ -45,7 +45,7 @@ function legacyPeriodicMos(pattern : ExactScaleStepPattern ){
  return true;
 }
 
-/** Legacy adjacent MV2; isMos tests balanced two-size cyclic structure. */
+/** Adjacent MV2; isMos tests balanced two-size cyclic structure. */
 export function analyzeMv2(scale: SymbolicScale): Mv2Analysis {
   const pattern = buildExactScaleStepPattern(scale);
   const counts = countStepSizes(pattern);
@@ -89,7 +89,7 @@ export function analyzeMv2(scale: SymbolicScale): Mv2Analysis {
     const smallCount = requireStepCount(counts, smallStep, 'small');
     return {
       isMv2: true,
-      isMos: legacyPeriodicMos(pattern),
+      isMos: isBalancedTwoSizeCycle(pattern),
       distinctStepClassCount: classCount,
       stepCount,
       isDegenerateEqualStep: false,

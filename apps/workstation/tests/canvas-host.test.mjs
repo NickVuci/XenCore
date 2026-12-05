@@ -5,13 +5,13 @@ import * as music from '../../../packages/xen-music/index.mjs';
 import * as r from '../../../packages/xen-rhythm/index.mjs';
 import {createPitchDocument,encodePitchDocument,decodePitchDocument} from '../pitch-document.mjs';
 import {createPitchWorkstationSession} from '../pitch-workstation-session.mjs';
-import {drawCommand,moveCommand,resizeCommand,inspectorCommand,legacyHostTarget,legacyRecoveryText} from '../canvas-host.mjs';
+import {drawCommand,moveCommand,resizeCommand,inspectorCommand} from '../canvas-host.mjs';
 import {groupBounds} from '../selection.mjs';
 const cents=f=>1200*Math.log2(f),near=(a,b,e=1e-8)=>assert.ok(Math.abs(a-b)<=e,a+' != '+b);
 const ratio=(n,d=1n)=>m.normalizeIntervalValue(m.makeRationalExpr(m.BigRational.from(n,d)));
 const ctx=m.createPitchIdentityContext([{id:'r',hz:240}],m.createPitchReferenceCollection(),[]);
 const tempo=r.createTempoMap({points:[{beat:0,bpm:60,interpolation:'linear-bpm'},{beat:4,bpm:120,interpolation:'step'}]});
-const grid=r.createReferenceGrid({period:2,levels:[{id:'pulse',role:'pulse',steps:['1/3','2/3','1/3','2/3']}]});
+const grid=r.createReferenceCollection([{id:'main',grid:r.createReferenceGrid({period:2,levels:[{id:'pulse',role:'pulse',steps:['1/3','2/3','1/3','2/3']}]})}]);
 const t=b=>4*Math.log1p(b/4);
 function fixture(){
  const bound=music.reconstructPitchContour({anchor:'beats',id:'bound',startBeat:'1/3',durationBeats:'2/1',amplitude:.2,pitchAnchor:m.intervalPitchIdentity('r',ratio(3n,2n)),knotIndex:1,displacementCents:12.5,offsets:[{offsetBeats:'0/1',cents:-300},{offsetBeats:'1/1',cents:0},{offsetBeats:'3/2',cents:150}]},ctx);
@@ -22,7 +22,7 @@ function fixture(){
 function commit(h,op){const p=h.prepare(op);assert.equal(h.commit(p),true);assert.equal(h.snapshot().realized,p.realized);return p;}
 test('native canvas bridge snaps same-anchor mixed pitch identities without changing offsets or free events',()=>{
  const d=fixture(),h=createPitchWorkstationSession(d),orig=h.snapshot().realized.events.slice(0,2),bounds=groupBounds(orig);
- const op=moveCommand(d,orig,orig[0].pitchCurve[0].pitch,bounds,t(1)-bounds.start,25,d.reference,{snap:true});
+ const op=moveCommand(d,orig,orig[0].pitchCurve[0].pitch,bounds,t(1)-bounds.start,25,{snap:true});
  const p=commit(h,op),[a,b,c]=p.document.project.events;
  assert.equal(a.startBeat,'1/1');assert.equal(b.startBeat,'4/3');assert.deepEqual(a.offsets,d.project.events[0].offsets);
  assert.equal(a.pitchAnchor,d.project.events[0].pitchAnchor);assert.equal(a.displacementCents,37.5);assert.equal(c,d.project.events[2]);
@@ -32,8 +32,8 @@ test('native canvas bridge snaps same-anchor mixed pitch identities without chan
  for(let j=0;j<=1000;j++){const s=projected.duration*j/1000,beat=4*Math.expm1((s+t(1))/4)-1;
   near(music.pitchAt(projected,s),cents(360)+37.5-300+300*Math.min(beat,1.5),.100001);}
  const mixed=[p.realized.events[0],p.realized.events[2]];
- assert.throws(()=>moveCommand(p.document,mixed,mixed[0].pitchCurve[0].pitch,groupBounds(mixed),1,0,d.reference),/same temporal-anchor/);
- assert.throws(()=>moveCommand(p.document,mixed,mixed[0].pitchCurve[0].pitch,groupBounds(mixed),0,50000,d.reference),/contour bounds/);
+ assert.throws(()=>moveCommand(p.document,mixed,mixed[0].pitchCurve[0].pitch,groupBounds(mixed),1,0),/same temporal-anchor/);
+ assert.throws(()=>moveCommand(p.document,mixed,mixed[0].pitchCurve[0].pitch,groupBounds(mixed),0,50000),/contour bounds/);
 });
 test('exact guide resize, unchanged numerical inspector and bound identity preservation',()=>{
  const d=fixture(),h=createPitchWorkstationSession(d),old=h.snapshot().realized.events[0];
@@ -46,36 +46,30 @@ test('exact guide resize, unchanged numerical inspector and bound identity prese
  const g=commit(h,inspectorCommand(p.document,r,{...fields,gain:.5},{snap:false}));
  assert.equal(g.document.project.events[0].pitchAnchor,e.pitchAnchor);assert.deepEqual(g.document.project.events[0].offsets,e.offsets);assert.equal(g.document.project.events[0].startBeat,e.startBeat);assert.equal(g.document.project.events[0].durationBeats,e.durationBeats);
 });
-test('new drawn curve exact endpoints and legacy file promotion are lossless; v5 recovery never flattened',()=>{
+test('new drawn curve exact endpoints; saved project round-trips losslessly',()=>{
  const d=fixture(),h=createPitchWorkstationSession(d),start=t(1/3),end=t(1);
  const draft=music.createEvent({id:'new',start,duration:end-start,amplitude:.2,pitchCurve:[{offsetSeconds:0,pitch:cents(220)},{offsetSeconds:end-start,pitch:cents(330)}]});
  const p=commit(h,drawCommand(d,draft,'beats',{snap:true,guideBeats:new Map([[start,'1/3'],[end,'1/1']])}));
  const e=p.document.project.events.at(-1);assert.equal(e.startBeat,'1/3');assert.equal(e.durationBeats,'2/3');assert.equal(music.isPitchAnchoredContour(e),false);
  assert.equal(e.pitchCurve.at(-1).offsetBeats,'2/3');
- assert.throws(()=>legacyRecoveryText(p.document),/v5 recovery deferred/);
- const free=decodePitchDocument(JSON.stringify({format:'xen-music-v1',events:[]}));
- const s=createPitchWorkstationSession(free);assert.equal(legacyHostTarget(free),'xen-workstation-v1');
- commit(s,{kind:'tempo',tempoMap:tempo});assert.equal(legacyHostTarget(s.snapshot().value),'xen-workstation-v2');
- commit(s,{kind:'rhythm',rhythm:grid});assert.equal(legacyHostTarget(s.snapshot().value),'xen-workstation-v3');
- const saved=s.beginSave({legacyTarget:legacyHostTarget(s.snapshot().value)});assert.equal(JSON.parse(saved.text).format,'xen-workstation-v3');assert.equal(s.completeSave(saved,{success:true}),true);
- assert.equal(s.snapshot().dirty,false);assert.equal(JSON.parse(legacyRecoveryText(s.snapshot().value)).format,'xen-workstation-v3');
+ const saved=h.beginSave();assert.equal(JSON.parse(saved.text).format,'xen-workstation-project-v1');
+ assert.equal(encodePitchDocument(decodePitchDocument(saved.text)),saved.text);
+ assert.equal(h.completeSave(saved,{success:true}),true);assert.equal(h.snapshot().dirty,false);
 });
 test('representative native gesture planning benchmark, 200 events / 2000 knots',()=>{
  const d=fixture(),events=Array.from({length:200},(_,i)=>music.createSecondsEvent({id:'n'+i,start:i*.1,duration:1,amplitude:.1,pitchCurve:Array.from({length:10},(_,j)=>({offsetSeconds:j/10,pitch:cents(330)+j}))}));
  const h=createPitchWorkstationSession(createPitchDocument({project:music.createPitchContourProject({events})}));
  const times=[];for(let i=0;i<45;i++){
   const originals=h.snapshot().realized.events.slice(0,20),b=groupBounds(originals),start=performance.now();
-  const p=h.prepare(moveCommand(h.snapshot().value,originals,originals[0].pitchCurve[0].pitch,b,.1,i*.5,d.reference));
+  const p=h.prepare(moveCommand(h.snapshot().value,originals,originals[0].pitchCurve[0].pitch,b,.1,i*.5));
   if(i>=5)times.push(performance.now()-start);h.cancel(p);
  }
  times.sort((a,b)=>a-b);console.log('CANVAS_HOST_CAPACITY '+JSON.stringify({events:200,knots:2000,selection:20,samples:times.length,p50Ms:times[19],p95Ms:times[37],node:process.version}));
 });
 
-test('legacy v2 without a tempo map retains format; bound movement does not silently clamp time',()=>{
+test('bound movement does not silently clamp time',()=>{
  const d=fixture(),h=createPitchWorkstationSession(d),e=h.snapshot().realized.events[0];
- assert.throws(()=>moveCommand(d,[e],e.pitchCurve[0].pitch,groupBounds([e]),-2,0,d.reference),/canvas origin/);
- const old=decodePitchDocument(JSON.stringify({format:'xen-music-v2',tempoMap:null,events:[]}));
- assert.equal(legacyHostTarget(old),'xen-workstation-v2');
+ assert.throws(()=>moveCommand(d,[e],e.pitchCurve[0].pitch,groupBounds([e]),-2,0),/canvas origin/);
 });
 
 test('partial inspector edits never inverse-project untouched coordinates or recreate symbolic pitch',()=>{

@@ -12,7 +12,7 @@ test('exact viewport conversions, boundaries, and invalid drafts',()=>{
  for(const patch of [{start:-1},{end:2.126},{end:Infinity},{lowHz:0},{highHz:16001},{highHz:150},{highHz:158},{lowHz:NaN}])
    assert.throws(()=>viewportFromRanges({...input,...patch}));
 });
-test('fit all preserves origin and legacy minimum width, fit selection includes complete held curves',()=>{
+test('fit all preserves origin and minimum width, fit selection includes complete held curves',()=>{
  const a=createNote({id:'a',start:1,duration:.25,pitch:hzToPitch(220)});
  const b=createEvent({id:'b',start:10,duration:2,amplitude:.14,pitchCurve:[{offsetSeconds:0,pitch:hzToPitch(440)},{offsetSeconds:1,pitch:hzToPitch(880)}]});
  const all=fitEvents([a,b],{all:true});assert.equal(all.start,0);close(all.span,13.2);

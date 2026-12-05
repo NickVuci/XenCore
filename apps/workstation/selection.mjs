@@ -1,6 +1,6 @@
 // Pure geometry and group transform helpers. Coordinates are seconds / absolute cents.
 import {shiftedEvent} from '../../packages/xen-music/index.mjs';
-import {snapPitch,MIN_PITCH,MAX_PITCH} from './reference.mjs';
+import {MIN_PITCH,MAX_PITCH} from './pitch-range.mjs';
 export function selectionRect(t1,p1,t2,p2){
   if(![t1,p1,t2,p2].every(Number.isFinite))throw new RangeError('Invalid selection bounds.');
   return {left:Math.min(t1,t2),right:Math.max(t1,t2),low:Math.min(p1,p2),high:Math.max(p1,p2)};
@@ -42,20 +42,12 @@ export function groupBounds(events){
   }
   return {start,low,high};
 }
-// Clamp a *common* shift before applying it to every event. The dragged event
-// supplies the snap anchor; the other pitches are never independently quantized.
-export function groupShift(bounds,anchor,deltaSeconds,deltaCents,reference,vertical=true){
-  if(![anchor,deltaSeconds,deltaCents].every(Number.isFinite))throw new RangeError('Invalid group shift.');
+// Clamp a *common* shift before applying it to every event; the pitches are
+// never independently quantized.
+export function groupShift(bounds,deltaSeconds,deltaCents){
+  if(![deltaSeconds,deltaCents].every(Number.isFinite))throw new RangeError('Invalid group shift.');
   const min=MIN_PITCH-bounds.low,max=MAX_PITCH-bounds.high;
-  let cents=Math.max(min,Math.min(max,deltaCents));
-  if(reference.snapEnabled){
-    if(!vertical)cents=0;
-    else{
-      const snapped=snapPitch(anchor+cents,reference,anchor+min,anchor+max);
-      if(snapped===null)throw new RangeError('No guide can accommodate this selection.');
-      cents=snapped-anchor;
-    }
-  }
+  const cents=Math.max(min,Math.min(max,deltaCents));
   return {deltaSeconds:Math.max(-bounds.start,deltaSeconds)||0,deltaCents:cents||0};
 }
 export function previewGroup(events,shift){

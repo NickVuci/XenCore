@@ -5,7 +5,7 @@ import * as core from '../../../public/xen-tune-core.browser.js';
 import * as music from '../../../packages/xen-music/index.mjs';
 import * as audio from '../../../packages/xen-audio/index.mjs';
 import * as transport from '../../../packages/xen-transport/index.mjs';
-import {MIN_PITCH,MAX_PITCH} from '../reference.mjs';
+import {MIN_PITCH,MAX_PITCH} from '../pitch-range.mjs';
 test('shared ESM entry points and single math implementation',()=>{
   assert.deepEqual(Object.keys(math).sort(),Object.keys(core).sort());
   assert.equal(math.hzToPitch,core.hzToPitch);

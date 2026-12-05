@@ -1,4 +1,4 @@
-// Orchestrate recovery with a revision-checked v5 document session.
+// Orchestrate recovery with a revision-checked document session.
 // IDB acknowledgment is deliberately AFTER document commit. A storage
 // conflict cannot undo a valid in-memory restore or overwrite another tab.
 export async function restorePitchRecovery(session,recovery,source,{discardDirty=false}={}){
@@ -15,9 +15,9 @@ export async function restorePitchRecovery(session,recovery,source,{discardDirty
  // If the host edited during asynchronous acknowledgment, queue the current
  // snapshot rather than the restored (now obsolete) candidate.
  const current=session.snapshot();
- if(acknowledged&&(current.revision!==after.revision||current.dirty!==after.dirty||current.saveFormat!==after.saveFormat)){try{queuePitchRecovery(session,recovery);}catch(e){error=e;}}
+ if(acknowledged&&(current.revision!==after.revision||current.dirty!==after.dirty)){try{queuePitchRecovery(session,recovery);}catch(e){error=e;}}
  return Object.freeze({restored:true,acknowledged,snapshot:after,error});
 }
 export function queuePitchRecovery(session,recovery){
- const s=session.snapshot();recovery.queue(s.value,s.dirty,{preferredFormat:s.saveFormat});return s;
+ const s=session.snapshot();recovery.queue(s.value,s.dirty);return s;
 }

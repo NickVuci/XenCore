@@ -93,10 +93,10 @@ function fixture(){
  const bell=music.reconstructPitchContour({anchor:'seconds',id:'bell',start:.5,duration:1,amplitude:.15,pitchAnchor:m.intervalPitchIdentity('S',parseTonalInterval('3/2')),knotIndex:0,displacementCents:7.25,offsets:[{offsetSeconds:0,cents:0},{offsetSeconds:.25,cents:-50},{offsetSeconds:.75,cents:30}]},c);
  const free=music.createSecondsEvent({id:'free',start:2,duration:1,amplitude:.2,pitchCurve:[{offsetSeconds:0,pitch:cents(300)},{offsetSeconds:.5,pitch:cents(320)}]});
  const pad=music.createBeatEvent({anchor:'beats',id:'pad',startBeat:'5/2',durationBeats:'1/1',amplitude:.1,pitchCurve:[{offsetBeats:'0/1',pitch:cents(200)},{offsetBeats:'1/2',pitch:cents(210)}]});
- return createPitchDocument({project:music.createPitchContourProject({context:c,tempoMap,events:[glide,bell,free,pad]}),rhythm:rhythm.createReferenceGrid({period:2,levels:[{id:'pulse',role:'pulse',steps:['1/3','2/3','1/3','2/3']}]})});
+ return createPitchDocument({project:music.createPitchContourProject({context:c,tempoMap,events:[glide,bell,free,pad]}),rhythm:rhythm.createReferenceCollection([{id:'main',grid:rhythm.createReferenceGrid({period:2,levels:[{id:'pulse',role:'pulse',steps:['1/3','2/3','1/3','2/3']}]})}])});
 }
 const TEMPI=[[60,120],[90,45]].map(([a,b])=>rhythm.createTempoMap({points:[{beat:0,bpm:a,interpolation:'linear-bpm'},{beat:4,bpm:b,interpolation:'step'}]}));
-const GRIDS=[rhythm.createReferenceGrid({period:2,levels:[{id:'pulse',role:'pulse',steps:['1/3','2/3','1/3','2/3']}]}),rhythm.createReferenceGrid({period:3,levels:[{id:'pulse',role:'pulse',steps:['1/2','1/2','1/1','1/1']}]})];
+const GRIDS=[rhythm.createReferenceCollection([{id:'main',grid:rhythm.createReferenceGrid({period:2,levels:[{id:'pulse',role:'pulse',steps:['1/3','2/3','1/3','2/3']}]})}]),rhythm.createReferenceCollection([{id:'main',grid:rhythm.createReferenceGrid({period:3,levels:[{id:'pulse',role:'pulse',steps:['1/2','1/2','1/1','1/1']}]})}])];
 const ALL_TARGETS=[{referenceId:'ji',memberId:'a'},{referenceId:'ji',memberId:'b'},{referenceId:'ji',memberId:'c'},{referenceId:'other',memberId:'a'},{referenceId:'other',memberId:'b'}];
 const IDS=['glide','bell','free','pad'];
 

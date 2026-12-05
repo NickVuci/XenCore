@@ -1,7 +1,7 @@
 // B.01.4: pure, tuning-independent musical events. No browser or audio state.
 import {pitchToHz, interpolatePitch, transpose} from '../xen-math/index.mjs';
 
-export const PROJECT_FORMAT = 'xen-music-v1';
+export const PROJECT_FORMAT = 'xen-music-realized';
 export const MAX_POINTS = 16384;
 export const MAX_EVENTS = 16384;
 // Only objects constructed by this module are trusted.
@@ -9,7 +9,7 @@ const trustedEvents=new WeakSet(), projectMeta=new WeakMap();
 
 /** @typedef {{offsetSeconds:number,pitch:number}} PitchPoint */
 /** @typedef {{id:string,start:number,duration:number,amplitude:number,pitchCurve:PitchPoint[]}} MusicalEvent */
-/** @typedef {{format:'xen-music-v1',events:MusicalEvent[]}} MusicalProject */
+/** @typedef {{format:'xen-music-realized',events:MusicalEvent[]}} MusicalProject */
 
 function object(value, keys, label) {
   if (!value || typeof value !== 'object' || Array.isArray(value) ||
@@ -220,11 +220,3 @@ export function projectPointCount(project) {
   return projectMeta.get(validateProject(project)).points;
 }
 
-/** JSON version is explicit. Reject unknown fields rather than discard them. */
-export function serializeProject(project) {
-  return JSON.stringify(validateProject(project));
-}
-export function deserializeProject(json) {
-  if(typeof json!=='string') throw new TypeError('Expected project JSON text.');
-  return validateProject(JSON.parse(json));
-}

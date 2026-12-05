@@ -2,7 +2,7 @@ import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import * as m from '../../xen-math/index.mjs';
 import {createTempoMap} from '../../xen-rhythm/index.mjs';
-import {createSecondsEvent,createBeatEvent,createAnchoredProject,serializeAnchoredProject,beatPitchAt,pitchAt,
+import {createSecondsEvent,createBeatEvent,createAnchoredProject,validateAnchoredProject,beatPitchAt,pitchAt,
  bindPitchContour,detachPitchContour,isPitchAnchoredContour,realizeNativePitchContour,createPitchContourProject,
  realizePitchContourProject,toPitchContourAudioEvents,retunePitchContourProject,withPitchContourTempo,
  transposePitchContourProjectExact,translatePitchContourProject,translatePitchContour} from '../index.mjs';
@@ -31,7 +31,7 @@ test('absolute is default; explicit binding preserves native knot times, curves,
   for(let i=0;i<n.pitchCurve.length;i++){const {pitch,...time}=n.pitchCurve[i],{pitch:expected,...oldTime}=original.pitchCurve[i];assert.deepEqual(time,oldTime);near(pitch,expected);}
   if(e.anchor==='beats')for(let i=0;i<=32;i++)near(beatPitchAt(d,`${i}/16`),beatPitchAt(e,`${i}/16`));
   else for(let i=0;i<=32;i++)near(pitchAt(d.event,i/32),pitchAt(e.event,i/32));
-  assert.throws(()=>serializeAnchoredProject({format:'xen-music-v2',tempoMap:map,events:[a]}));
+  assert.throws(()=>validateAnchoredProject({format:'xen-music-anchored',tempoMap:map,events:[a]}));
  }
 });
 test('degree retuning changes anchor but not contour or absolute events; tempo remains independent',()=>{

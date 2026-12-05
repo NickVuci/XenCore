@@ -9,7 +9,7 @@
 | Xen Music | `packages/xen-music/index.mjs` | Immutable projects, anchored and contour events, pitch identity and dependencies, history, strict JSON, audio event adapter |
 | Xen Audio | `packages/xen-audio/index.mjs` | Hz voices, envelopes, audible-range constants, output clock, lifecycle |
 | Xen Transport | `packages/xen-transport/index.mjs` | Bounded music and metronome scheduling, seek, transport state, audible position |
-| Workstation | `apps/workstation/` | UI host: canvas, editors, v1–v5 document adapters, recovery (IndexedDB), portable build |
+| Workstation | `apps/workstation/` | UI host: canvas, editors, the single project file codec (`xen-workstation-project-v1`), recovery (IndexedDB), portable build |
 
 Dependency direction, from static imports, with no cycles:
 
@@ -30,7 +30,7 @@ The sections below record each milestone's boundary decisions as history.
 | Xen Audio | packages/xen-audio/index.mjs | Hz voices, envelopes, frequency capabilities, output clock and lifecycle |
 | Xen Transport | packages/xen-transport/index.mjs | Bounded scheduling, seeking, transport state and audible position |
 
-Dependency direction: Music model -> Math; Music audio adapter -> Math and Audio frequency predicate; Transport -> Music plus injected Audio; Workstation -> all four. No DOM dependency in shared libraries. The legacy root TypeScript package and public browser bundle are preserved. Packages remain private and source-relative ES modules to support no-build local hosting; no npm publication or monorepo migration. Existing JSON schema is unchanged. Exact symbolic identity metadata is postponed; no project schema extension.
+Dependency direction: Music model -> Math; Music audio adapter -> Math and Audio frequency predicate; Transport -> Music plus injected Audio; Workstation -> all four. No DOM dependency in shared libraries. The root TypeScript package and public browser bundle are preserved. Packages remain private and source-relative ES modules to support no-build local hosting; no npm publication or monorepo migration. Existing JSON schema is unchanged. Exact symbolic identity metadata is postponed; no project schema extension.
 
 The large-rational evaluator now rounds overflow-prone rational conversions using integer arithmetic rather than overflowing each operand separately. Ordinary finite operands retain legacy rounding. Nonrepresentable positive values still throw. The checked-in bundle is updated and CI tests both checked-in and regenerated versions.
 

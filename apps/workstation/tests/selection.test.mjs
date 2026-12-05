@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {createNote,createEvent} from '../../../packages/xen-music/index.mjs';
 import {hzToPitch} from '../../../packages/xen-math/index.mjs';
-import {DEFAULT_REFERENCE,MIN_PITCH,MAX_PITCH} from '../reference.mjs';
+import {MIN_PITCH,MAX_PITCH} from '../pitch-range.mjs';
 import {selectionRect,segmentIntersectsRect,eventIntersectsRect,marqueeIds,groupBounds,groupShift,previewGroup} from '../selection.mjs';
 const note=(id,start,pitch,duration=1)=>createNote({id,start,pitch,duration});
 const a=note('a',0,9000),b=note('b',2,9500);
@@ -20,19 +20,17 @@ test('marquee is direction independent and intersects actual segments including 
 });
 test('group motion clamps all members together and preserves timing, contour, gain and relative pitch',()=>{
  const events=[a,b,c],bounds=groupBounds(events);
- const delta=groupShift(bounds,a.pitchCurve[0].pitch,-100,1e6,DEFAULT_REFERENCE);
+ const delta=groupShift(bounds,-100,1e6);
  assert.equal(delta.deltaSeconds,0);assert.equal(delta.deltaCents,MAX_PITCH-bounds.high);
  const map=previewGroup(events,delta);
  for(const e of events){const n=map.get(e.id);assert.equal(n.duration,e.duration);assert.equal(n.start,e.start);assert.equal(n.amplitude,e.amplitude);assert.deepEqual(n.pitchCurve.map(p=>p.offsetSeconds),e.pitchCurve.map(p=>p.offsetSeconds));for(let i=0;i<e.pitchCurve.length;i++)assert.ok(Math.abs(n.pitchCurve[i].pitch-e.pitchCurve[i].pitch-delta.deltaCents)<1e-9);}
- const low=groupShift(bounds,9000,1,-1e6,DEFAULT_REFERENCE);assert.equal(low.deltaCents,MIN_PITCH-bounds.low);
+ const low=groupShift(bounds,1,-1e6);assert.equal(low.deltaCents,MIN_PITCH-bounds.low);
  assert.equal(previewGroup(events,{deltaSeconds:0,deltaCents:0}).get('a'),a);
 });
-test('pitch lock snaps only the dragged anchor; horizontal movement stays off-grid',()=>{
- const anchor=hzToPitch(330),events=[note('a',1,anchor),note('b',2,anchor+123)];
- const ref={...DEFAULT_REFERENCE,snapEnabled:true},bounds=groupBounds(events);
- const horizontal=groupShift(bounds,anchor,.5,0,ref,false);
- assert.equal(horizontal.deltaCents,0);
- const vertical=groupShift(bounds,anchor,0,500,ref,true),map=previewGroup(events,vertical);
- assert.ok(Math.abs(map.get('a').pitchCurve[0].pitch-hzToPitch(440))<1e-8);
+test('unsnapped group motion keeps exact time and pitch offsets',()=>{
+ const anchor=hzToPitch(330),events=[note('a',1,anchor),note('b',2,anchor+123)],bounds=groupBounds(events);
+ const shift=groupShift(bounds,.5,37.25),map=previewGroup(events,shift);
+ assert.deepEqual(shift,{deltaSeconds:.5,deltaCents:37.25});
+ assert.equal(map.get('a').start,1.5);
  assert.ok(Math.abs(map.get('b').pitchCurve[0].pitch-map.get('a').pitchCurve[0].pitch-123)<1e-8);
 });

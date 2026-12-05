@@ -5,7 +5,6 @@ import {spawnSync} from 'node:child_process';
 import {fileURLToPath} from 'node:url';
 import {decodePitchDocument,encodePitchDocument} from '../pitch-document.mjs';
 import {realizePitchContourProject,pitchAt} from '../../../packages/xen-music/index.mjs';
-const reference={rootHz:220,periodCents:1200,showGuides:true,snapEnabled:false};
 const tempoMap={format:'xen-tempo-map-v1',startSeconds:'0/1',points:[{beat:'0/1',bpm:'60/1',interpolation:'linear-bpm'},{beat:'2/1',bpm:'120/1',interpolation:'step'}]};
 const mode=process.argv[2],size=process.argv[3];
 if(!mode){
@@ -27,7 +26,7 @@ if(!mode){
   const curve=Array.from({length:knots},(_,j)=>({... (beats?{offsetBeats:j===0?'0/1':'2/1'}:{offsetSeconds:j/knots}),[anchored?'cents':'pitch']:anchored?j*3:10000+j*3}));
   return {id:'event'+i,time,amplitude:.1,pitch:anchored?{kind:'anchored',anchor:{kind:'degree',referenceId:ref.id,memberId:member.id,periodIndex:'0'},knotIndex:0,displacementCents:12.5,knots:curve}:{kind:'absolute',knots:curve}};
  });
- const wire={format:'xen-workstation-v5',pitchContext:symbolic?{format:'xen-pitch-context-v1',roots,references:refs}:null,music:{format:'xen-music-v3',tempoMap:mixed?tempoMap:null,events},rhythm:null,reference};
+ const wire={format:'xen-workstation-project-v1',pitchContext:symbolic?{format:'xen-pitch-context-v1',roots,references:refs}:null,music:{format:'xen-music-contour-v1',tempoMap:mixed?tempoMap:null,events},rhythm:null};
  const input=JSON.stringify(wire),nativeKnots=events.reduce((n,e)=>n+e.pitch.knots.length,0);
  global.gc?.();const before=process.memoryUsage(),start=performance.now(),d=decodePitchDocument(input),decodeMs=performance.now()-start,after=process.memoryUsage(),rss=process.resourceUsage().maxRSS;
  assert.equal(d.project.events.length,count);const realized=realizePitchContourProject(d.project);

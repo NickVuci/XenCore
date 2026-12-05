@@ -90,7 +90,7 @@ for(const [label,m] of [['source',source],['browser',browser]] as const){
    for(const p of aliases){expect(p.kind).toBe('temperament');if(p.kind==='temperament')expect(p.realization.generatorCoordinates).toEqual([-2n,4n]);}
    expect(eq(product(m.exactScaleSteps(s)),v(2))).toBe(true);
   });
-  it('legacy rational cyclic wrap corrected for nonunison and singleton',()=>{
+  it('rational cyclic wrap is correct for nonunison and singleton',()=>{
    const r=(a:number,b:number=1)=>m.makeRationalExpr(R(a,b));
    for(const members of [[r(5,4),r(3,2)],[r(5,4)]]){
     const s=m.buildScaleFromIntervals({period:r(2),intervals:members,includeUnison:false});

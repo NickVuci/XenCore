@@ -39,7 +39,7 @@ export async function verifyIndexedRecovery(browser,url){
    const m=await import('/packages/xen-math/index.mjs');
    const music=await import('/packages/xen-music/index.mjs');
    const rhythm=await import('/packages/xen-rhythm/index.mjs');
-   const {createPitchDocument,encodePitchDocument,decodePitchDocument,exportLegacyCopy}=await import('/apps/workstation/pitch-document.mjs');
+   const {createPitchDocument,encodePitchDocument,decodePitchDocument}=await import('/apps/workstation/pitch-document.mjs');
    const {createPitchDocumentSession}=await import('/apps/workstation/pitch-document-session.mjs');
    const {restorePitchRecovery,queuePitchRecovery}=await import('/apps/workstation/pitch-recovery-session.mjs');
    const v=(n,d=1n)=>m.normalizeIntervalValue(m.makeRationalExpr(m.BigRational.from(n,d)));
@@ -51,7 +51,7 @@ export async function verifyIndexedRecovery(browser,url){
    const e=music.reconstructPitchContour({anchor:'beats',id:'glide',startBeat:'0/1',durationBeats:'2/1',amplitude:.2,
     pitchAnchor:m.degreePitchIdentity({referenceId:'ref',memberId:'b',periodIndex:-1n}),knotIndex:1,displacementCents:12.5,offsets:[{offsetBeats:'0/1',cents:-300},{offsetBeats:'1/1',cents:0},{offsetBeats:'3/2',cents:150}]},c);
    const d=createPitchDocument({project:music.createPitchContourProject({context:c,tempoMap,events:[e,...x.doc(0).project.events]}),
-    rhythm:rhythm.createReferenceGrid({period:2,levels:[]})});
+    rhythm:rhythm.createReferenceCollection([{id:'main',grid:rhythm.createReferenceGrid({period:2,levels:[]})}])});
    const serialized=encodePitchDocument(d),r=await x.createTransactionalRecovery({store:x.store,now:()=>44}),h=createPitchDocumentSession(x.doc(9));
    if(!(await restorePitchRecovery(h,r,'current')).acknowledged)throw Error('prior restore failed');
    h.edit(()=>d);queuePitchRecovery(h,r);
@@ -67,15 +67,13 @@ export async function verifyIndexedRecovery(browser,url){
     const expected=1200*Math.log2(180)+12.5-300+300*Math.min(beat,1.5);
     maxError=Math.max(maxError,Math.abs(music.pitchAt(realized,Math.min(t,realized.duration))-expected));
    }
-   const flattened=decodePitchDocument(exportLegacyCopy(restored.value,'xen-workstation-v3',{flatten:true}).text);
    return {member:native.pitchAnchor.position.memberId,index:String(native.pitchAnchor.position.periodIndex),displacement:native.displacementCents,
-    knot:native.knotIndex,dirty:restored.dirty,tempo:restored.value.project.tempoMap.points[0].interpolation,
-    flattenedTime:flattened.project.events[0].anchor,flattenedContext:flattened.project.context,maxError};
+    knot:native.knotIndex,dirty:restored.dirty,tempo:restored.value.project.tempoMap.points[0].interpolation,maxError};
   });
   assert.equal(mixed.member,'b');assert.equal(mixed.index,'-1');assert.equal(mixed.displacement,12.5);assert.equal(mixed.knot,1);
-  assert.equal(mixed.dirty,true);assert.equal(mixed.tempo,'linear-bpm');assert.equal(mixed.flattenedTime,'beats');assert.equal(mixed.flattenedContext,null);
+  assert.equal(mixed.dirty,true);assert.equal(mixed.tempo,'linear-bpm');
   assert.ok(mixed.maxError<=.025001);
-  console.log('IndexedDB mixed v5 recovery passed: '+JSON.stringify(mixed));
+  console.log('IndexedDB mixed recovery passed: '+JSON.stringify(mixed));
   // Abort a real readwrite transaction after queuing a put; previous record
   // must remain unchanged. Quota-specific failure is covered by injected tests.
   const abort=await loser.evaluate(async()=>{const x=window.__indexedTest,before=await x.store.read();

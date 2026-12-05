@@ -2,7 +2,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
-  defineParameter, checkValue, BUILTIN_DEFINITIONS, SUBTRACTIVE, LEGACY_OSCILLATOR, getDefinition,
+  defineParameter, checkValue, BUILTIN_DEFINITIONS, SUBTRACTIVE, BASIC_OSCILLATOR, getDefinition,
   resolveValues, instantiate, validateInstance, editInstance, differences, resolveVoiceParameters,
   BUILTIN_PRESETS, getPreset, DEFAULT_PRESET_ID, costPerVoice, tailSecondsFor,
   shape, adsValue, releaseValue, envelopeValue, planEnvelope, planRelease, envelopeFrom,
@@ -59,11 +59,11 @@ test('instances embed a complete resolved snapshot; edits are copy-on-write; unk
   assert.equal(a.values['amp.release'], 0.15);
 });
 
-test('built-in presets validate, cover the B.05.2 list, and include the neutral legacy reference', () => {
+test('built-in presets validate, cover the B.05.2 list, and include the neutral reference sine', () => {
   assert.equal(BUILTIN_PRESETS.length, 10);
   assert.equal(new Set(BUILTIN_PRESETS.map(p => p.presetId)).size, 10);
   const ref = getPreset(DEFAULT_PRESET_ID);
-  assert.equal(ref.definition.id, LEGACY_OSCILLATOR.definitionId);
+  assert.equal(ref.definition.id, BASIC_OSCILLATOR.definitionId);
   assert.deepEqual(ref.values, {'osc.wave': 'sine', 'output.level': 1});
   for (const name of ['Reference sine', 'Soft sine', 'Triangle', 'Reed', 'Organ', 'Pluck', 'Bass', 'Brass', 'Strings', 'Soft pad'])
     assert.ok(BUILTIN_PRESETS.some(p => p.name === name), name);
@@ -143,8 +143,8 @@ test('pulse and custom wave coefficients match their Fourier series', () => {
 
 test('tails and costs follow the definitions', () => {
   const ref = instantiate(getPreset('xs.reference-sine'), {instanceId: 'r'});
-  assert.equal(tailSecondsFor(LEGACY_OSCILLATOR, ref.values), 0.07);
-  assert.equal(costPerVoice(LEGACY_OSCILLATOR, ref.values), 1);
+  assert.equal(tailSecondsFor(BASIC_OSCILLATOR, ref.values), 0.07);
+  assert.equal(costPerVoice(BASIC_OSCILLATOR, ref.values), 1);
   const strings = instantiate(getPreset('xs.strings'), {instanceId: 's'});
   assert.equal(tailSecondsFor(SUBTRACTIVE, strings.values), 0.45);
   assert.ok(costPerVoice(SUBTRACTIVE, strings.values) > costPerVoice(SUBTRACTIVE, resolveValues(SUBTRACTIVE, {})));

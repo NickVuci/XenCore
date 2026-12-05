@@ -66,7 +66,7 @@ for(const name of engines){
     assert.equal(await page.locator('#position').textContent(),'0.00 s');
     const download=page.waitForEvent('download');await page.locator('#save').click();
     const d=await download,raw=await readFile(await d.path(),'utf8'),data=JSON.parse(raw);
-    assert.equal(data.format,'xen-workstation-v5');assert.equal(data.music.events[0].pitch.kind,'absolute');
+    assert.equal(data.format,'xen-workstation-project-v1');assert.equal(data.music.events[0].pitch.kind,'absolute');
     assert.equal(data.music.events.length,1);
     await page.locator('#file').setInputFiles({name:'project.json',mimeType:'application/json',buffer:Buffer.from(raw)});
     await page.locator('#status').filter({hasText:'Project loaded.'}).waitFor();
@@ -117,7 +117,7 @@ for(const name of engines){
       await fallback.locator('#status').filter({hasText:'Project loaded.'}).waitFor();
       const fallbackDownload=fallback.waitForEvent('download');await fallback.locator('#save').click();
       assert.deepEqual(JSON.parse(await readFile(await (await fallbackDownload).path(),'utf8')),data);
-      console.log('PASS portable offline storage-denied v5 manual round trip: '+name);
+      console.log('PASS portable offline storage-denied manual round trip: '+name);
     }finally{await fallback.close();}
     console.log('PASS portable offline file startup, draw, audio clock, stop, save/load: '+name);
   }catch(error){failed++;console.error('FAIL '+name,error);if(page){

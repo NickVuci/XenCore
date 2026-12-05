@@ -35,13 +35,13 @@ function definition(d) {
 }
 
 /**
- * legacy-oscillator@1: the accepted XenCore voice. One built-in oscillator, 4 ms linear attack
+ * basic-oscillator@1: the accepted XenCore voice. One built-in oscillator, 4 ms linear attack
  * to `dynamic x output.level`, flat sustain, 60 ms raised-cosine release on the shared gate.
  * Played through the original code path, so it is sample-identical to scheduleFrequencyVoices.
  */
-export const LEGACY_OSCILLATOR = definition({
-  definitionId: 'xs.legacy-oscillator', version: 1, engine: 'legacy-oscillator', engineVersion: 1,
-  name: 'Legacy oscillator',
+export const BASIC_OSCILLATOR = definition({
+  definitionId: 'xs.basic-oscillator', version: 1, engine: 'basic-oscillator', engineVersion: 1,
+  name: 'Basic oscillator',
   description: 'The original XenCore oscillator voice, kept as the regression and tuning reference.',
   parameters: [
     p({path: 'osc.wave', label: 'Waveform', unit: 'enum', enumValues: ['sine', 'triangle', 'sawtooth', 'square'], default: 'sine'}),
@@ -73,7 +73,7 @@ export const SUBTRACTIVE = definition({
   ]
 });
 
-export const BUILTIN_DEFINITIONS = freeze([LEGACY_OSCILLATOR, SUBTRACTIVE]);
+export const BUILTIN_DEFINITIONS = freeze([BASIC_OSCILLATOR, SUBTRACTIVE]);
 
 export function getDefinition(id, version) {
   const found = BUILTIN_DEFINITIONS.find(d => d.definitionId === id && d.version === version);

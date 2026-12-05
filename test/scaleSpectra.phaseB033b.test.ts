@@ -66,7 +66,7 @@ for(const [label,m] of [['source',source],['browser',browser]] as const){
    const e=scale([0,3,6,9],12);expect(m.compareExactScaleGeometry(e,e).rotationOffsets).toEqual([0,1,2,3]);
    expect(m.compareExactScaleGeometry(s,ji([[1,1],[3,2]],3)).samePeriod).toBe(false);
   });
-  it('legacy corrected MOS and CS, old adjacent MV2/MV3 retained',()=>{
+  it('MOS and CS are correct; adjacent MV2/MV3 analysis is available',()=>{
    const llss=m.buildScaleFromIntervals({period:r(4),intervals:[r(3,2),r(9,4),r(3)]});
    expect(m.analyzeMv2(llss).isMv2).toBe(true);expect(m.analyzeMv2(llss).isMos).toBe(false);
    const equal=m.buildScaleFromIntervals({period:r(9,4),intervals:[r(3,2)]});expect(m.analyzeMv2(equal).isMv2).toBe(true);expect(m.analyzeMv2(equal).isMos).toBe(false);

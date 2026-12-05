@@ -9,7 +9,6 @@ const manifest=JSON.parse(await readFile(resolve(dir,'manifest.json'),'utf8'));
 const entries=await Promise.all(manifest.map(async item=>({...item,wire:await readFile(resolve(dir,item.name+'.json'),'utf8')})));
 const js=String.raw`
 import {decodePitchDocument} from './apps/workstation/pitch-document.mjs';
-import {isReferenceCollection} from './apps/workstation/rhythm-document.mjs';
 import {realizePitchContourProject} from './packages/xen-music/index.mjs';
 import {createXenAudioEngine} from './packages/xen-audio/index.mjs';
 import {createXenTransport} from './packages/xen-transport/index.mjs';
@@ -21,7 +20,6 @@ audio.setMasterVolume(.65);
 function status(msg,error=false){$('status').textContent=msg;$('status').dataset.error=String(error);}
 function clickConfig(){
  if(!doc?.rhythm||!$('clicks').checked)return null;
- if(!isReferenceCollection(doc.rhythm))return {grid:doc.rhythm,tempoMap:doc.project.tempoMap};
  return {collection:doc.rhythm,tempoMap:doc.project.tempoMap,options:{coincidence:'separate',streams:doc.rhythm.grids.map((e,i)=>({id:e.id,selection:[{gridId:e.id,levelId:'cycle'},...e.grid.levels.filter(l=>l.role==='pulse').map(l=>({gridId:e.id,levelId:l.id}))],frequencyHz:660+i*110,accentHz:990+i*165,gain:.065}))}};
 }
 const transport=createXenTransport({audio,getMetronome:clickConfig,onChange:s=>{

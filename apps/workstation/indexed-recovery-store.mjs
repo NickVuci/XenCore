@@ -1,6 +1,6 @@
 // IndexedDB compare-and-swap. Compare the complete stored wire value inside
 // one readwrite transaction. A tombstone prevents generation reset on discard.
-export const RECOVERY_DATABASE='xen-workstation-recovery-v2',RECOVERY_STORE='working-copy',RECOVERY_SLOT='active';
+export const RECOVERY_DATABASE='xen-workstation-recovery',RECOVERY_STORE='working-copy',RECOVERY_SLOT='active';
 export function openRecoveryDatabase({indexedDB=globalThis.indexedDB,name=RECOVERY_DATABASE}={}){
  return new Promise((resolve,reject)=>{
   if(!indexedDB){reject(new Error('IndexedDB unavailable.'));return;}

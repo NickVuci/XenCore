@@ -3,13 +3,12 @@
 // One context and one voice lifecycle for all app playback.
 // The caller owns UI selection/highlighting; this module owns sound only.
 // B.05.2 XenSound: instrument voices (scheduleInstrumentVoices, startInstrumentVoice) share the
-// same gate, group, revision, capacity and cancellation shell. The legacy APIs are unchanged.
+// same gate, group, revision, capacity and cancellation shell as Hz voices.
 import {validateInstance, resolveVoiceParameters, costPerVoice, tailSecondsFor, activeOscillators} from './sound/instrument.mjs';
 import {waveTable} from './sound/waves.mjs';
 import {buildSubtractiveVoice, noiseSamples} from './engines/subtractive.mjs';
 export const MIN_FREQUENCY = 15;
 export const MAX_FREQUENCY = 16000;
-export const frequencyFor = (cents, tonic = 220) => tonic * 2 ** (cents / 1200);
 export const isAudibleFrequency = frequency =>
   Number.isFinite(frequency) && frequency >= MIN_FREQUENCY && frequency <= MAX_FREQUENCY;
 
@@ -57,8 +56,7 @@ export function audibleContextTime(context, performanceMs) {
   return buffered;
 }
 
-export function createAudioEngine({
-  getSettings = () => ({tonic: 220, wave: 'triangle'}),
+export function createXenAudioEngine({
   createContext = () =>
     new (globalThis.AudioContext || globalThis.webkitAudioContext)({latencyHint: 'interactive'}),
   onError = () => {},
@@ -92,7 +90,7 @@ export function createAudioEngine({
     return g;
   };
 
-  // Legacy voices are {oscillator, gain, gate}; instrument voices list their sources and nodes.
+  // Oscillator voices are {oscillator, gain, gate}; instrument voices list their sources and nodes.
   const voiceSources = voice => voice.sources ?? [voice.oscillator];
   const voiceNodes = voice => voice.nodes ?? [voice.oscillator, voice.gain, voice.gate];
   const usedBudget = () => { let sum = 0; for (const v of voices) sum += v.cost ?? 1; return sum; };
@@ -189,19 +187,6 @@ export function createAudioEngine({
     if (disposed || target !== context) throw Error('Audio context changed during preparation.');
     if (target.state !== 'running') throw Error('Audio context is not running. Check sound permission and press Play again.');
     return target;
-  }
-
-  function createVoice(
-    cents,
-    settings,
-    at,
-    volume,
-    attack,
-    duration,
-    group = 'live',
-    voiceRevision = 0
-  ) {
-    return createVoiceHz(frequencyFor(cents, settings.tonic), settings.wave, at, volume, attack, duration, group, voiceRevision);
   }
 
   function createVoiceHz(frequency, wave, at, volume, attack, duration,
@@ -316,73 +301,8 @@ export function createAudioEngine({
       if (voice.group === groupId && voice.revision === voiceRevision) silence(voice);
   }
 
-  // `scope` null: the original behaviour (cut everything first). A scope name only
-  // replaces that group's earlier sound, so a preview never cancels a playing piece.
-  async function playEvents(events, scope = null, override) {
-    if (scope) cancelGroup(scope);
-    else stop();
-    const request = revision,
-      groupRequest = groupState(scope ?? 'preview').revision,
-      settings = {...getSettings(), ...override};
-    const current = () =>
-      request === revision && (!scope || groupState(scope).revision === groupRequest);
-    try {
-      await ready();
-      if (!current()) return false;
-      const now = context.currentTime;
-      for (const {pitches, offset, duration} of events) {
-        const volume = (settings.wave === 'sawtooth' ? 0.06 : 0.14) / Math.sqrt(pitches.length);
-        for (const cents of pitches)
-          createVoice(cents, settings, now + offset, volume, 0.018, duration, scope ?? 'preview');
-      }
-      return true;
-    } catch (error) {
-      if (current()) {
-        if (scope) cancelGroup(scope);
-        else stop();
-        onError(error);
-      }
-      return false;
-    }
-  }
-
   // Resolves once the context is running. Call from a user gesture before scheduling.
   const prepare = (options) => ready(options);
-
-  /**
-   * Schedules timed voices for a group. Each voice is {voiceId, cents, onsetAudioSeconds,
-   * releaseAudioSeconds, velocity, chordSize?}. Pitch comes from the caller's tonic/wave
-   * overrides when supplied, otherwise the app's central audio settings. Returns one cancelable token per
-   * voice that was started; voices already past, inaudible, or from a stale revision are skipped.
-   */
-  function scheduleVoices(list, {groupId, revision: wanted, settings} = {}) {
-    if (!groupId) throw Error('scheduleVoices needs a groupId.');
-    if (!context || context.state !== 'running')
-      throw Error('Audio is not ready; call prepare() from a user gesture first.');
-    const g = groupState(groupId);
-    if (wanted !== undefined && wanted !== g.revision) return [];
-    const resolved = {...getSettings(), ...settings},
-      tokens = [],
-      now = context.currentTime;
-    for (const v of list) {
-      if (!(v.releaseAudioSeconds > now)) continue;
-      const at = Math.max(v.onsetAudioSeconds, now),
-        duration = v.releaseAudioSeconds - at;
-      if (!(duration > 0)) continue;
-      const share =
-        ((resolved.wave === 'sawtooth' ? 0.06 : 0.14) / Math.sqrt(Math.max(1, v.chordSize ?? 1))) *
-        Math.min(1.27, Math.max(0, (v.velocity ?? 100) / 100));
-      const voice = createVoice(v.cents, resolved, at, share, 0.018, duration, groupId, g.revision);
-      if (voice)
-        tokens.push({
-          voiceId: v.voiceId,
-          cancel: () => {
-            if (!voice.ended) silence(voice);
-          }
-        });
-    }
-    return tokens;
-  }
 
   /** Clock anchors: AudioContext seconds paired with performance.now() milliseconds. */
   function getClockSnapshot() {
@@ -406,48 +326,6 @@ export function createAudioEngine({
     };
   }
 
-  function startVoice(cents, settingsOverride) {
-    let cancelled = false,
-      voice,
-      target = cents;
-    const request = revision,
-      settings = {...getSettings(), ...settingsOverride};
-    const begin = lead => {
-      if (cancelled || request !== revision) return;
-      voice = createVoice(
-        target,
-        settings,
-        context.currentTime + lead,
-        settings.wave === 'sawtooth' ? 0.018 : 0.035,
-        LIVE_ATTACK
-      );
-    };
-    // A running context starts the voice in this call, at once; only a new or suspended context
-    // waits for resume, with a small lead so its attack cannot start in the past.
-    if (context && context.state === 'running') begin(0);
-    else
-      ready()
-        .then(() => begin(0.005))
-        .catch(error => {
-          if (!cancelled && request === revision) onError(error);
-        });
-    const release = () => {
-      cancelled = true;
-      if (voice && !voice.ended && context) fadeVoice(voice, Math.max(context.currentTime, voice.startedAt + 0.06));
-    };
-    // Glide a held voice to a new pitch without restarting it; a short time constant avoids clicks.
-    release.retune = next => {
-      if (!Number.isFinite(next)) return;
-      target = next;
-      const frequency = frequencyFor(next, settings.tonic);
-      if (voice && !voice.ended && isAudibleFrequency(frequency))
-        voice.oscillator.frequency.setTargetAtTime(frequency, context.currentTime, 0.008);
-    };
-    return release;
-  }
-
-
-  // New clients use physical Hz, independently of the legacy tonic setting.
   function checkHz(hz) {
     if (!isAudibleFrequency(hz) || (context?.sampleRate && hz >= context.sampleRate / 2))
       throw new RangeError('Frequency must be within 15–16000 Hz and below Nyquist.');
@@ -636,8 +514,8 @@ export function createAudioEngine({
   /** Build one instrument voice through the shared shell. `release` null = held voice. */
   function createInstrumentVoice({hz, points, at, release, definition, values, dynamic, seed}, group, voiceRevision) {
     if (disposed || !context) throw Error('Audio engine is unavailable.');
-    if (definition.engine === 'legacy-oscillator') {
-      // The OVE budget applies to every instrument voice, held ones included (one legacy voice = 1 OVE).
+    if (definition.engine === 'basic-oscillator') {
+      // The OVE budget applies to every instrument voice, held ones included (one basic oscillator voice = 1 OVE).
       if (usedBudget() + costPerVoice(definition, values) > budget) throw new RangeError('Audio cost budget exceeded (' + budget + ' OVE).');
       // The original code path, so the result is sample-identical to scheduleFrequencyVoices/startVoiceHz.
       return createVoiceHz(hz, values['osc.wave'], at, dynamic * values['output.level'], LIVE_ATTACK,
@@ -730,8 +608,8 @@ export function createAudioEngine({
 
   /**
    * A held instrument voice for live input and previews. release() is the musical release (the
-   * instrument's release tail); cancel() is the 60 ms cancellation fade. Legacy instruments keep the
-   * legacy held-voice behaviour, where release and cancel are the same fade.
+   * instrument's release tail); cancel() is the 60 ms cancellation fade. Basic oscillator instruments keep the
+   * oscillator held-voice behaviour, where release and cancel are the same fade.
    */
   function startInstrumentVoice(hz, instrument, options = {}) {
     if (disposed) throw Error('Audio engine is disposed.');
@@ -815,7 +693,7 @@ export function createAudioEngine({
       tailSeconds: tailSecondsFor(definition, values), costPerVoice: costPerVoice(definition, values)};
   }
 
-  /** Headroom before the output protector, in (0, 1]; default 1 keeps the legacy output unchanged. */
+  /** Headroom before the output protector, in (0, 1]; default 1 leaves the output unchanged. */
   function setHeadroomGain(value) {
     if (!Number.isFinite(value) || value <= 0 || value > 1) throw new RangeError('Headroom gain must be within (0, 1].');
     if (disposed) throw Error('Audio engine is disposed.');
@@ -838,7 +716,6 @@ export function createAudioEngine({
   return {
     setMasterVolume,
     getMasterVolume: () => masterVolume,
-    stop,
     stopAll: stop,
     dispose,
     getStatus: () => ({state: disposed ? 'disposed' : context?.state ?? 'none',
@@ -865,9 +742,7 @@ export function createAudioEngine({
     startVoiceHz,
     scheduleFrequencyVoices,
     groupRevision: groupId => groupState(checkGroup(groupId)).revision,
-    startVoice,
     prepare,
-    scheduleVoices,
     cancelGroup,
     cancelRevision,
     getClockSnapshot,
@@ -875,33 +750,7 @@ export function createAudioEngine({
     outputLatency: () =>
       context && context.state !== 'closed'
         ? ((context.baseLatency ?? 0) + (context.outputLatency ?? 0)) * 1000
-        : null,
-    // Audition that leaves a playing composition alone.
-    // `settings` ({tonic, wave}) lets a composition audition in its own tuning reference.
-    previewChord: (pitches, settings) =>
-      playEvents([{pitches, offset: 0.02, duration: 0.7}], 'preview', settings),
-    previewSequence: (pitches, settings) =>
-      playEvents(
-        pitches.map((c, i) => ({pitches: [c], offset: 0.03 + i * 0.15, duration: 0.24})),
-        'preview',
-        settings
-      ),
-    // Block chords one after another, each `seconds` long (a harmonic skeleton).
-    previewChords: (chords, seconds = 0.8, settings) =>
-      playEvents(
-        chords.map((pitches, i) => ({
-          pitches,
-          offset: 0.03 + i * seconds,
-          duration: seconds * 0.94
-        })),
-        'preview',
-        settings
-      ),
-    playChord: pitches => playEvents([{pitches, offset: 0.02, duration: 0.7}]),
-    playSequence: pitches =>
-      playEvents(pitches.map((c, i) => ({pitches: [c], offset: 0.03 + i * 0.15, duration: 0.24})))
+        : null
   };
 }
 
-// Preferred name for new consumers; the legacy export remains available.
-export const createXenAudioEngine = createAudioEngine;

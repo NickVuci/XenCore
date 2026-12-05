@@ -26,7 +26,7 @@ async function run(engine) {
       const group = {groupId: 'g'};
       const sine = (extra = {}) => inst({'osc1.wave': 'sine', 'amp.attack': 0.004, 'amp.sustain': 1, ...extra});
 
-      // 1. Legacy instrument is sample-identical to scheduleFrequencyVoices.
+      // 1. The basic oscillator instrument is sample-identical to scheduleFrequencyVoices.
       {
         const rand = H.prng(20261205), waves = ['sine', 'triangle', 'sawtooth', 'square'];
         const events = Array.from({length: 64}, (_, i) => {
@@ -38,8 +38,8 @@ async function run(engine) {
         events.push({voiceId: 'static', frequencyHz: 317.25, onsetAudioSeconds: 0.1, releaseAudioSeconds: 1.1, gain: 0.2},
           {voiceId: 'glide', onsetAudioSeconds: 0.1, releaseAudioSeconds: 1.1, gain: 0.2,
             pitchCurve: [{offsetSeconds: 0, hz: 220}, {offsetSeconds: 1, hz: 880}]});
-        const instances = Object.fromEntries(waves.map(w => [w, S.instantiate({definition: {id: 'xs.legacy-oscillator', version: 1},
-          values: {'osc.wave': w}}, {instanceId: 'legacy-' + w})]));
+        const instances = Object.fromEntries(waves.map(w => [w, S.instantiate({definition: {id: 'xs.basic-oscillator', version: 1},
+          values: {'osc.wave': w}}, {instanceId: 'basic-' + w})]));
         const asInstrument = ({wave = 'sine', gain, ...e}) => ({...e, instrument: instances[wave], dynamic: gain});
         const maxDiff = (x, y) => { let d = 0; for (let i = 0; i < x.length; i++) d = Math.max(d, Math.abs(x[i] - y[i])); return d; };
         // (a) Every voice alone: bit-identical through both APIs.
@@ -50,8 +50,8 @@ async function run(engine) {
           b.engine.scheduleInstrumentVoices([asInstrument(e)], group);
           worstSingle = Math.max(worstSingle, maxDiff(await a.render(), await b.render()));
         }
-        check('legacy instrument bit-identical per voice (66 voices rendered alone)', worstSingle === 0, worstSingle);
-        // (b) The polyphonic mix: within the legacy API's own run-to-run variation (Chromium sums many
+        check('basic oscillator instrument bit-identical per voice (66 voices rendered alone)', worstSingle === 0, worstSingle);
+        // (b) The polyphonic mix: within scheduleFrequencyVoices' own run-to-run variation (Chromium sums many
         // inputs in varying order, so even the unchanged API is not bit-reproducible across contexts).
         const render = async useInstrument => {
           const f = await H.offline(createXenAudioEngine, 2.4);
@@ -61,7 +61,7 @@ async function run(engine) {
         };
         const [l1, l2, inst1] = [await render(false), await render(false), await render(true)];
         const self = maxDiff(l1, l2), across = maxDiff(l1, inst1);
-        check('legacy instrument polyphonic mix within legacy self-variation (<= max(self, 1e-6))', across <= Math.max(self, 1e-6) && H.peak(l1) > 0.1, {across, self});
+        check('basic oscillator polyphonic mix within Hz-voice self-variation (<= max(self, 1e-6))', across <= Math.max(self, 1e-6) && H.peak(l1) > 0.1, {across, self});
       }
 
       // 2. Oscillator ratio and detune accuracy relative to the nominal pitch (<= 0.1 cents).
@@ -196,7 +196,7 @@ async function run(engine) {
         check('deterministic seeded noise (same seed <= 1e-6, other seed > 1e-3)', same <= 1e-6 && differ > 1e-3, {same, differ});
       }
 
-      // 11. Loudness normalisation: preset RMS over a 1 s note at 220 Hz, dynamic 0.14, within 0.5 dB of the legacy sine.
+      // 11. Loudness normalisation: preset RMS over a 1 s note at 220 Hz, dynamic 0.14, within 0.5 dB of the reference sine.
       const levels = {};
       {
         const measure = async instrument => {
@@ -208,7 +208,7 @@ async function run(engine) {
         const reference = await measure(preset('xs.reference-sine'));
         for (const p of S.BUILTIN_PRESETS) {
           const m = await measure(preset(p.presetId)), offset = H.db(m.rms / reference.rms);
-          // D-008: RMS-match to the legacy sine, but never let one voice peak above PEAK_CAP (2x the reference).
+          // D-008: RMS-match to the reference sine, but never let one voice peak above PEAK_CAP (2x the reference).
           const suggestedLevel = p.values['output.level'] * Math.min(reference.rms / m.rms, S.PEAK_CAP / m.peak);
           levels[p.presetId] = {rmsDb: offset, peak: m.peak, suggestedLevel};
           const peakLimited = Math.abs(m.peak - S.PEAK_CAP) <= 0.003;

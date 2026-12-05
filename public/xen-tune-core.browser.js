@@ -2373,7 +2373,7 @@ function requireStepCount(counts, step, label) {
   }
   return count;
 }
-function legacyPeriodicMos(pattern) {
+function isBalancedTwoSizeCycle(pattern) {
   const steps = pattern.cyclicSteps, n = steps.length;
   if (n < 2 || pattern.distinctStepSizesDesc.length !== 2) return false;
   const large = pattern.distinctStepSizesDesc[0], bits = steps.map((s) => s.size.eq(large) ? 1 : 0);
@@ -2425,7 +2425,7 @@ function analyzeMv2(scale) {
     const smallCount = requireStepCount(counts, smallStep, "small");
     return {
       isMv2: true,
-      isMos: legacyPeriodicMos(pattern),
+      isMos: isBalancedTwoSizeCycle(pattern),
       distinctStepClassCount: classCount,
       stepCount,
       isDegenerateEqualStep: false,
@@ -2687,7 +2687,7 @@ function ivVisit(expr, weight, out, budget, depth) {
     for (const f of expr.factors) ivVisit(f, weight, out, budget, depth + 1);
   } else if (expr.kind === "pow") {
     ivInt(expr.exponent, INTERVAL_VALUE_LIMITS.exponentBits);
-    if (expr.exponent === 0n) ivFail("legacy AST power must be nonzero.");
+    if (expr.exponent === 0n) ivFail("expression power must be nonzero.");
     ivVisit(expr.base, ivExponent(weight.mul(BigRational.from(expr.exponent))), out, budget, depth + 1);
   } else ivFail("unsupported expression kind.");
 }

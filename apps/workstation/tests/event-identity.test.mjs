@@ -18,7 +18,7 @@ function fixture(){
  const tempoMap=rhythm.createTempoMap({points:[{beat:0,bpm:60,interpolation:'linear-bpm'},{beat:4,bpm:120,interpolation:'step'}]});
  const beat=music.createBeatEvent({anchor:'beats',id:'glide',startBeat:'1/3',durationBeats:'2/1',amplitude:.2,pitchCurve:[{offsetBeats:'0/1',pitch:cents(220)},{offsetBeats:'2/3',pitch:cents(275)},{offsetBeats:'3/2',pitch:cents(330)}]});
  const sec=music.createSecondsEvent({id:'free',start:2,duration:1,amplitude:.2,pitchCurve:[{offsetSeconds:0,pitch:cents(300)},{offsetSeconds:.5,pitch:cents(320)}]});
- return createPitchDocument({project:music.createPitchContourProject({context:c,tempoMap,events:[beat,sec]}),rhythm:rhythm.createReferenceGrid({period:2,levels:[{id:'pulse',role:'pulse',steps:['1/3','2/3','1/3','2/3']}]})});
+ return createPitchDocument({project:music.createPitchContourProject({context:c,tempoMap,events:[beat,sec]}),rhythm:rhythm.createReferenceCollection([{id:'main',grid:rhythm.createReferenceGrid({period:2,levels:[{id:'pulse',role:'pulse',steps:['1/3','2/3','1/3','2/3']}]})}])});
 }
 const ctx=h=>h.snapshot().value.project.context;
 const act=(h,op)=>{const p=h.prepare(op);assert.equal(h.commit(p),true);return p;};

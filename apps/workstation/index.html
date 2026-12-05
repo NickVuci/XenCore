@@ -13,7 +13,6 @@
       <section class="document-controls" aria-label="Document management">
         <div class="buttons document-buttons">
           <button id="save" type="button">Save</button><button id="load" type="button">Load</button>
-          <details id="file-options"><summary>File options</summary><div class="recovery-panel"><p id="save-format" class="subtle"></p><button id="save-v5" type="button">Save as v5</button><label>Legacy copy <select id="copy-format"><option value="xen-workstation-v1">v1 — seconds</option><option value="xen-workstation-v2">v2 — native timing</option><option value="xen-workstation-v3">v3 — single grid</option><option value="xen-workstation-v4">v4 — multiple grids</option></select></label><p id="copy-loss" class="subtle" role="status"></p><button id="export-copy" type="button">Export separate copy</button></div></details>
           <input id="file" type="file" accept=".json,application/json" hidden>
           <button id="undo" type="button" disabled title="Ctrl/Command+Z">Undo</button><button id="redo" type="button" disabled title="Ctrl/Command+Shift+Z">Redo</button>
           <span id="document-state" class="subtle">No changes since export/load</span>
@@ -98,22 +97,14 @@
       <details id="properties" class="properties" open>
         <summary>Properties</summary>
         <div class="property-body">
-          <section class="property-section" aria-label="Pitch reference settings"><h2>Legacy guides</h2>
-    <form id="reference-form" class="reference" aria-label="Pitch reference">
-      <label>Root (Hz) <input id="root-hz" type="number" min="15" max="16000" step="any" value="220" required></label>
-      <label>Period <input id="period-value" type="text" value="2" required spellcheck="false"></label>
-      <select id="period-unit" aria-label="Period unit"><option value="ratio">Ratio</option><option value="cents">Cents</option></select>
-      <button id="apply-reference" type="submit">Apply reference</button><button id="reset-reference" type="button">Reset fields</button>
-      <label><input id="show-guides" type="checkbox" checked> Guides</label>
-      <label><input id="pitch-lock" type="checkbox"> Lock pitch</label>
+          <section class="property-section reference" aria-label="Pitch snapping"><h2>Pitch snapping</h2>
+      <label><input id="pitch-lock" type="checkbox"> Lock pitch to tonal targets</label>
       <span id="guide-info" class="subtle" aria-live="polite"></span>
-    </form>
-
           </section>
           <details class="property-section tonal-panel" id="tonal-panel">
             <summary>Tonal references</summary>
             <p id="tonal-state" class="subtle"></p>
-            <label>Pitch snap source <select id="tonal-snap-source"><option value="off">Off</option><option value="legacy">Legacy</option><option value="tonal">Tonal</option></select></label>
+            <label>Pitch snap source <select id="tonal-snap-source"><option value="off">Off</option><option value="tonal">Tonal</option></select></label>
             <p class="subtle">Drawing always creates absolute pitches. Show and Target are independent and session-only.</p>
             <div id="tonal-references"></div>
             <details id="tonal-coincidences"><summary>Inspect visible coincidences</summary>
@@ -233,7 +224,6 @@ fifth 3/2</textarea></label>
       <label>First pitch (Hz)<input id="event-hz" type="number" min="15" max="16000" step="any" required></label>
       <label>Gain<input id="event-gain" type="number" min="0" max="1" step="any" required></label>
       <button id="apply-event" type="submit">Apply edit</button><button id="reset-event" type="button">Reset fields</button>
-      <button id="retune" type="button" disabled title="Shape-changing legacy retune of an absolute event">Retune selected</button>
       <span id="event-relative" class="subtle"></span>
     </form>
     <section id="transform-panel" class="identity-panel transform-panel" hidden aria-label="Pitch transformations">
@@ -246,7 +236,7 @@ fifth 3/2</textarea></label>
  <label data-transform-kind="interval ed convert"><span><input id="transform-convert" type="checkbox"> Explicitly convert selected degree identities to intervals</span></label>
  <label data-transform-kind="cents">Signed cents <input id="transform-cents" value="100" inputmode="decimal"></label>
  <div data-transform-kind="quantize"><label>Anchor event <select id="transform-event"></select></label><label>Native knot <select id="transform-knot"></select></label><p class="subtle">Use the active snap source. One common pitch shift; no time or identity change.</p></div>
- <div data-transform-kind="retune"><label>Target source <select id="transform-retune-source"><option value="legacy">Legacy period guides</option><option value="active">Active snap source</option></select></label><label><span><input id="transform-detach" type="checkbox"> Explicitly detach bound events before retuning</span></label><p class="subtle">This can change the shape of a contour.</p></div>
+ <div data-transform-kind="retune"><p class="subtle">Retunes each knot to the nearest selected tonal target.</p><label><span><input id="transform-detach" type="checkbox"> Explicitly detach bound events before retuning</span></label><p class="subtle">This can change the shape of a contour.</p></div>
  </div>
  <button type="button" id="transform-prepare">Preview transformation</button>
  <section id="transform-preview" hidden aria-label="Transformation preview"><p id="transform-summary" role="status"></p><p id="transform-viewport-note" class="subtle" role="status"></p><div id="transform-report"></div><button id="transform-apply" type="button">Apply preview</button><button id="transform-cancel" type="button">Cancel</button></section>

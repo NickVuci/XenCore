@@ -1,6 +1,3 @@
-// Legacy interface retained for source compatibility.
-export interface EqualDivCommonSpec {}
-
 import { BigRational } from '../core/bigRational';
 import { InvariantViolationError } from '../core/errors';
 import { makeRationalExpr } from '../core/types';

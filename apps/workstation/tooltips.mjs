@@ -52,20 +52,13 @@ const help={
  'fit-pitch':'Fit all event pitches without changing the visible time range.',
  'apply-view':'Apply the edited time and frequency bounds · Enter in a range field',
  'reset-view':'Discard unapplied range edits · Escape in a range field',
- 'root-hz':'Reference frequency in Hz; changing it does not retune existing events. '+field,
- 'period-value':'Repeating reference interval, in the selected ratio or cents unit. '+field,
- 'period-unit':'Choose ratio or cents for the period display; the interval is preserved.',
- 'apply-reference':'Commit the root and period settings · Enter in a reference field',
- 'reset-reference':'Discard unapplied reference edits · Escape in a reference field',
- 'show-guides':'Show repeated reference-pitch guides on the canvas.',
- 'pitch-lock':'Snap drawing and vertical movement to reference guides; horizontal moves preserve pitch.',
+ 'pitch-lock':'Snap drawing and vertical movement to the selected tonal targets; horizontal moves preserve pitch.',
  'event-start':'Selected event start time in seconds. '+field,
  'event-duration':'Selected event length in seconds; changing it stretches the entire curve. '+field,
  'event-hz':'First pitch in Hz; changing it transposes the entire selected curve. '+field,
  'event-gain':'Selected event amplitude, from 0 to 1. '+field,
  'apply-event':'Commit selected event properties as one edit · Enter in an event field',
- 'reset-event':'Discard unapplied event property edits · Escape in an event field',
- retune:'Explicitly retune the selected event to reference guides.'
+ 'reset-event':'Discard unapplied event property edits · Escape in an event field'
 };
 const tools={
  note:'Draw a constant-pitch note by dragging horizontally · N',

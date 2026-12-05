@@ -2,15 +2,14 @@ import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import * as m from '../../../packages/xen-math/index.mjs';
 import {createPitchContourProject,createSecondsEvent,createBeatEvent,reconstructPitchContour} from '../../../packages/xen-music/index.mjs';
-import {createTempoMap,createReferenceGrid} from '../../../packages/xen-rhythm/index.mjs';
+import {createTempoMap,createReferenceGrid,createReferenceCollection} from '../../../packages/xen-rhythm/index.mjs';
 import {createPitchDocument,encodePitchDocument,decodePitchDocument} from '../pitch-document.mjs';
 import {createPitchDocumentSession} from '../pitch-document-session.mjs';
 import {createTransactionalRecovery} from '../transactional-recovery.mjs';
 import {restorePitchRecovery,queuePitchRecovery} from '../pitch-recovery-session.mjs';
-import {RECOVERY_KEY} from '../recovery.mjs';
 const ratio=(n,d=1n)=>m.normalizeIntervalValue(m.makeRationalExpr(m.BigRational.from(n,d)));
-function doc(n=0,preferredFormat='xen-workstation-v5'){
- return createPitchDocument({preferredFormat,project:createPitchContourProject({events:[createSecondsEvent({id:'a',start:0,duration:1,amplitude:.2,pitchCurve:[{offsetSeconds:0,pitch:10000+n}]})]})});
+function doc(n=0){
+ return createPitchDocument({project:createPitchContourProject({events:[createSecondsEvent({id:'a',start:0,duration:1,amplitude:.2,pitchCurve:[{offsetSeconds:0,pitch:10000+n}]})]})});
 }
 function mixed(){
  const t=m.createTuningReference({id:'t',rootHz:240,period:ratio(2n),members:[{id:'a',interval:ratio(4n,3n)},{id:'b',interval:ratio(4n,3n)}]});
@@ -18,7 +17,7 @@ function mixed(){
  const tempoMap=createTempoMap({points:[{beat:0,bpm:60,interpolation:'linear-bpm'},{beat:2,bpm:120,interpolation:'step'}]});
  const e=reconstructPitchContour({anchor:'beats',id:'glide',startBeat:'0/1',durationBeats:'2/1',amplitude:.2,pitchAnchor:m.degreePitchIdentity({referenceId:'ref',memberId:'b',periodIndex:-1n}),knotIndex:1,displacementCents:12.5,
  offsets:[{offsetBeats:'0/1',cents:-100},{offsetBeats:'1/1',cents:0}]},c);
- return createPitchDocument({project:createPitchContourProject({context:c,tempoMap,events:[e,...doc().project.events]}),rhythm:createReferenceGrid({period:2,levels:[]})});
+ return createPitchDocument({project:createPitchContourProject({context:c,tempoMap,events:[e,...doc().project.events]}),rhythm:createReferenceCollection([{id:'main',grid:createReferenceGrid({period:2,levels:[]})}])});
 }
 const json=n=>encodePitchDocument(doc(n));
 function storeFixture(initial=null){
@@ -28,9 +27,8 @@ function storeFixture(initial=null){
   raw:()=>raw,inject:v=>{raw=v;},quota:v=>{quota=v;},permission:v=>{permission=v;},
   pause(){let resolve;const promise=new Promise(r=>{resolve=r;});gate={promise};return resolve;}};
 }
-function legacyFixture(raw=null){return {getItem:k=>k===RECOVERY_KEY?raw:null,set:v=>{raw=v;},raw:()=>raw};}
 let serial=0;
-const open=(store,legacyStorage=null)=>createTransactionalRecovery({store,legacyStorage,nonce:()=>String(++serial),now:()=>42});
+const open=store=>createTransactionalRecovery({store,nonce:()=>String(++serial),now:()=>42});
 test('complete load is atomic; failed parse, dirty rejection, stale request, ABA and forged plans preserve state/effects',()=>{
  let effects=0;const initial=doc(),h=createPitchDocumentSession(initial,{onReplace:()=>effects++});
  h.edit(()=>doc(1));h.edit(()=>doc(2));h.undo();const before=h.snapshot();
@@ -46,17 +44,14 @@ test('complete load is atomic; failed parse, dirty rejection, stale request, ABA
  assert.throws(()=>h.commitLoad(next,{discardDirty:true}),/stale/i);
  const t=h.beginLoad();assert.equal(h.cancelLoad(t),true);assert.throws(()=>h.prepareLoad(t,json(4)),/stale/i);
 });
-test('save baseline is revision-checked, failed requests and stale saves do not clear dirty; upgrade stays explicit',()=>{
- const h=createPitchDocumentSession(doc(0,'xen-workstation-v1'));h.edit(()=>doc(1,'xen-workstation-v1'));
- let s=h.beginSave();assert.equal(JSON.parse(s.text).format,'xen-workstation-v1');assert.equal(h.completeSave(s),false);assert.equal(h.snapshot().dirty,true);
+test('save baseline is revision-checked; failed requests and stale saves do not clear dirty',()=>{
+ const h=createPitchDocumentSession(doc(0));h.edit(()=>doc(1));
+ let s=h.beginSave();assert.equal(JSON.parse(s.text).format,'xen-workstation-project-v1');assert.equal(h.completeSave(s),false);assert.equal(h.snapshot().dirty,true);
  s=h.beginSave();h.edit(()=>doc(2));h.undo();assert.equal(h.completeSave(s,{success:true}),false);assert.equal(h.snapshot().dirty,true);
- s=h.beginSave({upgrade:true});assert.equal(JSON.parse(s.text).format,'xen-workstation-v5');assert.equal(h.completeSave(s,{success:true}),true);
- assert.equal(h.snapshot().saveFormat,'xen-workstation-v5');assert.equal(h.snapshot().dirty,false);
- assert.equal(JSON.parse(h.beginSave().text).format,'xen-workstation-v5');assert.equal(h.completeSave(s,{success:true}),false);
- h.edit(()=>mixed());assert.equal(JSON.parse(h.beginSave().text).format,'xen-workstation-v5');
- const old=createPitchDocumentSession(doc(0,'xen-workstation-v1'));old.edit(()=>mixed());
- assert.throws(()=>old.beginSave(),/flatten:true/);assert.equal(old.snapshot().dirty,true);
- assert.throws(()=>old.edit(()=>{old.beginLoad();return doc();}),/reentrant/i);
+ s=h.beginSave();assert.equal(h.completeSave(s,{success:true}),true);assert.equal(h.snapshot().dirty,false);
+ assert.equal(h.completeSave(s,{success:true}),false);
+ h.edit(()=>mixed());assert.equal(decodePitchDocument(h.beginSave().text).project.events[0].pitchAnchor.position.memberId,'b');
+ assert.throws(()=>h.edit(()=>{h.beginLoad();return doc();}),/reentrant/i);
 });
 test('seeded independent document history state-machine comparison',()=>{
  const values=Array.from({length:12},(_,i)=>doc(i)),h=createPitchDocumentSession(values[0],{limit:64});
@@ -109,17 +104,6 @@ test('quota and corrupt entries retain prior bytes, previous recovery can be exp
  const c=await open(store);assert.equal(c.snapshot().corrupt,true);c.queue(doc(),false);assert.equal(await c.flush(),false);assert.equal(store.raw(),malformed);
  assert.equal(await c.discard({confirmed:true}),true);assert.equal(JSON.parse(store.raw()).current,null);
 });
-test('legacy recovery is read-only, explicit restore preserves preferred version and detects changes',async()=>{
- const legacyRaw=JSON.stringify({format:'xen-recovery-v1',savedAt:42,dirty:true,document:JSON.stringify({format:'xen-workstation-v1',music:{format:'xen-music-v1',events:[]},reference:{rootHz:220,periodCents:1200,showGuides:true,snapEnabled:false}})});
- const store=storeFixture(),legacy=legacyFixture(legacyRaw),a=await open(store,legacy);
- assert.equal(a.snapshot().legacy,true);assert.equal(a.snapshot().pending,true);a.queue(doc(),false);assert.equal(await a.flush(),false);
- const h=createPitchDocumentSession(doc()),r=await restorePitchRecovery(h,a,'legacy');
- assert.equal(r.acknowledged,true);assert.equal(h.snapshot().saveFormat,'xen-workstation-v1');assert.equal(legacy.raw(),legacyRaw);
- queuePitchRecovery(h,a);assert.equal(await a.flush(),true);const record=JSON.parse(store.raw());assert.equal(record.current.preferredFormat,'xen-workstation-v1');assert.equal(JSON.parse(record.current.document).format,'xen-workstation-v5');
- const b=await open(store,legacy);assert.equal(b.snapshot().legacy,false);
- legacy.set(legacyRaw+' ');assert.equal(await b.externalChange(),false);assert.equal(b.snapshot().conflict,true);
- const c=await open(store,legacy);assert.equal(c.snapshot().legacy,true);assert.equal(legacy.raw(),legacyRaw+' ');
-});
 test('queue during in-flight write keeps newer snapshot; stale async restore cannot replace edited document',async()=>{
  const store=storeFixture(),a=await open(store);const release=store.pause();a.queue(doc(1),true);
  const flush=a.flush();await new Promise(r=>setImmediate(r));a.queue(doc(2),true);release();
@@ -162,12 +146,11 @@ test('recovery acknowledgment clears pre-restore queued state but retains edits 
 });
 
 test('overlapping save completions obey request ordering even at identical revision',()=>{
- const h=createPitchDocumentSession(doc(0,'xen-workstation-v1'),{initiallyDirty:true});
- const old=h.beginSave(),newer=h.beginSave({upgrade:true});
+ const h=createPitchDocumentSession(doc(0),{initiallyDirty:true});
+ const old=h.beginSave(),newer=h.beginSave();
  assert.equal(h.completeSave(old,{success:true}),false);
  assert.equal(h.snapshot().dirty,true);
  assert.equal(h.completeSave(newer,{success:true}),true);
- assert.equal(h.snapshot().saveFormat,'xen-workstation-v5');
  assert.equal(h.snapshot().dirty,false);
 });
 test('discard retains newer queued edits during transaction',async()=>{
@@ -198,15 +181,3 @@ test('invalid history labels reject before mutating document or history',()=>{
  assert.equal(h.edit(()=>doc(1),'Valid edit'),true);assert.equal(h.undo(),true);assert.equal(h.redo(),true);
 });
 
-test('legacy format promotion updates only acknowledged save preference and preserves recovery preference',async()=>{
- const h=createPitchDocumentSession(doc(0,'xen-workstation-v1')),first=h.beginSave({legacyTarget:'xen-workstation-v2'});
- const later=h.beginSave({upgrade:true});assert.equal(h.completeSave(first,{success:true}),false);
- assert.equal(h.snapshot().saveFormat,'xen-workstation-v1');
- assert.equal(h.completeSave(later,{success:false}),false);
- const token=h.beginSave({legacyTarget:'xen-workstation-v2'});
- assert.equal(JSON.parse(token.text).format,'xen-workstation-v2');
- assert.equal(h.completeSave(token,{success:true}),true);assert.equal(h.snapshot().saveFormat,'xen-workstation-v2');
- const store=storeFixture(),r=await open(store);queuePitchRecovery(h,r);assert.equal(await r.flush(),true);
- const reopened=await open(store),ticket=await reopened.read('current');assert.equal(ticket.value.preferredFormat,'xen-workstation-v2');
- assert.equal(reopened.snapshot().currentInfo.preferredFormat,'xen-workstation-v2');
-});

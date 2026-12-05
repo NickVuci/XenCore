@@ -4,9 +4,9 @@ import * as math from '../../packages/xen-math/index.mjs';
 import * as music from '../../packages/xen-music/index.mjs';
 import {collectionSelectedLevels} from '../../packages/xen-rhythm/index.mjs';
 import {createPitchDocumentSession} from './pitch-document-session.mjs';
-import {assertPitchDocument,createPitchDocument,exportLegacyCopy,analyzeLegacyExport} from './pitch-document.mjs';
+import {assertPitchDocument,createPitchDocument} from './pitch-document.mjs';
 import {prepareNativeEdit,stableGroups,snapGuide} from './native-canvas-edit.mjs';
-import {createPitchAdapter,projectAdapterGuides,projectLegacyPitchGuides} from './pitch-adapter.mjs';
+import {createPitchAdapter,projectAdapterGuides} from './pitch-adapter.mjs';
 import {asReferenceCollection} from './rhythm-document.mjs';
 import {record} from '../../packages/xen-music/strict-json.mjs';
 const freeze=Object.freeze,empty=math.createPitchReferenceCollection();
@@ -18,15 +18,14 @@ const pk=x=>x.referenceId+':'+x.memberId,rk=x=>x.gridId+':'+x.levelId;
 function filterPairs(old,all,key){const keys=new Set(all.map(key));return freeze(old.filter(x=>keys.has(key(x))));}
 function same(a,b){return JSON.stringify(a)===JSON.stringify(b);}
 function initialSettings(doc){
- return freeze({snapSource:doc.reference.snapEnabled?'legacy':'off',pitchVisible:pitchPairs(doc,'all'),pitchTargets:pitchPairs(doc,'none'),
+ return freeze({snapSource:'off',pitchVisible:pitchPairs(doc,'all'),pitchTargets:pitchPairs(doc,'none'),
   rhythmTargets:rhythmPairs(doc,'all'),rhythmVisible:rhythmPairs(doc,'all'),rhythmClick:rhythmPairs(doc,'all')});
 }
-function reconcile(settings,doc,{load=false,legacyChanged=false}={}){
+function reconcile(settings,doc,{load=false}={}){
  // Intersect qualified selections with available members; never replace an
- // empty target set with all. Reset active snap source to persisted legacy
- // policy on whole-document replacement.
+ // empty target set with all. Whole-document replacement turns snapping off.
  const p=pitchPairs(doc,'all'),r=rhythmPairs(doc,'all');
- return freeze({snapSource:load||legacyChanged&&settings.snapSource!=='tonal'?(doc.reference.snapEnabled?'legacy':'off'):settings.snapSource,
+ return freeze({snapSource:load?'off':settings.snapSource,
   pitchVisible:filterPairs(settings.pitchVisible,p,pk),pitchTargets:filterPairs(settings.pitchTargets,p,pk),
   rhythmTargets:filterPairs(settings.rhythmTargets,r,rk),rhythmVisible:filterPairs(settings.rhythmVisible,r,rk),rhythmClick:filterPairs(settings.rhythmClick,r,rk)});
 }
@@ -42,7 +41,7 @@ export function createPitchWorkstationSession(initial,{initiallyDirty=false,limi
  function configure(patch){
   return guard(()=>{record(patch,[],['snapSource','pitchVisible','pitchTargets','rhythmTargets','rhythmVisible','rhythmClick'],'$.settings');
    const before=snapshot(),d=before.value,next={...settings};
-   if(Object.hasOwn(patch,'snapSource')){if(!['off','legacy','tonal'].includes(patch.snapSource))fail('TYPE','Unknown pitch snap source.');next.snapSource=patch.snapSource;}
+   if(Object.hasOwn(patch,'snapSource')){if(!['off','tonal'].includes(patch.snapSource))fail('TYPE','Unknown pitch snap source.');next.snapSource=patch.snapSource;}
    for(const key of ['pitchVisible','pitchTargets'])if(Object.hasOwn(patch,key))next[key]=pitchPairs(d,patch[key]);
    for(const key of ['rhythmTargets','rhythmVisible','rhythmClick'])if(Object.hasOwn(patch,key))next[key]=rhythmPairs(d,patch[key]);
    const changed=setSettings(freeze(next));if(changed)notify('settings',before);return changed;
@@ -77,7 +76,7 @@ export function createPitchWorkstationSession(initial,{initiallyDirty=false,limi
    const before=snapshot(),next=plan.document;
    // Precompute next session settings before any commit. Temporary
    // dependency history is private and discarded; only session owns undo.
-   let nextSettings=reconcile(settings,next,{legacyChanged:next.reference.snapEnabled!==before.value.reference.snapEnabled});
+   let nextSettings=reconcile(settings,next);
    if(p.dependency){const old=before.value.project.context,now=next.project.context,retain=new Set(p.dependency.continuity),unrelated=new Set();for(const r of old?.collection.references??[]){const found=now?.collection.references.find(x=>x.id===r.id);if(found&&found!==r&&!retain.has(r.id))unrelated.add(r.id);}
     if(unrelated.size)nextSettings=freeze({...nextSettings,pitchVisible:freeze(nextSettings.pitchVisible.filter(x=>!unrelated.has(x.referenceId))),pitchTargets:freeze(nextSettings.pitchTargets.filter(x=>!unrelated.has(x.referenceId)))});
    }
@@ -92,7 +91,7 @@ export function createPitchWorkstationSession(initial,{initiallyDirty=false,limi
  function cancel(plan){return guard(()=>plans.delete(plan));}
  function step(direction){
   return guard(()=>{const before=snapshot();if(!session[direction]())return false;
-   const d=session.snapshot().value;setSettings(reconcile(settings,d,{legacyChanged:d.reference.snapEnabled!==before.value.reference.snapEnabled}));notify(direction,before);return true;});
+   setSettings(reconcile(settings,session.snapshot().value));notify(direction,before);return true;});
  }
  function commitLoad(candidate,options){
   return guard(()=>{const before=snapshot();
@@ -103,18 +102,15 @@ export function createPitchWorkstationSession(initial,{initiallyDirty=false,limi
  }
  function guides(min,max,limit=128){
   const d=session.snapshot().value,c=d.project.context;
-  const legacy=projectLegacyPitchGuides(d.reference,min,max,limit);
-  if(!c)return freeze({legacy:freeze({...legacy,guides:freeze(legacy.guides.map(g=>freeze(g)))}),tonal:freeze({guides:freeze([]),dense:false})});
+  if(!c)return freeze({guides:freeze([]),dense:false});
   const view=createPitchAdapter(c.collection,{visible:settings.pitchVisible,targets:settings.pitchTargets,snapEnabled:settings.snapSource==='tonal'});
   const tonal=projectAdapterGuides(view,min,max,limit);
-  return freeze({legacy:freeze({...legacy,guides:freeze(legacy.guides.map(g=>freeze(g)))}),tonal:freeze({...tonal,guides:freeze(tonal.guides.map(g=>stableGroups(g,c)))})});
+  return freeze({...tonal,guides:freeze(tonal.guides.map(g=>stableGroups(g,c)))});
  }
  function snap(pitch,min,max){if(settings.snapSource==='off')return null;return snapGuide(session.snapshot().value,settings,pitch,min,max);}
  return freeze({snapshot,configure,prepare,prepareReference,commit,cancel,guides,snap,
   undo:()=>step('undo'),redo:()=>step('redo'),
   beginLoad:()=>guard(session.beginLoad),prepareLoad:(...a)=>guard(()=>session.prepareLoad(...a)),
   prepareValidatedLoad:(...a)=>guard(()=>session.prepareValidatedLoad(...a)),commitLoad,cancelLoad:t=>guard(()=>session.cancelLoad(t)),
-  beginSave:o=>guard(()=>session.beginSave(o)),completeSave,
-  analyzeLegacyExport:target=>analyzeLegacyExport(session.snapshot().value,target),
-  exportLegacyCopy:(target,options)=>guard(()=>exportLegacyCopy(session.snapshot().value,target,options))});
+  beginSave:()=>guard(()=>session.beginSave()),completeSave});
 }

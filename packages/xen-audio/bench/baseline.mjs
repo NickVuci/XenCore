@@ -1,4 +1,4 @@
-// B.05.1a: quantitative baseline of the legacy xen-audio oscillator engine.
+// B.05.1a: quantitative baseline of the xen-audio oscillator engine.
 // Real Chromium OfflineAudioContext PCM. Measurement only: no assertions about
 // desired future behaviour, and no change to synthesis. Prints JSON and, with
 // --out <file>, writes it for the XenSound baseline record.
@@ -118,7 +118,7 @@ try {
         envelopeAtHalfRelease: envAt(0.53), steadyPeak: steady};
     }
 
-    // 4. Gain staging: single-voice output peak per wave at default/legacy gains,
+    // 4. Gain staging: single-voice output peak per wave at default gains,
     // and the soft-clipper threshold in summed voice gain.
     out.gainStaging = [];
     for (const [wave, gain] of [['sine', 0.14], ['triangle', 0.14], ['sawtooth', 0.06], ['square', 0.14], ['sine', 0.10]]) {
