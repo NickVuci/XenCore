@@ -8,6 +8,7 @@ on:
       - apps/workstation/tests/generate-mvp-projects.mjs
       - apps/workstation/tests/build-mobile-listener.mjs
       - apps/workstation/**
+      - apps/mvp-acceptance-lab/**
       - packages/**
       - src/**
       - package*.json
@@ -16,6 +17,7 @@ on:
     paths:
       - .github/workflows/b04-mobile-pages.yml
       - apps/workstation/**
+      - apps/mvp-acceptance-lab/**
       - packages/**
       - src/**
       - package*.json
@@ -43,9 +45,15 @@ jobs:
       - run: node apps/workstation/tests/generate-mvp-projects.mjs
       - run: node apps/workstation/tests/build-mobile-listener.mjs
       - run: npm run release:workstation
+      - run: node apps/mvp-acceptance-lab/build.mjs
+      - run: node packages/xen-audio/scripts/build-lab.mjs
       - name: Stage workstation, listening lab and acceptance projects
         run: |
-          mkdir -p dist/pages/workstation dist/pages/projects
+          mkdir -p dist/pages/workstation dist/pages/projects dist/pages/acceptance dist/pages/xensound
+          cp dist/mvp-acceptance-lab/index.html dist/pages/acceptance/index.html
+          cp dist/xensound-lab/index.html dist/pages/xensound/index.html
+          test -s dist/pages/acceptance/index.html
+          test -s dist/pages/xensound/index.html
           cp dist/mobile-listener/index.html dist/pages/index.html
           cp dist/workstation/{index.html,README.txt,LICENSE.txt} dist/pages/workstation/
           cp dist/mvp-test-projects/*.json dist/pages/projects/
