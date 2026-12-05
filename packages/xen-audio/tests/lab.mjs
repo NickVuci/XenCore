@@ -16,7 +16,8 @@ let failed = 0;
 
 async function check(engine, mode) {
   const browser = await playwright[engine].launch({headless: true,
-    ...(engine === 'chromium' ? {args: ['--autoplay-policy=no-user-gesture-required']} : {})});
+    ...(engine === 'chromium' ? {args: ['--autoplay-policy=no-user-gesture-required']} : {}),
+    ...(engine === 'firefox' ? {firefoxUserPrefs: {'media.autoplay.default': 0, 'media.autoplay.blocking_policy': 0}} : {})});
   const errors = [];
   try {
     const context = await browser.newContext({viewport: {width: 1100, height: 900}});
@@ -39,7 +40,12 @@ async function check(engine, mode) {
     const before = await buttons();
 
     await page.click('#play');
-    await page.waitForFunction(() => xensoundLab.engine?.getStatus().activeVoices === 4, null, {timeout: 5000});
+    try {
+      await page.waitForFunction(() => xensoundLab.engine?.getStatus().activeVoices === 4, null, {timeout: 10000});
+    } catch (error) {
+      const state = await page.evaluate(() => ({status: document.getElementById('status').textContent, engine: xensoundLab.engine?.getStatus() ?? null}));
+      throw Error(engine + ' ' + mode + ': the chord did not start: ' + JSON.stringify(state) + '; ' + errors.join(' | '), {cause: error});
+    }
     ok('chord sounds four voices', true);
     ok('centre button offers Stop', (await page.textContent('#play')) === 'Stop');
     ok('no layout shift while playing', (await buttons()) === before);
