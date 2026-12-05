@@ -19,6 +19,12 @@ const url='data:text/javascript;base64,'+Buffer.from(bundled.outputFiles[0].text
 const browser=await playwright.chromium.launch({headless:true});
 try {
   const page=await browser.newPage();
+  // The old about:blank evaluation origin is opaque and lacks secure
+  // context crypto/IndexedDB. Use an intercepted localhost document,
+  // without a network server; browser storage remains native.
+  const origin='http://localhost/xen-pcm-test';
+  await page.route(origin,route=>route.fulfill({status:200,contentType:'text/html',body:'<!doctype html><title>Native PCM recovery test</title>'}));
+  await page.goto(origin);
   const metrics=await page.evaluate(async url=>{
     const {createNote,createEvent,createProject,serializeProject,deserializeProject,toAudioEvents,
       hzToPitch,createXenAudioEngine,createTempoMap,createBeatEvent,createAnchoredProject,
