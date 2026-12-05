@@ -1,0 +1,348 @@
+// Pure model for the piano-roll tuning rail. The rail owns at most two tonal
+// references, `tuning` and `scale`, bound to one stable root. Everything it
+// needs to redisplay is derived from the document (member IDs and labels), so
+// saved projects reopen with the same rail state. All changes are expressed as
+// proposeTonalContext commands and committed through the coordinator.
+import * as m from '../../packages/xen-math/index.mjs';
+import {proposeTonalContext,parseTonalInterval} from './tonal-reference.mjs';
+const freeze=Object.freeze;
+export const RAIL_TUNING='tuning',RAIL_SCALE='scale';
+export const MAX_RAIL_NOTES=512;
+
+// ---- Presets -------------------------------------------------------------
+export const PERIOD_PRESETS=freeze([
+ freeze({id:'octave',label:'Octave',ratio:'2/1'}),
+ freeze({id:'tritave',label:'Tritave',ratio:'3/1'}),
+ freeze({id:'fifth',label:'Fifth',ratio:'3/2'})
+]);
+export const EDO_CHIPS=freeze([5,7,10,12,15,16,17,19,22,24,26,31,34,41,53,72]);
+export const JI_PRESETS=freeze([
+ freeze({id:'5-limit',label:'5-limit chromatic (12)',ratios:'1/1 16/15 9/8 6/5 5/4 4/3 45/32 3/2 8/5 5/3 9/5 15/8'}),
+ freeze({id:'pythagorean',label:'Pythagorean (12)',ratios:'1/1 256/243 9/8 32/27 81/64 4/3 729/512 3/2 128/81 27/16 16/9 243/128'}),
+ freeze({id:'7-limit',label:'7-limit chromatic (12)',ratios:'1/1 15/14 8/7 6/5 5/4 4/3 7/5 3/2 8/5 5/3 7/4 15/8'}),
+ freeze({id:'harmonics-8',label:'Harmonics 8–16 (8)',ratios:'8/8 9/8 10/8 11/8 12/8 13/8 14/8 15/8'}),
+ freeze({id:'harmonics-16',label:'Harmonics 16–32 (16)',ratios:Array.from({length:16},(_,i)=>(16+i)+'/16').join(' ')}),
+ freeze({id:'subharmonics-8',label:'Subharmonics 8–16 (8)',ratios:'16/16 16/15 16/14 16/13 16/12 16/11 16/10 16/9'}),
+ freeze({id:'bohlen-pierce',label:'Bohlen–Pierce (13, tritave)',period:'3/1',ratios:'1/1 27/25 25/21 9/7 7/5 75/49 5/3 9/5 49/25 15/7 7/3 63/25 25/9'})
+]);
+// Generators are exact: rational, or fractional prime exponents written as key:.
+export const TEMPERAMENT_PRESETS=freeze([
+ freeze({id:'meantone-quarter',label:'Meantone · ¼-comma',generator:'5^(1/4)',count:12,down:3}),
+ freeze({id:'meantone-third',label:'Meantone · ⅓-comma',generator:'(10/3)^(1/3)',count:12,down:3}),
+ freeze({id:'pythagorean',label:'Pythagorean · pure fifth',generator:'3/2',count:12,down:3}),
+ freeze({id:'superpyth',label:'Superpyth · 22-EDO fifth',generator:'2^(13/22)',count:12,down:3}),
+ freeze({id:'mavila',label:'Mavila · 16-EDO fifth',generator:'2^(9/16)',count:9,down:4}),
+ freeze({id:'porcupine',label:'Porcupine · 22-EDO 3rd step',generator:'2^(3/22)',count:8,down:0}),
+ freeze({id:'orwell',label:'Orwell · 31-EDO 7th step',generator:'2^(7/31)',count:9,down:0}),
+ freeze({id:'magic',label:'Magic · 19-EDO 6th step',generator:'2^(6/19)',count:10,down:0})
+]);
+export const NAMED_SCALES_12=freeze([
+ freeze({id:'major',label:'Major',steps:[0,2,4,5,7,9,11]}),
+ freeze({id:'minor',label:'Natural minor',steps:[0,2,3,5,7,8,10]}),
+ freeze({id:'harmonic-minor',label:'Harmonic minor',steps:[0,2,3,5,7,8,11]}),
+ freeze({id:'melodic-minor',label:'Melodic minor',steps:[0,2,3,5,7,9,11]}),
+ freeze({id:'dorian',label:'Dorian',steps:[0,2,3,5,7,9,10]}),
+ freeze({id:'mixolydian',label:'Mixolydian',steps:[0,2,4,5,7,9,10]}),
+ freeze({id:'major-pentatonic',label:'Major pentatonic',steps:[0,2,4,7,9]}),
+ freeze({id:'minor-pentatonic',label:'Minor pentatonic',steps:[0,3,5,7,10]}),
+ freeze({id:'blues',label:'Blues',steps:[0,3,5,6,7,10]}),
+ freeze({id:'whole-tone',label:'Whole tone',steps:[0,2,4,6,8,10]})
+]);
+const MOS_NAMES={'5L 2s':'diatonic','2L 5s':'antidiatonic','2L 3s':'pentic','3L 2s':'antipentic','5L 3s':'oneirotonic','4L 3s':'smitonic','3L 4s':'mosh','3L 5s':'checkertonic','7L 5s':'chromatic'};
+const DIATONIC_MODES={LLLsLLs:'Lydian',LLsLLLs:'Ionian',LLsLLsL:'Mixolydian',LsLLLsL:'Dorian',LsLLsLL:'Aeolian',sLLLsLL:'Phrygian',sLLsLLL:'Locrian'};
+export const NOTE_NAMES=freeze(['C','C♯','D','E♭','E','F','F♯','G','A♭','A','B♭','B']);
+
+// ---- Small helpers -------------------------------------------------------
+const gcd=(a,b)=>{while(b){[a,b]=[b,a%b];}return a;};
+export function centsOf(interval){return m.evaluateIntervalValueCents(interval);}
+export function noteToHz(note,octave){return 440*2**((note+12*(octave+1)-69)/12);}
+export function nearestNote(hz){
+ const midi=69+12*Math.log2(hz/440),n=Math.round(midi);
+ return freeze({note:((n%12)+12)%12,octave:Math.floor(n/12)-1,cents:(midi-n)*100});
+}
+export function noteLabel(hz){
+ if(!(hz>0))return '';const n=nearestNote(hz),off=Math.round(n.cents);
+ return NOTE_NAMES[n.note]+n.octave+(off?(off>0?' +':' −')+Math.abs(off)+'¢':'');
+}
+export function periodName(text){
+ const p=PERIOD_PRESETS.find(x=>x.ratio===text);return p?p.label:text;
+}
+function edSuffix(periodText){return periodText==='2/1'?'EDO':periodText==='3/1'?'EDT':periodText==='3/2'?'EDF':'ED('+periodText+')';}
+export function periodText(interval){return formatInterval(interval);}
+export function ratioText(interval){
+ try{const r=m.intervalValueToRational(interval);return String(r.num)+'/'+String(r.den);}catch{return null;}
+}
+function parseRatioList(text){
+ const items=String(text).split(/[\s,]+/).filter(Boolean);
+ if(!items.length)throw RangeError('Enter at least one ratio, e.g. 1/1 5/4 3/2.');
+ if(items.length>MAX_RAIL_NOTES)throw RangeError('At most '+MAX_RAIL_NOTES+' notes.');
+ return items.map(s=>{try{return parseTonalInterval(s);}catch(e){throw RangeError('“'+s+'” is not an exact ratio.');}});
+}
+function reduceUnique(intervals,period){
+ const seen=new Map();
+ for(const value of intervals){
+  const r=m.reduceIntervalValueToPeriod(value,period).remainder,key=m.intervalValueKey(r);
+  if(!seen.has(key))seen.set(key,r);
+ }
+ return [...seen.values()].sort((a,b)=>m.compareIntervalValues(a,b));
+}
+// Exact interval text: ratios (5/4), powers (5^(1/4), (10/3)^(1/3), 2^(7/12)),
+// products of those with * or ·, or the canonical key: form.
+const bigGcd=(a,b)=>{a=a<0n?-a:a;b=b<0n?-b:b;while(b){[a,b]=[b,a%b];}return a;};
+function factorInto(map,value,sign,en,ed){
+ let v=BigInt(value);if(v<1n)throw RangeError('Use positive whole numbers.');
+ const add=(p,count)=>{const [n,d]=map.get(p)??[0n,1n];let nn=n*ed+sign*count*en*d,dd=d*ed;const g=bigGcd(nn,dd)||1n;map.set(p,[nn/g,dd/g]);};
+ for(let p=2n;p*p<=v;p+=p===2n?1n:2n){if(p>1000000n)throw RangeError('Numbers too large to factor; use key: form.');let c=0n;while(v%p===0n){v/=p;c++;}if(c)add(p,c);}
+ if(v>1n)add(v,1n);
+}
+export function parseIntervalText(text){
+ const s=String(text??'').trim();if(!s)throw RangeError('Enter an interval.');
+ if(s.startsWith('key:'))return parseTonalInterval(s);
+ const map=new Map();
+ for(const raw of s.split(/[*·×]/)){
+  const t=raw.trim(),x=/^(?:\(\s*)?(\d+)(?:\s*\/\s*(\d+))?(?:\s*\))?(?:\s*\^\s*\(?\s*(-?\d+)(?:\s*\/\s*(\d+))?\s*\)?)?$/.exec(t);
+  if(!x)throw RangeError('“'+t+'” is not an exact interval. Use 3/2, 5^(1/4) or 2^(7/12).');
+  const en=BigInt(x[3]??'1'),ed=BigInt(x[4]??'1');if(ed===0n)throw RangeError('Exponent denominator cannot be zero.');
+  factorInto(map,x[1],1n,en,ed);if(x[2])factorInto(map,x[2],-1n,en,ed);
+ }
+ const key=[...map].filter(([,[n]])=>n!==0n).sort((a,b)=>a[0]<b[0]?-1:1).map(([p,[n,d]])=>p+':'+n+'/'+d).join(';');
+ return m.parseIntervalValueKey(key);
+}
+export function formatInterval(interval){
+ const r=ratioText(interval);if(r)return r;
+ return m.intervalValueKey(interval).split(';').map(term=>{const [p,e]=term.split(':');const [n,d]=e.split('/');return p+'^('+n+(d==='1'?'':'/'+d)+')';}).join('·');
+}
+// Text proposeTonalContext accepts for the same exact value.
+function specText(interval){return ratioText(interval)??'key:'+m.intervalValueKey(interval);}
+export function parsePeriod(text){
+ const s=String(text??'').trim();if(!s)throw RangeError('Enter a period, e.g. 2/1.');
+ let p;try{p=parseIntervalText(s);}catch(e){throw RangeError('Period: '+e.message);}
+ if(!(centsOf(p)>0))throw RangeError('Period must be larger than 1/1.');
+ return p;
+}
+
+// ---- Tuning recognition ---------------------------------------------------
+// Rail tunings are recognised from member identities: step-k (equal division),
+// j<k> (just intonation, label = ratio) and g-<n>/g-neg-<n> (generator chain).
+export function describeTuning(ref){
+ if(!ref||ref.source.kind!=='tuning')return null;
+ const members=ref.members,n=members.length,pText=ref.period?periodText(ref.period):'';
+ if(ref.period&&members.every((x,i)=>x.id==='step-'+i)){
+  return freeze({family:'equal',size:n,period:pText,divisions:n,label:n+'-'+edSuffix(pText),stepCents:centsOf(ref.period)/n});
+ }
+ if(members.length&&members.every(x=>/^g-(?:neg-)?\d+$/.test(x.id))){
+  const exps=members.map(x=>(x.id.startsWith('g-neg-')?-1:1)*Number(x.id.replace(/^g-(?:neg-)?/,'')));
+  const one=members.find(x=>x.id==='g-1');
+  const generator=one?formatInterval(one.interval):null;
+  const preset=TEMPERAMENT_PRESETS.find(p=>one&&normalizeIntervalText(p.generator)===m.intervalValueKey(one.interval));
+  return freeze({family:'temperament',size:n,period:pText,generator:preset?preset.generator:generator,count:n,down:Math.max(0,-Math.min(...exps)),
+   preset:preset?.id??'',label:(preset?preset.label.split(' · ')[0]:'Generator chain')+' · '+n});
+ }
+ const ratios=members.map(x=>x.label??ratioText(x.interval)??('key:'+m.intervalValueKey(x.interval)));
+ const preset=JI_PRESETS.find(p=>{try{const list=reduceUnique(parseRatioList(p.ratios),ref.period??parsePeriod(p.period??'2/1'));return list.length===n&&list.every((v,i)=>m.intervalValueKey(v)===m.intervalValueKey(members[i].interval));}catch{return false;}});
+ return freeze({family:'just',size:n,period:pText,ratios:ratios.join(' '),preset:preset?.id??'',label:(preset?preset.label.replace(/ \(.*\)$/,''):'Just intonation')+' · '+n});
+}
+function normalizeIntervalText(t){try{return m.intervalValueKey(parseIntervalText(t));}catch{return t;}}
+
+// ---- MOS -----------------------------------------------------------------
+// Every coprime aL bs pattern (5–12 notes) that an N-note equal division can
+// realise with integer steps L > s ≥ 1. Several hardnesses may exist.
+export function mosOptions(n){
+ const out=[];
+ if(!Number.isSafeInteger(n)||n<5)return freeze(out);
+ for(let size=5;size<=Math.min(12,n-1);size++)for(let a=1;a<size;a++){
+  const b=size-a;if(gcd(a,b)!==1)continue;
+  for(let s=1;s*b<n;s++){
+   const rest=n-s*b;if(rest%a)continue;const L=rest/a;if(L<=s)continue;
+   const notation=a+'L '+b+'s';
+   out.push(freeze({id:a+'-'+b+'-'+L+'-'+s,a,b,L,s,notation,name:MOS_NAMES[notation]??'',label:notation+(MOS_NAMES[notation]?' '+MOS_NAMES[notation]:'')+' · L'+L+' s'+s}));
+  }
+ }
+ return freeze(out);
+}
+export function mosModes(a,b){
+ const pattern=m.createMosPattern(a,b),seen=new Set(),out=[];
+ for(let r=0;r<a+b;r++){
+  const steps=m.rotateMosPattern(pattern,r).degrees.map(d=>d.outgoing).join('');
+  if(seen.has(steps))continue;seen.add(steps);
+  out.push({rotation:r,steps,label:(a===5&&b===2?DIATONIC_MODES[steps]+' · ':'')+steps});
+ }
+ // Brightest mode first (largest steps earliest), as in Lydian → Locrian.
+ const brightness=x=>{let pos=0,sum=0;for(const c of x.steps.slice(0,-1)){pos+=c==='L'?2:1;sum+=pos;}return sum;};
+ return freeze(out.sort((x,y)=>brightness(y)-brightness(x)).map(freeze));
+}
+export function mosIndices(a,b,L,s,rotation){
+ const steps=m.rotateMosPattern(m.createMosPattern(a,b),rotation).degrees.map(d=>d.outgoing==='L'?L:s);
+ const out=[0];for(const step of steps.slice(0,-1))out.push(out.at(-1)+step);return out;
+}
+// Best hardness for a pattern in N: closest to the basic 2:1 ratio.
+export function bestMos(n,a,b){
+ let best=null;for(const o of mosOptions(n))if(o.a===a&&o.b===b){const d=Math.abs(Math.log(o.L/o.s/2));if(!best||d<best.d)best={o,d};}
+ return best?.o??null;
+}
+
+// ---- Scale specifications ------------------------------------------------
+// {kind:'mos',a,b,L,s,rotation} | {kind:'named',id} | {kind:'custom',indices}
+export function scaleIndices(spec,tuning){
+ if(!spec||!tuning)return null;
+ const n=tuning.size;
+ if(spec.kind==='mos'){
+  if(tuning.family!=='equal')return null;
+  const fit=spec.L*spec.a+spec.s*spec.b===n?spec:bestMos(n,spec.a,spec.b);
+  return fit?mosIndices(spec.a,spec.b,fit.L,fit.s,spec.rotation??0):null;
+ }
+ if(spec.kind==='named'){
+  const named=NAMED_SCALES_12.find(x=>x.id===spec.id);if(!named)return null;
+  return n===12?[...named.steps]:proportional(named.steps,12,n);
+ }
+ if(spec.kind==='custom')return spec.indices.filter(i=>Number.isSafeInteger(i)&&i>=0&&i<n);
+ return null;
+}
+function proportional(indices,from,to){return [...new Set(indices.map(i=>Math.round(i*to/from)%to))].sort((a,b)=>a-b);}
+// Carry a scale to a new tuning: MOS patterns re-fit, named scales re-map, and
+// arbitrary selections scale proportionally to the nearest degree.
+export function carryScale(spec,oldTuning,newTuning){
+ if(!spec||!newTuning)return null;
+ if(spec.kind==='custom'&&oldTuning&&oldTuning.size!==newTuning.size)return {kind:'custom',indices:proportional(spec.indices,oldTuning.size,newTuning.size)};
+ if(spec.kind==='mos'&&newTuning.family!=='equal'){
+  const idx=oldTuning?scaleIndices(spec,oldTuning):null;return idx?{kind:'custom',indices:proportional(idx,oldTuning.size,newTuning.size)}:null;
+ }
+ if(spec.kind==='mos'){const fit=bestMos(newTuning.size,spec.a,spec.b);return fit?{...spec,L:fit.L,s:fit.s}:null;}
+ return spec;
+}
+// Recognise a saved selection so the rail can show its name again.
+export function recognizeScale(indices,tuning){
+ if(!indices||!tuning)return null;
+ const key=indices.join(',');
+ if(tuning.family==='equal')for(const o of mosOptions(tuning.size))for(const mode of mosModes(o.a,o.b))
+  if(mosIndices(o.a,o.b,o.L,o.s,mode.rotation).join(',')===key)return freeze({kind:'mos',a:o.a,b:o.b,L:o.L,s:o.s,rotation:mode.rotation});
+ if(tuning.size===12){const named=NAMED_SCALES_12.find(x=>x.steps.join(',')===key);if(named)return freeze({kind:'named',id:named.id});}
+ return freeze({kind:'custom',indices:[...indices]});
+}
+export function scaleLabel(spec){
+ if(!spec)return 'All notes';
+ if(spec.kind==='named')return NAMED_SCALES_12.find(x=>x.id===spec.id)?.label??'Scale';
+ if(spec.kind==='mos'){
+  const notation=spec.a+'L '+spec.b+'s',modes=mosModes(spec.a,spec.b),mode=modes.find(x=>x.rotation===spec.rotation);
+  const name=spec.a===5&&spec.b===2&&mode?DIATONIC_MODES[mode.steps]:MOS_NAMES[notation];
+  return name?name[0].toUpperCase()+name.slice(1)+' ('+notation+')':notation;
+ }
+ return spec.indices.length+'-note scale';
+}
+
+// ---- Reading the document ------------------------------------------------
+export function readRail(context){
+ const refs=context?.collection.references??[];
+ const tuningRef=refs.find(r=>r.id===RAIL_TUNING)??null,scaleRef=refs.find(r=>r.id===RAIL_SCALE)??null;
+ const binding=id=>context?.bindings.find(b=>b.referenceId===id)?.rootId;
+ // The rail's root is the one its tuning is bound to; other roots are never touched.
+ const rootId=tuningRef?binding(RAIL_TUNING):null;
+ const root=context?.roots.find(r=>r.id===rootId)??null;
+ const tuning=describeTuning(tuningRef);
+ let indices=null;
+ if(tuning&&scaleRef){
+  const order=new Map(tuningRef.members.map((x,i)=>[x.id,i]));
+  const found=scaleRef.members.map(x=>order.get(x.id));
+  if(found.every(i=>i!==undefined))indices=[...new Set(found)].sort((a,b)=>a-b);
+ }
+ const others=refs.filter(r=>r.id!==RAIL_TUNING&&r.id!==RAIL_SCALE).length;
+ return freeze({root,rootId:root?.id??null,tuningRef,scaleRef,tuning,scaleIndices:indices,
+  scale:recognizeScale(indices,tuning),foreignTuning:!!tuningRef&&!tuning,foreignScale:!!scaleRef&&!indices,others});
+}
+
+// ---- Building commands ---------------------------------------------------
+function freshRootId(context){const ids=new Set(context?.roots.map(r=>r.id)??[]);let i=1;while(ids.has('R'+i))i++;return 'R'+i;}
+function tuningSpec(tuning,period,rootChoice){
+ const base={referenceId:RAIL_TUNING,...rootChoice};
+ if(tuning.family==='equal'){
+  const n=Number(tuning.divisions);if(!Number.isSafeInteger(n)||n<1||n>MAX_RAIL_NOTES)throw RangeError('Divisions must be a whole number from 1 to '+MAX_RAIL_NOTES+'.');
+  return {...base,kind:'equal',period:specText(period),divisions:String(n)};
+ }
+ if(tuning.family==='just'){
+  const values=reduceUnique(parseRatioList(tuning.ratios),period);
+  const rows=values.map((v,i)=>{const r=ratioText(v);return 'j'+i+' '+(r??'key:'+m.intervalValueKey(v))+(r?' '+r:'');});
+  return {...base,kind:'ratios',period:specText(period),members:rows.join('\n')};
+ }
+ if(tuning.family==='temperament'){
+  const count=Number(tuning.count),down=Number(tuning.down);
+  if(!Number.isSafeInteger(count)||count<1||count>MAX_RAIL_NOTES)throw RangeError('Note count must be 1–'+MAX_RAIL_NOTES+'.');
+  if(!Number.isSafeInteger(down)||down<0||down>=count)throw RangeError('Generators below root must be 0–'+(count-1)+'.');
+  let generator;try{generator=parseIntervalText(tuning.generator);}catch(e){throw RangeError('Generator: '+e.message);}
+  const chain=m.createGeneratorScale({id:RAIL_TUNING,period,generator,seed:m.parseIntervalValueKey(''),start:BigInt(-down),count});
+  const seen=new Set(),rows=[];
+  for(const d of chain.degrees){const key=m.intervalValueKey(d.interval);if(seen.has(key))continue;seen.add(key);rows.push(d.id+' key:'+key);}
+  return {...base,kind:'ratios',period:specText(period),members:rows.join('\n')};
+ }
+ throw RangeError('Unknown tuning family.');
+}
+// target: {rootHz, period:text, tuning:{family,...}|null, scale:spec|null}
+export function planRail(context,target){
+ const now=readRail(context),commands=[];
+ const rootHz=Number(target.rootHz);
+ if(!(rootHz>=15&&rootHz<=16000))throw RangeError('Root must be between 15 and 16000 Hz.');
+ let ctx=context,retain=new Set(),added=[];
+ const run=cmd=>{const p=proposeTonalContext(ctx,cmd);ctx=p.context;for(const id of p.options.retainReferenceIds)retain.add(id);added.push(...p.added);commands.push(cmd);};
+ if(!target.tuning){
+  if(now.scaleRef)run({kind:'remove-reference',referenceId:RAIL_SCALE});
+  if(now.tuningRef)run({kind:'remove-reference',referenceId:RAIL_TUNING});
+  if(now.root&&!ctx.bindings.some(b=>b.rootId===now.root.id))run({kind:'remove-root',rootId:now.root.id});
+ }else{
+  const period=parsePeriod(target.period);
+  if(now.root&&now.root.hz!==rootHz)run({kind:'root-hz',rootId:now.root.id,hz:rootHz});
+  const rootChoice=now.root?{newRoot:false,rootId:now.root.id}:{newRoot:true,rootId:freshRootId(context),rootHz};
+  const spec=tuningSpec(target.tuning,period,rootChoice);
+  const sameTuning=now.tuningRef&&same(now.tuningRef,spec,period);
+  if(!sameTuning){
+   // A scale embeds its source; remove it first so a replaced tuning never
+   // leaves a stale scale, then rebuild it below.
+   if(now.scaleRef)run({kind:'remove-reference',referenceId:RAIL_SCALE});
+   if(now.tuningRef&&now.tuningRef.source.kind==='tuning'&&(context.bindings.find(b=>b.referenceId===RAIL_TUNING)?.rootId===spec.rootId))run({kind:'replace',continuity:true,spec});
+   else{if(now.tuningRef)run({kind:'remove-reference',referenceId:RAIL_TUNING});run({kind:'create',spec});}
+  }
+  const tuningRef=ctx.collection.references.find(r=>r.id===RAIL_TUNING),info=describeTuning(tuningRef);
+  // Keep a chosen scale meaningful when the tuning underneath changes size or kind.
+  const scale=!sameTuning&&now.tuning&&(now.tuning.size!==info.size||now.tuning.family!==info.family)?carryScale(target.scale,now.tuning,info):target.scale;
+  const indices=scaleIndices(scale,info);
+  const hadScale=ctx.collection.references.some(r=>r.id===RAIL_SCALE);
+  if(indices&&indices.length&&indices.length<info.size){
+   const memberIds=indices.map(i=>tuningRef.members[i].id).join(' ');
+   const current=hadScale?ctx.collection.references.find(r=>r.id===RAIL_SCALE).members.map(x=>x.id).join(' '):null;
+   if(current!==memberIds){
+    const s={referenceId:RAIL_SCALE,kind:'scale',newRoot:false,rootId:ctx.bindings.find(b=>b.referenceId===RAIL_TUNING).rootId,source:RAIL_TUNING,memberIds};
+    run(hadScale?{kind:'replace',continuity:true,spec:s}:{kind:'create',spec:s});
+   }
+  }else if(hadScale)run({kind:'remove-reference',referenceId:RAIL_SCALE});
+ }
+ if(!commands.length)return null;
+ const before=new Set(context?.collection.references.map(r=>r.id)??[]),after=new Set(ctx.collection.references.map(r=>r.id));
+ const retainIds=[...retain].filter(id=>before.has(id)&&after.has(id));
+ return freeze({context:ctx,options:freeze({retainReferenceIds:freeze(retainIds)}),added:freeze(added.filter(id=>after.has(id))),commands:freeze(commands)});
+}
+function same(ref,spec,period){
+ // Compare by rebuilding the candidate; equal member keys and period mean no-op.
+ try{
+  const p=proposeTonalContext(null,{kind:'create',spec:{...spec,newRoot:true,rootId:'cmp',rootHz:440}});
+  const c=p.context.collection.references[0];
+  return m.intervalValueKey(ref.period??m.parseIntervalValueKey(''))===m.intervalValueKey(period)&&c.members.length===ref.members.length&&
+   c.members.every((x,i)=>x.id===ref.members[i].id&&m.intervalValueKey(x.interval)===m.intervalValueKey(ref.members[i].interval));
+ }catch{return false;}
+}
+
+// ---- Display -------------------------------------------------------------
+// Visible and snap-target members: the scale if present, else the tuning.
+// Members of references the rail does not own are left as they are.
+export function railSelection(context,settings){
+ const r=readRail(context),own=new Set([RAIL_TUNING,RAIL_SCALE]);
+ const active=r.scaleRef??r.tuningRef,pairs=active?active.members.map(x=>({referenceId:active.id,memberId:x.id})):[];
+ const keep=list=>list.filter(p=>!own.has(p.referenceId)).map(p=>({referenceId:p.referenceId,memberId:p.memberId}));
+ return {pitchVisible:[...keep(settings.pitchVisible),...pairs],pitchTargets:[...keep(settings.pitchTargets),...pairs]};
+}
+// Gutter label for a guide member owned by the rail, or null.
+export function guideLabelFor(context,member){
+ if(member.referenceId!==RAIL_TUNING&&member.referenceId!==RAIL_SCALE)return null;
+ const ref=context?.collection.references.find(r=>r.id===RAIL_TUNING);if(!ref)return null;
+ const index=ref.members.findIndex(x=>x.id===member.memberId);if(index<0)return null;
+ const info=describeTuning(ref);
+ const text=info?.family==='just'?(ref.members[index].label??String(index)):String(index);
+ return {text,index,root:index===0,family:info?.family??''};
+}

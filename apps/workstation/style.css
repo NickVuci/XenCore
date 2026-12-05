@@ -182,3 +182,58 @@ input[type=number],input[type=text],select{font:inherit;color:inherit;background
 .evaluation-panel fieldset{display:flex;flex-wrap:wrap;gap:.45rem;min-width:0}
 .evaluation-panel fieldset label{flex-wrap:wrap}
 .evaluation-dialog input[type=file]{max-width:100%}
+
+/* Tuning rail: a collapsed tab between the pitch navigator and the note-label
+   gutter that expands into the root / period / tuning / scale panel. */
+.canvas-layout{grid-template-columns:28px auto minmax(0,1fr)}
+.time-axis-controls,.plot-shell{grid-column:3}
+.tuning-rail{grid-column:2;grid-row:2/4;position:relative;display:flex;min-width:0;border-left:1px solid var(--border);border-right:1px solid var(--border);background:color-mix(in srgb,var(--panel) 70%,var(--bg))}
+.tuning-rail[data-expanded=true]{width:276px}
+.tuning-rail-tab{display:flex;flex-direction:column;align-items:center;justify-content:flex-start;gap:8px;width:28px;min-height:0;padding:10px 0;margin:0;border:0;border-radius:0;background:transparent;color:var(--muted);font:inherit;cursor:pointer}
+.tuning-rail-tab:hover,.tuning-rail-tab:focus-visible{color:var(--accent);background:color-mix(in srgb,var(--accent) 10%,transparent)}
+.tuning-rail[data-tuned=true] .tuning-rail-tab{color:var(--accent)}
+.tuning-rail-tab-label{writing-mode:vertical-rl;transform:rotate(180deg);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-size:11px;font-weight:600;letter-spacing:.02em;max-height:100%}
+.tuning-rail-panel{position:absolute;inset:0;overflow:auto;overscroll-behavior:contain;padding:8px 10px 10px;display:flex;flex-direction:column;gap:10px;font-size:12px}
+.rail-head{display:flex;align-items:center;gap:6px;position:sticky;top:-8px;margin:-8px -10px 0;padding:8px 10px 6px;background:inherit;background:var(--panel);border-bottom:1px solid var(--border);z-index:1}
+.rail-head h2{font-size:13px;margin:0}.rail-head #rail-headline{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:11px}
+.rail-head button{min-height:26px;min-width:28px;padding:0 6px;font-size:16px;line-height:1}
+.rail-section{display:flex;flex-direction:column;gap:5px;min-width:0}
+.rail-section h3{font-size:10px;text-transform:uppercase;letter-spacing:.07em;color:var(--muted);margin:0;font-weight:650;display:flex;justify-content:space-between;gap:6px}
+.rail-section h3 .rail-hint{text-transform:none;letter-spacing:0;font-weight:400}
+.rail-row{display:flex;align-items:center;gap:4px;min-width:0;flex-wrap:wrap}
+.rail-hint{color:var(--muted);font-size:11px;margin:0;overflow-wrap:anywhere}
+.rail-unit{color:var(--muted);font-size:11px}
+.tuning-rail-panel input:not([type=checkbox]),.tuning-rail-panel select,.tuning-rail-panel textarea{min-width:0;padding:4px 5px;font:inherit;font-size:12px;color:inherit;background:var(--panel);border:1px solid var(--border);border-radius:4px}
+.tuning-rail-panel button{min-height:26px;padding:2px 7px;font-size:12px}
+.tuning-rail-panel label{display:flex;flex-direction:column;align-items:stretch;gap:3px;font-size:11px;color:var(--muted);min-width:0}
+.tuning-rail-panel label>select,.tuning-rail-panel label>textarea,#rail-scale{width:100%;color:var(--text)}
+.tuning-rail-panel textarea{font-family:ui-monospace,monospace;resize:vertical}
+.rail-root-row #rail-root-note{width:58px}.rail-root-row #rail-root-octave{width:42px}.rail-root-row #rail-root-hz{flex:1;width:70px;font-variant-numeric:tabular-nums}
+.rail-segmented{display:flex;border:1px solid var(--border);border-radius:5px;overflow:hidden}
+.rail-segmented button{flex:1 1 0;min-width:0;border:0;border-radius:0;border-right:1px solid var(--border);background:var(--panel);color:var(--text);padding:3px 4px;font-size:11px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.rail-segmented button:last-child{border-right:0}
+.rail-segmented button[aria-checked=true]{background:var(--accent);color:var(--panel);font-weight:600}
+.rail-family-body{display:flex;flex-direction:column;gap:6px;min-width:0}
+.rail-stepper #rail-divisions{width:56px;text-align:center;font-weight:600;font-variant-numeric:tabular-nums}.rail-stepper button{min-width:28px}
+.rail-chips{display:grid;grid-template-columns:repeat(8,minmax(0,1fr));gap:3px}
+.rail-chips button,.rail-degrees button{min-width:0;min-height:24px;padding:2px 0;font-size:11px;font-variant-numeric:tabular-nums;border:1px solid var(--border);border-radius:4px;background:var(--panel);color:var(--text)}
+.rail-chips button[aria-pressed=true]{background:var(--accent);border-color:var(--accent);color:var(--panel);font-weight:600}
+.rail-degrees{display:grid;grid-template-columns:repeat(var(--rail-columns,6),minmax(0,1fr));gap:3px;max-height:220px;overflow:auto}
+.rail-degrees button[aria-pressed=false]{color:var(--muted);background:transparent;border-style:dashed}
+.rail-degrees button[aria-pressed=true]{background:color-mix(in srgb,var(--accent) 22%,var(--panel));border-color:var(--accent);font-weight:600}
+.rail-degrees button.root-degree{box-shadow:inset 0 -2px 0 var(--accent)}
+.tuning-rail-panel .rail-snap{flex-direction:row;align-items:center;gap:6px;color:var(--text);font-size:12px;padding-top:6px;border-top:1px solid var(--border)}
+.rail-dependencies{border:1px solid var(--selected);border-radius:5px;padding:6px;display:flex;flex-direction:column;gap:6px}.rail-dependencies p{margin:0}
+.rail-message{margin:0;font-size:11px;color:var(--muted);overflow-wrap:anywhere}.rail-message:empty{display:none}.rail-message[data-error=true]{color:var(--cursor)}
+.rail-foot{margin:auto 0 0;font-size:11px;display:flex;flex-wrap:wrap;gap:4px;align-items:center}
+.tuning-rail-panel .rail-link{border:0;background:none;color:var(--accent);padding:0;min-height:0;text-decoration:underline;text-underline-offset:2px;cursor:pointer}
+.degree-label{fill:var(--muted);font-variant-numeric:tabular-nums;pointer-events:none}.degree-label.root{fill:var(--accent);font-weight:700}
+.tonal-guide.root-guide{stroke-opacity:.9;stroke-width:1.6;stroke-dasharray:none}
+@media(max-width:600px){
+ .canvas-layout{grid-template-columns:24px auto minmax(0,1fr)}
+ .tuning-rail-tab{width:26px}
+ .tuning-rail[data-expanded=true]{width:0;border:0}
+ .tuning-rail[data-expanded=true] .tuning-rail-panel{right:auto;width:min(300px,calc(100vw - 36px));z-index:30;background:var(--panel);border:1px solid var(--border);border-radius:0 6px 6px 0;box-shadow:0 6px 18px #0004}
+}
+@media(pointer:coarse){.tuning-rail-panel button,.rail-chips button,.rail-degrees button{min-height:34px}}
+.tuning-rail-panel{text-align:left}.rail-segmented button{flex:1 1 auto}
