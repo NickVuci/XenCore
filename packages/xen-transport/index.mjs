@@ -9,7 +9,7 @@ const finite=(n,label,min=0)=>{if(!Number.isFinite(n)||n<min)throw new RangeErro
 export function createXenTransport({
   audio, getMetronome=()=>null, groupId='transport-'+(++sequence), lookaheadSeconds=.25, pumpMilliseconds=25,
   leadSeconds=.05, maxBatch=256, setTimer=(fn,ms)=>setTimeout(fn,ms),
-  clearTimer=id=>clearTimeout(id), onChange=()=>{}, onNotice=()=>{}
+  clearTimer=id=>clearTimeout(id), prepareRun=null, onChange=()=>{}, onNotice=()=>{}
 }={}){
   if(!audio)throw new TypeError('An audio engine is required.');
   finite(lookaheadSeconds,'Invalid lookahead',.001);
@@ -20,12 +20,13 @@ export function createXenTransport({
     throw new RangeError('Invalid scheduling configuration.');
   let state='idle', position=0, anchor=0, from=0, end=0, revision=0, timer=null;
   let events=[], next=0, groupRevision=0, clockRevision=0, disposed=false;
+  let run=null;
   let stats={scheduled:0,late:0,missed:0,peakBatch:0};
   function currentPosition(){
     if(state==='playing'){
       const audible=audio.audibleTime();
       if(audible!==null&&Number.isFinite(audible))
-        position=Math.max(position,Math.min(end,from+Math.max(0,audible-anchor)));
+        position=Math.max(position,Math.min(end,from+Math.max(0,audible-anchor-(run?.latencySeconds??0))));
     }
     return position;
   }
@@ -33,8 +34,11 @@ export function createXenTransport({
     statistics:{...stats},remaining:events.length-next});
   function notify(reason,error){onChange({...snapshot(),reason,error});}
   function clear(){if(timer!==null){clearTimer(timer);timer=null;}}
+  function releaseRun(fade){
+    const previous=run;run=null;previous?.dispose?.({fade});
+  }
   function cancel(){
-    revision++;clear();audio.cancelGroup(groupId);events=[];next=0;
+    revision++;clear();audio.cancelGroup(groupId);releaseRun(true);events=[];next=0;
   }
   function halt(reason='paused',error,at){
     currentPosition();cancel();
@@ -70,14 +74,17 @@ export function createXenTransport({
         batch.push({...e,onsetAudioSeconds:onset,releaseAudioSeconds:release});i++;
       }
       if(batch.length){
-        const tokens=audio.scheduleFrequencyVoices(batch,{groupId,revision:groupRevision});
+        const options={groupId,revision:groupRevision};
+        const tokens=run?run.schedule(batch,options):audio.scheduleFrequencyVoices(batch,options);
         if(tokens.length!==batch.length)throw Error('Audio scheduler could not allocate every requested voice.');
         stats.scheduled+=tokens.length;stats.peakBatch=Math.max(stats.peakBatch,batch.length);
         if(batch.some(e=>e.onsetAudioSeconds<now))onNotice({reason:'late',statistics:{...stats}});
         next=i;
       }
-      if(currentPosition()>=end&&next===events.length){
-        state='finished';events=[];next=0;notify('finished');return;
+      const reachedEnd=currentPosition()>=end;
+      const tailEnd=run ? audio.audibleTime()>=anchor+end-from+run.latencySeconds+run.tailSeconds : true;
+      if(reachedEnd&&tailEnd&&next===events.length){
+        releaseRun(false);state='finished';events=[];next=0;notify('finished');return;
       }
       timer=setTimer(()=>pump(request),pumpMilliseconds);
     }catch(error){halt('error',error);}
@@ -96,6 +103,7 @@ export function createXenTransport({
     stats={scheduled:0,late:0,missed:0,peakBatch:0};
     // Resume directly from a user gesture, before heavy conversion.
     const request=revision;state='starting';notify('starting');
+    let preparingRun=false;
     try{
       await audio.prepare({retryResume:true});
       if(request!==revision)return false;
@@ -108,6 +116,15 @@ export function createXenTransport({
       // Convert once per run before establishing the audio anchor. No nodes are
       // allocated for distant future events; the adapter clips seeked curves.
       events=from===0||standalone!==null?all:toAudioEvents(project,{fromSeconds:from});
+      if(standalone===null&&prepareRun){
+        preparingRun=true;
+        const prepared=await prepareRun(events,{project,fromSeconds:from,musicalEnd:end,
+          isCurrent:()=>request===revision});
+        if(request!==revision){prepared?.dispose?.({fade:false});return false;}
+        run=prepared;
+        if(run)events=run.events;
+        preparingRun=false;
+      }
       if(metro){
         let prefix='metronome:';
         while(all.some(e=>e.voiceId.startsWith(prefix)))prefix='_'+prefix;
@@ -125,7 +142,10 @@ export function createXenTransport({
       state='playing';notify('playing');pump(request);
       return state==='playing'||state==='finished';
     }catch(error){
-      if(request===revision)halt('error',error);
+      if(request===revision){
+        if(preparingRun){cancel();state='idle';notify('error',error);}
+        else halt('error',error);
+      }
       return false;
     }
   }

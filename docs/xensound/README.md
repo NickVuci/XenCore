@@ -14,6 +14,12 @@ XenSound extends `packages/xen-audio` with a tuning-independent instrument and s
 | [B05_2_ACCEPTANCE.md](B05_2_ACCEPTANCE.md) | B.05.2 fundamental synthesis: results, limitations, listening check |
 | [B05_3_IMPLEMENTATION_PLAN.md](B05_3_IMPLEMENTATION_PLAN.md) | Prepared B.05.3 implementation and verification brief |
 | [b05-2-instrument-cost-chromium.json](b05-2-instrument-cost-chromium.json) | Raw per-preset cost measurements |
+| [B05_3_ACCEPTANCE.md](B05_3_ACCEPTANCE.md) | B.05.3 additive and spectral synthesis: results, numerical study, costs |
+| [B05_3_DISSONANCE_STUDY.md](B05_3_DISSONANCE_STUDY.md) | Generated dissonance study tables (model predictions); data `b05-3-dissonance-study.json` |
+| [B05_4_ACCEPTANCE.md](B05_4_ACCEPTANCE.md) | B.05.4 FM and PM: results, aliasing limits, integer-ratio finding |
+| [B05_5_7_ACCEPTANCE.md](B05_5_7_ACCEPTANCE.md) | B.05.5 samples, B.05.6 expression, B.05.7 mixing: results |
+| [B05_8_INTEGRATION_PROPOSAL.md](B05_8_INTEGRATION_PROPOSAL.md) | Lab audit and workstation integration proposal (**awaiting owner approval**) |
+| [b05-3-xensound-cost-chromium.json](b05-3-xensound-cost-chromium.json), `b05-xensound-cost-ci-{chromium,firefox,webkit}.json` | Raw XenSound cost measurements (local Chromium; three-engine CI) |
 
 Re-run the baseline (needs Playwright with Chromium):
 

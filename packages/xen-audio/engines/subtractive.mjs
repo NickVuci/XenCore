@@ -125,8 +125,11 @@ export function buildSubtractiveVoice(v) {
     const stopAt = release === null ? null : release + ampEnv.release + STOP_MARGIN;
     if (stopAt !== null) for (const s of sources) s.stop(stopAt);
 
+    // Modulation targets (B.05.6): modulators add signals to these parameters in their natural domain.
+    const targets = {'pitch.offset': {unit: 'cents', params: oscillators.map(o => o.osc.detune)}};
+    if (filter) targets['filter.cutoff'] = {unit: 'cents', params: [filter.detune]};
     return {
-      sources, nodes, stopAt,
+      sources, nodes, stopAt, targets,
       /** Musical release of a held voice at audio time t (instrument release tail). */
       release(t) {
         const r = Math.max(t, at) - at;

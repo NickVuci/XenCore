@@ -64,7 +64,16 @@ const RAW = [
       'amp.attack': 0.8, 'amp.attackCurve': -0.3, 'amp.release': 1.4, 'amp.releaseCurve': 0.6,
       'filter.type': 'lowpass', 'filter.cutoff': 1100, 'filter.keyTrack': 0.4, 'filter.resonance': 1,
       'filter.envAmount': 800, 'fenv.attack': 1.2, 'fenv.attackCurve': -0.3, 'fenv.decay': 1.5, 'fenv.sustain': 0.6, 'fenv.release': 1.4,
-      'output.level': 1.2589}}
+      'output.level': 1.2589}},
+  // B.05.2 reconciliation: the tenth preset beside the neutral reference (plan exit criterion 6).
+  {presetId: 'xs.lead', name: 'Lead', category: 'Leads', tags: ['lead', 'bright', 'monophonic-style'],
+    description: 'Two slightly detuned sawtooths and a narrow pulse through a fully key-tracked low-pass filter.',
+    definition: sub, values: {'osc1.wave': 'sawtooth', 'osc2.wave': 'sawtooth', 'osc2.level': 0.6, 'osc2.detune': -4,
+      'osc3.wave': 'pulse', 'osc3.pulseWidth': 0.2, 'osc3.ratio': 2, 'osc3.level': 0.25,
+      'amp.attack': 0.01, 'amp.decay': 0.3, 'amp.sustain': 0.8, 'amp.release': 0.12, 'amp.releaseCurve': 0.4,
+      'filter.type': 'lowpass', 'filter.cutoff': 2600, 'filter.keyTrack': 1, 'filter.resonance': 1.4,
+      'filter.envAmount': 1200, 'fenv.attack': 0.01, 'fenv.decay': 0.25, 'fenv.sustain': 0.3, 'fenv.release': 0.12,
+      'output.level': 1.1422}}
 ];
 
 export const BUILTIN_PRESETS = Object.freeze(RAW.map(validatePreset));

@@ -4,7 +4,8 @@ import * as math from '../../packages/xen-math/index.mjs';
 import * as music from '../../packages/xen-music/index.mjs';
 import {collectionSelectedLevels} from '../../packages/xen-rhythm/index.mjs';
 import {createPitchDocumentSession} from './pitch-document-session.mjs';
-import {assertPitchDocument,createPitchDocument} from './pitch-document.mjs';
+import {assertPitchDocument,createPitchDocument,projectEventIds} from './pitch-document.mjs';
+import {carrySound} from './sound-document.mjs';
 import {prepareNativeEdit,stableGroups,snapGuide} from './native-canvas-edit.mjs';
 import {createPitchAdapter,projectAdapterGuides} from './pitch-adapter.mjs';
 import {asReferenceCollection} from './rhythm-document.mjs';
@@ -58,7 +59,7 @@ export function createPitchWorkstationSession(initial,{initiallyDirty=false,limi
   return guard(()=>{const base=snapshot();
    const {dependency,preview,document}=math.withRationalDocumentBudget(()=>math.withSymbolicDocumentBudget(()=>{
     const dependency=music.createPitchDependencyHistory(base.value.project),preview=dependency.plan(context,options);
-    const document=preview.project===base.value.project?base.value:createPitchDocument({...base.value,project:preview.project});
+    const document=preview.project===base.value.project?base.value:createPitchDocument({...base.value,project:preview.project,sound:carrySound(base.value.sound,projectEventIds(preview.project))});
     return {dependency,preview,document};
    }));
    if(document!==base.value&&document.project.context!==base.value.project.context)music.encodePitchContext(document.project.context);
@@ -88,6 +89,20 @@ export function createPitchWorkstationSession(initial,{initiallyDirty=false,limi
    return changed;
   });
  }
+ /**
+  * Sound transaction (B.05.8b): `transform(sound)` returns the next sound (plain data, or null for
+  * none); the project is untouched. One labelled history entry, undone with the musical history.
+  */
+ function editSound(transform,label='Sound'){
+  return guard(()=>{
+   if(typeof transform!=='function'||typeof label!=='string'||!label.trim())fail('TYPE','Invalid sound edit.');
+   const before=snapshot(),doc=before.value,next=createPitchDocument({...doc,sound:transform(doc.sound)});
+   if(next.project!==doc.project||next.rhythm!==doc.rhythm)fail('INVARIANT','Sound edits cannot change music.');
+   const changed=session.edit(()=>JSON.stringify(next.sound)===JSON.stringify(doc.sound)?doc:next,label);
+   if(changed)notify('edit',before);
+   return changed;
+  });
+ }
  function cancel(plan){return guard(()=>plans.delete(plan));}
  function step(direction){
   return guard(()=>{const before=snapshot();if(!session[direction]())return false;
@@ -108,7 +123,7 @@ export function createPitchWorkstationSession(initial,{initiallyDirty=false,limi
   return freeze({...tonal,guides:freeze(tonal.guides.map(g=>stableGroups(g,c)))});
  }
  function snap(pitch,min,max){if(settings.snapSource==='off')return null;return snapGuide(session.snapshot().value,settings,pitch,min,max);}
- return freeze({snapshot,configure,prepare,prepareReference,commit,cancel,guides,snap,
+ return freeze({snapshot,configure,prepare,prepareReference,commit,cancel,editSound,guides,snap,
   undo:()=>step('undo'),redo:()=>step('redo'),
   beginLoad:()=>guard(session.beginLoad),prepareLoad:(...a)=>guard(()=>session.prepareLoad(...a)),
   prepareValidatedLoad:(...a)=>guard(()=>session.prepareValidatedLoad(...a)),commitLoad,cancelLoad:t=>guard(()=>session.cancelLoad(t)),

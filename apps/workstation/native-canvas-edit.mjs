@@ -3,7 +3,8 @@ import * as math from '../../packages/xen-math/index.mjs';
 import * as music from '../../packages/xen-music/index.mjs';
 import * as rhythm from '../../packages/xen-rhythm/index.mjs';
 import {rationalString,record,string,PERSISTENCE_LIMITS} from '../../packages/xen-music/strict-json.mjs';
-import {createPitchDocument,assertPitchDocument} from './pitch-document.mjs';
+import {createPitchDocument,assertPitchDocument,projectEventIds} from './pitch-document.mjs';
+import {carrySound} from './sound-document.mjs';
 import {asReferenceCollection,validateDocumentRhythm} from './rhythm-document.mjs';
 import {MIN_PITCH,MAX_PITCH} from './pitch-range.mjs';
 const freeze=Object.freeze, bound=music.isPitchAnchoredContour;
@@ -44,15 +45,16 @@ function replaceNative(e,context,{start,duration,amplitude,curve}={}){
 function checkNativeTimes(e){
  if(e.anchor==='beats'){const n=native(e);beat(n.startBeat);beat(n.durationBeats);for(const k of points(e))beat(k.offsetBeats);}
 }
-function finish(doc,events,{tempoMap=doc.project.tempoMap,rhythmGrid=doc.rhythm}={}){
+function finish(doc,events,{tempoMap=doc.project.tempoMap,rhythmGrid=doc.rhythm,resized=null}={}){
  const p=doc.project;
  if(events.length===p.events.length&&events.every((e,i)=>e===p.events[i])&&tempoMap===p.tempoMap&&rhythmGrid===doc.rhythm)return doc;
  const original=new Set(p.events);
  for(const e of events)if(!original.has(e))checkNativeTimes(e);
  const project=events.length===p.events.length&&events.every((e,i)=>e===p.events[i])&&tempoMap===p.tempoMap?p:music.createPitchContourProject({context:p.context,tempoMap,events});
- return createPitchDocument({project,rhythm:rhythmGrid});
+ // Sound follows its events in the same transaction (B.05.8b, proposal §3.2).
+ return createPitchDocument({project,rhythm:rhythmGrid,sound:carrySound(doc.sound,projectEventIds(project),{resized})});
 }
-function selectedTransform(doc,ids,fn){const {set}=select(doc.project,ids);return finish(doc,doc.project.events.map(e=>set.has(nativeEventId(e))?fn(e):e));}
+function selectedTransform(doc,ids,fn,options){const {set}=select(doc.project,ids);return finish(doc,doc.project.events.map(e=>set.has(nativeEventId(e))?fn(e):e),options);}
 function transformTime(e,c,start,duration){
  const n=native(e),seconds=e.anchor==='seconds',oldDuration=seconds?n.duration:n.durationBeats;
  if(duration===oldDuration)return replaceNative(e,c,{start});
@@ -117,7 +119,14 @@ function resize(doc,op){
  const nextStart=op.side==='left'?edge:start;
  const nextDuration=seconds?finite((op.side==='left'?end:edge)-nextStart):canonical(rat(op.side==='left'?end:edge).sub(rat(nextStart)));
  if(seconds&&nextStart+nextDuration!==(op.side==='left'?end:edge))fail('resize cannot preserve requested seconds edge.');
- return selectedTransform(doc,[op.id],e=>transformTime(e,p.context,nextStart,nextDuration));
+ let resized=null;
+ if(doc.sound?.events[op.id]?.expression){
+  // Event-time expression follows D-030: measured in realized seconds (beat events through the tempo map).
+  const after=selectedTransform(doc,[op.id],e=>transformTime(e,p.context,nextStart,nextDuration));
+  const seconds=d=>music.realizePitchContourProject(d.project).events.find(x=>x.id===op.id).duration;
+  resized={id:op.id,side:op.side,oldSeconds:seconds(doc),newSeconds:seconds(after)};
+ }
+ return selectedTransform(doc,[op.id],e=>transformTime(e,p.context,nextStart,nextDuration),{resized});
 }
 function setEvent(doc,op){
  const p=doc.project;

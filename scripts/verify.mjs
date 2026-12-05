@@ -22,12 +22,13 @@ if(mode!=='--browser'){
   npm('--prefix','packages/xen-transport','test');
   npm('--prefix','packages/xen-rhythm','test');
   node('--test','apps/workstation/tests/pitch-recovery.test.mjs','apps/workstation/tests/native-coordinator.test.mjs','apps/workstation/tests/canvas-host.test.mjs','apps/workstation/tests/tonal-reference.test.mjs','apps/workstation/tests/event-identity.test.mjs','apps/workstation/tests/pitch-transform.test.mjs','apps/workstation/tests/integrated-oracle.test.mjs',
-    'apps/workstation/tests/precision.test.mjs','apps/workstation/tests/packages.test.mjs','apps/workstation/tests/selection.test.mjs','apps/workstation/tests/viewport.test.mjs','apps/workstation/tests/navigator.test.mjs','apps/workstation/tests/tooltips.test.mjs','apps/workstation/tests/tempo-editor.test.mjs','apps/workstation/tests/pitch-adapter.test.mjs');
+    'apps/workstation/tests/precision.test.mjs','apps/workstation/tests/packages.test.mjs','apps/workstation/tests/selection.test.mjs','apps/workstation/tests/viewport.test.mjs','apps/workstation/tests/navigator.test.mjs','apps/workstation/tests/tooltips.test.mjs','apps/workstation/tests/tempo-editor.test.mjs','apps/workstation/tests/pitch-adapter.test.mjs','apps/workstation/tests/sound-document.test.mjs','apps/workstation/tests/sound-oracle.test.mjs','apps/workstation/tests/sound-playback.test.mjs');
   node('apps/workstation/tests/persistence-capacity.mjs');
 }
 if(mode!=='--unit'){
   node('apps/workstation/tests/native-audio-probe.mjs');
   npm('run','release:workstation');
+  node('apps/workstation/tests/generate-xensound-projects.mjs');
   node('apps/workstation/tests/browser.mjs');
   run(process.execPath,['tests/render.mjs'],resolve(root,'packages/xen-audio'));
   run(process.execPath,['tests/render.mjs'],resolve(root,'packages/xen-music'));

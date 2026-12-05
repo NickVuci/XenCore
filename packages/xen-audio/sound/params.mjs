@@ -1,7 +1,7 @@
 // B.05.2 XenSound parameter specifications. Pure: no DOM, no Web Audio.
 // Values outside a parameter's validity range are rejected, never clamped.
 export const PARAMETER_UNITS = Object.freeze(['hz', 'ratio', 'cents', 'seconds', 'gain', 'normalized',
-  'shape', 'q', 'enum', 'harmonics']);
+  'shape', 'q', 'enum', 'harmonics', 'data']);
 export const MAX_HARMONICS = 256;
 
 const freeze = Object.freeze;
@@ -24,6 +24,12 @@ export function defineParameter(spec) {
     out.interpolation = 'step';
   } else if (unit === 'harmonics') {
     out.interpolation = 'step';
+  } else if (unit === 'data') {
+    // Structured values (partial lists, sample zones, operator tables). `validate` returns a frozen
+    // canonical value or throws; values are compared structurally (D-025).
+    if (typeof spec.validate !== 'function') throw new TypeError(path + ': data parameters need validate().');
+    out.validate = spec.validate;
+    out.interpolation = 'step';
   } else {
     const [min, max] = spec.range ?? [];
     if (!Number.isFinite(min) || !Number.isFinite(max) || !(min <= max)) throw new RangeError(path + ': invalid range.');
@@ -44,6 +50,11 @@ export function checkValue(spec, value) {
     case 'enum':
       if (!spec.enumValues.includes(value)) throw new RangeError(where + 'expected one of ' + spec.enumValues.join(', ') + '.');
       return value;
+    case 'data': {
+      const canonical = spec.validate(value, spec.path);
+      if (!deepFrozen(canonical)) throw new TypeError(where + 'validate() must return a deeply frozen value.');
+      return canonical;
+    }
     case 'harmonics': {
       if (!Array.isArray(value) || value.length < 1 || value.length > MAX_HARMONICS)
         throw new RangeError(where + 'harmonics must be an array of 1–' + MAX_HARMONICS + ' amplitudes.');
@@ -60,8 +71,17 @@ export function checkValue(spec, value) {
   }
 }
 
+function deepFrozen(v) {
+  if (!v || typeof v !== 'object') return true;
+  return Object.isFrozen(v) && Object.values(v).every(deepFrozen);
+}
+
 export function valuesEqual(a, b) {
   if (Array.isArray(a) || Array.isArray(b))
-    return Array.isArray(a) && Array.isArray(b) && a.length === b.length && a.every((x, i) => x === b[i]);
+    return Array.isArray(a) && Array.isArray(b) && a.length === b.length && a.every((x, i) => valuesEqual(x, b[i]));
+  if (a && b && typeof a === 'object' && typeof b === 'object') {
+    const ka = Object.keys(a), kb = Object.keys(b);
+    return ka.length === kb.length && ka.every(k => Object.hasOwn(b, k) && valuesEqual(a[k], b[k]));
+  }
   return a === b;
 }

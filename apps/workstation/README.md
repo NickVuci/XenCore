@@ -206,3 +206,12 @@ Open Properties → Tonal references. Add reference includes 12edo, 22edo, 13edt
 
 ## B.03.6f pitch transformations (integration candidate)
 Select one or more events, open Pitch transformations, select Exact interval, Equal division steps, Convert degrees to intervals, Numerical cents, Quantize group by knot, or Retune each knot. Use positive exact ratio or canonical key; ED supports signed steps and arbitrary exact period. Check explicit degree conversion when required. Quantize uses the active Legacy/Tonal snap target and a selected original native knot, applying one common pitch shift. Retune each knot may alter contour geometry; bound events require explicit detach. Preview, inspect affected pitches and identities, then Apply or Cancel; Escape cancels, focused contextual buttons support Space/Enter. Offscreen previews have a diagnostic; adjust view as needed. All actions share native history and v5 storage. No automatic binding or time-anchor conversion. Existing single absolute Retune remains legacy. See [B.03.6f](../../docs/B03_6F_TRANSFORMATIONS.md) for actual verification and limitations.
+
+
+## XenSound instruments
+
+Open **Instrument** to choose and preview a preset. With events selected, **Assign to selection** is one undoable edit. With no selection, **Set project default** changes what unassigned events play. The level control balances a shared instrument instance without changing event amplitude.
+
+Use **Advanced sound** in Properties for instrument parameters, partials, measured offline spectra, and bus routing. Select one event to open its expression lanes beneath the piano roll. Sound settings are included in saved projects and recovery. If a sample is unavailable, **Locate asset…** accepts mono audio or little-endian float32 PCM that matches the project's SHA-256 manifest. **Use default for affected events** applies an undoable assignment change.
+
+The playhead stops at the last event and playback continues while instrument and effect tails ring. **Stop** clears the tail. See the [XenSound acceptance project set](../../docs/xensound/B05_9_ACCEPTANCE.md) for examples.

@@ -13,15 +13,16 @@ Updated 2026-12-05 by [B.04.3](B04_3_REPOSITORY_RECONCILIATION.md). This file is
 | B.04.2 | Physical devices, Safari, mobile, listening | Checklist prepared | — | **Not performed** |
 | B.04.3 | Repository reconciliation, branch audit, pre-XenSound audit | Merged via #9; 63 branches retired to `history/*` tags | Verified ([B.04.3 §7](B04_3_REPOSITORY_RECONCILIATION.md#7-final-integrated-verification-report)) | — |
 | B.04.4 | Pre-release consolidation ([D-022](xensound/DECISIONS.md)): one project format (`xen-workstation-project-v1`), IndexedDB-only recovery, Tonal-only pitch references, collection-only rhythm, one Xen Audio voice API; earlier formats are rejected | Branch `claude/beautiful-edison-8bb6xz` | Unit suite, Chromium browser suite (3 consecutive runs), PCM and portable tests pass locally; Firefox/WebKit run in CI only | — |
-| B.05 | XenSound instruments and sound lab (`feature/xen-sound`, PR #7) | B.05.1–B.05.2 integrated candidate on branch; B.05.3 prepared | Branch CI green | Owner listening check pending |
+| B.05 | XenSound instruments and sound lab (`feature/xen-sound`) | B.05.2–B.05.7 synthesis and lab implemented; B.05.8 persistence, transport and editor implemented under D-035; B.05.9 automated checks and project set available | [PROGRESS](xensound/PROGRESS.md#verification-log) | Owner listening and physical-device checks |
 
 No versioned release has been published. The MVP is unversioned on master and deployed through GitHub Pages: the listening lab at the site root and the full workstation under `/workstation/`.
 
 ## Outstanding tasks
 
-1. **Next:** B.04.3 merged via #9; master synchronized into XenSound via #10. Require fresh integrated CI and reproducible builds before merging #7. [B.05.3 implementation brief](xensound/B05_3_IMPLEMENTATION_PLAN.md) is prepared.
+1. **Next:** run the owner listening and physical-device checks in [B.05.9 integrated acceptance](xensound/B05_9_ACCEPTANCE.md). The integration proposal was approved in D-035.
 2. **Owner:** B.04.2 physical acceptance: desktop Safari, iPhone, Android, listening, capacity timings. Also smoke-test the live Pages URL.
-3. **Owner:** XenSound B05_2 §6 listening check, and review of decisions D-017–D-019 and D-021.
+3. **Owner:** XenSound listening checks (B05_2 §6; B.05.3–B.05.7 presets and studio), and review of decisions D-017–D-019, D-021, D-024–D-034 (D-027 and D-034 are proposals).
+4. **Owner (repository):** push the local tags `history/claude/determined-pascal-wtbu09` and `history/feature/xen-sound-b05-2`, and delete the remote branch `claude/determined-pascal-wtbu09`. The session's git proxy refused these operations.
 
 ## Post-MVP backlog (not approved scope)
 

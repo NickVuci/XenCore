@@ -28,7 +28,12 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          baseline=ff0037eee3df777a91a971b5e6da9694161d6bf5
+          # The accepted B.03.6g executable must stay in history. Baseline (D-024, D-036): 32c3257, the
+          # XenSound extension-point commit. Since B.05.8 the workstation bundles XenSound (D-035 Q8), so
+          # the comparison is on generated musical projects, not on the executable bytes.
+          git merge-base --is-ancestor ff0037eee3df777a91a971b5e6da9694161d6bf5 HEAD
+          git merge-base --is-ancestor 3e853dbc03e71369d41f47ef492bfa93959a75a6 HEAD
+          baseline=32c325751697348aa84bb40da082b3e3e457859c
           git merge-base --is-ancestor "$baseline" HEAD
           mkdir -p "$RUNNER_TEMP/build-a" "$RUNNER_TEMP/build-b" dist/b04-evidence
           for name in a b; do
@@ -48,8 +53,12 @@ jobs:
           diff -u public/xen-tune-core.browser.js "$RUNNER_TEMP/build-a/public/xen-tune-core.browser.js"
           mkdir -p "$RUNNER_TEMP/b04-baseline"
           git archive "$baseline" | tar -x -C "$RUNNER_TEMP/b04-baseline"
-          (cd "$RUNNER_TEMP/b04-baseline" && npm ci && npm run build:web && npm run release:workstation)
-          cmp "$RUNNER_TEMP/b04-baseline/dist/workstation/index.html" "$RUNNER_TEMP/build-a/dist/workstation/index.html"
+          (cd "$RUNNER_TEMP/b04-baseline" && npm ci && npm run build:web && npm run release:workstation && node apps/workstation/tests/generate-mvp-projects.mjs "$RUNNER_TEMP/mvp-baseline")
+          # D-036: B.05.8 integrates XenSound into the workstation (owner-approved D-035 Q8), so the executable
+          # itself now differs from the baseline. What the byte identity protected is the musical data: the
+          # generated MVP projects (no sound) must stay byte-identical to the baseline's.
+          (cd "$RUNNER_TEMP/build-a" && node apps/workstation/tests/generate-mvp-projects.mjs "$RUNNER_TEMP/mvp-candidate")
+          diff -r "$RUNNER_TEMP/mvp-baseline" "$RUNNER_TEMP/mvp-candidate"
           cmp "$RUNNER_TEMP/b04-baseline/dist/workstation/LICENSE.txt" "$RUNNER_TEMP/build-a/dist/workstation/LICENSE.txt"
           # Candidate README is intentionally updated; candidate-to-candidate hash still checked.
           node --version

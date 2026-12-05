@@ -59,13 +59,14 @@ test('instances embed a complete resolved snapshot; edits are copy-on-write; unk
   assert.equal(a.values['amp.release'], 0.15);
 });
 
-test('built-in presets validate, cover the B.05.2 list, and include the neutral reference sine', () => {
-  assert.equal(BUILTIN_PRESETS.length, 10);
-  assert.equal(new Set(BUILTIN_PRESETS.map(p => p.presetId)).size, 10);
+test('built-in presets validate: ten presets plus the neutral reference sine (plan B.05.2 criterion 6)', () => {
+  assert.equal(BUILTIN_PRESETS.length, 11);
+  assert.equal(new Set(BUILTIN_PRESETS.map(p => p.presetId)).size, 11);
+  assert.equal(BUILTIN_PRESETS.filter(p => p.presetId !== DEFAULT_PRESET_ID).length, 10);
   const ref = getPreset(DEFAULT_PRESET_ID);
   assert.equal(ref.definition.id, BASIC_OSCILLATOR.definitionId);
   assert.deepEqual(ref.values, {'osc.wave': 'sine', 'output.level': 1});
-  for (const name of ['Reference sine', 'Soft sine', 'Triangle', 'Reed', 'Organ', 'Pluck', 'Bass', 'Brass', 'Strings', 'Soft pad'])
+  for (const name of ['Reference sine', 'Soft sine', 'Triangle', 'Reed', 'Organ', 'Pluck', 'Bass', 'Brass', 'Strings', 'Soft pad', 'Lead'])
     assert.ok(BUILTIN_PRESETS.some(p => p.name === name), name);
   for (const p of BUILTIN_PRESETS) {
     const i = instantiate(p, {instanceId: 'x'});

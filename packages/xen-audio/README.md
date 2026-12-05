@@ -126,3 +126,29 @@ and `node tests/lab.mjs` (browser, `XEN_BROWSERS=chromium,firefox,webkit`). The 
 `lab/`; `node packages/xen-audio/scripts/build-lab.mjs` (from the repository root, after
 `npm ci`) writes the portable `dist/xensound-lab/index.html`. Results and limitations:
 `docs/xensound/B05_2_ACCEPTANCE.md`. No listening or physical-device testing has been done.
+
+## B.05.3–B.05.7 XenSound layer (`xensound/`)
+
+A separate layer that the workstation does not import (D-025). It registers engines with the
+voice shell and adds pure tools:
+
+- Spectra S1–S7, with frozen tuning derivations (D-010), and Sethares dissonance curves (D-014).
+- Engines: additive (native or worklet), FM (native), PM (worklet) and sample (Hz zones, hashed and licensed assets).
+- Expression: lanes and modulators (in memory only, D-030).
+- A mixer with buses, sends and effects (D-031).
+
+```js
+import * as X from './xensound/index.mjs';  // importing registers the engines and expression handler
+import {instantiate} from './sound/index.mjs';
+const bell = instantiate(X.getXensoundPreset('xs.fm-bell'), {instanceId: 'b'});
+await audio.prepareInstruments([bell]);
+audio.scheduleInstrumentVoices([{voiceId: 'a', instrument: bell, dynamic: .14,
+  onsetAudioSeconds: t, releaseAudioSeconds: t + 1, frequencyHz: 261.63}], {groupId: 'g'});
+```
+
+Tests: unit (`tests/xensound.test.mjs`, part of `npm test`); PCM `node tests/render-xensound.mjs`;
+Spectral Studio `node tests/studio.mjs` (with `XEN_STUDIO_PORTABLE=dist/xensound-lab/studio.html`
+for the portable file); cost bench `node bench/xensound-cost.mjs --browser chromium`.
+Records: `docs/xensound/B05_3_ACCEPTANCE.md`, `B05_4_ACCEPTANCE.md`, `B05_5_7_ACCEPTANCE.md`.
+Not connected to the workstation until the B.05.8 proposal is approved. No listening or
+physical-device testing has been done.
