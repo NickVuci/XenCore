@@ -22,7 +22,7 @@ Exit criteria (Chromium PCM):
 | Missing asset | batch rejected with an explicit error | pass | pass |
 | Corrupted data / missing licence | rejected | unit test | unit test |
 | Core bundle size | unchanged by default | the workstation bundle does not import xensound (D-025) | — |
-| Cost | measured | 0.56 OVE (model 1.3) | 3.97 OVE (model 4.8) |
+| Cost (local Chromium; CI Chromium / Firefox / WebKit) | measured | 0.56; 0.62 / 3.87 / 0.46 OVE (model 1.3) | 3.97; 5.15 / 7.17 / 2.21 OVE (model 4.8) |
 
 Licensing: only the generated tone exists. Recorded instrument libraries (e.g. Iowa MIS) are not distributed until their terms are confirmed (D-012); the manifest format is ready for optional packs.
 
@@ -78,7 +78,17 @@ Exit criteria (Chromium PCM):
 | Compressor latency | measured and reported | 6.0 ms (Chromium); report says 6 ms |
 | Legacy path and defaults | unchanged | `tests/render.mjs` and B.05.2 PCM suite unchanged |
 
-Costs (per bus instance, Chromium, measured / model): EQ 3 bands 1.21 / 1.5; delay 1.15 / 1.5; chorus 3 voices 2.31 / 3; compressor 2.27 / 3; reverb 2.5 s 15.25 / 17.5. Reported as `report.costOVE`; not charged to the voice budget (D-031).
+Costs per bus instance (OVE). Local Chromium, then the CI run 47547635333 for Chromium / Firefox / WebKit, then the model:
+
+| Effect | Local Chromium | CI Chromium / Firefox / WebKit | Model |
+|---|---|---|---|
+| EQ, 3 bands | 1.21 | 1.39 / 1.07 / 1.03 | 1.5 |
+| Delay | 1.15 | 0.95 / 2.13 / 0.82 | 1.5 |
+| Chorus, 3 voices | 2.31 | 2.64 / 4.27 / 2.67 | 3 |
+| Compressor | 2.27 | 2.86 / 10.7 / 2.67 | 3 |
+| Reverb 2.5 s | 15.25 | 8.50 / 17.1 / 22.2 | 17.5 |
+
+The models are exceeded by the Firefox delay, chorus and compressor, and by the WebKit reverb. Costs are reported as `report.costOVE` and are not charged to the voice budget (D-031); charging them is B.05.8 Q7, and the models' revision is D-034.
 
 Real-time: the studio routes voices through a mixer (reverb send, delay) and Stop works (`tests/studio.mjs`).
 

@@ -3,7 +3,9 @@
 States: Planned → Researched → Architecturally approved → Implemented → Locally verified → CI verified → Physically verified → Accepted; or Blocked.
 A stage is **not** complete because code exists. Physical-device and listening states require actual tests.
 
-Last updated: 2026-12-05 (B.05.2 integrated candidate; B.04.3 synchronized), branch point `4fcbdf8`.
+Last updated: 2026-12-05 (B.05.3–B.05.7 implemented; B.05.8 proposal awaiting owner approval), branch point `4fcbdf8`.
+
+Listening checks are acceptance items, not merge gates: a stage can be CI verified and mergeable while its listening and physical-device checks are recorded as **not performed**.
 
 | Stage | Title | State | Evidence | Next action / blocker |
 |---|---|---|---|---|
@@ -13,13 +15,13 @@ Last updated: 2026-12-05 (B.05.2 integrated candidate; B.04.3 synchronized), bra
 | B.05.1d | Voice and parameter architecture | **Architecturally approved** (owner, 2026-12-05) | [Proposal §3–§6](B05_1CDE_ARCHITECTURE_PROPOSAL.md#3-time-bases-and-interpolation-semantics-b051d) | — |
 | B.05.1e | Architectural review and approval | **Accepted** (owner, 2026-12-05: "continue using your recommendations") | [Proposal §14](B05_1CDE_ARCHITECTURE_PROPOSAL.md#14-decisions-requested); [Decisions](DECISIONS.md) D-002, D-004–D-016 | D-017–D-019 recorded during B.05.2, open to owner review |
 | B.05.2 | Fundamental synthesis and expressive control | **CI verified** (Chromium, Firefox, WebKit) | [Acceptance record](B05_2_ACCEPTANCE.md); [cost JSON](b05-2-instrument-cost-chromium.json) | Owner listening check (record §6); acceptance; review of D-017–D-019, D-021 |
-| B.05.3 | Additive and spectral synthesis | Prepared; implementation not started | [Implementation brief](B05_3_IMPLEMENTATION_PLAN.md); Research §2.4, §3 | B.05.2 integrated verification |
-| B.05.4 | Frequency and phase modulation | Planned (research done) | Research §2.5 | B.05.2; worklet runtime (Q3) for PM |
-| B.05.5 | Sample-based instruments | Planned (licensing survey started) | Research §2.7, §7 | Asset policy approval (D-012) |
-| B.05.6 | Modulation and musical expression | Planned | Proposal §3, §10 | B.05.2; persistence approval for stored automation |
-| B.05.7 | Mixing, effects and output | Planned | Research §2.10; proposal §5, §7 | B.05.2 |
-| B.05.8 | Editor, presets, workstation integration | Planned | Proposal §6.3–6.4, §10 | Persistence schema approval |
-| B.05.9 | Integrated acceptance | Planned | Plan | All prior stages |
+| B.05.3 | Additive and spectral synthesis | **Implemented; PCM CI verified in three engines** (studio: see log) | [Acceptance record](B05_3_ACCEPTANCE.md); [study](B05_3_DISSONANCE_STUDY.md); cost JSON (local + three-engine CI) | Owner: D-027/D-034 (runtime default, cost models); listening check; acceptance |
+| B.05.4 | Frequency and phase modulation | **Implemented; CI verified** (PCM in three engines after D-033) | [Acceptance record](B05_4_ACCEPTANCE.md) | Owner: review D-028, D-033; listening |
+| B.05.5 | Sample-based instruments | **Implemented; CI verified** (PCM, three engines); generated CC0 tone only, nothing bundled | [Record §1](B05_5_7_ACCEPTANCE.md#1-b055-samples) | Optional packs need licence confirmation (D-012) |
+| B.05.6 | Modulation and musical expression | **Implemented in memory; CI verified** (PCM, three engines); no persistence | [Record §2](B05_5_7_ACCEPTANCE.md#2-b056-modulation-and-expression) | Storage awaits B.05.8 approval |
+| B.05.7 | Mixing, effects and output | **Implemented; CI verified** (PCM, three engines); transport latency compensation not done | [Record §3](B05_5_7_ACCEPTANCE.md#3-b057-mixing-effects-and-output) | B.05.8 (latency, tails, effect budget) |
+| B.05.8 | Editor, presets, workstation integration | **Audit and proposal written; awaiting owner approval** (D-023). Nothing integrated, no schema | [Proposal](B05_8_INTEGRATION_PROPOSAL.md) | **Owner gate:** decisions Q1–Q10 (§12) |
+| B.05.9 | Integrated acceptance | Planned; **not started** (gated on B.05.8 approval) | Plan; proposal §13 | B.05.8 implementation; listening protocol and physical devices outstanding |
 
 ## Verification log
 
@@ -50,6 +52,12 @@ Last updated: 2026-12-05 (B.05.2 integrated candidate; B.04.3 synchronized), bra
 | 2026-12-05 | same | xen-audio and xen-music native PCM; XenSound instrument PCM 45/45; lab served + portable (Chromium) | pass |
 | 2026-12-05 | same | workstation browser suite and portable build (Chromium) | Chromium pass; Firefox/WebKit not installed in the container (environment). CI covers them |
 | 2026-12-05 | pre-release consolidation (D-022) | `verify --unit`; Chromium browser suite ×3; xen-audio and xen-music PCM; portable (Chromium) | pass. The baseline before the change passed 4/4; the first runs after it failed intermittently because a save briefly re-wrapped the toolbar and moved the canvas, fixed by reserving the recovery indicator width. Firefox/WebKit not installed in the container |
+| 2026-12-05 | 32c3257, c032a88 | D-025 extension points; CI byte-identity anchor (D-024) | B.05.2 PCM suite and `tests/render.mjs` identical numbers; CI green on `c032a88` |
+| 2026-12-05 | 07c6e5c | Local (Chromium): xen-audio unit 60/60 (23 xensound); XenSound PCM `render-xensound.mjs` all checks; studio served + portable; lab; `render-instruments`; `render.mjs`; `verify --unit`; lint clean | pass |
+| 2026-12-05 | 07c6e5c | GitHub CI | Core, Xen Audio, Xen Music, integrated reproducibility success. XenSound verification 47547185783 **failed**: Firefox and WebKit output-protector peak 0.9500000477 vs `≤ 0.95` (float32 ceiling; `tests/render.mjs` already uses 0.951); Firefox FM keys −2.96 dB |
+| 2026-12-05 | acd3b57 | GitHub CI | Protector fixed. XenSound verification 47547635295 **failed**: Firefox FM keys −2.96 dB (diagnostic attributes it to integer-ratio FM phase; D-033); WebKit studio 324 px overflow at 360 px. Xen Workstation 47547635265 success; XenSound baseline 47547635333 success, including the first three-engine cost job (D-034) |
+| 2026-12-05 | 9e67eb7 | Local (Chromium): PCM 67 checks; studio served + portable; lab; unit 60/60. Counts reconciled by running each suite: xen-transport 17, xen-music 69, xen-rhythm 60, workstation 74, core 359 (56 files); `verify --unit` and lint pass | pass |
+| 2026-12-05 | 9e67eb7 | GitHub CI | XenSound verification 47548248197: Chromium and Firefox **pass** (PCM, studio served + portable); WebKit PCM **pass**, studio **failed** once on a real-time wait (Escape → 0 voices within 5 s), a step that passed in WebKit on `acd3b57`. Waits now report engine state on timeout (10 s) |
 | — | — | Physical devices / listening | **not performed** |
 
 ## Merge readiness into master
@@ -62,9 +70,9 @@ The owner's condition (D-020) was that XenCore's MVP be ready first; it merged t
 | Code review of B.05.2 | Two defects fixed with regression tests (D-021): held legacy-instrument voices bypassed the OVE budget; the instance validation cache trusted mutable objects |
 | CI | XenSound verification runs on `master`, `feature/xen-sound` and pull requests touching `packages/xen-audio`, its workflow or the lockfile |
 | Lint | Clean |
-| Workstation impact | None: instruments are an additive library API; the workstation still plays through the legacy Hz API |
+| Workstation impact | None: instruments and the `xensound/` layer are additive library APIs the workstation does not import (D-025); the workstation still plays through the Hz API. Its portable build changed only by the D-025 shell extension points (D-024 baseline `32c3257`) |
 | Merge gate | Green CI on the pull request (all workflows, three engines) |
-| Not merge-blocking | Owner listening check (B05_2 §6) and acceptance of B.05.2; review of D-017–D-019, D-021; physical devices; Firefox/WebKit baseline numbers; stages B.05.3–B.05.9 |
+| Not merge-blocking | Owner listening checks and acceptance of B.05.2–B.05.7; review of D-017–D-019, D-021, D-024–D-034; physical devices; stages B.05.8 (approval gate) and B.05.9 |
 
 
 ## B.04.3 / B.05.2 integrated candidate

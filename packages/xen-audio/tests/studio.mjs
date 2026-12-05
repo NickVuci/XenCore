@@ -90,21 +90,28 @@ async function check(engine, mode) {
       ok('sample ' + runtime + ': fundamental at the nominal pitch (<= 0.5 c)', sm.freqErrorCents <= 0.5 && sm.peak > 0.01, sm);
     }
 
+    // Real-time waits report the engine state and page errors when they time out.
+    const waitVoices = async (count, what) => {
+      try { await page.waitForFunction(n => xensoundStudio.engine?.getStatus().activeVoices === n, count, {timeout: 10000}); }
+      catch (error) {
+        const state = await page.evaluate(() => JSON.stringify(xensoundStudio.engine?.getStatus() ?? null));
+        throw Error(engine + ' ' + mode + ': ' + what + ' (expected ' + count + ' active voices): ' + state + '; status ' + await status() + '; ' + errors.join(' | '), {cause: error});
+      }
+    };
     // Real-time audition: interval, Stop, mixer routing.
     await select('engine', 'additive'); await select('runtime', 'native'); await select('source', 'harmonic');
     await page.click('#play');
-    try { await page.waitForFunction(() => xensoundStudio.engine?.getStatus().activeVoices === 2, null, {timeout: 10000}); }
-    catch (error) { throw Error(engine + ' ' + mode + ': the interval did not start: ' + await status() + '; ' + errors.join(' | '), {cause: error}); }
+    await waitVoices(2, 'the interval did not start');
     ok('interval sounds two voices', true);
     await page.click('#play');
-    await page.waitForFunction(() => xensoundStudio.engine.getStatus().activeVoices === 0, null, {timeout: 5000});
+    await waitVoices(0, 'Stop did not release the interval');
     ok('Stop releases every voice', (await page.textContent('#play')) === 'Play interval');
     await fill('reverb', '-12'); await fill('vibrato', '20'); await select('swell', 'on');
     await page.click('#glide');
-    await page.waitForFunction(() => xensoundStudio.engine.getStatus().activeVoices === 1, null, {timeout: 5000});
+    await waitVoices(1, 'the glide did not start');
     ok('glide with vibrato, swell and reverb send routes through the mixer', !!(await page.evaluate(() => xensoundStudio.mixer)) && (await page.textContent('#mix-note')).includes('no pitch-altering'));
     await page.keyboard.press('Escape');
-    await page.waitForFunction(() => xensoundStudio.engine.getStatus().activeVoices === 0, null, {timeout: 5000});
+    await waitVoices(0, 'Escape did not stop the glide');
     await select('delay', 'on');
     ok('delay listed with its tail', (await page.textContent('#mix-note')).includes('tail'));
     await fill('reverb', '-60'); await select('delay', 'off'); await fill('vibrato', '0'); await select('swell', 'off');

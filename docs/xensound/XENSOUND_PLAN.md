@@ -46,7 +46,8 @@ Exit: interpolation oracle equal to PCM within tolerance for every law; LFO/enve
 Exit: routing order documented and tested; effect latency reported to the clock; tails included in end-of-playback and cut by Stop; pitch-affecting effects (chorus/delay modulation) labelled; output protection regression; feedback-safe limits.
 
 ### B.05.8 — Editor, presets, workstation integration
-Exit: approved persistence schema implemented with migration and loss reports; instrument switching leaves the 4000-operation oracle byte-identical; missing-instrument fallback visible; basic workflow usable without synthesis knowledge; advanced editor separated; measured vs theoretical visualisations labelled.
+Gate (D-023): starts with the audit and an integration proposal ([B05_8](B05_8_INTEGRATION_PROPOSAL.md)); implementation waits for owner approval of that proposal.
+Exit: approved persistence schema implemented with loss reports (no migrations before the first versioned release, D-022); instrument switching leaves the 4000-operation oracle byte-identical; missing-instrument fallback visible; basic workflow usable without synthesis knowledge; advanced editor separated; measured vs theoretical visualisations labelled.
 
 ### B.05.9 — Integrated acceptance
 Exit: mathematical/acoustic verification list (brief B.05.9) passes in CI; musical project set (12-EDO, 22-EDO, JI, MOS, temperament, non-octave, freeform, concurrent references, polyphony, variable tempo, Xen Rhythm, multi-instrument, automation, harmonic/inharmonic mixes); listening protocol executed and recorded; performance budgets vs baseline; physical Safari/iOS/Android tested or explicitly marked not tested; full regression.

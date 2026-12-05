@@ -282,7 +282,7 @@ The size limits are counted inside the existing document budget: 4096 instances,
 | Q6 | Assignment by selection only, with no track concept, for now? | Yes; tracks are a separate feature |
 | Q7 | Effect cost charged to the voice budget? | Yes, once per bus at mixer creation |
 | Q8 | Portable build: inline the whole layer (size grows, D-024 baseline moves), or ship a core-only portable build plus an advanced build? | Inline; one portable file |
-| Q9 | Default additive runtime (D-027): `native`, or `worklet` above 4 partials? | Decide after the Firefox/WebKit cost artifacts; currently `native` |
+| Q9 | Cost models and default additive runtime (D-034): `worklet` default, models raised to the three-engine maximum, native additive capped or refused in Firefox? | Yes to all three. The Firefox native additive cost is superlinear, so the budget cannot protect it otherwise |
 | Q10 | Should the advanced editor warn when an FM instrument uses integer ratios (level engine-dependent, D-033), or switch such designs to PM automatically? | Warn only; never change the engine implicitly |
 
 ## 13. Implementation sequence after approval

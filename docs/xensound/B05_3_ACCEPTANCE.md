@@ -85,25 +85,34 @@ What these numbers are, and are not:
 
 ## 5. Cost and limits
 
-`bench/xensound-cost.mjs` (Chromium offline render, 16 gliding voices, 6 s, median of 3; OVE relative to the reference sine in the same run). Data: [b05-3-xensound-cost-chromium.json](b05-3-xensound-cost-chromium.json). Firefox and WebKit numbers are produced by the non-gating `xensound-cost` CI job (artifacts).
+`bench/xensound-cost.mjs` renders 16 gliding voices for 6 s offline and takes the median of 3. OVE is relative to the reference sine in the same browser and the same run.
+- Local Chromium data: [b05-3-xensound-cost-chromium.json](b05-3-xensound-cost-chromium.json).
+- Three-engine CI data (non-gating `xensound-cost` job, run 47547635333, Playwright 1.51.1): [Chromium 134](b05-xensound-cost-ci-chromium.json), [Firefox 135](b05-xensound-cost-ci-firefox.json), [WebKit 18.4](b05-xensound-cost-ci-webkit.json).
 
-| Partials | Native measured / model | Worklet measured / model |
-|---|---|---|
-| 1 | 1.17 / 1.95 | 1.20 / 1.80 |
-| 8 | 7.43 / 11.40 | 2.36 / 3.90 |
-| 16 | 19.85 / 22.20 | 3.72 / 6.30 |
-| 32 | 33.09 / 43.80 | 6.91 / 11.10 |
-| 64 | 68.71 / 87.00 | 12.12 / 20.70 |
-| 128 | 132.41 / 173.40 | 28.07 / 39.90 |
-| 16 decaying (native) | 23.78 / 30.20 | — |
+| Partials | Native: Chromium / Firefox / WebKit | Native model | Worklet: Chromium / Firefox / WebKit | Worklet model |
+|---|---|---|---|---|
+| 1 | 1.18 / 3.30 / 1.19 | 1.95 | 1.60 / 1.77 / 1.09 | 1.80 |
+| 8 | 7.14 / 27.3 / 7.85 | 11.4 | 3.08 / 4.93 / 2.27 | 3.90 |
+| 16 | 15.0 / 64.0 / 15.8 | 22.2 | 4.89 / 8.57 / 3.59 | 6.30 |
+| 32 | 31.8 / 318.5 / 31.3 | 43.8 | 8.71 / 16.7 / 6.38 | 11.1 |
+| 64 | 65.1 / 571.4 / 62.4 | 87.0 | 16.9 / 43.7 / 14.0 | 20.7 |
+| 128 | 134.7 / 1460.9 / 121.4 | 173.4 | 36.4 / 161.9 / 34.7 | 39.9 |
+| 16 decaying (native) | 19.1 / 57.8 / 18.3 | 30.2 | — | — |
 
-- Models (`ADDITIVE_COST`) are upper bounds of every measurement; with the default 512 OVE budget a 64-partial voice admits 5 native or 24 worklet voices.
-- The first worklet implementation cost 2.7 OVE per partial (more than native). Restructuring the loops (partial-outer, per-quantum constants when the pitch is static) reduced it to 0.21 OVE per partial with identical PCM results (every check unchanged).
-- Offline throughput on the CI/container machine is relative, not real-time capacity on any device (D-015).
+Findings:
+- **Chromium and WebKit.** The models (`ADDITIVE_COST`) bound every additive measurement in both engines. With the default 512 OVE budget, a 64-partial voice admits 5 native or 24 worklet voices.
+- **Firefox.** The models do **not** bound Firefox.
+  - Native additive is superlinear in the partial count: 3.3 OVE per partial at 1 partial, 11.4 at 128.
+  - The Firefox worklet exceeds its model by 1.2–4×.
+  - Part of this is the reference: Firefox renders the reference sine in 30 ms, against 74–78 ms in Chromium and WebKit, and OVE is relative to it. In absolute render time, 32 native partials still take 9.5 s in Firefox against 2.35 s in Chromium.
+  - The worklet is the cheaper runtime in Firefox at every partial count.
+- **Consequence.** In Firefox, the OVE budget as calibrated does not prevent overload for native additive voices. The correction is proposed in D-034 (awaiting owner approval, with B.05.8 Q9). Until then the earlier claim "models are upper bounds of every measurement" holds for Chromium and WebKit only.
+- **Worklet optimisation.** The first worklet implementation cost 2.7 OVE per partial in Chromium, more than native. Restructuring the loops (partial-outer, per-quantum constants when the pitch is static) reduced it to 0.21 OVE per partial, with identical PCM results: every check unchanged.
+- **Scope.** Offline throughput on CI and container machines is relative, not real-time capacity on any device (D-015).
 
 ## 6. Limitations and open items
 
-- Default runtime (`native`) is a proposal (D-027); the worklet is cheaper for more than about 2 partials in Chromium but must be reviewed against Firefox/WebKit costs.
+- Default runtime (`native`) is a proposal (D-027). The three-engine data make the worklet the cheaper runtime above 1 partial in Chromium and WebKit and at every count in Firefox; D-034 proposes changing the default and the cost models.
 - Real-time held voices keep every partial (for retuning); scheduled voices skip partials above the taper end for their whole trajectory, and admission counts every partial anyway (no silent reduction).
 - Studio levels for constructed spectra use a formula (RMS vs a unit sine, peak-capped), not a measurement; presets carry measured levels.
 - Not performed: listening evaluation, physical devices (Safari/iOS/Android), mobile real-time capacity.

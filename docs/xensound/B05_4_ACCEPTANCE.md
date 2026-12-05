@@ -34,10 +34,17 @@ Determinism: FM uses native nodes (deterministic per engine); PM is computed in 
 
 ## 3. Cost and loudness
 
-| | Measured OVE (Chromium) | Model |
-|---|---|---|
-| FM 2>1 / 3>2>1 / 4>3>2>1 / 1+2+3+4 | 2.38 / 3.56 / 4.70 / 3.87 | 4.2 / 5.8 / 7.4 / 7.4 |
-| PM 2>1 / 3>2>1 / 4>3>2>1 / 1+2+3+4 | 5.15 / 5.93 / 6.73 / 5.49 | 6.3 / 7.2 / 8.1 / 8.1 |
+Measured OVE, three-engine CI run 47547635333 (Chromium / Firefox / WebKit), with the model:
+
+| Algorithm | FM measured | FM model | PM measured | PM model |
+|---|---|---|---|---|
+| 2>1 | 2.38 / 3.07 / 2.41 | 4.2 | 6.81 / 7.83 / 2.96 | 6.3 |
+| 3>2>1 | 3.47 / 3.70 / 3.55 | 5.8 | 7.92 / 10.5 / 3.96 | 7.2 |
+| 4>3>2>1 | 4.55 / 4.93 / 4.72 | 7.4 | 9.00 / 13.3 / 4.95 | 8.1 |
+| 1+2+3+4 | 3.80 / 3.97 / 4.10 | 7.4 | 7.24 / 9.60 / 3.60 | 8.1 |
+
+- The FM models bound every engine.
+- The PM models (calibrated on the local Chromium run: 5.15–6.73) are exceeded by CI Chromium (up to 11 %) and by Firefox (up to 64 %). D-034 proposes raising them.
 
 Presets (RMS vs reference, peak): FM bell `output.level` 1.8303 (−0.0001 dB, 0.256); PM keys 2.0971 (−0.0001 dB, 0.241); PM brass 1.9483 (−0.0001 dB, 0.271).
 
