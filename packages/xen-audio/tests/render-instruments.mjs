@@ -128,12 +128,20 @@ async function run(engine) {
       {
         const f = await H.offline(createXenAudioEngine, 1);
         f.engine.scheduleInstrumentVoices([{voiceId: 'k', frequencyHz: 80, onsetAudioSeconds: 0.1, releaseAudioSeconds: 0.9, dynamic: 0.3, instrument: sine()}], group);
-        const at = f.ctx.suspend(0.5).then(() => { f.engine.cancelGroup('g'); return f.ctx.resume(); });
-        const pcm = await f.render(); await at;
+        // Cancelling mid-render needs OfflineAudioContext.suspend(time), which Firefox does not implement.
+        const canSuspend = typeof f.ctx.suspend === 'function';
+        const at = canSuspend ? f.ctx.suspend(0.5).then(() => { f.engine.cancelGroup('g'); return f.ctx.resume(); }) : null;
+        const pcm = await f.render(); if (at) await at;
         const steady = H.maxStep(pcm, 0.2, 0.45);
         check('onset discontinuity ratio (<= 1.05)', H.maxStep(pcm, 0.095, 0.12) / steady <= 1.05, H.maxStep(pcm, 0.095, 0.12) / steady);
-        check('cancellation discontinuity ratio (<= 1.05)', H.maxStep(pcm, 0.49, 0.58) / steady <= 1.05, H.maxStep(pcm, 0.49, 0.58) / steady);
-        check('cancelled voice silent after 70 ms', H.peak(pcm, 0.58) === 0, H.peak(pcm, 0.58));
+        if (canSuspend) {
+          check('cancellation discontinuity ratio (<= 1.05)', H.maxStep(pcm, 0.49, 0.58) / steady <= 1.05, H.maxStep(pcm, 0.49, 0.58) / steady);
+          check('cancelled voice silent after 70 ms', H.peak(pcm, 0.58) === 0, H.peak(pcm, 0.58));
+        } else {
+          const why = 'not measurable: OfflineAudioContext.suspend() unavailable in this engine';
+          results.push({name: 'cancellation discontinuity ratio (<= 1.05)', skip: true, value: why});
+          results.push({name: 'cancelled voice silent after 70 ms', skip: true, value: why});
+        }
       }
 
       // 7. Filter magnitude response against the analytic biquad (+/- 0.5 dB where |H| >= -40 dB).
@@ -216,6 +224,7 @@ for (const engine of engines) {
   const out = await run(engine);
   console.log('XenSound PCM [' + engine + '] ' + out.userAgent);
   for (const r of out.results) {
+    if (r.skip) { console.log('SKIP ' + r.name + ': ' + r.value); continue; }
     if (!r.ok) failed++;
     console.log((r.ok ? 'PASS ' : 'FAIL ') + r.name + ': ' + JSON.stringify(r.value));
   }
