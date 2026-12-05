@@ -41,7 +41,7 @@ function checkMusic(music,context,read){
  const path='$.music';record(music,['format','tempoMap','events'],[],path);
  if(music.format!==PITCH_MUSIC_FORMAT)reject('VERSION',path+'.format','unknown native music version.');
  checkTempo(music.tempoMap,path+'.tempoMap');
- let count=0;const ids=new Set();
+ let count=0;const ids=new Set(),identities=[];
  array(music.events,16384,path+'.events').forEach((e,i)=>{
   const p=path+'.events['+i+']';record(e,['id','time','amplitude','pitch'],[],p);
   string(e.id,PERSISTENCE_LIMITS.eventIdBytes,p+'.id');
@@ -51,12 +51,12 @@ function checkMusic(music,context,read){
   if(t?.kind==='seconds'){record(t,['kind','start','duration'],[],tp);number(t.start,tp+'.start');number(t.duration,tp+'.duration');offset='offsetSeconds';coord=number;}
   else if(t?.kind==='beats'){record(t,['kind','startBeat','durationBeats'],[],tp);rat(t.startBeat,tp+'.startBeat');rat(t.durationBeats,tp+'.durationBeats');if(music.tempoMap===null)reject('DEPENDENCY',tp,'beat event requires tempo map.');offset='offsetBeats';coord=rat;}
   else reject('KIND',tp,'unknown temporal anchor.');
-  const q=e.pitch,qp=p+'.pitch';let value;
+  const q=e.pitch,qp=p+'.pitch';let value,anchor=null;
   if(q?.kind==='absolute'){record(q,['kind','knots'],[],qp);value='pitch';}
   else if(q?.kind==='anchored'){
    record(q,['kind','anchor','knotIndex','displacementCents','knots'],[],qp);value='cents';
    number(q.displacementCents,qp+'.displacementCents');
-   const a=q.anchor,ap=qp+'.anchor';let anchor;
+   const a=q.anchor,ap=qp+'.anchor';
    if(a?.kind==='interval'){record(a,['kind','rootId','interval'],[],ap);anchor=m.intervalPitchIdentity(identity(a.rootId,ap+'.rootId'),read(a.interval,ap+'.interval'));}
    else if(a?.kind==='degree'){record(a,['kind','referenceId','memberId','periodIndex'],[],ap);anchor=m.degreePitchIdentity({referenceId:identity(a.referenceId,ap+'.referenceId'),memberId:identity(a.memberId,ap+'.memberId'),periodIndex:bigintString(a.periodIndex,21,ap+'.periodIndex')});}
    else reject('KIND',ap,'unknown symbolic anchor.');
@@ -68,15 +68,19 @@ function checkMusic(music,context,read){
   if((count+=knots.length)>250000)reject('LIMIT',qp+'.knots','aggregate native point limit exceeded.');
   knots.forEach((k,j)=>{const kp=qp+'.knots['+j+']';record(k,[offset,value],[],kp);coord(k[offset],kp+'.'+offset);number(k[value],kp+'.'+value);});
   if(value==='cents'&&knots[integer(q.knotIndex,0,knots.length-1,qp+'.knotIndex')].cents!==0)reject('ANCHOR',qp+'.knotIndex','selected anchor knot must have zero offset.');
+  identities.push(anchor);
  });
+ return Object.freeze(identities);
 }
-export function inspectPitchWorkstationEnvelope(input){
+export function withPitchWorkstationEnvelope(input,operation){
  const raw=strictParseJSON(input);record(raw,['format','pitchContext','music','rhythm','reference'],[],'$');
  if(raw.format!==PITCH_WORKSTATION_FORMAT)reject('VERSION','$.format','unsupported workstation version.');
  return withDecodedPitchContextWire(raw.pitchContext,(context,read)=>{
-  checkMusic(raw.music,context,read);checkRhythm(raw.rhythm,'$.rhythm');
+  const identities=checkMusic(raw.music,context,read);checkRhythm(raw.rhythm,'$.rhythm');
   if(raw.rhythm!==null&&raw.music.tempoMap===null)reject('DEPENDENCY','$.rhythm','rhythm requires tempo map.');
   at('$.reference',()=>validateReference(raw.reference));
-  return Object.freeze({format:PITCH_WORKSTATION_FORMAT,context,wire:freezeTree(raw),nativeValidationPending:true});
+  return operation(freezeTree(raw),context,identities);
  });
 }
+
+export function inspectPitchWorkstationEnvelope(input){return withPitchWorkstationEnvelope(input,(wire,context)=>Object.freeze({format:PITCH_WORKSTATION_FORMAT,context,wire,nativeValidationPending:true}));}

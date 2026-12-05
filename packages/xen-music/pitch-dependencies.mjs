@@ -36,7 +36,7 @@ export function pitchDependencyIndex(project){
  }
  return freeze({events:freeze(rows),roots:groups(roots),references:groups(references),members:groups(members),positions:groups(positions)});
 }
-function collisionCheck(p){
+export function validatePitchDependencyProject(p){
  const groups=new Map();
  for(const d of pitchDependencyIndex(p).events){
   // Identical acoustic values under a shared root are valid aliases.
@@ -92,13 +92,13 @@ function buildCandidate(p,context,options){
   return next;
  });
  const same=context===p.context&&events.every((e,i)=>e===p.events[i]);
- const project=collisionCheck(same?p:createPitchContourProject({context:c,tempoMap:p.tempoMap,events}));
+ const project=validatePitchDependencyProject(same?p:createPitchContourProject({context:c,tempoMap:p.tempoMap,events}));
  return {project,report:freeze(report)};
 }
 // Session revisions are monotonic, including undo/redo. Plans cannot be
 // constructed or replayed externally, even when undo restores the same object.
 export function createPitchDependencyHistory(initial,{limit=64}={}){
- const history=createEditHistory(collisionCheck(checkedProject(initial)),{normalize:checkedProject,limit});
+ const history=createEditHistory(validatePitchDependencyProject(checkedProject(initial)),{normalize:checkedProject,limit});
  const plans=new WeakMap();let busy=false;
  function guarded(fn){if(busy)fail('reentrant dependency transaction.');busy=true;try{return fn();}finally{busy=false;}}
  const snapshot=()=>freeze(history.snapshot());
@@ -119,7 +119,7 @@ export function createPitchDependencyHistory(initial,{limit=64}={}){
  function edit(transform,label='Edit musical events'){
   if(typeof transform!=='function'||typeof label!=='string'||!label.trim())fail('invalid edit.');
   return history.commit(p=>{
-   const next=collisionCheck(checkedProject(transform(p)));
+   const next=validatePitchDependencyProject(checkedProject(transform(p)));
    if(next.context!==p.context)fail('reference changes require a dependency transaction.');
    return next;
   },label);

@@ -3,6 +3,7 @@
 import {absolutePitchIdentity,intervalPitchIdentity,resolveMusicalPitch,composeIntervalValues,
  intervalValueKey,equalIntervalValues,divideIntervalValues,intervalValueToRational,BigRational,evaluateIntervalValueCents,hzToPitch,PITCH_IDENTITY_LIMITS} from '../xen-math/index.mjs';
 import {MIN_FREQUENCY,MAX_FREQUENCY} from '../xen-audio/index.mjs';
+import {canonicalBeat} from '../xen-rhythm/index.mjs';
 import {MAX_EVENTS} from './model.mjs';
 import {createSecondsEvent,createBeatEvent,validateAnchoredEvent,createAnchoredProject,realizeAnchoredProject,numberToExactTime} from './anchored.mjs';
 import {toAudioEvents} from './audio-events.mjs';
@@ -188,4 +189,31 @@ export function reassignPitchContour(input,oldContext,newContext,identity,{mode=
  if(mode==='follow'&&delta===0&&!exactCompensation(oldContext,newContext,old,next))fail('reassignment loses numerical precision.');
  sameShift(native(before).pitchCurve.map(k=>k.pitch),native(realizeNativePitchContour(candidate,newContext)).pitchCurve.map(k=>k.pitch),delta);
  return candidate;
+}
+
+// B.03.5d.2: direct reconstruction from canonical native coordinates.
+// Validate before branding. Never infer offsets or displacement by rebinding.
+export function reconstructPitchContour(spec,context){
+ const plain=(o,fields)=>o&&typeof o==='object'&&!Array.isArray(o)&&[Object.prototype,null].includes(Object.getPrototypeOf(o))&&
+  Object.keys(o).length===fields.length&&fields.every(k=>Object.hasOwn(o,k));
+ const anchor=spec?.anchor;
+ if(!['seconds','beats'].includes(anchor))fail('invalid native time anchor.');
+ const timing=anchor==='seconds'?['start','duration']:['startBeat','durationBeats'];
+ if(!plain(spec,['anchor','id','amplitude','pitchAnchor','knotIndex','displacementCents','offsets',...timing]))fail('invalid reconstruction fields.');
+ if(!Array.isArray(spec.offsets)||!spec.offsets.length||spec.offsets.length>PITCH_IDENTITY_LIMITS.offsets||
+  !Number.isSafeInteger(spec.knotIndex)||spec.knotIndex<0||spec.knotIndex>=spec.offsets.length)fail('invalid offset count or anchor knot.');
+ const coordinate=anchor==='seconds'?'offsetSeconds':'offsetBeats';
+ const offsets=Object.freeze(Array.from(spec.offsets,k=>{
+  if(!plain(k,[coordinate,'cents']))fail('invalid offset fields.');
+  return Object.freeze({[coordinate]:anchor==='seconds'?finite(k[coordinate]):canonicalBeat(k[coordinate]),cents:finite(k.cents)});
+ }));
+ if(offsets[spec.knotIndex].cents!==0)fail('selected anchor knot must have zero offset.');
+ const base=anchorValue(context,spec.pitchAnchor).pitch,displacementCents=finite(spec.displacementCents);
+ const origin=checkedAdd(base,displacementCents),pitches=offsets.map(k=>audible(checkedAdd(origin,k.cents)));
+ signs(offsets.map(k=>k.cents),pitches);
+ const pitchCurve=offsets.map((k,i)=>({[coordinate]:k[coordinate],pitch:pitches[i]}));
+ const n=anchor==='seconds'?createSecondsEvent({id:spec.id,start:spec.start,duration:spec.duration,amplitude:spec.amplitude,pitchCurve}).event:
+  createBeatEvent({anchor,id:spec.id,startBeat:spec.startBeat,durationBeats:spec.durationBeats,amplitude:spec.amplitude,pitchCurve});
+ return store({anchor,...(anchor==='seconds'?{start:n.start,duration:n.duration}:{startBeat:n.startBeat,durationBeats:n.durationBeats}),
+  id:n.id,amplitude:n.amplitude,pitchAnchor:spec.pitchAnchor,knotIndex:spec.knotIndex,displacementCents,offsets});
 }
