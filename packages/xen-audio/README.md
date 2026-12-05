@@ -115,7 +115,10 @@ const held = audio.startInstrumentVoice(220, brass);   // release() plays the in
   and `seed`. The batch is validated (parameters, curves, capacity and cost) before any
   node is created. Voices above the Nyquist limit return a silent token.
 - Cost is counted in OVE (one legacy voice = 1); `budget` (default 512) is preflighted and
-  rejects rather than steals. `getStatus()` reports `budget` and `budgetUsed`.
+  rejects rather than steals, for scheduled and held voices alike (held voices report a
+  budget error through `onError`). `getStatus()` reports `budget` and `budgetUsed`.
+- Instances from `instantiate()` are frozen and validated once; a mutable instance object
+  is revalidated on every use, so editing it after first use cannot bypass validation.
 - `setHeadroomGain(0..1]` scales the protector input; default 1 keeps legacy output.
 - `xs.legacy-oscillator@1` (the "Reference sine" preset) takes the original code path and
   is sample-identical to the Hz API per voice.

@@ -615,11 +615,15 @@ export function createAudioEngine({
     }
     return r;
   }
+  // Validation is cached by identity only for immutable instances (as instantiate() returns), so a
+  // mutable object edited after its first use is validated again rather than trusted.
   const validatedInstances = new WeakMap();
+  const immutable = instance => Object.isFrozen(instance) && Object.isFrozen(instance.definition) &&
+    Object.isFrozen(instance.values) && Object.values(instance.values).every(v => !v || typeof v !== 'object' || Object.isFrozen(v));
   function instrumentOf(instance) {
     if (instance && typeof instance === 'object' && validatedInstances.has(instance)) return validatedInstances.get(instance);
     const valid = validateInstance(instance);
-    if (instance && typeof instance === 'object') validatedInstances.set(instance, valid);
+    if (immutable(instance)) validatedInstances.set(instance, valid);
     return valid;
   }
   function checkDynamic(value) {
@@ -632,10 +636,13 @@ export function createAudioEngine({
   /** Build one instrument voice through the shared shell. `release` null = held voice. */
   function createInstrumentVoice({hz, points, at, release, definition, values, dynamic, seed}, group, voiceRevision) {
     if (disposed || !context) throw Error('Audio engine is unavailable.');
-    if (definition.engine === 'legacy-oscillator')
+    if (definition.engine === 'legacy-oscillator') {
+      // The OVE budget applies to every instrument voice, held ones included (one legacy voice = 1 OVE).
+      if (usedBudget() + costPerVoice(definition, values) > budget) throw new RangeError('Audio cost budget exceeded (' + budget + ' OVE).');
       // The original code path, so the result is sample-identical to scheduleFrequencyVoices/startVoiceHz.
       return createVoiceHz(hz, values['osc.wave'], at, dynamic * values['output.level'], LIVE_ATTACK,
         release === null ? undefined : release - at, group, voiceRevision, points, true);
+    }
     if (definition.engine !== 'subtractive') throw new RangeError('Unsupported synthesis engine ' + definition.engine + '.');
     const cost = costPerVoice(definition, values);
     if (voices.size >= maxVoices) throw new RangeError('Audio voice capacity exceeded (' + maxVoices + ').');

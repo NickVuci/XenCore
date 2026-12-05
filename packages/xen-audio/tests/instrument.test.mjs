@@ -210,3 +210,25 @@ test('headroom gain scales the protector input only and is validated', async () 
   const g = fixture(); await g.audio.prepare();
   assert.equal(g.nodes.find(n => n.kind === 'gain').gain.value, 0.25, 'default is the legacy value');
 });
+
+test('held legacy-instrument voices respect the OVE budget like every other instrument voice', async () => {
+  const f = fixture({budget: 1}); await f.audio.prepare();
+  const reference = instantiate(getPreset('xs.reference-sine'), {instanceId: 'ref'});
+  f.audio.startInstrumentVoice(220, reference);
+  assert.equal(f.audio.getStatus().budgetUsed, 1);
+  f.audio.startInstrumentVoice(330, reference);
+  assert.equal(f.audio.getStatus().activeVoices, 1, 'second held voice exceeds the budget and is not created');
+  assert.match(String(f.errors.at(-1)), /budget/);
+});
+
+test('a mutable instance edited after first use is validated again; frozen instances are cached', async () => {
+  const f = fixture(); await f.audio.prepare();
+  const mutable = JSON.parse(JSON.stringify(inst()));
+  f.audio.scheduleInstrumentVoices([ev('a', {instrument: mutable})], group);
+  mutable.values['filter.cutoff'] = 5;   // below the parameter's range
+  assert.throws(() => f.audio.scheduleInstrumentVoices([ev('b', {instrument: mutable})], group), /filter\.cutoff/);
+  const frozen = inst();
+  assert.equal(Object.isFrozen(frozen.values), true);
+  f.audio.scheduleInstrumentVoices([ev('c', {instrument: frozen}), ev('d', {instrument: frozen})], group);
+  assert.equal(f.audio.getStatus().activeVoices, 3);
+});
