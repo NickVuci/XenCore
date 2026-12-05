@@ -4,11 +4,73 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Xen Workstation — Freeform</title>
+  <meta name="xencore-build" content="source-unidentified">
   <link rel="stylesheet" href="./style.css">
 </head>
 <body>
   <main>
-    <header><h1>Xen Workstation</h1><span class="subtle">Freeform pitch &amp; time · v0.1.1</span></header>
+    <header><h1>Xen Workstation</h1><span class="subtle">Freeform pitch &amp; time · v0.1.1</span>
+    <div class="evaluation-links" aria-label="Evaluation tools">
+      <a id="open-test-mode" target="_blank" rel="noopener">Test Mode</a>
+      <button id="report-feedback" type="button">Report feedback</button>
+    </div>
+    </header>
+    <section id="test-panel" class="evaluation-panel" aria-label="Testing Centre" hidden>
+      <div class="evaluation-row"><h2>Testing Centre</h2><span class="subtle">Scratch project</span><details id="test-report-menu"><summary>Reports</summary><div class="evaluation-row">
+        <button id="test-report" type="button">Export JSON</button><button id="test-csv" type="button">CSV</button>
+        <button id="test-summary" type="button">Summary</button><button id="test-export-retest" type="button">Retest manifest</button>
+        <button id="test-import" type="button">Import JSON</button><input type="file" id="test-import-file" accept=".json,application/json" hidden>
+      </div></details></div>
+      <p id="test-storage" class="subtle" role="status"></p>
+      <div id="test-pick">
+        <p id="test-progress" class="subtle"></p>
+        <div class="evaluation-row">
+          <label>Suite <select id="test-suite"><option value="quick">Quick smoke</option><option value="all">All tasks</option><option value="retests" id="test-retake-option" hidden>Imported retests</option></select></label>
+          <label>Task <select id="test-case"></select></label>
+          <label>Mode <select id="test-mode-kind"><option value="unassisted">Unassisted</option><option value="assisted">Assisted</option><option value="repeated">Repeated</option></select></label>
+          <button id="test-start" type="button">Start</button><button id="test-resume" type="button" hidden>Resume unfinished task</button>
+        </div>
+      </div>
+      <div id="test-task-panel" hidden>
+        <h3 id="test-title" tabindex="-1"></h3>
+        <p id="test-task"></p>
+        <p id="test-objective" class="subtle"></p>
+        <p id="test-retest-detail"></p>
+        <a id="test-recovery-sandbox" target="_blank" rel="noopener" hidden>Open recovery sandbox</a>
+        <p id="test-measurements" class="subtle"></p>
+        <section id="test-listening" aria-label="Listening trial" hidden>
+          <p>Both clips use the same five-second score and measured RMS, with a common peak ceiling. Keep your device output volume fixed.</p>
+          <div class="evaluation-row">
+            <label>Excerpt <select id="listen-excerpt"><option value="just">Just 4:5:6</option><option value="22edo">22edo 0/7/13</option><option value="octaves">12edo 0/4/7</option></select></label>
+            <label>Comparison <select id="listen-mode"><option value="blind">Blind A/B</option><option value="labelled">Labelled A/B</option></select></label>
+            <button id="listen-prepare" type="button">Prepare trial</button><button id="listen-a" type="button">Play A</button>
+            <button id="listen-b" type="button">Play B</button><button id="listen-stop" type="button">Stop clips</button>
+          </div>
+          <p id="listen-message" role="status"></p><p id="listen-reveal"></p>
+          <div id="listen-ratings" class="evaluation-fields" hidden></div>
+          <div id="listen-rating-fields" class="evaluation-fields" hidden>
+            <label>Preference <select id="listen-preference"><option value="">Choose</option><option>A</option><option>B</option><option value="equal">No preference</option></select></label>
+            <label>Listening notes <textarea id="listen-notes" maxlength="2000" rows="2"></textarea></label>
+            <button id="listen-record" type="button">Record listening ratings</button>
+          </div>
+        </section>
+        <p id="test-objective-result" role="status"></p>
+        <p id="test-expected" class="subtle"></p>
+        <div class="evaluation-row"><button id="test-show-hint" type="button">Show hint</button><button id="test-reset" type="button">Reset and retry</button><button id="test-skip" type="button">Skip</button></div>
+        <ol id="test-hints" aria-live="polite"></ol>
+        <details><summary>Record outcome</summary>
+          <p id="test-manual"></p>
+          <div class="evaluation-fields">
+            <label>Perceived ease <select id="test-ease"><option value="">Unrated</option><option value="1">1 · Very hard</option><option value="2">2</option><option value="3">3</option><option value="4">4</option><option value="5">5 · Very easy</option></select></label>
+            <label>What did you expect? <textarea id="test-expectations" maxlength="2000" rows="2"></textarea></label>
+            <label>Observations or reason <textarea id="test-notes" maxlength="4000" rows="2"></textarea></label>
+          </div>
+          <div class="evaluation-row"><button id="test-pass" type="button">Pass</button><button id="test-fail" type="button">Fail</button><button id="test-blocked" type="button">Blocked</button><button id="test-na" type="button">Not applicable</button></div>
+          <p id="test-message" role="status"></p>
+        </details>
+      </div>
+    </section>
+    <p id="sandbox-label" class="subtle" hidden>Recovery sandbox · isolated storage</p>
     <div class="toolbar primary-strip">
       <section class="document-controls" aria-label="Document management">
         <div class="buttons document-buttons">
@@ -303,6 +365,31 @@ fifth 3/2</textarea></label>
   </main>
   <div id="grid-tooltip" class="workstation-tooltip grid-tooltip" aria-hidden="true" hidden><span id="tooltip-time"></span><span id="tooltip-hz"></span><span id="tooltip-effective" hidden></span><span id="tooltip-tonal" hidden></span></div>
   <div id="control-tooltip" class="workstation-tooltip control-tooltip" role="tooltip" hidden></div>
+  <dialog id="feedback-dialog" class="evaluation-dialog" aria-labelledby="feedback-title">
+    <form id="feedback-form">
+      <h2 id="feedback-title">Report feedback</h2>
+      <div class="evaluation-fields">
+        <label>Type <select id="feedback-type"><option>Functionality defect</option><option>Discoverability</option><option>Inefficient workflow</option><option>Conceptual confusion</option><option>Musical limitation</option><option>Feature request</option></select></label>
+        <label>Severity <select id="feedback-severity"><option>S2 · Material</option><option>S0 · Critical</option><option>S1 · Blocking</option><option>S3 · Minor</option></select></label>
+        <label>Reproducibility <select id="feedback-repeat"><option>Unknown</option><option>Always</option><option>Intermittent</option><option>Once</option></select></label>
+        <label>What happened? <textarea id="feedback-actual" required maxlength="4000" rows="2"></textarea></label>
+        <label>What did you expect? <textarea id="feedback-expected" maxlength="2000" rows="2"></textarea></label>
+        <label>How can we reproduce it? <textarea id="feedback-steps" maxlength="4000" rows="2"></textarea></label>
+        <label>Musical impact <textarea id="feedback-impact" maxlength="2000" rows="2"></textarea></label>
+        <label>Suggested improvement <textarea id="feedback-idea" maxlength="2000" rows="2"></textarea></label>
+      </div>
+      <details><summary>Optional attachments</summary>
+        <p>Attach only files you want included in this export. Images and text/JSON files can be up to 256 KiB each.</p>
+        <div class="evaluation-row"><button id="feedback-snapshot" type="button">Attach current project</button>
+          <label>Choose screenshots or other files <input id="feedback-files" type="file" multiple accept="image/png,image/jpeg,image/webp,.txt,.json"></label>
+          <button id="feedback-clear-files" type="button">Remove attachments</button></div>
+        <p id="feedback-attachments" role="status"></p>
+      </details>
+      <details><summary>Review report and diagnostics</summary><textarea id="feedback-preview" aria-label="Report preview" readonly rows="9"></textarea></details>
+      <div class="evaluation-row"><button type="submit">Export defect</button><a id="feedback-github" target="_blank" rel="noopener" hidden>Review GitHub issue draft</a><button id="feedback-close" type="button">Close</button></div>
+      <p id="feedback-message" role="status"></p>
+    </form>
+  </dialog>
   <noscript><p>JavaScript is required to run the workstation.</p></noscript>
   <script>
     // A classic bootstrap can report module-loading failures, including failures

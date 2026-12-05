@@ -92,3 +92,7 @@ The owner's condition (D-020) was that XenCore's MVP be ready first; it merged t
 - The previously reported 12 transport tests are historical counts; the reconciled suite discovers 17 tests. The current integrated run must verify all 17. Earlier results are not rewritten.
 - Independent integrated reproducibility gate added in `5fbaf8a`: two clean builds, generated acceptance projects and portable lab; no historical B.04 assertions removed.
 - PR #7 remains gated on fresh full verification of the combined candidate. No physical-device, listening, or owner musical acceptance has been performed. No persistence or workstation integration is approved by this merge.
+
+## B.06 guided evaluation
+
+B.05.8–9 are integrated on master via [PR #13](https://github.com/NickVuci/XenCore/pull/13). [B.06](../B06_INTEGRATED_EVALUATION.md) carries the acceptance tasks into workstation Test Mode. It adds controlled, level-matched listening comparisons with recorded A/B assignment and distinct subjective ratings. The existing B.05.9 native PCM and cost checks remain objective evidence. Owner listening and physical-device runs remain open.

@@ -8,7 +8,7 @@ import {createConstantTempoMap,createReferenceGrid,equalReferenceLevel,subdivide
 import {createPitchContourProject,isPitchAnchoredContour} from '../../packages/xen-music/index.mjs';
 import {asReferenceCollection} from './rhythm-document.mjs';
 import {formatTempoEditor,parseTempoEditor} from './tempo-editor.mjs';
-import {createPitchDocument,decodePitchDocument} from './pitch-document.mjs';
+import {createPitchDocument,decodePitchDocument,encodePitchDocument} from './pitch-document.mjs';
 import {createPitchWorkstationSession} from './pitch-workstation-session.mjs';
 import {nativeEventId} from './native-canvas-edit.mjs';
 import {soundPlayback} from './sound-playback.mjs';
@@ -25,6 +25,7 @@ import {selectionRect,marqueeIds,groupBounds} from './selection.mjs';
 import {viewportFromRanges,viewportRanges,fitEvents} from './viewport.mjs';
 import {navigatorDomain,navigatorInterval,dragInterval,intervalView,intervalFractions} from './navigator.mjs';
 import {tooltipPosition,installControlHelp} from './tooltips.mjs';
+import {installEvaluation} from './evaluation/ui.mjs';
 
 const $=id=>document.getElementById(id);
 const svg=$('canvas'),grid=$('grid'),events=$('events'),cursor=$('cursor');
@@ -45,7 +46,15 @@ let panBase=null, overlapIds=[], inspectorEvent=null, inspectorRoot=null, inspec
 let handles,draftLayer;
 let loadingRevision=0, durationCache=0, pendingPaint=0;
 const MAX_FILE_BYTES=32*1024*1024;
-const host=createPitchWorkstationSession(createPitchDocument({project:createPitchContourProject()}));
+const evaluationParams=new URLSearchParams(location.search);
+const testing=evaluationParams.get('xen-tests')==='1';
+const scratchKey=evaluationParams.get('xen-recovery-sandbox');
+const recoveryOnly=testing&&/^[a-zA-Z0-9-]{12,80}$/.test(scratchKey??'');
+const recoveryName=recoveryOnly?'xen-evaluation-recovery-'+scratchKey:'xen-workstation-recovery';
+let evaluation;
+const host=createPitchWorkstationSession(createPitchDocument({project:createPitchContourProject()}),{
+ onChange({kind}){evaluation?.observe(kind);}
+});
 // All snapshots below are immutable derived views; no independent history.
 const history=Object.freeze({snapshot(){const h=host.snapshot();return {...h,version:h.revision,value:Object.freeze({music:h.realized,anchored:h.value.project,rhythm:h.value.rhythm})};},
  undo:host.undo,redo:host.redo});
@@ -56,6 +65,7 @@ let recovery=null,recoveryStore=null,recoveryTimer=null,recoveryQueued=false,rec
 let recoveryChannel=null;
 function cancelRecoveryTimer(){if(recoveryTimer!==null){clearTimeout(recoveryTimer);recoveryTimer=null;}}
 function queueRecovery(){
+ if(testing&&!recoveryOnly)return;
  recoveryQueued=true;
  if(!recovery||recoveryBusy)return;
  try{queuePitchRecovery(host,recovery);recoveryQueued=false;cancelRecoveryTimer();const state=recovery.snapshot();
@@ -93,7 +103,7 @@ function updateDocumentUI(){
   $('edit-action').textContent=h.lastAction??'No editing actions';$('action-status').textContent=$('edit-action').textContent;
   $('document-state').textContent=h.dirty?'Unsaved changes':'No changes since export/load';
   window.removeEventListener('beforeunload',protectUnload);
-  if(h.dirty)window.addEventListener('beforeunload',protectUnload);
+  if(h.dirty&&!testing)window.addEventListener('beforeunload',protectUnload);
 }
 function applyHistory({sync=true,queue=true}={}){
   const h=history.snapshot();
@@ -106,9 +116,11 @@ function applyHistory({sync=true,queue=true}={}){
   if(queue)queueRecovery();
 }
 function assignPrepared(plan,label){
- const previous=canonical();if(!host.commit(plan,label))return false;
+ const started=testing?performance.now():0;
+ const previous=canonical();if(!host.commit(plan,label)){evaluation?.observe('ineffective');return false;}
+ evaluation?.command(plan.kind);
  if(plan.kind==='rhythm')initializeRhythmTargets(previous);
- applyHistory({sync:false});return true;
+ applyHistory({sync:false});if(testing)evaluation?.timing('edit',performance.now()-started);return true;
 }
 function applyCommand(command,label){return assignPrepared(host.prepare(command),label);}
 function changeHistory(direction){
@@ -151,7 +163,7 @@ function node(tag,attrs={},text){
   if(text!==undefined)n.textContent=text;
   return n;
 }
-function status(message,error=false,{edit=false}={}){const el=$('status');el.textContent=message;el.dataset.error=String(error);el.classList.toggle('edit-notice',edit&&!error);}
+function status(message,error=false,{edit=false}={}){const el=$('status');el.textContent=message;el.dataset.error=String(error);el.classList.toggle('edit-notice',edit&&!error);if(error)evaluation?.error(message);}
 function editNotice(message){status(message,false,{edit:true});}
 function playbackStatus(message,error=false){$('playback-status').textContent=message;$('playback-status').dataset.error=String(error);if(error)status(message,true);}
 function x(t){return plot.left+(t-view.start)/view.span*plot.width;}
@@ -561,6 +573,7 @@ function transportChanged(info){
   else if(info.reason==='paused')playbackStatus('Paused.');
   else if(info.reason==='stopped')playbackStatus('Stopped.');
   else if(info.reason==='seek')playbackStatus('Position set.');
+  evaluation?.observe(info.reason);
 }
 function stopPlayback(reset=false){
   if(reset)transport.stop();else if(transportActive())transport.pause();
@@ -848,14 +861,19 @@ document.addEventListener('keydown',e=>{
   }
 });
 function setView(next,{navigation=false,explicit=false}={}){
+  const started=testing?performance.now():0;
   if(!navigation){endNavigator(false);abortGesture();clearPan();}
   const maxSpan=Math.max(120,Math.min(Number.MAX_VALUE,durationCache*1.1),view.span,explicit?next.span:0);
   const span=clamp(next.span,.25,maxSpan);
   const range=clamp(next.range,120,maxPitch-minPitch);
   const start=clamp(next.start,0,Number.MAX_VALUE-span);
   if(![start,span,next.low,range].every(Number.isFinite)||!Number.isFinite(start+span)||start+span<=start){status('View: numerical limits exceeded.',true);return;}
-  view={start,span,low:clamp(next.low,minPitch,maxPitch-range),range};
+  const previous=view;view={start,span,low:clamp(next.low,minPitch,maxPitch-range),range};
   render();
+  if(!transportActive()&&Object.keys(view).some(key=>view[key]!==previous[key])){
+    if(testing)evaluation?.timing('viewport',performance.now()-started);
+    evaluation?.observe('view');
+  }
 }
 function timePan(f){setView({...view,start:view.start+view.span*f});}
 function pitchPan(f){setView({...view,low:view.low+view.range*f});}
@@ -1027,7 +1045,8 @@ function configureTonal(patch){
 }
 $('pitch-lock').addEventListener('change',()=>configureTonal({snapSource:$('pitch-lock').checked?'tonal':'off'}));
 function downloadText(text,name){
- const url=URL.createObjectURL(new Blob([text],{type:'application/json'})),a=document.createElement('a');
+ const type=name.endsWith('.csv')?'text/csv':name.endsWith('.txt')?'text/plain':'application/json';
+ const url=URL.createObjectURL(new Blob([text],{type})),a=document.createElement('a');
  a.href=url;a.download=name;a.hidden=true;document.body.append(a);
  try{a.click();}catch(e){URL.revokeObjectURL(url);throw e;}finally{a.remove();}
  setTimeout(()=>URL.revokeObjectURL(url),60000);
@@ -1096,7 +1115,8 @@ new ResizeObserver(()=>{render();}).observe(svg);
 soundControls=createSoundControls({audio,document:canonical,selection:()=>selectedIds,
   commit(transform,label){
     abortGesture();stopPlayback();
-    if(host.editSound(transform,label)){applyHistory();editNotice(label+'.');}
+    if(host.editSound(transform,label)){evaluation?.command('sound-edit');applyHistory();editNotice(label+'.');}
+    else evaluation?.observe('ineffective');
   },notice:status});
 identityEditor=createEventIdentityEditor(host,{
  onBegin:()=>{abortGesture();tonalEditor?.cancel();transformEditor?.cancel();},
@@ -1139,12 +1159,13 @@ function recoveryControls(){
  for(const id of ['restore-recovery','discard-recovery','export-recovery-raw','reopen-recovery','recovery-source'])$(id).disabled=recoveryBusy;
 }
 async function connectRecovery(){
+ if(testing&&!recoveryOnly)return;
  const generation=++recoveryInit;
  cancelRecoveryTimer();recovery?.dispose();recoveryStore?.close();recovery=null;recoveryStore=null;
  recoveryStatus({state:'initializing',message:'Opening local recovery…'});recoveryControls();
  try{
   if(!globalThis.crypto?.subtle||!globalThis.crypto?.randomUUID)throw Error('Recovery cryptography unavailable.');
-  const db=await openRecoveryDatabase(),store=createIndexedRecoveryStore(db);
+  const db=await openRecoveryDatabase({name:recoveryName}),store=createIndexedRecoveryStore(db);
   if(generation!==recoveryInit){store.close();return;}
   recoveryStore=store;
   const next=await createTransactionalRecovery({store,onStatus:info=>{if(generation===recoveryInit)recoveryStatus(info);}});
@@ -1164,7 +1185,7 @@ async function recoveryChanged(){
  const active=recovery;
  try{const ok=await active.externalChange();if(!ok&&active===recovery)recoveryControls();}catch{}
 }
-try{recoveryChannel=new BroadcastChannel('xen-workstation-recovery');recoveryChannel.onmessage=()=>void recoveryChanged();}catch{}
+if(!testing||recoveryOnly){try{recoveryChannel=new BroadcastChannel(recoveryName);recoveryChannel.onmessage=()=>void recoveryChanged();}catch{}}
 window.addEventListener('focus',()=>void recoveryChanged());
 $('restore-recovery').addEventListener('click',async()=>{
  if(recoveryBusy)return;
@@ -1210,4 +1231,32 @@ $('reopen-recovery').addEventListener('click',()=>{if(!recoveryBusy&&window.conf
  document.addEventListener('pointerdown',e=>{if(menu.open&&!menu.contains(e.target))menu.open=false;},true);
  menu.addEventListener('keydown',e=>{if(e.key==='Escape'){e.preventDefault();menu.open=false;menu.querySelector('summary').focus();}});
 }
-void connectRecovery();
+if(testing&&!recoveryOnly)$('recovery-menu').hidden=true;
+else void connectRecovery();
+
+evaluation=installEvaluation({
+ testing,recoveryOnly,download:downloadText,
+ snapshot:()=>encodePitchDocument(canonical()),
+ beforeListen(){stopAndReset();},
+ readState(){
+  const h=host.snapshot();
+  return {doc:h.value,realized:h.realized,revision:h.revision,view:{...view},transport:transport.snapshot()};
+ },
+ stateSummary(){
+  const h=host.snapshot(),t=transport.snapshot();
+  return {revision:h.revision,events:project.events.length,selected:selectedIds.size,dirty:h.dirty,
+    references:h.value.project.context?.collection.references.length??0,
+    grids:h.value.rhythm?.grids.length??0,instruments:Object.keys(h.value.sound?.instruments??{}).length,
+    tool,transport:t.state,position:t.position,view:{...view}};
+ },
+ loadFixture(doc,initialView){
+  if(!testing)throw Error('Test fixtures require the scratch workstation.');
+  const token=host.beginLoad();
+  try{host.commitLoad(host.prepareValidatedLoad(token,doc,{dirty:false}),{discardDirty:true});}
+  catch(error){host.cancelLoad(token);throw error;}
+  loadingRevision++;
+  $('rhythm-snap').checked=false;$('rhythm-show').checked=false;$('rhythm-click').checked=false;
+  setTool('note');afterReplacement({queue:false});
+  if(initialView)setView(initialView,{explicit:true});
+ }
+});
