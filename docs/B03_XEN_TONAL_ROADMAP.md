@@ -59,3 +59,6 @@ Source inspection and direct browser-bundle diagnostics completed. Exact executa
 - B.03.6a finally accepted d1014ce; B.03.6b finally accepted 2922536 (corrected Firefox inspector precision and all three browser engines). B.03.6c [file and recovery integration](B03_6C_FILE_RECOVERY.md) finally accepted c41ca88 (corrected c6f5411; all three browser engines, recovered native PCM, portable storage-denied).
 
 - B.03.6d [tonal reference controls](B03_6D_TONAL_REFERENCES.md) implemented on b03-6d-tonal-references; final acceptance subject to corrected browser and release gates.
+
+- B.03.6e [event identity and dependency interaction](B03_6E_EVENT_IDENTITY.md) finally accepted 5ebdc95 (a4d0960 full CI, three engines, portable and PCM).
+- B.03.6f [exact transformations](B03_6F_TRANSFORMATIONS.md) implemented on b03-6f-exact-transformations; final acceptance pending corrected browser/release verification.
