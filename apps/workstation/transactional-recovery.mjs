@@ -8,7 +8,7 @@ import {PERSISTENCE_LIMITS,strictParseRecoveryJSON} from '../../packages/xen-mus
 export const INDEXED_RECOVERY_FORMAT='xen-recovery-v2';
 const maxDocument=PERSISTENCE_LIMITS.bytes,maxRecord=4*maxDocument+8192,maxLegacy=2*maxDocument+4096;
 const freeze=Object.freeze;
-const validFormat=x=>/^xen-workstation-v[1-5]$/.test(x);
+const validFormat=x=>typeof x==='string'&&/^xen-workstation-v[1-5]$/.test(x);
 function fail(code,message){const e=new Error(message);e.code=code;throw e;}
 function closed(x,keys){return x&&typeof x==='object'&&!Array.isArray(x)&&Object.keys(x).length===keys.length&&keys.every(k=>Object.hasOwn(x,k));}
 function utf8Size(s){return new TextEncoder().encode(s).byteLength;}
@@ -83,7 +83,7 @@ export async function createTransactionalRecovery({store,legacyStorage=null,lega
   if(r.generation===Number.MAX_SAFE_INTEGER)fail('LIMIT','Recovery generation exhausted.');
   const id=nonce();if(typeof id!=='string'||!id||id.length>128)fail('TYPE','Invalid recovery nonce.');
   const next=JSON.stringify({format:INDEXED_RECOVERY_FORMAT,generation:r.generation+1,nonce:id,current,previous,legacySeen});
-  if(next.length>maxRecord)fail('LIMIT','Recovery record exceeds resource limit.');
+  if(next.length>maxRecord||utf8Size(next)>maxRecord)fail('LIMIT','Recovery record exceeds resource limit.');
   try{
    if(!await store.compareAndSwap(expected,next)){markConflict();return false;}
    expected=next;return true;

@@ -118,3 +118,13 @@ test('seeded reference permutations and recipe round trips are deterministic',()
   assert.deepEqual(got.degrees.map(d=>k(d.interval)),residues.map(r=>k(ed(BigInt(r),BigInt(n),3n))));
  }
 });
+
+test('recovery wrapper parser is independently bounded and rejects duplicate metadata',async()=>{
+ const {strictParseRecoveryJSON}=await import('../strict-json.mjs');
+ assert.throws(()=>strictParseRecoveryJSON('{"generation":1,"\\u0067eneration":2}'),PitchPersistenceError);
+ assert.throws(()=>strictParseRecoveryJSON('['.repeat(10)+'0'+']'.repeat(10)),PitchPersistenceError);
+ assert.throws(()=>strictParseRecoveryJSON(JSON.stringify(Array(129).fill(0))),PitchPersistenceError);
+ const doc=JSON.stringify({format:'xen-workstation-v5',text:'a'.repeat(1024)});
+ const wrapper=JSON.stringify({current:{document:doc},previous:{document:doc}});
+ assert.equal(strictParseRecoveryJSON(wrapper).previous.document,doc);
+});

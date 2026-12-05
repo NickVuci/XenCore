@@ -63,7 +63,7 @@ test('seeded independent document history state-machine comparison',()=>{
  let current=0,baseline=0,past=[],future=[],revision=0,seed=123456;
  const rand=()=>{seed=(Math.imul(seed,1664525)+1013904223)>>>0;return seed;};
  for(let i=0;i<400;i++){
-  const op=rand()%6,n=rand()%values.length;
+  const op=(rand()>>>16)%6,n=(rand()>>>16)%values.length;
   if(op===0){const changed=n!==current;assert.equal(h.edit(()=>values[n]),changed);if(changed){past.push(current);if(past.length>64)past.shift();current=n;future=[];revision++;}}
   else if(op===1){assert.equal(h.undo(),past.length>0);if(past.length){future.push(current);current=past.pop();revision++;}}
   else if(op===2){assert.equal(h.redo(),future.length>0);if(future.length){past.push(current);current=future.pop();revision++;}}
@@ -128,4 +128,19 @@ test('queue during in-flight write keeps newer snapshot; stale async restore can
  const restoring=restorePitchRecovery(h,delayed,'current');h.edit(()=>doc(5));resolve(await b.read('current'));
  await assert.rejects(restoring,/stale/i);assert.equal(h.snapshot().value.project.events[0].event.pitchCurve[0].pitch,10005);
  const unavailable=storeFixture();unavailable.permission(true);const c=await open(unavailable);assert.equal(c.snapshot().available,false);c.queue(doc(),true);assert.equal(await c.flush(),false);
+});
+
+test('post-commit effect failure is reported without rolling back successful replacement',()=>{
+ let errors=0;const h=createPitchDocumentSession(doc(),{onReplace:()=>{throw Error('transport failure');},onEffectError:()=>errors++});
+ const t=h.beginLoad(),c=h.prepareLoad(t,json(4));const after=h.commitLoad(c);
+ assert.equal(after.value.project.events[0].event.pitchCurve[0].pitch,10004);assert.equal(errors,1);
+});
+test('acknowledgment conflict never overwrites winning generation or reports durable restore',async()=>{
+ const store=storeFixture(),a=await open(store);a.queue(doc(1),true);await a.flush();
+ const b=await open(store),h=createPitchDocumentSession(doc(9));
+ const wrapper={read:source=>b.read(source),acknowledge:async ticket=>{a.queue(doc(2),true);await a.flush();return b.acknowledge(ticket);}};
+ const result=await restorePitchRecovery(h,wrapper,'current');
+ assert.equal(result.restored,true);assert.equal(result.acknowledged,false);assert.equal(h.snapshot().value.project.events[0].event.pitchCurve[0].pitch,10001);
+ assert.equal(decodePitchDocument(JSON.parse(store.raw()).current.document).project.events[0].event.pitchCurve[0].pitch,10002);
+ assert.equal(b.snapshot().conflict,true);
 });
