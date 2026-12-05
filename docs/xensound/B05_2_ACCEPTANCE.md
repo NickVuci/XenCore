@@ -1,6 +1,6 @@
 # B.05.2 — Fundamental synthesis: acceptance record
 
-Stage state: **Locally verified** (Chromium). CI state and run IDs are recorded in [PROGRESS.md](PROGRESS.md).
+Stage state: **CI verified** (Chromium, Firefox, WebKit; Linux, headless). Run IDs are in [PROGRESS.md](PROGRESS.md). Acceptance is the owner's decision.
 **Listening evaluation: not performed. Physical-device testing: not performed.** Preset names such as "reed" and "brass" describe design intentions, not listening results.
 
 Scope: [proposal §13](B05_1CDE_ARCHITECTURE_PROPOSAL.md#13-proposed-b052-increment-first-implementation-after-approval), approved by the owner on 2026-12-05 ("continue using your recommendations"), with the implementation details in decisions D-017 to D-019.
@@ -38,8 +38,23 @@ Criteria from [XENSOUND_PLAN.md](XENSOUND_PLAN.md#b052--fundamental-synthesis-an
 | 4 | Cancellation, revision, interruption, capacity for the instrument path (mocked and PCM) | Mocked: atomic batch validation, capacity and budget preflight, rollback, Stop and group cancellation, revision cancellation and stale revisions, interruption, held voices. PCM: cancellation fade and silence | Met |
 | 5 | Cost per preset in OVE; atomic budget preflight | See §4. Preflight rejects the whole batch; tested | Met |
 | 6 | Ten presets plus the neutral reference, each with a recorded normalisation factor and measured RMS | See §3. The reference sine is one of the ten (the legacy voice), so there are ten presets in total, not eleven | Met, with that reading |
-| 7 | Lab works served over http and as the portable single file in CI Chromium, Firefox and WebKit | Chromium served and portable: 16/16 checks each, locally. Firefox and WebKit: CI only | Local Chromium met; CI pending |
-| 8 | CI green; acceptance record written | This record; CI in PROGRESS.md | Pending CI |
+| 7 | Lab works served over http and as the portable single file in CI Chromium, Firefox and WebKit | 16/16 checks, served and portable, in all three engines (CI). Real-time checks use a virtual PulseAudio sink, as the workstation suite does | Met |
+| 8 | CI green; acceptance record written | XenSound, Core, Xen Audio, Xen Music green on 092a050; Xen Workstation green on 30fcb9e (later commits changed only XenSound tests and CI); this record | Met |
+
+### 2.1 Other engines (CI)
+
+All instrument PCM checks pass in Firefox and WebKit with the same thresholds. Differences worth recording:
+
+| Measure | Chromium | Firefox | WebKit |
+|---|---|---|---|
+| Worst oscillator error | −0.028¢ (15 Hz) | 0.031¢ (55 Hz × 3/2) | −0.028¢ (15 Hz) |
+| Legacy polyphonic mix, across / self | 4.77e-7 / 4.77e-7 | 0 / 0 | 5.36e-7 / 5.36e-7 |
+| Envelope oracle, linear | 0.00005 | 0.0007 | 0.00005 |
+| Absent harmonics | ≤ −120 dB | ≤ −110 dB | ≤ −124 dB |
+| Peak-capped presets' peak | 0.2800 | 0.2778–0.2825 | 0.2800 |
+| Cancellation discontinuity and silence | pass | **not measurable**: Firefox has no `OfflineAudioContext.suspend()`, so a mid-render cancel cannot be staged. Reported as SKIP with that reason; the onset check still runs | pass |
+
+The calibration was made in Chromium, so Firefox's peak-capped presets land within ±0.003 of the cap rather than on it.
 
 ## 3. Loudness calibration
 
@@ -83,7 +98,7 @@ Scheduling 64 instrument voices took 3.5–14 ms. The default budget is 512 OVE,
 
 - **Listening:** not performed. The presets' character, the curvature constants and the loudness rule all need the listening protocol in the plan.
 - **Physical devices:** not tested. Offline rendering may differ from device output; real-time CPU cost on phones is unknown.
-- **Firefox and WebKit:** PCM thresholds were set from Chromium. They will be checked in CI; any engine-specific difference will be recorded, not hidden by loosening a threshold without a note.
+- **Firefox and WebKit:** pass with Chromium's thresholds (§2.1). Firefox cancellation PCM is not measurable offline; cancellation there is covered only by the mocked tests and by the lab's real-time Stop check.
 - **Nyquist handling:** oscillators above 0.45·fs at their highest pitch are excluded when the voice is created. A glide that rises past the limit keeps that oscillator; smooth per-partial culling is B.05.3.
 - **Pulse width** is static (from a `PeriodicWave`); modulation waits for the worklet runtime (B.05.3/4).
 - **Not yet in B.05.2:** instrument buses and effects (B.05.7), automation lanes (B.05.6, rejected explicitly with a message), `resolveSound` in xen-music and the transport (B.05.8), persistence (B.05.8, after schema approval).
