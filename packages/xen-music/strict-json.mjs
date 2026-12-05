@@ -29,20 +29,23 @@ export function rationalString(s,path){
  const [a,b]=s.split('/'),n=bigintString(a,PERSISTENCE_LIMITS.rationalBits,path),d=bigintString(b,PERSISTENCE_LIMITS.rationalBits,path);
  if(BigRational.from(n,d).toFractionString()!==s)reject('RATIONAL',path,'rational must be reduced.');return s;
 }
-export function strictParseJSON(input){
+export function strictParseJSON(input){return parseBoundedJSON(input,PERSISTENCE_LIMITS.bytes,PERSISTENCE_LIMITS.depth,PERSISTENCE_LIMITS.tokens);}
+// Recovery wrapper carries two already serialized bounded documents.
+export function strictParseRecoveryJSON(input){return parseBoundedJSON(input,4*PERSISTENCE_LIMITS.bytes+8192,8,128);}
+function parseBoundedJSON(input,maxBytes,maxDepth,maxTokens){
  let s;
  if(input instanceof Uint8Array){
-  if(input.byteLength>PERSISTENCE_LIMITS.bytes)reject('LIMIT','$','document byte limit exceeded.');
+  if(input.byteLength>maxBytes)reject('LIMIT','$','document byte limit exceeded.');
   if(input[0]===0xef&&input[1]===0xbb&&input[2]===0xbf)reject('UTF8','$','BOM not supported.');
   try{s=new TextDecoder('utf-8',{fatal:true}).decode(input);}catch{reject('UTF8','$','invalid UTF-8.');}
  }else if(typeof input==='string'){
-  if(input.length>PERSISTENCE_LIMITS.bytes||!wellFormed(input)||new TextEncoder().encode(input).length>PERSISTENCE_LIMITS.bytes)reject('LIMIT','$','invalid or oversized document text.');
+  if(input.length>maxBytes||!wellFormed(input)||new TextEncoder().encode(input).length>maxBytes)reject('LIMIT','$','invalid or oversized document text.');
   s=input;
  }else reject('TYPE','$','expected UTF-8 bytes or text.');
  let i=0,tokens=0;
  const fail=(message)=>reject('JSON','$@'+i,message);
  const ws=()=>{while(i<s.length&&(s[i]===' '||s[i]==='\t'||s[i]==='\r'||s[i]==='\n'))i++;};
- const tick=()=>{if(++tokens>PERSISTENCE_LIMITS.tokens)reject('LIMIT','$@'+i,'JSON token limit exceeded.');};
+ const tick=()=>{if(++tokens>maxTokens)reject('LIMIT','$@'+i,'JSON token limit exceeded.');};
  function quoted(){
   if(s[i++]!=='"')fail('expected string.');
   const start=i-1;while(i<s.length){
@@ -55,7 +58,7 @@ export function strictParseJSON(input){
  }
  const numeric=/-?(?:0|[1-9][0-9]*)(?:\.[0-9]+)?(?:[eE][+-]?[0-9]+)?/y;
  function parse(depth){
-  if(depth>PERSISTENCE_LIMITS.depth)reject('LIMIT','$@'+i,'JSON nesting limit exceeded.');
+  if(depth>maxDepth)reject('LIMIT','$@'+i,'JSON nesting limit exceeded.');
   ws();tick();const ch=s[i];
   if(ch==='"')return quoted();
   if(ch==='{'){

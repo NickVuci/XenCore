@@ -13,12 +13,16 @@ export function createPitchDocumentSession(initial,{initiallyDirty=false,limit=6
  function beginLoad(){return locked(()=>{const token=freeze({});loads.set(token,{generation:++generation,revision});return token;});}
  function current(base){return base&&base.generation===generation&&base.revision===revision;}
  function requireCurrent(base){if(!current(base))fail('STALE','Stale document replacement.');}
- function prepareLoad(token,input,{dirty=false}={}){
+ function prepareValidatedLoad(token,value,{dirty=false,saveFormat:valueFormat=value?.preferredFormat}={}){
   return locked(()=>{const base=loads.get(token);requireCurrent(base);
    if(typeof dirty!=='boolean')fail('TYPE','Dirty flag must be Boolean.');
-   const value=decodePitchDocument(input);requireCurrent(base);
-   const candidate=freeze({value,dirty});candidates.set(candidate,base);loads.delete(token);return candidate;
+   assertPitchDocument(value);requireCurrent(base);
+   if(!/^xen-workstation-v[1-5]$/.test(valueFormat))fail('TYPE','Invalid save format.');
+   const candidate=freeze({value,dirty,saveFormat:valueFormat});candidates.set(candidate,base);loads.delete(token);return candidate;
   });
+ }
+ function prepareLoad(token,input,options={}){
+  requireCurrent(loads.get(token));return prepareValidatedLoad(token,decodePitchDocument(input),options);
  }
  function commitLoad(candidate,{discardDirty=false}={}){
   return locked(()=>{const base=candidates.get(candidate);requireCurrent(base);
@@ -26,7 +30,7 @@ export function createPitchDocumentSession(initial,{initiallyDirty=false,limit=6
    const before=snapshot();
    // Candidate and fresh history validated before the swap; no effects on failure.
    const next=createEditHistory(candidate.value,{normalize:assertPitchDocument,limit,initiallyDirty:candidate.dirty});
-   history=next;saveFormat=candidate.value.preferredFormat;revision++;generation++;candidates.delete(candidate);
+   history=next;saveFormat=candidate.saveFormat;revision++;generation++;candidates.delete(candidate);
    const after=snapshot();
    try{onReplace(after,before);}catch(e){try{onEffectError(e);}catch{}}
    return after;
@@ -46,6 +50,6 @@ export function createPitchDocumentSession(initial,{initiallyDirty=false,limit=6
   });
  }
  function edit(transform,label='Edit'){return changed(()=>history.commit(transform,label));}
- return freeze({snapshot,beginLoad,prepareLoad,commitLoad,cancelLoad,beginSave,completeSave,edit,
+ return freeze({snapshot,beginLoad,prepareLoad,prepareValidatedLoad,commitLoad,cancelLoad,beginSave,completeSave,edit,
   undo:()=>changed(history.undo),redo:()=>changed(history.redo)});
 }

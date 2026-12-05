@@ -4,9 +4,9 @@
 // in IndexedDB, never deletes or overwrites an old tab's recovery data.
 import {decodePitchDocument,encodePitchDocument,createPitchDocument,assertPitchDocument} from './pitch-document.mjs';
 import {RECOVERY_KEY} from './recovery.mjs';
-import {PERSISTENCE_LIMITS} from '../../packages/xen-music/strict-json.mjs';
+import {PERSISTENCE_LIMITS,strictParseRecoveryJSON} from '../../packages/xen-music/strict-json.mjs';
 export const INDEXED_RECOVERY_FORMAT='xen-recovery-v2';
-const maxDocument=PERSISTENCE_LIMITS.bytes,maxRecord=6*maxDocument*3+8192;
+const maxDocument=PERSISTENCE_LIMITS.bytes,maxRecord=4*maxDocument+8192,maxLegacy=2*maxDocument+4096;
 const freeze=Object.freeze;
 const validFormat=x=>/^xen-workstation-v[1-5]$/.test(x);
 function fail(code,message){const e=new Error(message);e.code=code;throw e;}
@@ -21,10 +21,10 @@ function readEntry(x){
 function parseRecord(raw){
  if(raw===null)return {format:INDEXED_RECOVERY_FORMAT,generation:0,nonce:null,current:null,previous:null,legacySeen:null};
  if(typeof raw!=='string'||raw.length>maxRecord)fail('CORRUPT','Invalid or oversized recovery record.');
- let r;try{r=JSON.parse(raw);}catch{fail('CORRUPT','Malformed recovery record.');}
+ let r;try{r=strictParseRecoveryJSON(raw);}catch{fail('CORRUPT','Malformed recovery record.');}
  if(!closed(r,['format','generation','nonce','current','previous','legacySeen'])||r.format!==INDEXED_RECOVERY_FORMAT||
  !Number.isSafeInteger(r.generation)||r.generation<1||typeof r.nonce!=='string'||!r.nonce||r.nonce.length>128||
- !(r.legacySeen===null||typeof r.legacySeen==='string'&&r.legacySeen.length<=6*maxDocument+4096))
+ !(r.legacySeen===null||typeof r.legacySeen==='string'&&/^[0-9a-f]{64}$/.test(r.legacySeen)))
  fail('CORRUPT','Unsupported or malformed recovery metadata.');
  // Entry decoding is separate: a corrupted current entry must not prevent
  // explicit restoration of a structurally valid previous entry.
@@ -35,29 +35,35 @@ function decodeEntry(entry){
  return freeze({value:createPitchDocument({...d,preferredFormat:e.preferredFormat}),dirty:e.dirty,savedAt:e.savedAt});
 }
 function decodeLegacy(raw){
- if(typeof raw!=='string'||raw.length>6*maxDocument+4096)fail('CORRUPT','Invalid or oversized legacy recovery.');
- let r;try{r=JSON.parse(raw);}catch{fail('CORRUPT','Malformed legacy recovery.');}
+ if(typeof raw!=='string'||raw.length>maxLegacy)fail('CORRUPT','Invalid or oversized legacy recovery.');
+ let r;try{r=strictParseRecoveryJSON(raw);}catch{fail('CORRUPT','Malformed legacy recovery.');}
  if(!closed(r,['format','savedAt','dirty','document'])||r.format!=='xen-recovery-v1'||typeof r.document!=='string'||
-  typeof r.dirty!=='boolean'||!Number.isFinite(r.savedAt))fail('CORRUPT','Invalid legacy recovery record.');
+  typeof r.dirty!=='boolean'||!Number.isSafeInteger(r.savedAt)||r.savedAt<0)fail('CORRUPT','Invalid legacy recovery record.');
  return freeze({value:decodePitchDocument(r.document),dirty:r.dirty,savedAt:r.savedAt});
+}
+async function digestLegacy(raw){
+ if(raw===null)return null;
+ if(typeof raw!=='string'||raw.length>maxLegacy)fail('LIMIT','Legacy recovery exceeds resource limit.');
+ const hash=await globalThis.crypto.subtle.digest('SHA-256',new TextEncoder().encode(raw));
+ return Array.from(new Uint8Array(hash),b=>b.toString(16).padStart(2,'0')).join('');
 }
 function defaultNonce(){return globalThis.crypto.randomUUID();}
 // All operations serialized per session, with the underlying store providing
 // CAS across independent sessions. Calls return only after transaction commit.
 export async function createTransactionalRecovery({store,legacyStorage=null,legacyKey=RECOVERY_KEY,now=()=>Date.now(),nonce=defaultNonce,onStatus=()=>{}}={}){
  if(!store||typeof store.read!=='function'||typeof store.compareAndSwap!=='function')fail('UNAVAILABLE','Transactional recovery store unavailable.');
- let expected=null,legacy=null,available=true,conflict=false,disposed=false,pending=false,latest=null,tail=Promise.resolve(),state='empty';
+ let expected=null,legacy=null,legacyDigest=null,available=true,conflict=false,disposed=false,pending=false,latest=null,tail=Promise.resolve(),state='empty';
  const tokens=new WeakMap();
  function report(s,message){state=s;try{onStatus(freeze({state:s,message}));}catch{}}
  function readLegacy(){return legacyStorage===null?null:legacyStorage.getItem(legacyKey);}
  function info(){let r;try{r=parseRecord(expected);}catch{}
   return freeze({state,available,conflict,pending,generation:r?.generation??null,current:r?.current!=null,
-   previous:r?.previous!=null,legacy:legacy!==null&&legacy!==r?.legacySeen,corrupt:!r});}
+   previous:r?.previous!=null,legacy:legacy!==null&&legacyDigest!==r?.legacySeen,corrupt:!r});}
  function updatePending(){
-  try{const r=parseRecord(expected);pending=r.current!==null||r.previous!==null||legacy!==null&&legacy!==r.legacySeen;}
+  try{const r=parseRecord(expected);pending=r.current!==null||r.previous!==null||legacy!==null&&legacyDigest!==r.legacySeen;}
   catch{pending=true;}
  }
- try{expected=await store.read();legacy=readLegacy();updatePending();report(pending?'restore':'empty',pending?'Previous recovery available. Explicit restore or discard required.':'Recovery ready.');}
+ try{expected=await store.read();legacy=readLegacy();legacyDigest=await digestLegacy(legacy);updatePending();report(pending?'restore':'empty',pending?'Previous recovery available. Explicit restore or discard required.':'Recovery ready.');}
  catch{available=false;report('unavailable','Recovery unavailable. Export a file manually.');}
  function serialize(fn){
   const run=tail.then(()=>{if(disposed)fail('DISPOSED','Recovery session closed.');return fn();});
@@ -121,13 +127,13 @@ export async function createTransactionalRecovery({store,legacyStorage=null,lega
   // copy where possible. Do not retain corrupt entries as the backup.
   let previous=ticket.source==='previous'?r.current:r.previous;
   if(previous!==null){try{decodeEntry(previous);}catch{previous=null;}}
-  try{if(!await write(current,previous,legacy))return false;}
+  try{if(!await write(current,previous,legacyDigest))return false;}
   catch{return false;}
   tokens.delete(ticket);pending=false;report('restored','Recovery restored; transactional copy retained.');return true;
  });}
  function discard({confirmed=false}={}){return serialize(async()=>{
   if(confirmed!==true||!pending)return false;
-  try{if(!await write(null,null,legacy,{repair:true}))return false;}
+  try{if(!await write(null,null,legacyDigest,{repair:true}))return false;}
   catch{return false;}
   pending=false;latest=null;report('empty','Recovery discarded.');return true;
  });}

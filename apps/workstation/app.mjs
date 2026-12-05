@@ -1001,7 +1001,8 @@ $('retune').addEventListener('click',()=>{
 });
 function exportWorkingCopy(){
   abortGesture();
-  const blob=new Blob([encodeRhythmDocument(history.snapshot().value)],{type:'application/json'});
+  const exportSnapshot=history.snapshot();
+  const blob=new Blob([encodeRhythmDocument(exportSnapshot.value)],{type:'application/json'});
   const url=URL.createObjectURL(blob),a=document.createElement('a');
   // Keep the download target attached during the trusted user activation.
   // Mobile engines may start consuming the Blob asynchronously.
@@ -1010,7 +1011,7 @@ function exportWorkingCopy(){
   try{a.click();}catch(error){URL.revokeObjectURL(url);status('Export failed: '+error.message,true);return;}
   finally{a.remove();}
   setTimeout(()=>URL.revokeObjectURL(url),60000);
-  history.markExported();updateDocumentUI();const h=history.snapshot();recovery?.queue(h.value,h.dirty);recovery?.flush();
+  if(history.snapshot().version===exportSnapshot.version&&history.snapshot().value===exportSnapshot.value)history.markExported();updateDocumentUI();const h=history.snapshot();recovery?.queue(h.value,h.dirty);recovery?.flush();
   status('Project export requested.');
 }
 // A trusted touch pointerup is itself a user activation. Some mobile taps
@@ -1037,12 +1038,13 @@ $('load').addEventListener('click',()=>{$('file').click();});
 $('file').addEventListener('change',async()=>{
   const file=$('file').files?.[0];$('file').value='';
   if(!file)return;
-  const request=++loadingRevision;
+  const request=++loadingRevision,baseVersion=history.snapshot().version;
   status('Loading project…');
   try{
     if(file.size>MAX_FILE_BYTES)throw new RangeError('Project file exceeds 32 MiB.');
     const next=decodeWorkingCopy(await file.text());
     if(request!==loadingRevision)return;
+    if(history.snapshot().version!==baseVersion){status('Load cancelled; document changed while reading.');return;}
     if(!allowReplacement()){status('Load cancelled; current project unchanged.');return;}
     replaceWorkingCopy(next);recovery?.flush();status('Project loaded.');
   }catch(e){if(request===loadingRevision)status('Load: '+e.message,true);}
