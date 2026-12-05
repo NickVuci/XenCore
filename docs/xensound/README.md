@@ -12,6 +12,7 @@ XenSound extends `packages/xen-audio` with a tuning-independent instrument and s
 | [B05_1CDE_ARCHITECTURE_PROPOSAL.md](B05_1CDE_ARCHITECTURE_PROPOSAL.md) | Architecture proposal for approval |
 | [baseline-chromium.json](baseline-chromium.json) | Raw baseline measurements |
 | [B05_2_ACCEPTANCE.md](B05_2_ACCEPTANCE.md) | B.05.2 fundamental synthesis: results, limitations, listening check |
+| [B05_3_IMPLEMENTATION_PLAN.md](B05_3_IMPLEMENTATION_PLAN.md) | Prepared B.05.3 implementation and verification brief |
 | [b05-2-instrument-cost-chromium.json](b05-2-instrument-cost-chromium.json) | Raw per-preset cost measurements |
 
 Re-run the baseline (needs Playwright with Chromium):
@@ -33,4 +34,4 @@ node packages/xen-audio/bench/baseline.mjs --out docs/xensound/baseline-chromium
 | master | `e52a23d`; ancestor of the branch point (unchanged) |
 | XenSound branch | `feature/xen-sound`. The mirror `claude/friendly-shannon-xni1sc` had the same commits and was retired at the B.04 MVP merge (2026-12-05). XenSound merges into `master` by pull request. |
 
-The B.04 evidence workflow triggers only on pushes to `claude/gifted-thompson-kif4ek`, so it does not run on XenSound branches.
+The B.04 release evidence workflow runs on selected pushes to master or manual dispatch. A separate XenSound integrated reproducibility workflow gates the combined candidate. Historical branch-point data above is preserved; master was synchronized through #10.
