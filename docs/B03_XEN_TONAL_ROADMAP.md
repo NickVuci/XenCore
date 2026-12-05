@@ -62,3 +62,4 @@ Source inspection and direct browser-bundle diagnostics completed. Exact executa
 
 - B.03.6e [event identity and dependency interaction](B03_6E_EVENT_IDENTITY.md) finally accepted 5ebdc95 (a4d0960 full CI, three engines, portable and PCM).
 - B.03.6f [exact transformations](B03_6F_TRANSFORMATIONS.md) finally accepted on executable 4b4fb1a (group-quantization residual correction; Core, Music, Workstation full CI, three engines, touch, portable and PCM).
+- B.03.6g [full integrated workstation acceptance](B03_6G_INTEGRATED_ACCEPTANCE.md) recorded on executable ff0037e: decisions A–I and ten workflows traced, seeded 4000-operation oracle, three-engine host/workflow/latency/portable gates, native PCM; tempo/rhythm no-op history defect corrected. Release/master decision separate.
