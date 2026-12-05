@@ -138,3 +138,17 @@ test('explicit standalone conversion keeps exact resolved interval, displacement
  checkNative(p.document.project.events[0],original[0],ctx(h));assert.equal(p.document.project.events[1],old.project.events[1]);
  assert.equal(h.commit(p),true);assert.equal(h.undo(),true);assert.equal(h.snapshot().value,old);
 });
+test('group quantize onto the bound anchor member realizes exactly when the residual displacement is below binary64 spacing',()=>{
+ // Same reconstructed glide as the browser gate: degree c at 300 Hz, knot 1 at 275 Hz.
+ const c=proposeTonalContext(null,{kind:'create',spec:{...spec('a 1/1\nb 5/4\nc 10/8'),newRoot:true,rootHz:240}}).context,base=fixture();
+ const glide=music.reconstructPitchContour({anchor:'beats',id:'glide',startBeat:'1/3',durationBeats:'2/1',amplitude:.2,pitchAnchor:m.degreePitchIdentity({referenceId:'ji',memberId:'c',periodIndex:0n}),knotIndex:1,displacementCents:cents(275/300),offsets:[{offsetBeats:'0/1',cents:cents(220/275)},{offsetBeats:'2/3',cents:0},{offsetBeats:'3/2',cents:cents(330/275)}]},c);
+ const h=createPitchWorkstationSession(createPitchDocument({...base,project:music.createPitchContourProject({context:c,tempoMap:base.project.tempoMap,events:[glide,base.project.events[1]]})}));
+ const d=h.snapshot().value,old=nativePair(h);h.configure({snapSource:'tonal',pitchTargets:[{referenceId:'ji',memberId:'a'},{referenceId:'ji',memberId:'b'},{referenceId:'ji',memberId:'c'}]});
+ const {p}=transform(h,{kind:'quantize',eventId:'glide',knotIndex:'1'}),delta=cents(300/275),next=p.document.project.events[0];
+ near(p.details.deltaCents,delta);near(p.details.guide.pitch,cents(300));
+ for(let i=0;i<2;i++)checkNative(p.document.project.events[i],old[i],ctx(h),delta);
+ assert.equal(next.pitchAnchor,d.project.events[0].pitchAnchor);assert.equal(next.knotIndex,1);assert.equal(next.displacementCents,0);
+ assert.equal(h.snapshot().value,d);assert.equal(h.commit(p),true);
+ assert.deepEqual(decodePitchDocument(encodePitchDocument(h.snapshot().value)).project.events[0].displacementCents,0);
+ assert.equal(h.undo(),true);assert.equal(h.snapshot().value,d);
+});

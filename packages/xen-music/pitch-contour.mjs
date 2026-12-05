@@ -88,11 +88,21 @@ export function detachPitchContour(input,context){return realizeNativePitchConto
 
 // Freeform movement retains symbolic anchor identity, using a separate
 // numerical displacement. Absolute events remain absolute.
+// A nonzero residual below the binary64 spacing at the anchor pitch is
+// absorbed by realization, which then rejects it as lost precision. When the
+// realized origin does move, store the exact zero realization produces: the
+// realized curve is bit-identical. A move that vanishes still rejects.
+function translatedDisplacement(input,context,delta){
+ const next=checkedAdd(input.displacementCents,delta),base=anchorValue(context,input.pitchAnchor).pitch;
+ if(next===0||base+next!==base)return next;
+ if(Math.abs(next)>PITCH_CONTOUR_TOLERANCE_CENTS||base+input.displacementCents===base)fail('translation loses numerical precision.');
+ return 0;
+}
 export function translatePitchContour(input,context,deltaCents){
  const delta=finite(deltaCents),before=realizeNativePitchContour(input,context);
  if(delta===0)return bound.has(input)?input:before;
  const old=native(before).pitchCurve.map(p=>p.pitch);
- const result=bound.has(input)?store({...input,displacementCents:checkedAdd(input.displacementCents,delta)}):
+ const result=bound.has(input)?store({...input,displacementCents:translatedDisplacement(input,context,delta)}):
   replace(before,old.map(p=>checkedAdd(p,delta)));
  sameShift(old,native(realizeNativePitchContour(result,context)).pitchCurve.map(p=>p.pitch),delta);
  return result;

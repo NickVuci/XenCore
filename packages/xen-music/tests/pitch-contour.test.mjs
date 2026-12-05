@@ -5,7 +5,7 @@ import {createTempoMap} from '../../xen-rhythm/index.mjs';
 import {createSecondsEvent,createBeatEvent,createAnchoredProject,serializeAnchoredProject,beatPitchAt,pitchAt,
  bindPitchContour,detachPitchContour,isPitchAnchoredContour,realizeNativePitchContour,createPitchContourProject,
  realizePitchContourProject,toPitchContourAudioEvents,retunePitchContourProject,withPitchContourTempo,
- transposePitchContourProjectExact,translatePitchContourProject} from '../index.mjs';
+ transposePitchContourProjectExact,translatePitchContourProject,translatePitchContour} from '../index.mjs';
 const ratio=(n,d=1n)=>m.normalizeIntervalValue(m.makeRationalExpr(m.BigRational.from(n,d)));
 const cents=f=>1200*Math.log2(f);
 const near=(a,b,tol=1e-8)=>assert.ok(Math.abs(a-b)<=tol,`${a} != ${b} (tol ${tol})`);
@@ -97,4 +97,21 @@ test('reject unresolved roots, invalid anchor, nonplayable interior knot, lost p
  const bad=createBeatEvent({...beat,pitchCurve:[{offsetBeats:0,pitch:cents(220)},{offsetBeats:1,pitch:cents(20000)},{offsetBeats:2,pitch:cents(220)}]});
  assert.throws(()=>bindPitchContour(bad,c,degree));
  assert.equal(realizePitchContourProject(p),before);assert.equal(p.events[0],a);
+});
+test('translation onto the anchor pitch stores exact zero for an absorbed residual; vanishing moves still reject',()=>{
+ const c=context(220),zero=bindPitchContour(sec,c,degree,{knotIndex:1,mode:'align'}),base=m.resolveMusicalPitch(c,degree).pitch;
+ assert.equal(zero.displacementCents,0);
+ let found=null;
+ for(let i=1;i<=4000&&!found;i++){
+  const a=translatePitchContour(zero,c,-i*0.0371),origin=realizeNativePitchContour(a,c).event.pitchCurve[1].pitch,delta=base-origin,r=a.displacementCents+delta;
+  if(r!==0&&base+r===base)found={a,origin,delta};
+ }
+ assert.ok(found,'deterministic absorbed-residual case');
+ const {a,origin,delta}=found,before=realizeNativePitchContour(a,c).event.pitchCurve.map(k=>k.pitch);
+ const q=translatePitchContour(a,c,delta),after=realizeNativePitchContour(q,c).event.pitchCurve.map(k=>k.pitch);
+ assert.equal(q.displacementCents,0);assert.equal(q.pitchAnchor,a.pitchAnchor);assert.equal(q.knotIndex,1);
+ assert.equal(after[1],base);assert.notEqual(origin,base);
+ for(let i=0;i<after.length;i++)near(after[i]-before[i],delta);
+ assert.throws(()=>translatePitchContour(zero,c,1e-20),/precision/);
+ assert.throws(()=>translatePitchContour(a,c,1e-20),/precision/);
 });
