@@ -874,6 +874,12 @@ try{
   assert.equal(await touch.locator('#delete').isEnabled(),true);
   assert.deepEqual(await touch.locator('#events .event:not(.draft)').evaluateAll(es=>es.map(e=>[e.dataset.eventId,e.getAttribute('d')])),geometryBefore);
   console.log('PASS touch single-event selection with current canvas geometry and unchanged event paths.');
+  await touch.locator('#transform-controls > summary').tap();await touch.locator('#transform-kind').selectOption('cents');await touch.locator('#transform-cents').fill('37.125');
+  await touch.locator('#transform-prepare').tap();await touch.locator('#transform-preview').waitFor();
+  assert.ok(await touch.locator('[data-transform-ghost]').count()>0);await touch.locator('#transform-cancel').tap();assert.equal(await touch.locator('[data-transform-ghost]').count(),0);
+  await touch.locator('#transform-prepare').tap();await touch.locator('#transform-apply').tap();assert.notDeepEqual(await touch.locator('#events .event:not(.draft)').evaluateAll(es=>es.map(e=>[e.dataset.eventId,e.getAttribute('d')])),geometryBefore);
+  await touch.locator('#undo').tap();assert.deepEqual(await touch.locator('#events .event:not(.draft)').evaluateAll(es=>es.map(e=>[e.dataset.eventId,e.getAttribute('d')])),geometryBefore);
+  await touch.locator('#transform-controls > summary').tap();console.log('PASS touch transformation preview, cancel, apply and undo.');
   await touch.locator('#delete').tap();
   assert.equal(await touch.locator('#events .event:not(.draft)').count(),1);
   await touch.locator('#play').tap();

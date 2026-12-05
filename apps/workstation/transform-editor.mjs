@@ -29,7 +29,7 @@ export function createTransformEditor(host,{onBegin,onCommit,onPreview,onError})
   $('transform-panel').hidden=!selected.length;
   $('transform-count').textContent=selected.length+' selected events · '+selected.filter(music.isPitchAnchoredContour).length+' bound';
   $('transform-convert').checked=false;$('transform-detach').checked=false;
-  const ev=$('transform-event');ev.replaceChildren(...selected.map(e=>el('option',nativeEventId(e)+' · '+e.anchor,{value:nativeEventId(e)})));
+  const ev=$('transform-event'),prior=ev.value;ev.replaceChildren(...selected.map(e=>el('option',nativeEventId(e)+' · '+e.anchor,{value:nativeEventId(e)})));if(selected.some(e=>nativeEventId(e)===prior))ev.value=prior;
   if($('transform-controls').open&&$('transform-kind').value==='quantize')knots();fields();
  }
  function prepare(){

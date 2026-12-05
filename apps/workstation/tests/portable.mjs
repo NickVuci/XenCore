@@ -100,6 +100,12 @@ for(const name of engines){
     for(let i=0;i<detached.music.events[0].pitch.knots.length;i++)assert.ok(Math.abs(detached.music.events[0].pitch.knots[i].pitch-refDoc.music.events[0].pitch.knots[i].pitch)<1e-8);
     assert.deepEqual(errors,[]);assert.deepEqual(network,[]);
     console.log('PASS portable offline identity bind/detach: '+name);
+    await page.locator('#transform-controls > summary').click();await page.locator('#transform-kind').selectOption('ed');await page.locator('#transform-period').fill('3/1');await page.locator('#transform-divisions').fill('13');await page.locator('#transform-steps').fill('1');
+    await page.locator('#transform-prepare').click();await page.locator('#transform-preview').waitFor();await page.locator('#transform-apply').click();
+    const transDownload=page.waitForEvent('download');await page.locator('#save').click();const trans=JSON.parse(await readFile(await (await transDownload).path(),'utf8'));
+    assert.deepEqual(trans.music.events[0].time,detached.music.events[0].time);assert.equal(trans.music.events[0].pitch.kind,'absolute');
+    for(let i=0;i<trans.music.events[0].pitch.knots.length;i++)assert.ok(Math.abs(trans.music.events[0].pitch.knots[i].pitch-detached.music.events[0].pitch.knots[i].pitch-1200*Math.log2(3)/13)<1e-8);
+    assert.deepEqual(errors,[]);assert.deepEqual(network,[]);console.log('PASS portable offline exact ED transformation: '+name);
     // Exercise the actual self-contained file release with storage denied.
     const fallback=await browser.newPage({viewport:{width:1100,height:850},acceptDownloads:true});
     try{

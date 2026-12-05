@@ -6,6 +6,7 @@ export * from './index.mjs';
 export {createPitchWorkstationSession} from '../../apps/workstation/pitch-workstation-session.mjs';
 export {proposeTonalContext} from '../../apps/workstation/tonal-reference.mjs';
 export {parseIdentityTarget,dependencyOptions} from '../../apps/workstation/event-identity.mjs';
+export {transformationCommand} from '../../apps/workstation/pitch-transform.mjs';
 export {openRecoveryDatabase,createIndexedRecoveryStore} from '../../apps/workstation/indexed-recovery-store.mjs';
 export {createTransactionalRecovery} from '../../apps/workstation/transactional-recovery.mjs';
 export {queuePitchRecovery,restorePitchRecovery} from '../../apps/workstation/pitch-recovery-session.mjs';
@@ -281,6 +282,35 @@ try {
       check(crossings.length>250&&identityInteractionWorst<.5,'identity binding/reassignment/retune/recovery PCM '+identityInteractionWorst);
       check(pcm.slice(Math.ceil(1.6*sr)).every(x=>x===0),'identity recovery silent tail');
     }
+    let transformInteractionWorst=0,transformQuantizeWorst=0,shapeRetuneWorst=0;
+    {
+     const {proposeTonalContext,parseIdentityTarget,transformationCommand,createPitchWorkstationSession,createPitchDocument,encodePitchDocument,decodePitchDocument,createPitchContourProject,createBeatEvent,realizePitchContourProject,isPitchAnchoredContour,openRecoveryDatabase,createIndexedRecoveryStore,createTransactionalRecovery,queuePitchRecovery,restorePitchRecovery}=await import(url);
+     const c=proposeTonalContext(null,{kind:'create',spec:{kind:'ratios',referenceId:'ji',rootId:'R',newRoot:true,rootHz:240,period:'2/1',members:'a 1/1\nb 5/4\nc 10/8'}}).context;
+     const ev=createBeatEvent({anchor:'beats',id:'transform-curve',startBeat:'0/1',durationBeats:'2/1',amplitude:.2,pitchCurve:[{offsetBeats:'0/1',pitch:hzToPitch(220)},{offsetBeats:'1/1',pitch:hzToPitch(275)},{offsetBeats:'3/2',pitch:hzToPitch(330)}]});
+     const h=createPitchWorkstationSession(createPitchDocument({project:createPitchContourProject({context:c,tempoMap:map,events:[ev]})}));
+     check(h.commit(h.prepare({kind:'bind',id:'transform-curve',identity:parseIdentityTarget(c,{kind:'degree',referenceId:'ji',memberId:'c',periodIndex:'0'}),knotIndex:1,mode:'preserve'})),'transform PCM native bind');
+     const act=draft=>check(h.commit(h.prepare(transformationCommand(h.snapshot(),['transform-curve'],draft).command)),'transform PCM '+draft.kind);
+     act({kind:'interval',interval:'3/2',convert:true});act({kind:'ed',period:'3/1',divisions:'13',steps:'2'});act({kind:'cents',cents:'-37.125'});
+     const factor=1.5*3**(2/13)*2**(-37.125/1200);
+     const oracle=(t,frequencies)=>{const b=Math.max(0,2*Math.expm1((t-.1)/2));return b<=1?frequencies[0]*(frequencies[1]/frequencies[0])**b:frequencies[1]*(frequencies[2]/frequencies[1])**Math.min(1,(b-1)*2);};
+     async function measure(doc,freqs){
+      const p=await render(realizePitchContourProject(doc.project),0),zs=[];
+      for(let i=Math.ceil(.16*sr);i<Math.floor(1.43*sr);i++)if(p[i-1]<=0&&p[i]>0)zs.push((i-1-p[i-1]/(p[i]-p[i-1]))/sr);
+      let worst=0;for(let i=1;i<zs.length;i++){const x=zs[i-1],y=zs[i],avg=(oracle(x,freqs)+4*oracle((x+y)/2,freqs)+oracle(y,freqs))/6;worst=Math.max(worst,Math.abs(1200*Math.log2(1/(y-x)/avg)));}
+      check(zs.length>250&&worst<.5,'transform native PCM '+worst);check(p.slice(Math.ceil(1.6*sr)).every(x=>x===0),'transform silent tail');return worst;
+     }
+     transformInteractionWorst=await measure(decodePitchDocument(encodePitchDocument(h.snapshot().value)),[220*factor,275*factor,330*factor]);
+     h.configure({snapSource:'tonal',pitchTargets:[{referenceId:'ji',memberId:'a'}]});
+     act({kind:'quantize',eventId:'transform-curve',knotIndex:'1'});
+     const quantized=encodePitchDocument(h.snapshot().value),db=createIndexedRecoveryStore(await openRecoveryDatabase({name:'xen-transform-pcm-'+crypto.randomUUID()}));let recovered;
+     try{const rec=await createTransactionalRecovery({store:db});queuePitchRecovery(h,rec);check(await rec.flush(),'transform recovery flush');
+      const fresh=createPitchWorkstationSession(createPitchDocument({project:createPitchContourProject()})),reopened=await createTransactionalRecovery({store:db});
+      const result=await restorePitchRecovery(fresh,reopened,'current');check(result.restored&&result.acknowledged,'transform recovery acknowledgment');recovered=fresh.snapshot().value;check(encodePitchDocument(recovered)===quantized,'transform recovery canonical bytes');
+     }finally{db.close();}
+     transformQuantizeWorst=await measure(recovered,[384,480,576]);
+     h.configure({pitchTargets:'all'});act({kind:'retune',source:'active',detach:true});check(!isPitchAnchoredContour(h.snapshot().value.project.events[0]),'shape retune detach');
+     shapeRetuneWorst=await measure(decodePitchDocument(encodePitchDocument(h.snapshot().value)),[300,480,600]);
+    }
     const persistedOnsetErrorSamples=Math.abs(dispPCM.findIndex(x=>Math.abs(x)>1e-7)-.1*sr);
     check(persistedOnsetErrorSamples<=3,'persisted onset samples '+persistedOnsetErrorSamples);
     check(dispPCM.slice(Math.ceil(1.6*sr)).every(x=>x===0),'persisted displacement silent tail');
@@ -370,7 +400,7 @@ try {
     check(standalonePCM.slice(prior).every(v=>v===0),'standalone silent tail');
     check(component(standalonePCM,440)>.003&&component(standalonePCM,1600)>.003,'standalone concurrent native frequencies');
     check(emptyProject.events.length===0,'standalone does not modify project');
-    return {identityInteractionWorst,tonalSnapWorst,indexedRecoveryNativePitchWorst:persistedDisplacementWorst,canvasHostNativePitchWorst:persistedDisplacementWorst,coordinatorNativePitchWorst:persistedDisplacementWorst,persistedDisplacementWorst,persistedOnsetErrorSamples,degreeTransactionWorst,detachedTransactionWorst,anchoredContourWorst,absoluteContourWorst,pitchEditWorst,standaloneErrorSamples,multiClickErrorSamples,multiMusicOnsetDifferenceSeconds,separateHigh,mergedHigh,separateLow,clickErrorSamples,clickMusicOnsetDifferenceSeconds:Math.abs(noteOn-(clickAnchor+clicks[0].onsetAudioSeconds)),sampleRate:sr,seekedGlideCycles:z.length-1,maxCurveErrorCents:worst,polyphony330:m330,polyphony550:m550,warpedGlideCycles:crossings.length-1,maxWarpedCurveErrorCents:warpWorst};
+    return {transformInteractionWorst,transformQuantizeWorst,shapeRetuneWorst,identityInteractionWorst,tonalSnapWorst,indexedRecoveryNativePitchWorst:persistedDisplacementWorst,canvasHostNativePitchWorst:persistedDisplacementWorst,coordinatorNativePitchWorst:persistedDisplacementWorst,persistedDisplacementWorst,persistedOnsetErrorSamples,degreeTransactionWorst,detachedTransactionWorst,anchoredContourWorst,absoluteContourWorst,pitchEditWorst,standaloneErrorSamples,multiClickErrorSamples,multiMusicOnsetDifferenceSeconds,separateHigh,mergedHigh,separateLow,clickErrorSamples,clickMusicOnsetDifferenceSeconds:Math.abs(noteOn-(clickAnchor+clicks[0].onsetAudioSeconds)),sampleRate:sr,seekedGlideCycles:z.length-1,maxCurveErrorCents:worst,polyphony330:m330,polyphony550:m550,warpedGlideCycles:crossings.length-1,maxWarpedCurveErrorCents:warpWorst};
   },url);
   console.log('Model-to-PCM integration passed:',JSON.stringify(metrics));
 }finally{await browser.close();}

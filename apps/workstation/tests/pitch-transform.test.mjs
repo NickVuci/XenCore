@@ -98,7 +98,7 @@ test('shape retune explicitly detaches, keeps native coordinates, and is atomica
  glide.pitchCurve.forEach((k,i)=>near(k.pitch,cents([240,300,300][i])));
  note.pitchCurve.forEach(k=>near(k.pitch,cents(300)));
  const report=transformationReport(before,p,ids);assert.ok(report[0].maxShiftCents-report[0].minShiftCents>1);
- h.configure({pitchVisible:'all'});assert.throws(()=>h.commit(p),{code:'STALE'});
+ h.configure({pitchVisible:'none'});assert.throws(()=>h.commit(p),{code:'STALE'});
  assert.equal(h.snapshot().value,d);assert.equal(h.commit(transform(h,{kind:'retune',source:'active',detach:true}).p),true);
  assert.equal(h.undo(),true);assert.equal(h.snapshot().value,d);
 });
@@ -108,4 +108,21 @@ test('representative mixed transform capacity benchmark and numerical precision 
  for(let i=0;i<45;i++){const start=performance.now(),{p}=transform(h,{kind:'ed',period:'3/1',divisions:'13',steps:'2',convert:true});h.cancel(p);if(i>=5)durations.push(performance.now()-start);}
  durations.sort((a,b)=>a-b);console.log('TRANSFORM_CAPACITY '+JSON.stringify({events:2,samples:40,p50Ms:durations[19],p95Ms:durations[37],node:process.version}));
  assert.equal(h.snapshot().value,d);assert.throws(()=>transform(h,{kind:'cents',cents:'1e-20'}),/precision/);
+});
+
+test('qualified negative period index and exact transposition preserve register and root',()=>{
+ const h=createPitchWorkstationSession(fixture());bind(h,'glide',deg('c','ji','-1'),1,'preserve');
+ const before=h.snapshot().value.project.events[0],old=nativePair(h)[0];
+ const p=transform(h,{kind:'interval',interval:'3/2',convert:true},['glide']).p;
+ const next=p.document.project.events[0];assert.equal(m.intervalValueKey(next.pitchAnchor.interval),'2:-4/1;3:1/1;5:1/1');
+ assert.equal(next.displacementCents,before.displacementCents);checkNative(next,old,ctx(h),cents(1.5));
+});
+test('representative multi-event transform planning is bounded and preserves identity, time and history',()=>{
+ const base=fixture(),events=[];
+ for(let i=0;i<64;i++)events.push(music.createSecondsEvent({id:'voice-'+i,start:i/8,duration:.1,amplitude:.1,pitchCurve:[{offsetSeconds:0,pitch:cents(220+i)},{offsetSeconds:.05,pitch:cents(245+i)}]}));
+ const h=createPitchWorkstationSession(createPitchDocument({...base,project:music.createPitchContourProject({context:base.project.context,tempoMap:base.project.tempoMap,events})}));
+ const ids=events.map(e=>e.event.id),before=h.snapshot(),samples=[];
+ for(let i=0;i<25;i++){const start=performance.now(),{p}=transform(h,{kind:'ed',period:'2/1',divisions:'22',steps:'1'},ids);h.cancel(p);if(i>=5)samples.push(performance.now()-start);}
+ samples.sort((a,b)=>a-b);console.log('TRANSFORM_CAPACITY '+JSON.stringify({events:64,knots:128,samples:20,p50Ms:samples[9],p95Ms:samples[18],node:process.version}));
+ assert.equal(h.snapshot().value,before.value);assert.equal(h.snapshot().dirty,false);
 });
