@@ -1,0 +1,124 @@
+import {test} from 'node:test';
+import assert from 'node:assert/strict';
+import * as m from '../../xen-math/index.mjs';
+import {createTempoMap,createReferenceGrid,createReferenceCollection} from '../../xen-rhythm/index.mjs';
+import {createPitchContourProject,reconstructPitchContour,createSecondsEvent,createBeatEvent,isPitchAnchoredContour,realizeNativePitchContour,
+ realizePitchContourProject,toPitchContourAudioEvents,createPitchDependencyHistory,transposePitchContourProjectExact,pitchAt,createAnchoredProject,serializeAnchoredProject,createProject,serializeProject} from '../index.mjs';
+import {createPitchDocument,encodePitchDocument,decodePitchDocument,encodeWorkingPitchDocument,analyzeLegacyExport,exportLegacyCopy} from '../../../apps/workstation/pitch-document.mjs';
+import {encodeRhythmDocument,decodeRhythmDocument} from '../../../apps/workstation/rhythm-document.mjs';
+import {PitchPersistenceError} from '../strict-json.mjs';
+const v=(n,d=1n)=>m.normalizeIntervalValue(m.makeRationalExpr(m.BigRational.from(n,d)));
+const cents=hz=>1200*Math.log2(hz),near=(a,b,tol=1e-8)=>assert.ok(Math.abs(a-b)<=tol,a+' vs '+b);
+const map=createTempoMap({points:[{beat:0,bpm:60,interpolation:'linear-bpm'},{beat:2,bpm:120,interpolation:'step'}]});
+const grid=createReferenceGrid({period:2,levels:[{id:'group',role:'group',steps:['3/2','1/2'],accents:['2/1','1/1']},{id:'pulse',role:'pulse',parentId:'group',steps:['1/2','1/2','1/2','1/2'],accents:null}]});
+const rhythm=createReferenceCollection([{id:'main',grid},{id:'cross',grid:createReferenceGrid({period:3,origin:'1/3',levels:[]})}]);
+const reference={rootHz:220,periodCents:701.955,showGuides:true,snapEnabled:false};
+function context(hz=240,a=v(4n,3n),b=v(4n,3n)){
+ const t=m.createTuningReference({id:'t',rootHz:hz,period:v(2n),members:[{id:'a',interval:a},{id:'b',interval:b}]});
+ return m.createPitchIdentityContext([{id:'root',hz},{id:'other',hz}],m.createPitchReferenceCollection([m.createTuningPitchReference('ref',t)]),[{referenceId:'ref',rootId:'root'}]);
+}
+const degree=(id,k=-1n)=>m.degreePitchIdentity({referenceId:'ref',memberId:id,periodIndex:k});
+function fixture(){
+ const c=context(),a=reconstructPitchContour({anchor:'beats',id:'glide',startBeat:'0/1',durationBeats:'2/1',amplitude:.2,pitchAnchor:degree('a'),
+  knotIndex:1,displacementCents:12.5,offsets:[{offsetBeats:'0/1',cents:-600},{offsetBeats:'1/1',cents:0},{offsetBeats:'3/2',cents:300}]},c);
+ const b=reconstructPitchContour({anchor:'seconds',id:'alias',start:1.55,duration:.3,amplitude:.15,pitchAnchor:degree('b'),knotIndex:1,displacementCents:-17.25,
+  offsets:[{offsetSeconds:0,cents:50},{offsetSeconds:.125,cents:0}]},c);
+ const i=reconstructPitchContour({anchor:'seconds',id:'interval',start:2,duration:.3,amplitude:.15,pitchAnchor:m.intervalPitchIdentity('other',v(3n,2n)),knotIndex:0,displacementCents:-.125,
+  offsets:[{offsetSeconds:0,cents:0},{offsetSeconds:.25,cents:0}]},c);
+ const free=createSecondsEvent({id:'free',start:2.5,duration:.5,amplitude:.15,pitchCurve:[{offsetSeconds:0,pitch:10000.123456789},{offsetSeconds:.25,pitch:9999.000000001}]});
+ return createPitchDocument({project:createPitchContourProject({context:c,tempoMap:map,events:[a,b,i,free]}),reference,rhythm});
+}
+test('v5 native round trips preserve all binary64 offsets, exact times, independent roots and nominal aliases',()=>{
+ const d=fixture(),s=encodePitchDocument(d),q=decodePitchDocument(s);
+ assert.equal(encodePitchDocument(q),s);assert.deepEqual(q.project.events,d.project.events);assert.deepEqual(q.project.context,d.project.context);
+ assert.deepEqual(q.rhythm,d.rhythm);assert.deepEqual(q.reference,d.reference);
+ assert.equal(q.project.events[0].pitchAnchor.position.periodIndex,-1n);assert.equal(q.project.events[0].knotIndex,1);
+ assert.equal(q.project.events[1].displacementCents,-17.25);assert.ok(Object.isFrozen(q.project.events[0].offsets[0]));
+ assert.equal(isPitchAnchoredContour(q.project.events[3]),false);
+ assert.deepEqual(toPitchContourAudioEvents(q.project),toPitchContourAudioEvents(d.project));
+ const realized=realizePitchContourProject(q.project,{maxErrorCents:.025}).events[0];
+ for(let j=0;j<=2000;j++){const t=2*Math.log(2)*j/2000,b=2*Math.expm1(t/2);near(pitchAt(realized,Math.min(t,realized.duration)),cents(160)+12.5-600+600*Math.min(b,1.5),.025001);}
+ const h=createPitchDependencyHistory(q.project),p=h.plan(context(240,v(5n,4n),v(3n,2n)),{retainReferenceIds:['ref']});
+ assert.equal(h.commit(p),true);near(p.dependencies.events[0].anchorPitch,cents(150));near(p.dependencies.events[1].anchorPitch,cents(180));
+ assert.deepEqual(p.project.events[0].offsets,q.project.events[0].offsets);
+ assert.equal(h.undo(),true);assert.equal(h.snapshot().value,q.project);
+ const trans=transposePitchContourProjectExact(q.project,['interval'],v(5n,4n));
+ const back=transposePitchContourProjectExact(trans,['interval'],v(4n,5n));
+ assert.deepEqual(back.events[2],q.project.events[2]);
+});
+test('complete decode rejects invalid geometry, unresolved identity, precision collapse, malformed rhythm and invalid audio',()=>{
+ const d=fixture(),text=encodePitchDocument(d);
+ for(const mutate of [
+  x=>x.music.events[0].time.durationBeats='0/1',x=>x.music.events[0].pitch.knots[0].offsetBeats='1/2',
+  x=>x.music.events[0].pitch.knots[2].offsetBeats='1/1',x=>x.music.events[1].time.duration=.01,
+  x=>x.music.events[1].pitch.displacementCents=1e-20,x=>x.music.events[2].pitch.knots[1].cents=1e-20,
+  x=>x.music.events[2].pitch.knots[1].cents=50000,x=>x.music.events[3].pitch.knots[0].pitch=0,
+  x=>x.music.events[2].pitch.anchor.rootId='missing',x=>x.music.events[0].pitch.anchor.memberId='missing',
+  x=>x.music.tempoMap.points[1].beat='0/1',x=>x.music.tempoMap.points[1].bpm='1/10000',
+  x=>x.rhythm.grids[0].grid.levels[1].steps[0]='3/4',x=>x.rhythm.grids[0].grid.levels[1].parentId='missing',
+  x=>x.music.events[2].pitch.anchor.interval='2:1/100000000000000000000',
+  x=>{x.music.events[2].time.start=1e20;x.music.events[2].time.duration=1;},
+  x=>{x.music.events[2].pitch.anchor.rootId='root';x.music.events[2].pitch.anchor.interval='2:1/100000000000000000000';}
+ ]){const w=JSON.parse(text);mutate(w);assert.throws(()=>decodePitchDocument(JSON.stringify(w)),PitchPersistenceError);}
+ assert.equal(encodePitchDocument(d),text);
+ const w=JSON.parse(text);w.music.events[2].pitch.anchor={kind:'interval',rootId:'root',interval:'2:-1/1;3:1/1'};
+ const e=JSON.parse(JSON.stringify(w.music.events[2]));e.id='collision';e.pitch.anchor.interval='2:-99999999999999999999/100000000000000000000;3:1/1';w.music.events.push(e);
+ assert.throws(()=>decodePitchDocument(JSON.stringify(w)),/collapse numerically/);
+});
+test('all legacy formats migrate as absolute without loss and default save retains version',()=>{
+ const free=createSecondsEvent({id:'abs',start:.1,duration:.4,amplitude:.2,pitchCurve:[{offsetSeconds:0,pitch:cents(330)},{offsetSeconds:.2,pitch:cents(331)}]});
+ const beat=createBeatEvent({anchor:'beats',id:'beat',startBeat:'1/3',durationBeats:'2/3',amplitude:.2,pitchCurve:[{offsetBeats:'0/1',pitch:cents(220)},{offsetBeats:'1/3',pitch:cents(440)}]});
+ const native=createAnchoredProject({tempoMap:map,events:[free,beat]}),plain=createProject([free.event]);
+ const fixtures=[
+  serializeProject(plain),JSON.stringify({format:'xen-workstation-v1',music:plain,reference}),
+  serializeAnchoredProject(native),JSON.stringify({format:'xen-workstation-v2',music:native,reference}),
+  JSON.stringify({format:'xen-workstation-v3',music:native,reference,rhythm:grid}),
+  JSON.stringify({format:'xen-workstation-v4',music:native,reference,rhythm})
+ ];
+ for(const [j,raw] of fixtures.entries()){
+  const d=decodePitchDocument(raw),old=decodeRhythmDocument(raw),v5=decodePitchDocument(encodePitchDocument(d));
+  assert.equal(d.project.context,null);assert.ok(d.project.events.every(e=>!isPitchAnchoredContour(e)));
+  assert.deepEqual(d.project.events,v5.project.events);assert.deepEqual(d.rhythm,v5.rhythm);assert.deepEqual(d.reference,old.reference);
+  assert.equal(JSON.parse(encodeWorkingPitchDocument(d)).format,'xen-workstation-v'+[1,1,2,2,3,4][j]);
+  assert.equal(JSON.parse(encodeWorkingPitchDocument(d,{upgrade:true})).format,'xen-workstation-v5');
+  assert.deepEqual(decodePitchDocument(encodeWorkingPitchDocument(d)).project.events,d.project.events);
+ }
+});
+test('flattened exports are explicit separate copies with loss report; v4 retains exact beat and rhythm',()=>{
+ const d=fixture(),original=encodePitchDocument(d);
+ const target='xen-workstation-v4';
+ assert.throws(()=>exportLegacyCopy(d,target),/flatten:true/);
+ const {text,report}=exportLegacyCopy(d,target,{flatten:true});
+ assert.equal(report.detachedEvents,3);assert.equal(report.removedRoots,2);assert.equal(report.removedReferences,1);
+ assert.equal(report.removedNominalMembers,2);assert.equal(report.flattenedBeatEvents,0);assert.equal(report.rhythmOmitted,false);
+ const restored=decodePitchDocument(text);
+ assert.equal(restored.project.context,null);assert.deepEqual(restored.rhythm,d.rhythm);
+ assert.deepEqual(restored.project.events,d.project.events.map(e=>realizeNativePitchContour(e,d.project.context)));
+ assert.deepEqual(toPitchContourAudioEvents(restored.project),toPitchContourAudioEvents(d.project));
+ assert.equal(analyzeLegacyExport(restored,target).lossless,true);assert.equal(exportLegacyCopy(restored,target).report.lossless,true);
+ const v1=exportLegacyCopy(d,'xen-workstation-v1',{flatten:true,warp:{maxErrorCents:.025}});
+ assert.equal(v1.report.flattenedBeatEvents,1);assert.equal(v1.report.tempoMapOmitted,true);assert.equal(v1.report.rhythmGridCountOmitted,2);assert.equal(v1.report.warpToleranceCents,.025);
+ assert.ok(decodePitchDocument(v1.text).project.events.every(e=>e.anchor==='seconds'));
+ const v2=exportLegacyCopy(d,'xen-workstation-v2',{flatten:true});assert.equal(v2.report.rhythmOmitted,true);
+ assert.throws(()=>exportLegacyCopy(d,'xen-workstation-v3',{flatten:true}),/matching existing rhythmic/);
+ assert.equal(encodePitchDocument(d),original);
+ const legacyPref=createPitchDocument({...d,preferredFormat:'xen-workstation-v4'});
+ assert.throws(()=>encodeWorkingPitchDocument(legacyPref),/flatten:true/);
+ assert.equal(JSON.parse(encodeWorkingPitchDocument(legacyPref,{upgrade:true})).format,'xen-workstation-v5');
+});
+test('bounded temporal rational intermediate growth rejects hostile tempo; scope restored',()=>{
+ const d=fixture(),w=JSON.parse(encodePitchDocument(d)),den=1n<<1024n;
+ w.music.tempoMap.points=Array.from({length:30},(_,i)=>({beat:i+'/1',bpm:(60n*den+BigInt(2*i+1))+'/'+den,interpolation:'step'}));
+ assert.throws(()=>decodePitchDocument(JSON.stringify(w)),/Rational document (intermediate size|arithmetic work) limit/);
+ const huge=JSON.parse(encodePitchDocument(d));huge.music.events[0].time.startBeat='1/'+ '9'.repeat(2000);
+ assert.throws(()=>decodePitchDocument(JSON.stringify(huge)),PitchPersistenceError);
+ assert.equal(encodePitchDocument(decodePitchDocument(encodePitchDocument(d))),encodePitchDocument(d));
+});
+test('representative 10k events / 100k native knots benchmark',t=>{
+ const events=Array.from({length:10000},(_,i)=>({id:'event-'+i,time:{kind:'seconds',start:i*.02,duration:.1},amplitude:.1,
+  pitch:{kind:'absolute',knots:Array.from({length:10},(_,j)=>({offsetSeconds:j*.01,pitch:10000+j}))}}));
+ const wire={format:'xen-workstation-v5',pitchContext:null,music:{format:'xen-music-v3',tempoMap:null,events},rhythm:null,reference};
+ const text=JSON.stringify(wire),before=process.memoryUsage().heapUsed,start=performance.now(),d=decodePitchDocument(text),elapsed=performance.now()-start,after=process.memoryUsage().heapUsed;
+ assert.equal(d.project.events.length,10000);assert.equal(d.project.events.reduce((n,e)=>n+e.event.pitchCurve.length,0),100000);
+ t.diagnostic('PERSISTENCE_BENCHMARK '+JSON.stringify({events:10000,knots:100000,bytes:Buffer.byteLength(text),decodeMs:Math.round(elapsed),heapDeltaMiB:Math.round((after-before)/1048576*10)/10,processMaxRSSKiB:process.resourceUsage().maxRSS,node:process.version,platform:process.platform,arch:process.arch}));
+});

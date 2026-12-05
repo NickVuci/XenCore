@@ -3,6 +3,7 @@ import {pathToFileURL} from 'node:url';
 const playwright=process.env.PLAYWRIGHT_MODULE?await import(pathToFileURL(process.env.PLAYWRIGHT_MODULE).href):await import('playwright');
 const bundled=await build({stdin:{contents:`
 export * from './index.mjs';
+export {createPitchDocument,encodePitchDocument,decodePitchDocument} from '../../apps/workstation/pitch-document.mjs';
 export {hzToPitch,intervalPitchIdentity,normalizeIntervalValue,makeRationalExpr,BigRational,createPitchIdentityContext,createPitchReferenceCollection,createTuningReference,createTuningPitchReference,degreePitchIdentity} from '../../public/xen-tune-core.browser.js';
 export {createTempoMap,createReferenceGrid,createPulseReferenceCollection,projectBeat} from '../xen-rhythm/index.mjs';
 export {metronomeAudioEvents,collectionMetronomeAudioEvents,createXenTransport} from '../xen-transport/index.mjs';
@@ -98,7 +99,12 @@ try {
     check(dependencyHistory.commit(retunePlan),'atomic retune commit');
     check(dependencyHistory.undo()&&dependencyHistory.snapshot().value===originalPitchProject,'atomic retune undo');
     check(dependencyHistory.redo()&&dependencyHistory.snapshot().value===retunePlan.project,'atomic retune redo');
-    const pitchProject=transposePitchContourProjectExact(dependencyHistory.snapshot().value,['warped'],ratio(3n,2n));
+    const {createPitchDocument,encodePitchDocument,decodePitchDocument}=await import(url);
+    const originalTransposed=transposePitchContourProjectExact(dependencyHistory.snapshot().value,['warped'],ratio(3n,2n));
+    const saved=encodePitchDocument(createPitchDocument({project:originalTransposed}));
+    const reopened=decodePitchDocument(saved),pitchProject=reopened.project;
+    check(encodePitchDocument(reopened)===saved,'v5 native persistence deterministic');
+    check(JSON.stringify(toPitchContourAudioEvents(pitchProject))===JSON.stringify(toPitchContourAudioEvents(originalTransposed)),'persisted audio adapter exact parity');
     const pitchContext=new OfflineAudioContext(1,2*sr,sr);
     const pitchAudio=createXenAudioEngine({createContext:()=>({state:'running',currentTime:0,sampleRate:sr,destination:pitchContext.destination,createGain:pitchContext.createGain.bind(pitchContext),createOscillator:pitchContext.createOscillator.bind(pitchContext),createWaveShaper:pitchContext.createWaveShaper.bind(pitchContext)})});
     await pitchAudio.prepare();
@@ -125,10 +131,12 @@ try {
     const degree=id=>degreePitchIdentity({referenceId:'r',memberId:id,periodIndex:0n});
     const da=bindPitchContour(warped.events[0],d1,degree('a'),{mode:'align'});
     const db=bindPitchContour(absolute,d1,degree('b'),{mode:'align'});
-    const dh=createPitchDependencyHistory(createPitchContourProject({context:d1,tempoMap:map,events:[da,db]}));
+    let dh=createPitchDependencyHistory(createPitchContourProject({context:d1,tempoMap:map,events:[da,db]}));
     const collapse=dh.plan(d2,{retainReferenceIds:['r']});
     check(collapse.dependencies.events[0].intervalKey===collapse.dependencies.events[1].intervalKey&&collapse.dependencies.positions.length===2,'nominal identity collapse');
     check(dh.commit(collapse),'degree collapse commit');
+    const collapsedFile=encodePitchDocument(createPitchDocument({project:dh.snapshot().value}));
+    dh=createPitchDependencyHistory(decodePitchDocument(collapsedFile).project);
     const separation=dh.plan(d3,{retainReferenceIds:['r']});
     check(separation.dependencies.events[0].intervalKey!==separation.dependencies.events[1].intervalKey,'nominal separation');
     check(dh.commit(separation),'degree separation commit');
@@ -136,7 +144,7 @@ try {
     check(dh.commit(removal)&&removal.dependencies.references.length===0,'reference removal with explicit actions');
     const dc=new OfflineAudioContext(1,2*sr,sr);
     const de=createXenAudioEngine({createContext:()=>({state:'running',currentTime:0,sampleRate:sr,destination:dc.destination,createGain:dc.createGain.bind(dc),createOscillator:dc.createOscillator.bind(dc),createWaveShaper:dc.createWaveShaper.bind(dc)})});
-    await de.prepare();const degreeEvents=toPitchContourAudioEvents(dh.snapshot().value,{audioStartSeconds:.1,fromSeconds:.2,warp:{maxErrorCents:.025}});
+    await de.prepare();const restoredRemoval=decodePitchDocument(encodePitchDocument(createPitchDocument({project:dh.snapshot().value}))).project;const degreeEvents=toPitchContourAudioEvents(restoredRemoval,{audioStartSeconds:.1,fromSeconds:.2,warp:{maxErrorCents:.025}});
     check(de.scheduleFrequencyVoices(degreeEvents,{groupId:'transport'}).length===2,'degree transaction voices');
     const dp=(await dc.startRendering()).getChannelData(0);
     const dz=(lo,hi)=>{const z=[];for(let i=Math.ceil(lo*sr);i<Math.floor(hi*sr);i++)if(dp[i-1]<=0&&dp[i]>0)z.push((i-1-dp[i-1]/(dp[i]-dp[i-1]))/sr);return z;};

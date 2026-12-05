@@ -15,6 +15,8 @@ function checkTempo(t,path){
  array(t.points,4096,path+'.points',1).forEach((x,i)=>{
   const p=path+'.points['+i+']';record(x,['beat','bpm','interpolation'],[],p);
   rat(x.beat,p+'.beat');rat(x.bpm,p+'.bpm');
+  const [n,d]=x.bpm.split('/').map(BigInt);
+  if(n*1000n<d||n>d*1000000n)reject('NUMBER',p+'.bpm','tempo outside supported numerical BPM range.');
   if(!['step','linear-bpm','linear-period'].includes(x.interpolation))reject('KIND',p+'.interpolation','unknown interpolation.');
  });
 }
