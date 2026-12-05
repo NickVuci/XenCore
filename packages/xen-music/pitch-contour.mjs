@@ -3,7 +3,7 @@
 import {absolutePitchIdentity,intervalPitchIdentity,resolveMusicalPitch,composeIntervalValues,
  intervalValueKey,equalIntervalValues,divideIntervalValues,intervalValueToRational,BigRational,evaluateIntervalValueCents,hzToPitch,PITCH_IDENTITY_LIMITS} from '../xen-math/index.mjs';
 import {MIN_FREQUENCY,MAX_FREQUENCY} from '../xen-audio/index.mjs';
-import {canonicalBeat} from '../xen-rhythm/index.mjs';
+import {rationalString} from './strict-json.mjs';
 import {MAX_EVENTS} from './model.mjs';
 import {createSecondsEvent,createBeatEvent,validateAnchoredEvent,createAnchoredProject,realizeAnchoredProject,numberToExactTime} from './anchored.mjs';
 import {toAudioEvents} from './audio-events.mjs';
@@ -205,7 +205,7 @@ export function reconstructPitchContour(spec,context){
  const coordinate=anchor==='seconds'?'offsetSeconds':'offsetBeats';
  const offsets=Object.freeze(Array.from(spec.offsets,k=>{
   if(!plain(k,[coordinate,'cents']))fail('invalid offset fields.');
-  return Object.freeze({[coordinate]:anchor==='seconds'?finite(k[coordinate]):canonicalBeat(k[coordinate]),cents:finite(k.cents)});
+  return Object.freeze({[coordinate]:anchor==='seconds'?finite(k[coordinate]):rationalString(k[coordinate],'$.offsets.offsetBeats'),cents:finite(k.cents)});
  }));
  if(offsets[spec.knotIndex].cents!==0)fail('selected anchor knot must have zero offset.');
  const base=anchorValue(context,spec.pitchAnchor).pitch,displacementCents=finite(spec.displacementCents);
@@ -213,7 +213,7 @@ export function reconstructPitchContour(spec,context){
  signs(offsets.map(k=>k.cents),pitches);
  const pitchCurve=offsets.map((k,i)=>({[coordinate]:k[coordinate],pitch:pitches[i]}));
  const n=anchor==='seconds'?createSecondsEvent({id:spec.id,start:spec.start,duration:spec.duration,amplitude:spec.amplitude,pitchCurve}).event:
-  createBeatEvent({anchor,id:spec.id,startBeat:spec.startBeat,durationBeats:spec.durationBeats,amplitude:spec.amplitude,pitchCurve});
+  createBeatEvent({anchor,id:spec.id,startBeat:rationalString(spec.startBeat,'$.startBeat'),durationBeats:rationalString(spec.durationBeats,'$.durationBeats'),amplitude:spec.amplitude,pitchCurve});
  return store({anchor,...(anchor==='seconds'?{start:n.start,duration:n.duration}:{startBeat:n.startBeat,durationBeats:n.durationBeats}),
   id:n.id,amplitude:n.amplitude,pitchAnchor:spec.pitchAnchor,knotIndex:spec.knotIndex,displacementCents,offsets});
 }

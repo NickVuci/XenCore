@@ -75,12 +75,12 @@ function checkMusic(music,context,read){
 export function withPitchWorkstationEnvelope(input,operation){
  const raw=strictParseJSON(input);record(raw,['format','pitchContext','music','rhythm','reference'],[],'$');
  if(raw.format!==PITCH_WORKSTATION_FORMAT)reject('VERSION','$.format','unsupported workstation version.');
- return withDecodedPitchContextWire(raw.pitchContext,(context,read)=>{
+ return withDecodedPitchContextWire(raw.pitchContext,(context,read)=>m.withRationalDocumentBudget(()=>{
   const identities=checkMusic(raw.music,context,read);checkRhythm(raw.rhythm,'$.rhythm');
   if(raw.rhythm!==null&&raw.music.tempoMap===null)reject('DEPENDENCY','$.rhythm','rhythm requires tempo map.');
   at('$.reference',()=>validateReference(raw.reference));
   return operation(freezeTree(raw),context,identities);
- });
+ }));
 }
 
 export function inspectPitchWorkstationEnvelope(input){return withPitchWorkstationEnvelope(input,(wire,context)=>Object.freeze({format:PITCH_WORKSTATION_FORMAT,context,wire,nativeValidationPending:true}));}

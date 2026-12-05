@@ -1,5 +1,6 @@
 // Strict, bounded JSON boundary for the approved v5 wire format.
 // No live document state is touched. Native event reconstruction belongs to 5d.2.
+import {BigRational} from '../xen-math/index.mjs';
 export const PERSISTENCE_LIMITS=Object.freeze({bytes:32*1024*1024,depth:64,tokens:2000000,eventIdBytes:1024,rationalBits:4096});
 export class PitchPersistenceError extends Error{
  constructor(code,path,message){super(path+': '+message);this.name='PitchPersistenceError';this.code=code;this.path=path;}
@@ -26,8 +27,7 @@ function wellFormed(s){for(let i=0;i<s.length;i++){const n=s.charCodeAt(i);if(n>
 export function rationalString(s,path){
  if(typeof s!=='string'||s.length>2470||! /^(?:0|-?[1-9][0-9]*)\/[1-9][0-9]*$/.test(s))reject('RATIONAL',path,'invalid canonical rational.');
  const [a,b]=s.split('/'),n=bigintString(a,PERSISTENCE_LIMITS.rationalBits,path),d=bigintString(b,PERSISTENCE_LIMITS.rationalBits,path);
- let x=n<0n?-n:n,y=d;while(y){const r=x%y;x=y;y=r;}
- if(x!==1n)reject('RATIONAL',path,'rational must be reduced.');return s;
+ if(BigRational.from(n,d).toFractionString()!==s)reject('RATIONAL',path,'rational must be reduced.');return s;
 }
 export function strictParseJSON(input){
  let s;
