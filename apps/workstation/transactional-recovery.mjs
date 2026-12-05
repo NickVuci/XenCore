@@ -57,8 +57,10 @@ export async function createTransactionalRecovery({store,legacyStorage=null,lega
  function report(s,message){state=s;try{onStatus(freeze({state:s,message}));}catch{}}
  function readLegacy(){return legacyStorage===null?null:legacyStorage.getItem(legacyKey);}
  function info(){let r;try{r=parseRecord(expected);}catch{}
+  function summary(entry){if(entry==null)return null;try{const e=readEntry(entry);return freeze({savedAt:e.savedAt,dirty:e.dirty,preferredFormat:e.preferredFormat});}catch{return freeze({corrupt:true});}}
   return freeze({state,available,conflict,pending,generation:r?.generation??null,current:r?.current!=null,
-   previous:r?.previous!=null,legacy:legacy!==null&&legacyDigest!==r?.legacySeen,corrupt:!r});}
+   previous:r?.previous!=null,legacy:legacy!==null&&legacyDigest!==r?.legacySeen,corrupt:!r,
+   currentInfo:summary(r?.current),previousInfo:summary(r?.previous)});}
  function updatePending(){
   try{const r=parseRecord(expected);pending=r.current!==null||r.previous!==null||legacy!==null&&legacyDigest!==r.legacySeen;}
   catch{pending=true;}

@@ -1044,7 +1044,7 @@ function downloadText(text,name){
 function exportWorkingCopy(upgrade=false){
  abortGesture();let token;
  try{
-  const h=host.snapshot(),target=legacyHostTarget(h.value);
+  const h=host.snapshot(),target=legacyHostTarget({...h.value,preferredFormat:h.saveFormat});
   try{token=host.beginSave({upgrade,legacyTarget:target});}
   catch(e){if(upgrade||e.code!=='EXPORT'||!window.confirm('This project cannot be saved losslessly in its legacy format. Upgrade the working file to v5?'))throw e;token=host.beginSave({upgrade:true});}
   downloadText(token.text,'xen-workstation.json');
@@ -1138,8 +1138,9 @@ function recoveryStatus(info){
 function recoveryControls(){
  const r=recovery?.snapshot(),pending=!!r?.pending,select=$('recovery-source'),old=select.value;
  const options=[];
- if(pending&&r.current)options.push(['current','Current generation']);
- if(pending&&r.previous)options.push(['previous','Previous generation']);
+ const describe=(label,info)=>label+(info?.corrupt?' (corrupt)':info?' · '+new Date(info.savedAt).toLocaleString()+' · '+(info.dirty?'unsaved':'saved'):'');
+ if(pending&&r.current)options.push(['current',describe('Current generation',r.currentInfo)]);
+ if(pending&&r.previous)options.push(['previous',describe('Previous generation',r.previousInfo)]);
  if(pending&&r.legacy||recoveryFallback!==null)options.push(['legacy','Legacy local copy']);
  select.replaceChildren(...options.map(([value,label])=>{const o=document.createElement('option');o.value=value;o.textContent=label;return o;}));
  if(options.some(([value])=>value===old))select.value=old;
