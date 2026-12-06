@@ -10,6 +10,7 @@ export async function verifyRhythmReferences(browser,url){
  const q=id=>page.locator('#'+id),target=(g,l,k)=>page.locator('[data-grid-id="'+g+'"][data-level-id="'+l+'"][data-rhythm-target="'+k+'"]');
  const card=id=>page.locator('.rhythm-grid-card[data-grid="'+id+'"]'),action=(id,a)=>page.locator('[data-grid-action="'+a+'"][data-grid="'+id+'"]');
  async function save(){const d=page.waitForEvent('download');await q('save').click();return JSON.parse(await readFile(await (await d).path(),'utf8'));}
+ async function load(doc){await q('file').setInputFiles({name:'references.json',mimeType:'application/json',buffer:Buffer.from(JSON.stringify(doc))});await q('status').filter({hasText:'Project loaded.'}).waitFor();}
  const grid=(doc,id)=>doc.rhythm.grids.find(e=>e.id===id)?.grid;
  try{
   await page.goto(url);await q('status').filter({hasText:'Ready.'}).waitFor();
@@ -65,6 +66,12 @@ export async function verifyRhythmReferences(browser,url){
   assert.equal(await q('rhythm-weights').inputValue(),'1,1,1,1');assert.equal(await q('rhythm-subweights').inputValue(),'1/2,1/2');
   // Accents set above (pulse 2,1,1,1) cannot be expressed by the form either (PR #23 review).
   assert.match(await q('rhythm-ref-message').textContent(),/cannot express everything: levels tri would be dropped; accents on pulse would be cleared/);
+  // The form also cannot retain a kept level's nonstandard role or parent.
+  const source=await save(),differentRole=JSON.parse(JSON.stringify(source));
+  differentRole.rhythm.grids.find(e=>e.id==='main').grid.levels.find(l=>l.id==='pulse').role='meter';
+  await load(differentRole);await q('rhythm-grid-load').click();
+  assert.match(await q('rhythm-ref-message').textContent(),/level roles or parent relationships on pulse would change/);
+  await load(source);
   // Duplicate, then remove with an inline confirmation naming the grid.
   await action('main','duplicate').click();doc=await save();
   assert.equal(JSON.stringify(grid(doc,'main-2')),JSON.stringify(grid(doc,'main')));
@@ -93,7 +100,18 @@ export async function verifyRhythmReferences(browser,url){
   await q('rhythm-edit-main').click();assert.equal(await q('rhythm-panel').getAttribute('data-expanded'),'true');
   assert.equal(await q('rhythm-grid-id').inputValue(),'main');assert.equal(await card('main').getAttribute('data-selected'),'true');
   assert.deepEqual((await save()).music,base.music,'no reference edit moved a note');
-  // Narrow layout: no horizontal overflow with the list open.
+  // At 1024 px with Properties open, horizontal scrolling keeps Metronome reachable.
+  await page.setViewportSize({width:1024,height:768});
+  const scroll=await page.locator('.rhythm-section-grid').evaluate(e=>({width:e.clientWidth,content:e.scrollWidth}));
+  assert.ok(scroll.content>scroll.width,'narrow desktop rail has a horizontal scrollbar for its fixed-width sections');
+  await page.locator('[data-rhythm-section="metronome"]').click();
+  const reachable=await page.evaluate(()=>{
+   const grid=document.querySelector('.rhythm-section-grid');grid.scrollLeft=grid.scrollWidth;
+   const bounds=grid.getBoundingClientRect(),control=document.querySelector('#rhythm-click-end').getBoundingClientRect();
+   return control.left>=bounds.left&&control.right<=bounds.right;
+  });
+  assert.equal(reachable,true,'Metronome controls remain reachable at the end of the rail');
+  // Narrow layout: no horizontal page overflow with the list open.
   await page.setViewportSize({width:390,height:844});
   assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth>innerWidth),false);
   assert.deepEqual(errors,[]);

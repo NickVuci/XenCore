@@ -116,6 +116,8 @@ test('B07-D06 lane sampling from the authoritative mapping',()=>{
  // Step jump: a vertical segment at the boundary (two samples at one time).
  const step=T.sampleLane(parseTempoEditor('0','0 60 step\n2 120 step'),0,4,400);
  assert.deepEqual(step.path,[{t:0,bpm:60},{t:2,bpm:60},{t:2,bpm:120},{t:4,bpm:120}]);
+ const boundary=T.sampleLane(parseTempoEditor('0','0 60 step\n2 120 step'),0,2,200);
+ assert.deepEqual(boundary.path,[{t:0,bpm:60},{t:2,bpm:60},{t:2,bpm:120}],'include the right-continuous value at the final boundary');
  // Linear period 60→120 over 4 beats: analytic tempo 60/√(1 − t/4) for 0 ≤ t ≤ 3 s.
  const ramp=T.sampleLane(parseTempoEditor('0','0 60 linear-period\n4 120 step'),0,6,300);
  const inside=ramp.path.filter(q=>q.t>0&&q.t<3);

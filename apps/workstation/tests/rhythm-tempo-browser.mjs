@@ -65,6 +65,22 @@ export async function verifyRhythmTempo(browser,url){
   assert.deepEqual(await save(),table);
   assert.equal(await q('rhythm-tempo-mode').textContent(),'Variable tempo · 2 points (linear bpm) · ♩ 60 → 120.');
 
+  // Lane actions stay disabled while the displayed draft has different point indices.
+  await load(project(tempo([['0/1','60/1','step'],['4/1','120/1','step']])));
+  await q('rhythm-tempo-lane-toggle').check();await seek(2);await q('rhythm-point-add').click();
+  assert.equal(await row(1,'beat').inputValue(),'2');
+  assert.match(await q('rhythm-lane-note').textContent(),/Apply valid point-table changes or revert them/);
+  const draftBase=await save(),draftUndo=await undoLabel(),draftPoint=await pointCenter(1);
+  await point(1).focus();await page.keyboard.press('Delete');
+  assert.equal(await undoLabel(),draftUndo);assert.deepEqual(await save(),draftBase,'Delete cannot apply a draft index to the committed map');
+  await page.mouse.move(draftPoint.x,draftPoint.y);await page.mouse.down();await page.mouse.move(draftPoint.x+35,draftPoint.y-12,{steps:3});await page.mouse.up();
+  assert.equal(await undoLabel(),draftUndo);assert.deepEqual(await save(),draftBase,'dragging a draft point is blocked');
+  const laneBox=await q('rhythm-tempo-graph').boundingBox();
+  await page.keyboard.down('Alt');await page.mouse.click(laneBox.x+laneBox.width*.7,laneBox.y+laneBox.height/2);await page.keyboard.up('Alt');
+  assert.equal(await undoLabel(),draftUndo);assert.deepEqual(await save(),draftBase,'Alt+click cannot edit a pending draft');
+  await q('rhythm-points-apply').click();assert.equal((await save()).music.tempoMap.points.length,3);
+  await q('rhythm-tempo-lane-toggle').uncheck();await load(table);
+
   // R-026: playhead read-out inside the ramp (t = ln 2 s is where BPM = 60·√2 for this map).
   await seek(Math.log(2));assert.equal(await q('rhythm-tempo-playhead').textContent(),'Playhead ♩ ≈ 84.85');
   await seek(10);assert.equal(await q('rhythm-tempo-playhead').textContent(),'Playhead ♩ = 120');

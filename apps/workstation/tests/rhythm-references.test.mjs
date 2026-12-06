@@ -86,8 +86,9 @@ test('the named-grid form reproduces preset and established grids exactly, and n
   let g=groups.length?r.createGroupedReferenceGrid({pulses,groups:groups.map(Number),origin:f.origin}):r.createReferenceGrid({period:f.period,origin:f.origin,levels:[{id:'pulse',role:'pulse',parentId:'cycle',steps:pulses}]});
   const sub=list(f.subweights);if(sub.length)g=r.appendReferenceSubdivision(g,'pulse',{id:'subdivision',weights:sub});return g;};
  for(const [metre,sub] of [['7/8','swing'],['6/8','3'],['5/4','none'],['3/4','2']]){
-  const g=presetGrid(metre,sub),{fields,dropped}=M.formFromGrid({id:'x',grid:g});
+  const g=presetGrid(metre,sub),{fields,dropped,unsupported}=M.formFromGrid({id:'x',grid:g});
   assert.deepEqual(dropped,[],metre);assert.equal(JSON.stringify(build(fields)),JSON.stringify(g),metre+' '+sub);
+  assert.deepEqual(unsupported,[],metre);
  }
  assert.deepEqual(M.formFromGrid({id:'x',grid:presetGrid('7/8','swing')}).fields,{id:'x',period:'7/2',origin:'0',weights:'1/2,1/2,1/2,1/2,1/2,1/2,1/2',groups:'2,2,3',subweights:'2/3,1/3'});
  const nested=r.appendReferenceSubdivision(presetGrid('4/4','2'),'subdivision',{id:'nested',count:3});
@@ -96,6 +97,10 @@ test('the named-grid form reproduces preset and established grids exactly, and n
  assert.deepEqual(M.formFromGrid({id:'x',grid:presetGrid('4/4')}).unaccented,[]);
  const plainGrid=presetGrid('4/4','2'),accented=r.createReferenceGrid({period:plainGrid.period,origin:plainGrid.origin,levels:plainGrid.levels.map(l=>l.id==='pulse'?{...l,accents:['2','0','1','1']}:l)});
  const loaded=M.formFromGrid({id:'x',grid:accented});assert.deepEqual(loaded.dropped,[]);assert.deepEqual(loaded.unaccented,['pulse']);
+ const wrongRole=r.createReferenceGrid({period:4,levels:[{id:'pulse',role:'meter',parentId:'cycle',steps:['1','1','1','1']}]});
+ assert.deepEqual(M.formFromGrid({id:'x',grid:wrongRole}).unsupported,['pulse'],'the form rebuilds the role as pulse');
+ const wrongParent=r.createReferenceGrid({period:4,levels:[{id:'pulse',role:'pulse',parentId:null,steps:['1','1','1','1']}]});
+ assert.deepEqual(M.formFromGrid({id:'x',grid:wrongParent}).unsupported,['pulse'],'the form rebuilds the parent as cycle');
 });
 
 test('R-023 dense guides drop the finest selected levels first; style follows role and grid order',()=>{
@@ -109,7 +114,11 @@ test('R-023 dense guides drop the finest selected levels first; style follows ro
  assert.deepEqual(M.guideStyle([{gridId:'poly3',levelId:'pulse',role:'pulse'},{gridId:'main',levelId:'cycle',role:'cycle'}],['main','poly3']),{role:'cycle',gridIndex:0,gridIds:['poly3','main'],label:'poly3 pulse, main cycle'});
  assert.equal(M.guideStyle([{gridId:'poly3',levelId:'pulse',role:'pulse'}],['main','poly3']).gridIndex,1);
  // Lower bound: the densest single level (main subdivision, 8 per 4 beats) over 100 beats.
- assert.equal(M.minimumGuides(c,all,100),199);assert.equal(M.minimumGuides(c,tiers[3].selection,100),24);
+ assert.equal(M.minimumGuides(c,all,100),200);assert.equal(M.minimumGuides(c,tiers[3].selection,100),25);
+ const unequal=r.createReferenceGrid({period:4,levels:[{id:'dense',role:'pulse',parentId:'cycle',steps:[...Array(255).fill('1/1024'),'3841/1024']}]});
+ const unequalCollection=r.createReferenceCollection([{id:'unequal',grid:unequal}]),unequalSelection=[{gridId:'unequal',levelId:'dense'}];
+ assert.equal(M.minimumGuides(unequalCollection,unequalSelection,8.04),512);
+ assert.equal(r.projectCollectionGuides(unequalCollection,r.createConstantTempoMap(60),1,9.04,{selection:unequalSelection,maxGuides:512}).length,512,'a tier exactly at budget is queried and retained');
  const map=r.createConstantTempoMap(120);
  for(const t of tiers)if(M.minimumGuides(c,t.selection,100)>64)assert.throws(()=>r.projectCollectionGuides(c,map,0,50,{maxGuides:64,selection:t.selection}),/limit/,'a skipped tier never fits');
  const preview=M.cyclePreview(presetGrid('6/8','2'));assert.equal(preview.simplified,false);

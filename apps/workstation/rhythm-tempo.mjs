@@ -191,11 +191,11 @@ export function createRhythmTempo({snapshot,run,geometry,position,snapBeat=()=>n
    c.append(svgEl('title',{},c.getAttribute('aria-label')));graph.append(c);
   }
   playheadLine=svgEl('line',{y1:0,y2:g.height,class:'tempo-playhead'});graph.append(playheadLine);lastHead=null;playhead();
-  note.textContent=gesture?'Release to apply; Escape cancels.':dense?knots.length+' points in view: zoom in to edit them here, or use the table.':knots.length?'':'No tempo point in view; the curve shows the held tempo.';
+  note.textContent=gesture?'Release to apply; Escape cancels.':touched?'Apply valid point-table changes or revert them before editing the lane.':dense?knots.length+' points in view: zoom in to edit them here, or use the table.':knots.length?'':'No tempo point in view; the curve shows the held tempo.';
  }
  function pointer(e){const r=graph.getBoundingClientRect();return {x:e.clientX-r.left,y:e.clientY-r.top};}
  graph.addEventListener('pointerdown',e=>{
-  if(e.button!==0||gesture)return;
+  if(e.button!==0||gesture||touched)return;
   const m=map(),g=laneGeometry();if(!m||!g||!range)return;
   const circle=e.target.closest?.('[data-point-index]');
   if(!circle){
@@ -256,6 +256,7 @@ export function createRhythmTempo({snapshot,run,geometry,position,snapBeat=()=>n
   const i=Number(c.dataset.pointIndex),m=map();
   if(e.key==='Delete'||e.key==='Backspace'){
    e.preventDefault();e.stopPropagation();
+   if(touched)return;
    if(i===0){message('The first tempo point anchors Start seconds and cannot be deleted.',true);return;}
    try{run(T.planMap(doc(),T.removePoint(m,i),'Delete tempo point'));message('');}catch(err){message(err.message,true);}
    graph.querySelector('[data-point-index="'+Math.min(i,map().points.length-1)+'"]')?.focus({preventScroll:true});

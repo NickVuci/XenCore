@@ -80,9 +80,8 @@ function runs(steps,spans){
  return i===steps.length?out:null;
 }
 /**
- * Field values for the named-grid form, the levels the form cannot express
- * (`dropped`) and the kept levels whose accents it cannot express (`unaccented`).
- * The load is exact only when both lists are empty.
+ * Field values for the named-grid form, levels it cannot express (`dropped`),
+ * kept levels with unsupported structure (`unsupported`), and lost accents.
  */
 export function formFromGrid(e){
  const g=e.grid,levels=g.levels,pulse=levels.find(l=>l.id==='pulse'),group=levels.find(l=>l.id==='group');
@@ -98,8 +97,15 @@ export function formFromGrid(e){
    if(ratios.every(x=>x===ratios[0])){fields.subweights=ratios[0];kept.add('subdivision');}
   }
  }
+ const unsupported=levels.filter(l=>{
+  if(!kept.has(l.id))return false;
+  const expected=l.id==='group'?{role:'group',parentId:null}:
+   l.id==='pulse'?{role:'pulse',parentId:kept.has('group')?'group':'cycle'}:
+   l.id==='subdivision'?{role:'subdivision',parentId:'pulse'}:null;
+  return expected&&(l.role!==expected.role||(l.parentId??null)!==expected.parentId);
+ }).map(l=>l.id);
  // The form has no accent fields: accents on a kept level are lost on rebuild.
- return {fields,dropped:levels.map(l=>l.id).filter(id=>!kept.has(id)),unaccented:levels.filter(l=>kept.has(l.id)&&l.accents?.length).map(l=>l.id)};
+ return {fields,dropped:levels.map(l=>l.id).filter(id=>!kept.has(id)),unsupported,unaccented:levels.filter(l=>kept.has(l.id)&&l.accents?.length).map(l=>l.id)};
 }
 function divide(a,b){return r.canonicalBeat(r.scaleBeats(a,invert(b)));}
 function invert(b){const [n,d]=r.canonicalBeat(b).split('/');return d+'/'+n;}
@@ -152,9 +158,9 @@ export function minimumGuides(c,selection,beats){
  for(const p of selection){
   const g=grids.get(p.gridId);if(!g)continue;
   const count=p.levelId==='cycle'?1:g.levels.find(l=>l.id===p.levelId)?.steps.length??0;
-  most=Math.max(most,count/num(g.period)*Math.max(0,beats)-1);
+  most=Math.max(most,Math.floor(Math.max(0,beats)/num(g.period))*count);
  }
- return Math.max(0,Math.floor(most));
+ return most;
 }
 export function hiddenText(hidden){
  if(!hidden.length)return '';
