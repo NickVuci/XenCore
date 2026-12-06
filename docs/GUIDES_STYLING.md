@@ -61,6 +61,7 @@ Display only: guides never change music, rhythm, tuning or sound. Every document
 | `apps/workstation/tests/guides-document.test.mjs` | **New**, 5 unit tests |
 | `apps/workstation/tests/guides-browser.mjs` | **New** browser suite, registered for every engine |
 | `apps/workstation/tests/rhythm-tempo-browser.mjs` | Repair of a post-merge master test (§4) |
+| `apps/workstation/tests/portable.mjs` | Startup check expects a blank grid by default |
 
 ## 4. Repair of a failing master test
 
@@ -78,7 +79,7 @@ Its intent (no lane edit can apply a draft index to the committed map) is kept a
 |---|---|
 | Workstation unit tests | **Pass**, 149/149 (144 + 5 new) |
 | `browser.mjs`, Chromium | **All suites pass**, including "Guides passed: blank by default, grid lines, several grids and tunings with distinct colours, colour/opacity/line, hide without changing snap, reset, add/remove tuning, save/reload, undo", the tempo suite with the repaired step, the B.02/B.03/B.07 acceptance runs and the persistence suites. Run with the Firefox/WebKit loop disabled locally |
-| Firefox / WebKit | Not installed here; see the PR's XenCore CI gate |
+| Firefox / WebKit, portable | **Pass in CI** on PR #24: [XenCore CI run 47697756280](https://github.com/NickVuci/XenCore/actions/runs/47697756280). The new suite printed its pass line on all three engines. The first run failed only in `portable.mjs`, whose startup check asserted that background grid lines exist; it now checks the axis ticks and that no background line is drawn |
 | Latency | Viewport p95 7.8 ms (no background lines by default) |
 
 ## 6. Open items
