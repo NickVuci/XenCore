@@ -95,6 +95,9 @@ export async function verifyRhythmReferences(browser,url){
     for(let k=0;k<60000;k++){const v=ord(String(k%300),1+k%9,k%5);if(Number(v)!==(k%300)*(1+k%9)+k%5)note('ordinal',[k,String(v)]);}
     for(let k=0;k<20000;k++){const n=k%600,d=1+k%6,b=n+'/'+d,cmp=r.compareBeats(b,'200');if(Math.sign(n/d-200)!==cmp)note('compare',[b,cmp]);
      const sum=r.addBeats(b,'1/3');const [sn,sd]=sum.split('/').map(Number);if(Math.abs(sn/sd-(n/d+1/3))>1e-9)note('add',[b,sum]);}
+    const loop=(a,b,n)=>{const out=[];for(let k=a;k<b;k++){let i=k%n;if(i<0n)i+=n;out.push(Number(i));}return out;};
+    for(let k=0;k<4000;k++){const a=BigInt(k%50-10),n=BigInt(1+k%11),got=loop(a,a+40n,n),x=Number(a),m=Number(n);
+     for(let j=0;j<40;j++)if(got[j]!==(((x+j)%m)+m)%m){note('bigintLoop',[x,m,j,got[j]]);break;}}
     const cyc=r.createRhythmCycle(['4']);
     for(let k=0;k<20000;k++){const n=k%2400,b=n+'/3',at=r.locateBeat(cyc,b,'1/3');if(Number(at.cycleIndex)!==Math.floor((n-1)/12))note('locate',[b,at.cycleIndex,at.phase]);}
     return {outcomes,bigintProbe:probe,tiers:M.densityTiers(c,all).map(t=>{let n;try{n=r.projectCollectionGuides(c,map,0,400,{maxGuides:512,selection:t.selection}).length;}catch(e){n=e.message;}return [M.minimumGuides(c,t.selection,r.secondsToBeat(map,400)-r.secondsToBeat(map,0)),t.selection.length,n];})};

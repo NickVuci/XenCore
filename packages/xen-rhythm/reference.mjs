@@ -130,7 +130,10 @@ export function referenceGuidesInRange(input,start,end,{levelIds,maxGuides=4096}
   if(!Number.isSafeInteger(maxGuides)||maxGuides<1||maxGuides>MAX_REFERENCE_GUIDES)throw new RangeError('Invalid guide limit.');
   const first=ordinal(grid,phases,start,false),last=ordinal(grid,phases,end,true);
   if(last-first>BigInt(maxGuides))throw new RangeError('Reference guide limit exceeded.');
-  const result=[];for(let k=first;k<last;k++)result.push(guideAt(grid,phases,k));
+  // Count with a Number (bounded by maxGuides above), never a BigInt loop
+  // counter: an optimised BigInt increment returned wrong ordinals in one
+  // browser engine. The ordinals themselves stay exact BigInts.
+  const result=[],count=Number(last-first);for(let i=0;i<count;i++)result.push(guideAt(grid,phases,first+BigInt(i)));
   return freezeArray(result);
 }
 // Inclusive previous/next; exact nearest with explicit tie policy.
