@@ -132,3 +132,19 @@ test('CR-008 exact period-displaced and degenerate generators never fall back to
  const ref=R.readRail(c).tuningRef;
  assert.equal(R.describeTuning({...ref,members:ref.members.map(x=>({...x,label:undefined}))}).generator,null);
 });
+
+test('generator description is cached by immutable reference identity for repeated guide rendering',()=>{
+ const tuning={family:'temperament',generator:'3/2',count:100,down:99};
+ const c=plan(null,{tuning}),ref=R.readRail(c).tuningRef;
+ const description=R.describeTuning(ref);
+ assert.equal(description.generator,'3/2');
+ for(const member of ref.members){
+  assert.strictEqual(R.describeTuning(ref),description);
+  assert.ok(R.guideLabelFor(c,{referenceId:'tuning',memberId:member.id}));
+ }
+ const replaced=plan(c,{rootHz:330,tuning});
+ const ref2=R.readRail(replaced).tuningRef;
+ assert.notStrictEqual(ref2,ref);
+ assert.notStrictEqual(R.describeTuning(ref2),description);
+ assert.equal(R.describeTuning(ref2).generator,'3/2');
+});

@@ -124,8 +124,19 @@ export function parsePeriod(text){
 // ---- Tuning recognition ---------------------------------------------------
 // Rail tunings are recognised from member identities: step-k (equal division),
 // j<k> (just intonation, label = ratio) and g-<n>/g-neg-<n> (generator chain).
+// Validated reference objects are immutable. Guide labels may request this
+// description many times per frame; exact reconstruction must run only once
+// per reference identity, and replacements get their own cache entry.
+const tuningDescriptions=new WeakMap();
 export function describeTuning(ref){
  if(!ref||ref.source.kind!=='tuning')return null;
+ if(!Object.isFrozen(ref)||!Object.isFrozen(ref.members))return describeUncachedTuning(ref);
+ if(tuningDescriptions.has(ref))return tuningDescriptions.get(ref);
+ const description=describeUncachedTuning(ref);
+ tuningDescriptions.set(ref,description);
+ return description;
+}
+function describeUncachedTuning(ref){
  const members=ref.members,n=members.length,pText=ref.period?periodText(ref.period):'';
  if(ref.period&&members.every((x,i)=>x.id==='step-'+i)){
   return freeze({family:'equal',size:n,period:pText,divisions:n,label:n+'-'+edSuffix(pText),stepCents:centsOf(ref.period)/n});
@@ -142,7 +153,8 @@ export function describeTuning(ref){
     const c=Number(match[1]),d=Number(match[2]),g=m.parseIntervalValueKey(match[3]);
     if(!ref.period||!Number.isSafeInteger(c)||c<1||c>MAX_RAIL_NOTES||!Number.isSafeInteger(d)||d<0||d>=c)throw RangeError('Invalid generator metadata');
     const candidate=generatorMembers(ref.period,g,c,d);
-    if(candidate.length!==n||!candidate.every(x=>members.some(y=>y.id===x.id&&m.intervalValueKey(y.interval)===m.intervalValueKey(x.interval))))throw RangeError('Generator metadata does not match the tuning');
+    const existing=new Map(members.map(x=>[x.id,m.intervalValueKey(x.interval)]));
+    if(candidate.length!==n||!candidate.every(x=>existing.get(x.id)===m.intervalValueKey(x.interval)))throw RangeError('Generator metadata does not match the tuning');
     generatorValue=g;count=c;down=d;
    }catch{/* Invalid metadata is not a licence to substitute a different generator. */}
   }else{

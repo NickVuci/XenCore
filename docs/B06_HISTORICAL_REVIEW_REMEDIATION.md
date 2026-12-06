@@ -16,3 +16,5 @@ Baseline: b9ed0bd1d34b200d9c8960332e1fe1001941b027. This is a defect-only correc
 No persistence schema change. Existing member labels have a 256-character limit, so generators whose exact metadata exceeds it are explicitly rejected rather than saved inaccurately. Legacy period-reduced chains can only recover a canonical generator modulo the saved period, not an originally unstored period displacement. The current integrated Testing Centre is retained; PR #11 is not merged wholesale. The candidate integrity workflow supplements, rather than replaces, existing regression workflows. It does not authorize a final release or certify listening or physical devices.
 
 Acceptance requires actual CI results for the remediation head and the downloaded artifact verification; this record alone is not evidence of execution.
+
+Follow-up [PR #16 review finding](https://github.com/NickVuci/XenCore/pull/16#discussion_r4814572725): cache validated descriptions by immutable reference identity, with an identity-reuse and replacement regression for a 100-member generator chain. Exact metadata verification is no longer repeated per guide.
