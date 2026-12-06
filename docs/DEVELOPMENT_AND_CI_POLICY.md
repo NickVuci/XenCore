@@ -17,7 +17,7 @@ Run these commands from the repository root on Node.js 22.
 
 - Level 0 · `git diff --check` and review changed content and links. No application test command is required.
 - Level 1 · `npm ci`, `npm run lint`, `npm run typecheck`, `npm run build` and `npm run build:web`. For workstation styles, build the portable version with `npm run release:workstation` and smoke-check the affected screen. For XenSound lab styles, use `node packages/xen-audio/scripts/build-lab.mjs`.
-- Level 2 · Run the relevant commands from the table below. For example, `node --test apps/workstation/tests/navigator.test.mjs` verifies the navigator model, with the Workstation browser job covering the host interaction. Use package-wide tests or add dependent suites when the change reaches more than one assertion or component.
+- Level 2 · Run only the relevant commands from the table below, not `npm run verify`. Browser scripts accept `XEN_BROWSERS=chromium` (default `chromium,firefox,webkit`) for a quicker local check. For example, `node --test apps/workstation/tests/navigator.test.mjs` verifies the navigator model, with the Workstation browser job covering the host interaction. Use package-wide tests or add dependent suites when the change reaches more than one assertion or component.
 - Level 3 · Run the needed local checks and wait for **XenCore CI gate** and review on the PR. The existing `npm run verify -- --unit` and `npm run verify -- --browser` commands remain available. Browser setup uses Playwright 1.51.1 with Chromium, Firefox and WebKit and `PLAYWRIGHT_MODULE`. The workstation workflow shows the headless Linux audio configuration.
 
 | Area | Automated coverage |
@@ -28,16 +28,16 @@ Run these commands from the repository root on Node.js 22.
 | Xen Audio | `npm --prefix packages/xen-audio test` plus native PCM, Music, Transport, Workstation and XenSound browser regressions for package test changes. |
 | Xen Transport | `npm --prefix packages/xen-transport test` plus Workstation unit and browser regressions for package test changes. |
 | Workstation controls and tests | `node --test 'apps/workstation/tests/*.test.mjs'` and the existing Workstation browser suite. The selection module also triggers model-to-audio integration, which imports it. Shared app wiring, recovery and persistence, sound playback, mathematical adapters, fixtures and browser test runners select full coverage. |
-| XenSound lab and Spectral Studio | The audio unit suite and XenSound browser suite cover functional lab changes. The browser suite exercises the engines and both served and portable interfaces in Chromium, Firefox and WebKit. |
+| XenSound lab and Spectral Studio | The audio unit suite and XenSound browser suite cover functional lab changes. The browser suite exercises the engines and both served and portable interfaces in Chromium on routine runs and in Chromium, Firefox and WebKit on full runs. |
 
-The selector is [`scripts/ci-plan.mjs`](../scripts/ci-plan.mjs). Safe documentation and stylesheet paths and bounded functional paths are explicit. Unknown paths, mixed changes with high-risk files, and unavailable or empty comparisons select comprehensive regression. Keep its mapping current when adding a test entry point or changing dependencies. The plan uses the PR merge-base diff to select checks and verifies GitHub's merge candidate. Pushes compare the previous branch tip to the new tip. Moves count both paths, and GitHub's event-level path limits do not constrain the comparison.
+The selector is [`scripts/ci-plan.mjs`](../scripts/ci-plan.mjs). Safe documentation and stylesheet paths and bounded functional paths are explicit. Every `docs/` file counts as documentation except the XenSound CI measurement JSON that the audio unit suite reads. Isolated Workstation editor, host and model modules and the per-area `*-browser.mjs` test modules select the Workstation unit and browser suites. XenSound lab pages and their browser tests select the audio and XenSound suites, and benchmark scripts select the measurements. The selector also reports the browser engines: Chromium for routine scopes and all three for full, nightly and release-candidate runs. Cross-engine regressions therefore surface in the nightly run; label a PR `ci:full` when a change is engine-sensitive. Unknown paths, mixed changes with high-risk files, and unavailable or empty comparisons select comprehensive regression. Keep its mapping current when adding a test entry point or changing dependencies. The plan uses the PR merge-base diff to select checks and verifies GitHub's merge candidate. Pushes compare the previous branch tip to the new tip. Moves count both paths, and GitHub's event-level path limits do not constrain the comparison.
 
 ## GitHub Actions
 
 | Run | Coverage |
 | --- | --- |
-| PR to or push to `master` | **XenCore CI** reports the selected scope. Level 0 completes the gate without application checks. Level 1 verifies lint and build. Level 2 adds relevant regression suites. Level 3 runs comprehensive automated regression. |
-| Nightly on `master` | Starts at 06:23 UTC. Runs lint and build, all unit suites, persistence capacity, Workstation browser, portable and native audio scenarios, XenSound browsers and measurements, the B.04 Chromium fixture matrix, and integrated clean-build and musical-fixture reproducibility. A merge queue, if enabled, verifies its synthesized commit with the same coverage. |
+| PR to or push to `master` | **XenCore CI** reports the selected scope. Level 0 completes the gate without application checks. Level 1 verifies lint and build. Level 2 adds relevant regression suites. Level 3 runs every gating regression suite (units, Workstation browser, XenSound browsers and integrated reproducibility). Routine runs use Chromium only and leave the B.04 fixture matrix and XenSound measurements to the nightly scope. |
+| Nightly on `master` | Starts at 06:23 UTC. Runs every browser suite in Chromium, Firefox and WebKit, lint and build, all unit suites, persistence capacity, Workstation browser, portable and native audio scenarios, XenSound browsers and measurements, the B.04 Chromium fixture matrix, and integrated clean-build and musical-fixture reproducibility. A merge queue, if enabled, verifies its synthesized commit with the same coverage. |
 | Manually triggered full | In **Actions → XenCore CI → Run workflow**, select the ref and `full`. To escalate a PR to the same scope, add the `ci:full` label. |
 | Release candidate | Dispatch `release-candidate` on the exact candidate ref, or push an `rc/*` or `v*` tag. This adds B.04 clean-build and dependency evidence, musical project round-tripping, Pages layout checks, and the MVP candidate artifact download and checksum verification. Inspect the gate and all evidence before using the candidate. Review any recorded advisory findings. |
 | GitHub Pages | The separate publishing workflow builds and deploys on relevant `master` pushes or a manual run on `master`. It is outside the required merge gate. |
@@ -54,14 +54,27 @@ Preserve prior acceptance records and artifact references. Reuse applicable evid
 
 ## Repository settings and administrator rollout
 
-The repository audit found ten repository-defined workflows, including overlapping push and PR checks and a candidate-artifact workflow on both events. GitHub also lists a separate dynamic Copilot workflow. The active [default-branch ruleset](https://github.com/NickVuci/XenCore/rules/28841893) applies to `master`. It blocks deletion and non-fast-forward updates, requires a pull request and conversation resolution, has zero required approvals, and has no bypass or required status check. The branch summary showed legacy protection disabled and no required contexts. The detailed classic protection endpoint returned HTTP 403 for the connected GitHub integration.
+Observed on 2026-12-06, after PR [#25](https://github.com/NickVuci/XenCore/pull/25) merged:
 
-A repository administrator must apply the rollout in [Settings → Rules → Rulesets](https://github.com/NickVuci/XenCore/settings/rules) and confirm the [classic branch settings](https://github.com/NickVuci/XenCore/settings/branches).
+- [Default branch safety](https://github.com/NickVuci/XenCore/rules/28852572) is active for the default branch, blocks deletion and non-fast-forward updates, and has no bypass actors.
+- [Default branch review and CI](https://github.com/NickVuci/XenCore/rules/28852580) is active for the default branch. It requires a PR, one approval, resolved review threads, dismissal of stale approvals, and the `XenCore CI gate` check with strict up-to-date enforcement. The Repository admin role has an Always bypass for this ruleset only.
+- The branch summary reports legacy protection disabled and no legacy required checks. The detailed classic protection endpoint returned HTTP 403 to the connected integration, so an administrator should confirm it in Settings.
+- Repository auto-merge is disabled. Merge, squash and rebase are allowed.
+- The selective CI workflow and Chromium-only routine browser coverage are already deployed on master.
 
-1. Create an active ruleset for the default branch with **Restrict deletions** and **Block force pushes** and an empty bypass list. Keep both protections active throughout rollout.
-2. Get a completed XenCore CI run so GitHub recognizes **XenCore CI gate**. Update the existing default-branch ruleset to require pull requests with one independent approval, conversation resolution and the **XenCore CI gate** check from GitHub Actions. Preserve the existing review, stale-approval and merge-method settings. Keep destructive protections in the separate ruleset from step 1.
-3. In the PR and status ruleset only, add a bypass for the repository owner with **Always allow**. On this personally owned repository, verify that the **Repository admin** role covers only the intended owner before selecting it. Ensure any classic branch protection or rules that also apply allow this owner path and preserve protections against force pushes and deletion.
-4. Require only the always-triggered gate from this workflow. Remove any obsolete verification contexts if they appear in classic protection or another applicable ruleset. Pages, reusable jobs, nightly evidence and candidate artifacts should have no individually required statuses.
-5. Confirm a docs-only PR reports the gate, a functional PR reports targeted results, and a Level 3 PR requires review. Confirm an owner-authorized Level 0 or 1 push receives its post-push CI result and that force pushes and deletion remain blocked through the no-bypass ruleset.
+### Routine development
 
-GitHub's ruleset bypass is actor-based. It cannot inspect CI's risk plan before a direct push. The owner uses bypass only for Level 0 and verified Level 1. Levels 2 and 3 follow the PR workflow. CI still reports the computed scope after an authorized owner push.
+For Level 0 and verified Level 1 changes, prefer the authorized owner direct-push path instead of creating a PR by default. Do not require a full MVP verification run or wait for post-push CI before making another independent low-risk edit. Inspect post-push failures and correct them promptly. The path-based planner may select a higher scope than the human classification; do not override or disguise the actual selected scope. Level 2 and Level 3 changes continue to follow the review and verification policy above. Moving interactive controls or changing their accessibility is functional unless inspection establishes otherwise.
+
+For an older open PR, compare its base with current master and reconcile overlapping changes before relying on new CI results. Do not interpret a historical full run as evidence that the new selective workflow is ineffective. Do not bypass known functional failures simply to speed up a merge.
+
+### Administrator options to reduce merge friction
+
+The following are recommended options, not settings that were changed by the audit:
+
+1. In [Default branch review and CI](https://github.com/NickVuci/XenCore/rules/28852580), retain `XenCore CI gate` as the sole required check, but turn off **Require branches to be up to date before merging** if the owner accepts the risk of merging without rerunning the gate on the latest combined branch state.
+2. If independent human review is not available for ordinary functional PRs, the owner may set required approvals to zero; retain deliberate independent review for Level 3 under this policy. Do not remove review-thread resolution simply to ignore unresolved defects.
+3. In [Settings → General](https://github.com/NickVuci/XenCore/settings), enable **Allow auto-merge** so eligible PRs can merge once requirements pass.
+4. Confirm [classic branch settings](https://github.com/NickVuci/XenCore/settings/branches) do not impose additional obsolete checks. Keep the separate safety ruleset active, without bypasses.
+
+GitHub ruleset bypass is actor-based, not diff-based. It does not inspect CI risk classification before allowing a direct push; the owner is responsible for using it only within the approved policy.

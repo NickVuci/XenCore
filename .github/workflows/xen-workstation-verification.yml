@@ -5,11 +5,17 @@ on:
       full:
         type: boolean
         required: true
+      browsers:
+        description: JSON array of browser engines; must include chromium, which always runs.
+        type: string
+        default: '["chromium","firefox","webkit"]'
 permissions:
   contents: read
 jobs:
   verify:
     runs-on: ubuntu-24.04
+    env:
+      XEN_BROWSERS: ${{ join(fromJSON(inputs.browsers), ',') }}
     steps:
       - uses: actions/checkout@v4
         with:
@@ -20,10 +26,15 @@ jobs:
           cache: npm
       - run: npm ci
       - run: npm run build:web
+      - name: Cache Playwright browsers
+        uses: actions/cache@v4
+        with:
+          path: ~/.cache/ms-playwright
+          key: ms-playwright-${{ runner.os }}-1.51.1-${{ join(fromJSON(inputs.browsers), '-') }}
       - name: Install browser test tooling
         run: |
           npm install --prefix "$RUNNER_TEMP/xen-workstation-browser" --no-package-lock playwright@1.51.1
-          "$RUNNER_TEMP/xen-workstation-browser/node_modules/.bin/playwright" install --with-deps chromium firefox webkit
+          "$RUNNER_TEMP/xen-workstation-browser/node_modules/.bin/playwright" install --with-deps ${{ join(fromJSON(inputs.browsers), ' ') }}
       - name: Diagnose unconfigured native audio
         if: inputs.full
         run: PLAYWRIGHT_MODULE="$RUNNER_TEMP/xen-workstation-browser/node_modules/playwright/index.mjs" node apps/workstation/tests/native-audio-probe.mjs --report-only
