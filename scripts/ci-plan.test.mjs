@@ -67,6 +67,19 @@ test('routine regression leaves evidence and measurement jobs and extra engines 
   assert.deepEqual(select({ paths: ['apps/workstation/style.css'] }).browsers, ['chromium']);
 });
 
+test('evidence workflow and runner changes select their Level 3 suites', () => {
+  for (const [path, suite] of [
+    ['.github/workflows/xensound-baseline.yml', 'measurements'],
+    ['.github/workflows/b04-release-evidence.yml', 'b04'],
+    ['apps/workstation/tests/b04-chromium-probe.mjs', 'b04'],
+  ]) {
+    const plan = select({ paths: [path] });
+    assert.equal(plan.level, 3, path);
+    assert.ok(plan.suites.includes(suite), `${path} selects ${suite}`);
+    assert.ok(plan.suites.includes('reproducibility'), path);
+  }
+});
+
 test('documentation evidence, leaf workstation modules and lab files select targeted checks', () => {
   assert.equal(select({ paths: ['docs/b07/baseline/rail.png', 'docs/b07/after/metrics.json', 'docs/BRANCH_MANIFEST.tsv'] }).level, 0);
   assert.deepEqual(select({ paths: ['docs/xensound/b05-xensound-cost-ci-webkit.json'] }).suites, ['audio']);

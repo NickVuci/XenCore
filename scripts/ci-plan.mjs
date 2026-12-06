@@ -31,6 +31,11 @@ const workstationUi = new RegExp('^apps/workstation/(?:index\\.html|(?:' + [
 const musicRenderModules = /^apps\/workstation\/(?:selection|canvas-host|native-canvas-edit)\.mjs$/;
 const xensoundLab = /^packages\/xen-audio\/(?:lab\/[^/]+\.(?:html|mjs)|tests\/(?:lab|studio|render-instruments|render-xensound)\.mjs|scripts\/build-lab\.mjs)$/;
 const audioBench = /^packages\/xen-audio\/bench\/[^/]+\.mjs$/;
+const routineEvidenceSuites = new Map([
+  ['.github/workflows/xensound-baseline.yml', 'measurements'],
+  ['.github/workflows/b04-release-evidence.yml', 'b04'],
+  ['apps/workstation/tests/b04-chromium-probe.mjs', 'b04'],
+]);
 const coreTest = /^(?:(?:src|test)\/.*|[^/]+)\.test\.ts$/;
 
 // These are the consumers of each targeted suite. Cross-package runtime changes
@@ -73,6 +78,12 @@ export function select({ paths, mode = 'routine' }) {
     }
 
     level = Math.max(level, 2);
+    const evidenceSuite = routineEvidenceSuites.get(path);
+    if (evidenceSuite) {
+      suites.add(evidenceSuite);
+      escalated = true;
+      continue;
+    }
     if (coreTest.test(path)) {
       suites.add('core');
       continue;
