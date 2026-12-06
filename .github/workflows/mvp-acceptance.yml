@@ -7,6 +7,7 @@ on:
   workflow_dispatch:
 permissions:
   contents: read
+  actions: read
 jobs:
   candidate:
     runs-on: ubuntu-24.04
@@ -41,13 +42,16 @@ jobs:
             sha256sum -c dist/mvp-release-evidence/SHA256SUMS
           )
       - uses: actions/upload-artifact@v4
+        id: candidate
         with:
-          name: xencore-mvp-release-candidate
+          name: xencore-mvp-release-candidate-${{ github.run_attempt }}
           path: ${{ runner.temp }}/xencore-candidate/
           if-no-files-found: error
       - uses: actions/download-artifact@v4
         with:
-          name: xencore-mvp-release-candidate
+          artifact-ids: ${{ steps.candidate.outputs.artifact-id }}
+          github-token: ${{ github.token }}
+          merge-multiple: true
           path: ${{ runner.temp }}/xencore-downloaded-candidate
       - name: Verify the downloaded artifact without the checkout
         shell: bash
