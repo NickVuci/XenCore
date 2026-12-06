@@ -17,6 +17,7 @@ import {createTonalEditor} from './tonal-editor.mjs';
 import {createTuningRail} from './tuning-rail.mjs';
 import {createRhythmRail} from './rhythm-rail.mjs';
 import {createRhythmReferences} from './rhythm-references.mjs';
+import {createRhythmTempo} from './rhythm-tempo.mjs';
 import {guideStyle,densityTiers,minimumGuides,hiddenText} from './rhythm-references-model.mjs';
 import {DEFAULT_VIEW as DEFAULT_RHYTHM_VIEW} from './rhythm-rail-model.mjs';
 import {createTransformEditor} from './transform-editor.mjs';
@@ -98,7 +99,7 @@ function initializeRhythmTargets(previous,{reset=false}={}){
  }
  host.configure(patch);
 }
-let tempoEditorKey=null,rhythmReferences=null;
+let tempoEditorKey=null,rhythmReferences=null,rhythmTempo=null;
 function protectUnload(e){e.preventDefault();e.returnValue='';}
 function updateDocumentUI(){
   const h=history.snapshot();
@@ -138,7 +139,7 @@ function changeHistory(direction){
 function afterReplacement({queue=true}={}){
  tonalEditor?.cancel();tuningRail?.cancel();identityEditor?.cancel();transformEditor?.cancel();const next=canonical();
  abortGesture();stopPlayback(true);soundControls?.stopPreview();audio.stopAll();setSelection([]);overlapIds=[];
- rhythmReferences?.invalidate();tempoEditorKey=null;rhythmRail?.reset();
+ rhythmReferences?.invalidate();tempoEditorKey=null;rhythmRail?.reset();rhythmTempo?.reset();
  initializeRhythmTargets(next,{reset:true});
  applyHistory({queue});viewportDirty.clear();fitView();syncViewportFields(true);
 }
@@ -228,7 +229,7 @@ function syncTempoEditor(map,force=false){
 function syncRhythm(){
  const d=history.snapshot().value,m=d.anchored?.tempoMap;
  rhythmRail?.sync();
- rhythmReferences?.sync();syncTempoEditor(m??null);
+ rhythmReferences?.sync();syncTempoEditor(m??null);rhythmTempo?.sync();
 }
 // Effects of a session rhythm function change. Silent changes come from
 // reconciliation after an edit (e.g. the last grid was removed); the edit has
@@ -353,7 +354,7 @@ function drawGrid(){
     const a=Number(label.getAttribute('x')),b=Number(label.getAttribute('y'));
     label.style.fontSize='12px';label.setAttribute('transform','translate('+a+' '+b+') scale('+1/sx+' '+1/sy+') translate('+(-a)+' '+(-b)+')');
   }
-  syncViewportFields();drawNavigators();
+  syncViewportFields();drawNavigators();rhythmTempo?.draw();
 }
 function eventPath(e){
   const points=e.pitchCurve;
@@ -522,7 +523,7 @@ function drawCursor(){
   }
   $('position').textContent=position.toFixed(2)+' s';
   if(!seekDraft)$('seek').value=String(Number(position.toFixed(4)));
-  updateNavigatorMarker();
+  updateNavigatorMarker();rhythmTempo?.playhead(position);
 }
 function render(){drawGrid();drawEvents();drawCursor();refreshGridTooltip();}
 function transportActive(){return ['playing','starting'].includes(transport.snapshot().state);}
@@ -1134,7 +1135,8 @@ rhythmRail=createRhythmRail(host,{
  onFunctions:rhythmFunctionChanged,
  onLayout:()=>{abortGesture();clearPan();},
  onError:message=>status(message,true),
- onEditMain:()=>rhythmReferences.select('main')
+ onEditMain:()=>rhythmReferences.select('main'),
+ onToggle:()=>{rhythmTempo?.cancel();rhythmTempo?.sync();rhythmTempo?.draw();}
 });
 rhythmReferences=createRhythmReferences({
  snapshot:()=>host.snapshot(),
@@ -1144,6 +1146,20 @@ rhythmReferences=createRhythmReferences({
  onError:message=>status(message,true)
 });
 rhythmReferences.sync();
+// B.07.4: point table, read-outs and the tempo lane. The lane shares the plot's
+// measured time area (B07-D17); its snap targets are the active time-snap levels.
+rhythmTempo=createRhythmTempo({
+ snapshot:()=>host.snapshot(),
+ run:plan=>rhythmRail.run(plan),
+ geometry:()=>{const r=svg.getBoundingClientRect();if(!r.width)return null;return {start:view.start,span:view.span,left:r.left+plot.left/1000*r.width,right:r.left+plot.right/1000*r.width};},
+ position:()=>position,
+ snapBeat:(t,map)=>{const d=history.snapshot().value;if(!timeSnapEnabled())return null;return snapCollectionTime(d.rhythm,map,t,{selection:rhythmSelection('snap')})?.beat??null;},
+ expanded:()=>rhythmRail.expanded(),
+ onLayout:()=>{abortGesture();clearPan();},
+ // Make room for the lane instead of squeezing the sections (view state only).
+ onLane:on=>{if(on)rhythmRail.ensureHeight(300);},
+ onError:message=>status(message,true)
+});
 transformEditor=createTransformEditor(host,{
  onBegin:()=>{abortGesture();identityEditor?.cancel();tonalEditor?.cancel();},
  onCommit:(plan,label)=>{abortGesture();const changed=assignPrepared(plan,label);if(changed){stopPlayback();render();editNotice(label+'.');}},

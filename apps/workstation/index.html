@@ -259,6 +259,10 @@
                 <button type="button" data-rhythm-section="references" aria-current="true">References</button><button type="button" data-rhythm-section="tempo">Tempo</button><button type="button" data-rhythm-section="editing">Editing</button><button type="button" data-rhythm-section="metronome">Metronome</button>
                 <button id="rhythm-rail-close" type="button" class="rhythm-rail-close" aria-label="Collapse rhythm panel" title="Collapse · R or Escape">▾</button>
               </nav>
+              <div id="rhythm-tempo-lane" class="rhythm-tempo-lane" hidden>
+                <svg id="rhythm-tempo-graph" class="rhythm-tempo-graph" role="group" aria-label="Tempo lane: beats per minute over time, aligned with the piano roll"></svg>
+                <p id="rhythm-lane-note" class="rhythm-lane-note" role="status"></p>
+              </div>
               <div class="rhythm-section-grid">
               <section id="rhythm-section-references" class="rhythm-section rhythm-references" aria-labelledby="rhythm-references-title" tabindex="-1">
                 <h3 id="rhythm-references-title">References</h3>
@@ -330,8 +334,21 @@
               </section>
               <section id="rhythm-section-tempo" class="rhythm-section tempo-editor" aria-labelledby="rhythm-tempo-title" tabindex="-1">
                 <h3 id="rhythm-tempo-title">Tempo</h3>
-                <p class="subtle">Set a constant tempo with ♩ = above, or enter a variable map: one row per point with beat, BPM and interpolation (step, linear-bpm or linear-period). Use exact integers or fractions. The final row must be step. Start seconds anchors the first point.</p>
-                <label>Start seconds <input id="rhythm-tempo-origin" type="text" value="0"></label>
+                <p id="rhythm-tempo-mode" class="subtle"></p>
+                <p class="rhythm-tempo-readout"><span id="rhythm-tempo-playhead" aria-live="off">Playhead —</span> <label class="rhythm-inline-check" data-help="Show the tempo over time in a lane aligned with the piano roll. Drag a point to change it; Alt+click the lane adds a point; Delete removes the focused point."><input id="rhythm-tempo-lane-toggle" type="checkbox"> Tempo lane</label></p>
+                <label>Start seconds <input id="rhythm-tempo-origin" type="text" value="0" inputmode="decimal" autocomplete="off" spellcheck="false" data-help="Elapsed time of the first point. Used by Apply points and Apply tempo map."></label>
+                <h4 id="rhythm-points-title">Points</h4>
+                <div class="rhythm-points-wrap"><table id="rhythm-tempo-table" class="rhythm-points" aria-labelledby="rhythm-points-title"><thead><tr><th scope="col">Beat</th><th scope="col">♩ =</th><th scope="col">Curve to next</th><th scope="col"><span class="sr-only">Delete</span></th></tr></thead><tbody></tbody></table></div>
+                <p id="rhythm-points-limit" class="subtle" hidden></p>
+                <div class="rhythm-controls">
+                  <button id="rhythm-point-add" type="button" data-help="Add a row at the playhead, with the tempo there. Apply points commits it.">+ Point at playhead</button>
+                  <button id="rhythm-points-apply" type="button" disabled>Apply points</button>
+                  <button id="rhythm-points-revert" type="button" disabled>Revert</button>
+                </div>
+                <p id="rhythm-tempo-impact" class="subtle" role="status"></p>
+                <p id="rhythm-tempo-message" class="rhythm-message" role="status" aria-live="polite"></p>
+                <h4>Exact text</h4>
+                <p class="subtle">One row per point with beat, BPM and interpolation (step, linear-bpm or linear-period). Use exact integers or fractions. The final row must be step.</p>
                 <label for="rhythm-tempo-points">Tempo points</label>
                 <textarea id="rhythm-tempo-points" rows="4" spellcheck="false">0 120 step</textarea>
                 <div class="rhythm-controls"><button id="rhythm-map-apply" type="button">Apply tempo map</button><button id="rhythm-map-reset" type="button">Reset fields</button></div>

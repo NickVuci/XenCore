@@ -7,7 +7,7 @@ const $=id=>document.getElementById(id);
 const el=(tag,text,attrs={})=>{const n=document.createElement(tag);if(text!==undefined)n.textContent=text;for(const [k,v] of Object.entries(attrs))n.setAttribute(k,v);return n;};
 const SECTIONS=['references','tempo','editing','metronome'];
 
-export function createRhythmRail(host,{onCommit,onFunctions=()=>{},onLayout=()=>{},onError=()=>{},onEditMain=()=>{}}){
+export function createRhythmRail(host,{onCommit,onFunctions=()=>{},onLayout=()=>{},onError=()=>{},onEditMain=()=>{},onToggle=()=>{}}){
  const rail=$('rhythm-panel'),body=$('rhythm-rail-body'),toggle=$('rhythm-rail-toggle'),handle=$('rhythm-rail-resize'),layout=rail.closest('.canvas-layout');
  const bpm=$('rhythm-bpm'),metre=$('rhythm-metre'),sub=$('rhythm-subdivision');
  let view={...R.DEFAULT_VIEW},section='references',height=R.RAIL_HEIGHT.initial,pending=null,lastDoc=null;
@@ -33,6 +33,7 @@ export function createRhythmRail(host,{onCommit,onFunctions=()=>{},onLayout=()=>
   toggle.setAttribute('aria-expanded',String(open));body.hidden=!open;handle.hidden=!open;
   if(open)applyHeight();
   if(!open)cancelPending();
+  onToggle(open);
   if(focus)(open?rail.querySelector('[data-rhythm-section="'+section+'"]'):toggle).focus({preventScroll:true});
  }
  function showSection(name,{focus=false}={}){
@@ -177,7 +178,9 @@ export function createRhythmRail(host,{onCommit,onFunctions=()=>{},onLayout=()=>
   view=Object.freeze({...view,clickOnly:false,...(functions?{guides:false,snap:false,click:false}:{})});lastDoc=null;sync();
  }
  showSection('references');applyHeight();sync();
- return Object.freeze({sync,reset,render,view:()=>view,expanded,
+ /** Grow the expanded body to at least `px` (view state only, clamped like a drag). */
+ function ensureHeight(px){if(height<px){height=px;applyHeight();}}
+ return Object.freeze({sync,reset,render,view:()=>view,expanded,ensureHeight,
   toggle:()=>setExpanded(!expanded(),{focus:true}),cancel:()=>cancelPending(),
   /** Commit a plan, asking inline first when it carries a confirmation. */run:(plan,after)=>{cancelPending();message('');run(plan,after);},open});
 }
