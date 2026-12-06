@@ -7,8 +7,9 @@ Updated 2026-12-05 by [B.04.3](B04_3_REPOSITORY_RECONCILIATION.md), which audite
 | Branch | Role |
 |---|---|
 | `master` | Default branch. Authoritative B.01–B.04 MVP: math core, Xen Music, Xen Audio, Xen Transport, Xen Rhythm, tonal references, workstation, Pages deployment. |
-| `feature/xen-sound` | B.05 XenSound: instruments, sound lab and verification in `packages/xen-audio`. Active. **Next to merge**, through [#7](https://github.com/NickVuci/XenCore/pull/7); see the [integration plan](B04_3_REPOSITORY_RECONCILIATION.md#8-pre-xensound-compatibility-and-integration-plan). |
 | `phase-8a-temperament` | Retained. Holds unique post-MVP work that master lacks: temperament catalog, Weil–Euclidean / CWE / least-squares tunings, HNF, patent vals and ET joins, and monzo/val notation. It passes 223/223 tests at its tip. Port it deliberately onto the B.03.2d API; never merge it as-is. See the [inventory](B04_3_REPOSITORY_RECONCILIATION.md#4-unique-historical-functionality-inventory). |
+
+The XenSound branch was retired after [#7](https://github.com/NickVuci/XenCore/pull/7) and [#13](https://github.com/NickVuci/XenCore/pull/13) merged. The tonal-snapping fix is covered by CR-006 in the [historical review remediation](B06_HISTORICAL_REVIEW_REMEDIATION.md).
 
 Task branches are temporary. Delete them after their changes are merged.
 
