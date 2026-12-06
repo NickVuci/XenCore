@@ -852,10 +852,11 @@ $('seek').addEventListener('keydown',e=>{if(e.key==='Enter'||e.key==='Escape'){
 }});
 $('audition').addEventListener('change',()=>{if(!$('audition').checked){gesture?.voice?.release();if(gesture)gesture.voice=null;audio.cancelGroup('draw');}});
 document.addEventListener('keydown',e=>{
-  // Preserve native keyboard activation of contextual controls. Space on
-  // a focused button/summary must not toggle transport.
-  if((e.code==='Space'||e.key===' '||e.key==='Enter')&&e.target.closest?.('button,summary,a[href]')&&e.target.closest?.('.transform-panel,.identity-panel,.tonal-panel,.tuning-rail'))return;
-  if(e.defaultPrevented||e.isComposing||e.target.closest?.('input,textarea,select,[contenteditable]:not([contenteditable=false])'))return;
+  // Modal and evaluation interactions must never edit or play the background project.
+  if(e.defaultPrevented||e.isComposing||document.querySelector('dialog[open]')||e.target.closest?.('.evaluation-panel,.evaluation-links'))return;
+  // Native activation belongs to every focused interactive control, not only contextual panels.
+  if((e.code==='Space'||e.key===' '||e.key==='Enter')&&e.target.closest?.('button,summary,a[href]'))return;
+  if(e.target.closest?.('input,textarea,select,[contenteditable]:not([contenteditable=false])'))return;
   if((e.ctrlKey||e.metaKey)&&!e.altKey&&e.key.toLowerCase()==='a'){
     e.preventDefault();if(!e.repeat)selectAll();return;
   }
