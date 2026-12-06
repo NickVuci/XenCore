@@ -47,6 +47,28 @@ jobs:
           name: xencore-mvp-release-candidate-${{ github.run_attempt }}
           path: ${{ runner.temp }}/xencore-candidate/
           if-no-files-found: error
+      - name: Wait for the uploaded artifact to become downloadable
+        env:
+          GH_TOKEN: ${{ github.token }}
+          ARTIFACT_ID: ${{ steps.candidate.outputs.artifact-id }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          for attempt in {1..12}; do
+            visible_id="$(
+              gh api \
+                -H "Accept: application/vnd.github+json" \
+                "repos/${GITHUB_REPOSITORY}/actions/runs/${GITHUB_RUN_ID}/artifacts" \
+                --jq ".artifacts[] | select(.id == ${ARTIFACT_ID}) | .id" \
+                | head -n 1
+            )"
+            if [[ "$visible_id" == "$ARTIFACT_ID" ]]; then
+              exit 0
+            fi
+            sleep 5
+          done
+          echo "::error::Uploaded artifact $ARTIFACT_ID did not become visible within 60 seconds"
+          exit 1
       - uses: actions/download-artifact@v4
         with:
           artifact-ids: ${{ steps.candidate.outputs.artifact-id }}
