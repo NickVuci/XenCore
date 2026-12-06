@@ -301,7 +301,7 @@ function drawGrid(){
     // density report can be reproduced outside the page.
     const attempts=[];
     for(const tier of possible){
-      try{guides=projectCollectionGuides(rd.rhythm,rd.anchored.tempoMap,view.start,view.start+view.span,{maxGuides:512,selection:tier.selection});hidden=tier.hidden;attempts.push(tier.selection.length+':'+guides.length);break;}catch(err){error=err;attempts.push(tier.selection.length+':'+err.message);}
+      try{guides=projectCollectionGuides(rd.rhythm,rd.anchored.tempoMap,view.start,view.start+view.span,{maxGuides:512,selection:tier.selection});hidden=tier.hidden;attempts.push(tier.selection.length+':'+guides.length);break;}catch(err){error=err;attempts.push(tier.selection.length+':'+err.message+' @ '+String(err.stack).split('\n').slice(0,6).join(' < ')+' per-grid '+JSON.stringify([...new Set(tier.selection.map(p=>p.gridId))].map(id=>{try{return id+'='+projectCollectionGuides(rd.rhythm,rd.anchored.tempoMap,view.start,view.start+view.span,{maxGuides:4096,selection:tier.selection.filter(p=>p.gridId===id)}).length;}catch(e){return id+'!'+e.message;}})));}
     }
     $('rhythm-density').dataset.range=JSON.stringify([view.start,view.span,beats]);$('rhythm-density').dataset.attempts=attempts.join(' | ');
     if(guides){
