@@ -77,8 +77,12 @@ export async function verifyRhythmReferences(browser,url){
   for(const el of await page.locator('[data-rhythm-target="snap"]').all())await el.uncheck();
   assert.match(await q('rhythm-target-note').textContent(),/No Snap levels are chosen/);
   // Level-aware density: zoomed far out, only the finest levels drop.
-  await q('view-start').fill('0');await q('view-end').fill('400');await q('view-end').press('Enter');
-  await page.waitForFunction(()=>document.getElementById('rhythm-density').textContent.startsWith('Finest guides hidden'));
+  await q('view-start').fill('0');await q('view-end').fill('400');await q('apply-view').click();
+  await page.waitForFunction(()=>document.getElementById('rhythm-density').textContent.startsWith('Finest guides hidden'),null,{timeout:10000}).catch(async e=>{
+   const state=await page.evaluate(()=>({density:document.getElementById('rhythm-density').textContent,status:document.getElementById('status').textContent,
+    view:[document.getElementById('view-start').value,document.getElementById('view-end').value],guides:document.querySelectorAll('.rhythm-guide').length,guidesOn:document.getElementById('rhythm-show').checked}));
+   throw new Error('Dense view did not report hidden levels: '+JSON.stringify(state),{cause:e});
+  });
   assert.ok(await page.locator('.rhythm-guide').count()>0,'coarser guides remain');
   assert.equal(await page.locator('.rhythm-guide.role-subdivision').count(),0);
   // Custom main: the quick strip points to References.
