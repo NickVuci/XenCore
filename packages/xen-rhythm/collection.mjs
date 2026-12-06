@@ -1,5 +1,6 @@
 // B.02.6a: independent recurring reference grids in one exact beat domain.
 // No tempo, event, audio, or UI policy; no supercycle construction.
+import {bigInt} from './integer.mjs';
 import {canonicalBeat,compareBeats,subtractBeats,createRhythmCycle,locateBeat} from './temporal.mjs';
 import {validateReferenceGrid,referencePhases,referenceGuidesInRange,nearestReferenceGuide,referenceSpansAt,MAX_REFERENCE_GUIDES} from './reference.mjs';
 
@@ -93,7 +94,7 @@ function boundary(s,phases,prefix,beat,strict){
   const mid=(lo+hi)>>1,cmp=compareBeats(phases[mid].phase,p.phase);
   if(cmp<0||(strict&&cmp===0))lo=mid+1;else hi=mid;
  }
- return {guides:cycle*BigInt(phases.length)+BigInt(lo),members:cycle*prefix.at(-1)+prefix[lo]};
+ return {guides:cycle*bigInt(phases.length)+bigInt(lo),members:cycle*prefix.at(-1)+prefix[lo]};
 }
 export function collectionGuidesInRange(input,start,end,{selection='all',maxGuides=4096,maxCandidates=MAX_COLLECTION_CANDIDATES,maxMembers=MAX_COLLECTION_MEMBERS}={}){
  const a=canonicalBeat(start),b=canonicalBeat(end);
@@ -103,11 +104,11 @@ export function collectionGuidesInRange(input,start,end,{selection='all',maxGuid
  let candidates=0n,members=0n;
  for(const s of selected){
   const phases=referencePhases(s.entry.grid,{levelIds:s.levelIds}),prefix=[0n];
-  for(const p of phases)prefix.push(prefix.at(-1)+BigInt(p.members.length));
+  for(const p of phases)prefix.push(prefix.at(-1)+bigInt(p.members.length));
   const first=boundary(s,phases,prefix,a,false),last=boundary(s,phases,prefix,b,true);
   const count=last.guides-first.guides;
   candidates+=count;members+=last.members-first.members;
-  if(candidates>BigInt(maxCandidates)||members>BigInt(maxMembers))throw new RangeError('Collection aggregate work limit exceeded.');
+  if(candidates>bigInt(maxCandidates)||members>bigInt(maxMembers))throw new RangeError('Collection aggregate work limit exceeded.');
   plans.push({s,count});
  }
  const result=new Map();

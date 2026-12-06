@@ -1,0 +1,34 @@
+{
+ "canvas": {
+  "left": 67,
+  "top": 223,
+  "width": 953,
+  "height": 454
+ },
+ "rhythmPanel": {
+  "left": 9,
+  "top": 677,
+  "width": 1011,
+  "height": 188
+ },
+ "tuningRail": {
+  "left": 37,
+  "top": 190,
+  "width": 30,
+  "height": 487
+ },
+ "timeNavigator": {
+  "left": 200,
+  "top": 196,
+  "width": 643,
+  "height": 24
+ },
+ "properties": {
+  "left": 1027,
+  "top": 152,
+  "width": 245,
+  "height": 213
+ },
+ "docHeight": 907,
+ "docWidth": 1280
+}

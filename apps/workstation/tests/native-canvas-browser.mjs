@@ -1,5 +1,6 @@
 // Actual host browser regression: v5 fixture through existing visible controls.
 import assert from 'node:assert/strict';
+import {openRhythmRail} from './rhythm-rail-helpers.mjs';
 import {readFile} from 'node:fs/promises';
 import * as m from '../../../packages/xen-math/index.mjs';
 import * as music from '../../../packages/xen-music/index.mjs';
@@ -47,8 +48,10 @@ export async function verifyNativeCanvas(browser,url){
   await q('event-gain').fill('.35');await q('event-gain').press('Enter');
   const gain=await save();assert.equal(gain.music.events[0].amplitude,.35);assert.deepEqual(gain.music.events[0].pitch,a.pitch);assert.deepEqual(gain.music.events[0].time,moved.music.events[0].time);
   await q('undo').click();assert.deepEqual(await save(),moved);await q('redo').click();assert.deepEqual(await save(),gain);
-  await q('rhythm-panel').locator('summary').click();assert.equal(await q('rhythm-seconds').isDisabled(),true);
+  await openRhythmRail(page);assert.equal(await q('rhythm-seconds').isDisabled(),true);
   await q('rhythm-bpm').fill('90');await q('rhythm-tempo-apply').click();
+  // B07-D21: replacing a variable tempo map is confirmed first.
+  assert.match(await q('rhythm-confirm-text').textContent(),/Replace the \d+-point tempo map with ♩ = 90\?/);await q('rhythm-confirm-apply').click();
   const retimed=await save();assert.deepEqual(retimed.music.events,gain.music.events);assert.deepEqual(retimed.pitchContext,initial.pitchContext);
   assert.equal(retimed.music.tempoMap.points[0].bpm,'90/1');
   await q('play').click();await q('playback-status').filter({hasText:'Playing.'}).waitFor();await q('stop').click();

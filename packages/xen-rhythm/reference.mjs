@@ -1,4 +1,5 @@
 // Exact recurring reference layers; these are not sounded events.
+import {bigInt} from './integer.mjs';
 import {canonicalBeat,addBeats,subtractBeats,scaleBeats,compareBeats,createRhythmCycle,cycleDuration,cycleOnsets,locateBeat,subdivideDuration,MAX_CYCLE_STEPS} from './temporal.mjs';
 export const MAX_REFERENCE_LEVELS=32, MAX_REFERENCE_GUIDES=65536;
 const roles=new Set(['meter','group','pulse','subdivision']);
@@ -113,10 +114,10 @@ function bound(phases,phase,strict){
 }
 function ordinal(grid,phases,beat,strict){
   const at=locateBeat(cache.get(grid).root,beat,grid.origin);
-  return BigInt(at.cycleIndex)*BigInt(phases.length)+BigInt(bound(phases,at.phase,strict));
+  return BigInt(at.cycleIndex)*bigInt(phases.length)+bigInt(bound(phases,at.phase,strict));
 }
 function guideAt(grid,phases,ordinal){
-  const n=BigInt(phases.length);let cycle=ordinal/n,index=ordinal%n;
+  const n=bigInt(phases.length);let cycle=ordinal/n,index=ordinal%n;
   if(index<0n){index+=n;cycle--;}
   const p=phases[Number(index)];
   const beat=addBeats(addBeats(grid.origin,scaleBeats(grid.period,cycle)),p.phase);
@@ -129,8 +130,11 @@ export function referenceGuidesInRange(input,start,end,{levelIds,maxGuides=4096}
   if(compareBeats(start,end)>0)throw new RangeError('Invalid reference range.');
   if(!Number.isSafeInteger(maxGuides)||maxGuides<1||maxGuides>MAX_REFERENCE_GUIDES)throw new RangeError('Invalid guide limit.');
   const first=ordinal(grid,phases,start,false),last=ordinal(grid,phases,end,true);
-  if(last-first>BigInt(maxGuides))throw new RangeError('Reference guide limit exceeded.');
-  const result=[];for(let k=first;k<last;k++)result.push(guideAt(grid,phases,k));
+  if(last-first>bigInt(maxGuides))throw new RangeError('Reference guide limit exceeded.');
+  // Count with a Number (bounded by maxGuides above), never a BigInt loop
+  // counter: an optimised BigInt increment returned wrong ordinals in one
+  // browser engine. The ordinals themselves stay exact BigInts.
+  const result=[],count=Number(last-first);for(let i=0;i<count;i++)result.push(guideAt(grid,phases,first+bigInt(i)));
   return freezeArray(result);
 }
 // Inclusive previous/next; exact nearest with explicit tie policy.

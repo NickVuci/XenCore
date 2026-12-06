@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import {openRhythmRail} from './rhythm-rail-helpers.mjs';
 import {parseReport} from '../evaluation/report.mjs';
 import {readFile} from 'node:fs/promises';
 
@@ -18,7 +19,7 @@ export async function verifyEvaluation(browser, url, {portable = false, listenin
       context.on('request', request => { if (/^https?:/.test(request.url())) network.push(request.url()); });
     }
     if (!portable) {
-      await q('rhythm-panel').locator('summary').first().click();
+      await openRhythmRail(page);
       await q('rhythm-bpm').fill('93');
       await q('rhythm-tempo-apply').click();
       await page.locator('#recovery-status[data-state=saved]').waitFor();
@@ -88,7 +89,7 @@ export async function verifyEvaluation(browser, url, {portable = false, listenin
     if (!await l('test-pass').isVisible()) await results();
     await l('test-pass').click();
 
-    await start('RHYTHM-TEMPO');await menu('rhythm-panel');
+    await start('RHYTHM-TEMPO');await openRhythmRail(lab);
     await l('rhythm-bpm').fill('90');await l('rhythm-tempo-apply').click();
     assert.equal(await l('test-pass').isDisabled(),true,'wrong BPM must not pass');
     await l('rhythm-bpm').fill('60');await l('rhythm-tempo-apply').click();await completed();
