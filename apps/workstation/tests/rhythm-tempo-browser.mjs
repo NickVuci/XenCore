@@ -21,9 +21,14 @@ export async function verifyRhythmTempo(browser,url){
  async function load(doc){await q('file').setInputFiles({name:'tempo.json',mimeType:'application/json',buffer:Buffer.from(JSON.stringify(doc))});await q('status').filter({hasText:'Project loaded.'}).waitFor();}
  async function seek(t){await q('seek').fill(String(t));await q('seek').press('Enter');}
  const undoLabel=()=>q('undo').getAttribute('aria-label');
- // Client x of time t on the canvas: the playhead line's own screen transform.
- async function canvasX(){return page.locator('#cursor .playhead').evaluate(l=>{const p=l.ownerSVGElement.createSVGPoint();p.x=+l.getAttribute('x1');p.y=+l.getAttribute('y1');return p.matrixTransform(l.getScreenCTM()).x;});}
- async function laneX(){return page.locator('.tempo-playhead').evaluate(l=>{const p=l.ownerSVGElement.createSVGPoint();p.x=+l.getAttribute('x1');p.y=0;return p.matrixTransform(l.getScreenCTM()).x;});}
+ // Client x of the playhead on the canvas and in the lane, read in one task
+ // after two frames: the lane is redrawn as a whole, so never hold a stale node.
+ async function playheadXs(){return page.evaluate(async()=>{
+  await new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r)));
+  const at=l=>{if(!l)return null;const p=l.ownerSVGElement.createSVGPoint();p.x=+l.getAttribute('x1');p.y=0;return p.matrixTransform(l.getScreenCTM()).x;};
+  return [at(document.querySelector('#cursor .playhead')),at(document.querySelector('#rhythm-tempo-graph .tempo-playhead'))];
+ });}
+ async function laneX(){return (await playheadXs())[1];}
  const pointCenter=async i=>{const b=await point(i).boundingBox();return {x:b.x+b.width/2,y:b.y+b.height/2};};
  try{
   await page.goto(url);await q('status').filter({hasText:'Ready.'}).waitFor();
@@ -77,7 +82,7 @@ export async function verifyRhythmTempo(browser,url){
    async()=>{await q('canvas').focus();await page.keyboard.press('t');},async()=>page.setViewportSize({width:1100,height:880})]){
    await step();
    const [a0,b0]=(await q('time-range').textContent()).replace(' s','').split('–').map(Number);await seek((a0+b0)/2);
-   const [c,l]=[await canvasX(),await laneX()];assert.ok(Math.abs(c-l)<=1,'lane '+l+' vs canvas '+c);
+   const [c,l]=await playheadXs();assert.ok(c!==null&&l!==null&&Math.abs(c-l)<=1,'lane '+l+' vs canvas '+c);
   }
   await page.setViewportSize({width:1280,height:900});await q('canvas').focus();await page.keyboard.press('t');
   await q('fit-time').click();
