@@ -1,4 +1,5 @@
 // Projection is a read-only boundary between exact guides and elapsed seconds.
+import {bigInt} from './integer.mjs';
 import {canonicalBeat,compareBeats,evaluateRhythmValue,subtractBeats} from './temporal.mjs';
 import {validateReferenceGrid,referenceGuidesInRange,nearestReferenceGuide} from './reference.mjs';
 import {validateTempoMap,beatToSecondsExact,secondsToBeatExact,beatToSeconds,secondsToBeat} from './tempo-map.mjs';
@@ -9,7 +10,7 @@ export function exactBeatFromNumber(n){
  const v=new DataView(new ArrayBuffer(8));v.setFloat64(0,n);const b=v.getBigUint64(0),e=Number((b>>52n)&2047n);
  let m=b&((1n<<52n)-1n);if(e)m|=1n<<52n;if(b>>63n)m=-m;
  const shift=(e?e-1023:-1022)-52;
- return BigRational.from(shift>=0?m<<BigInt(shift):m,shift>=0?1n:1n<<BigInt(-shift)).toFractionString();
+ return BigRational.from(shift>=0?m<<bigInt(shift):m,shift>=0?1n:1n<<bigInt(-shift)).toFractionString();
 }
 function unavailable(err){return err instanceof RangeError&&/requires numerical evaluation|not available as an exact fraction|Exact inverse unavailable|irrational square root/.test(err.message);}
 export function projectBeat(map,beat){

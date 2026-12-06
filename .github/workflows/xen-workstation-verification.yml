@@ -1,43 +1,42 @@
 name: Xen Workstation verification
 on:
-  push:
-    paths:
-      - 'apps/workstation/**'
-      - 'packages/**'
-      - 'public/xen-tune-core.browser.js'
-      - 'src/**'
-      - 'test/**'
-      - 'scripts/verify.mjs'
-      - 'package*.json'
-      - '.github/workflows/xen-workstation-verification.yml'
-  pull_request:
-    paths:
-      - 'apps/workstation/**'
-      - 'packages/**'
-      - 'public/xen-tune-core.browser.js'
-      - 'src/**'
-      - 'test/**'
-      - 'scripts/verify.mjs'
-      - 'package*.json'
-      - '.github/workflows/xen-workstation-verification.yml'
-  workflow_dispatch:
+  workflow_call:
+    inputs:
+      full:
+        type: boolean
+        required: true
+      browsers:
+        description: JSON array of browser engines; must include chromium, which always runs.
+        type: string
+        default: '["chromium","firefox","webkit"]'
+permissions:
+  contents: read
 jobs:
   verify:
     runs-on: ubuntu-24.04
+    env:
+      XEN_BROWSERS: ${{ join(fromJSON(inputs.browsers), ',') }}
     steps:
       - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
       - uses: actions/setup-node@v4
         with:
           node-version: '22'
           cache: npm
       - run: npm ci
-      - name: Unified unit and build verification
-        run: npm run verify -- --unit
+      - run: npm run build:web
+      - name: Cache Playwright browsers
+        uses: actions/cache@v4
+        with:
+          path: ~/.cache/ms-playwright
+          key: ms-playwright-${{ runner.os }}-1.51.1-${{ join(fromJSON(inputs.browsers), '-') }}
       - name: Install browser test tooling
         run: |
           npm install --prefix "$RUNNER_TEMP/xen-workstation-browser" --no-package-lock playwright@1.51.1
-          "$RUNNER_TEMP/xen-workstation-browser/node_modules/.bin/playwright" install --with-deps chromium firefox webkit
+          "$RUNNER_TEMP/xen-workstation-browser/node_modules/.bin/playwright" install --with-deps ${{ join(fromJSON(inputs.browsers), ' ') }}
       - name: Diagnose unconfigured native audio
+        if: inputs.full
         run: PLAYWRIGHT_MODULE="$RUNNER_TEMP/xen-workstation-browser/node_modules/playwright/index.mjs" node apps/workstation/tests/native-audio-probe.mjs --report-only
       - name: Provide a real-time virtual output device for headless Linux
         run: |
@@ -49,9 +48,28 @@ jobs:
           pactl set-default-sink xen_ci
           pactl list short sinks
           echo "PULSE_SINK=xen_ci" >> "$GITHUB_ENV"
-      - name: Unified browser and release verification
-        run: PLAYWRIGHT_MODULE="$RUNNER_TEMP/xen-workstation-browser/node_modules/playwright/index.mjs" npm run verify -- --browser
+      - name: Verify native audio after provisioning
+        if: inputs.full
+        run: PLAYWRIGHT_MODULE="$RUNNER_TEMP/xen-workstation-browser/node_modules/playwright/index.mjs" node apps/workstation/tests/native-audio-probe.mjs
+      - name: Build portable workstation
+        if: inputs.full
+        run: npm run release:workstation
+      - name: Generate XenSound project fixtures
+        run: node apps/workstation/tests/generate-xensound-projects.mjs
+      - name: Workstation browser regressions
+        run: PLAYWRIGHT_MODULE="$RUNNER_TEMP/xen-workstation-browser/node_modules/playwright/index.mjs" node apps/workstation/tests/browser.mjs
+      - name: Render and measure native Web Audio
+        if: inputs.full
+        run: PLAYWRIGHT_MODULE="$RUNNER_TEMP/xen-workstation-browser/node_modules/playwright/index.mjs" npm --prefix packages/xen-audio run test:render
+      - name: Render model-to-audio integration
+        if: inputs.full
+        working-directory: packages/xen-music
+        run: PLAYWRIGHT_MODULE="$RUNNER_TEMP/xen-workstation-browser/node_modules/playwright/index.mjs" node tests/render.mjs
+      - name: Verify portable workstation offline
+        if: inputs.full
+        run: PLAYWRIGHT_MODULE="$RUNNER_TEMP/xen-workstation-browser/node_modules/playwright/index.mjs" node apps/workstation/tests/portable.mjs
       - uses: actions/upload-artifact@v4
+        if: inputs.full
         with:
           name: xen-workstation-v0.1.1
           path: dist/workstation/

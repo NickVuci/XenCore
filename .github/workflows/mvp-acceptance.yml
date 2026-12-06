@@ -1,0 +1,85 @@
+name: MVP candidate artifact integrity
+on:
+  workflow_call:
+permissions:
+  contents: read
+  actions: read
+jobs:
+  candidate:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22.23.5'
+      - name: Build current candidate and fixtures
+        run: |
+          npm ci
+          npm run build
+          npm run build:web
+          npm run release:workstation
+          node apps/workstation/tests/generate-mvp-projects.mjs
+          node apps/workstation/tests/verify-mvp-projects.mjs
+          node apps/workstation/tests/generate-xensound-projects.mjs
+          node apps/workstation/tests/build-mobile-listener.mjs
+          node packages/xen-audio/scripts/build-lab.mjs
+      - name: Verify GitHub Pages layout
+        run: bash apps/workstation/scripts/stage-pages.sh
+      - name: Stage exactly the distributed files and generate manifest
+        shell: bash
+        run: |
+          set -euo pipefail
+          stage="$RUNNER_TEMP/xencore-candidate"
+          mkdir -p "$stage/public" "$stage/dist/mvp-release-evidence"
+          cp public/xen-tune-core.browser.js "$stage/public/"
+          cp -R dist/workstation dist/mvp-test-projects dist/xensound-test-projects dist/mobile-listener dist/xensound-lab "$stage/dist/"
+          git rev-parse HEAD > "$stage/dist/mvp-release-evidence/COMMIT"
+          (
+            cd "$stage"
+            find public dist -type f ! -path 'dist/mvp-release-evidence/SHA256SUMS' -print0 | sort -z | xargs -0 sha256sum > dist/mvp-release-evidence/SHA256SUMS
+            sha256sum -c dist/mvp-release-evidence/SHA256SUMS
+          )
+      - uses: actions/upload-artifact@v4
+        id: candidate
+        with:
+          name: xencore-mvp-release-candidate-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/xencore-candidate/
+          if-no-files-found: error
+      - name: Wait for the uploaded artifact to become downloadable
+        env:
+          GH_TOKEN: ${{ github.token }}
+          ARTIFACT_ID: ${{ steps.candidate.outputs.artifact-id }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          for attempt in {1..12}; do
+            visible_id="$(
+              gh api \
+                -H "Accept: application/vnd.github+json" \
+                "repos/${GITHUB_REPOSITORY}/actions/runs/${GITHUB_RUN_ID}/artifacts" \
+                --jq ".artifacts[] | select(.id == ${ARTIFACT_ID}) | .id" \
+                | head -n 1
+            )"
+            if [[ "$visible_id" == "$ARTIFACT_ID" ]]; then
+              exit 0
+            fi
+            sleep 5
+          done
+          echo "::error::Uploaded artifact $ARTIFACT_ID did not become visible within 60 seconds"
+          exit 1
+      - uses: actions/download-artifact@v4
+        with:
+          artifact-ids: ${{ steps.candidate.outputs.artifact-id }}
+          github-token: ${{ github.token }}
+          merge-multiple: true
+          path: ${{ runner.temp }}/xencore-downloaded-candidate
+      - name: Verify the downloaded artifact without the checkout
+        shell: bash
+        run: |
+          set -euo pipefail
+          cd "$RUNNER_TEMP/xencore-downloaded-candidate"
+          sha256sum -c dist/mvp-release-evidence/SHA256SUMS
+          test -f public/xen-tune-core.browser.js
+          test "$(cat dist/mvp-release-evidence/COMMIT)" = "$GITHUB_SHA"

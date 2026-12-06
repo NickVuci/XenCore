@@ -62,7 +62,7 @@ export const catalogue = [
     title: 'Separate musical beats from clock time',
     task: 'Set the constant tempo to 60 BPM. The beat voice should move later while the clock-time glide stays in place.',
     objective: 'Hear a change from simultaneous entrances to alternating ones.',
-    hints: ['Open Rhythm and timing under Properties.', 'Enter 60 in Constant BPM and choose Set tempo.'],
+    hints: ['Open the Rhythm bar below the piano roll.', 'Enter 60 after ♩ = and press Enter or choose Set.'],
     precondition: s => close(event(s, 'beat')?.start, 1) && close(event(s, 'clock')?.start, 1),
     steps: [check('retime', 'Beat event starts at 2 s, lasts 2 s and its second knot is at +1 s; clock event unchanged',
       ({state, signal, baseline}) => {
@@ -169,7 +169,7 @@ catalogue.push(
     'Inspect the 2+2+3 grid and phase-shifted triplets against quarters. Enable distinct click streams, switch coincident clicks between merged and separate, then seek into the tempo ramp. Try a weighted subdivision and a group onset snap.',
     'Hear independent phase and accents while beat-bound and seconds-bound voices coexist.',
     'Report audible alignment, whether each grid was independently controllable, and whether stop silenced clicks.',
-    ['Open Rhythm and timing. Click targets are independent from guide and snap targets.']),
+    ['Open the Rhythm bar below the piano roll. Click targets are independent from guide and snap targets.']),
   manualCase('AUDIO-TRANSPORT', ['TRANSPORT','A01','A02'], 'Transport', 'polymeter-v1', 'Seek, pause and stop across a tempo ramp',
     'Play and seek into a sustained voice. Pause, resume, scrub and stop. Try follow, audio delay compensation, click-only and returning from a backgrounded tab.',
     'Preserve the intended place in the score and avoid stuck voices or incorrect timing.',

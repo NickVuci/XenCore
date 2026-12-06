@@ -5,20 +5,14 @@ on:
       - master
     paths:
       - .github/workflows/b04-mobile-pages.yml
-      - apps/workstation/tests/generate-mvp-projects.mjs
-      - apps/workstation/tests/build-mobile-listener.mjs
       - apps/workstation/**
       - packages/**
       - src/**
+      - public/xen-tune-core.browser.js
       - package*.json
-  pull_request:
-    branches: [master]
-    paths:
-      - .github/workflows/b04-mobile-pages.yml
-      - apps/workstation/**
-      - packages/**
-      - src/**
-      - package*.json
+      - tsconfig.json
+      - '!apps/workstation/**/*.md'
+      - '!packages/**/*.md'
   workflow_dispatch:
 permissions:
   contents: read
@@ -44,16 +38,7 @@ jobs:
       - run: node apps/workstation/tests/build-mobile-listener.mjs
       - run: npm run release:workstation
       - name: Stage workstation, listening lab and acceptance projects
-        run: |
-          mkdir -p dist/pages/workstation dist/pages/projects
-          cp dist/mobile-listener/index.html dist/pages/index.html
-          cp dist/workstation/{index.html,README.txt,LICENSE.txt} dist/pages/workstation/
-          cp dist/mvp-test-projects/*.json dist/pages/projects/
-          cmp dist/workstation/index.html dist/pages/workstation/index.html
-          test -s dist/pages/index.html
-          test -s dist/pages/workstation/index.html
-          test "$(find dist/pages/projects -maxdepth 1 -name '*.json' | wc -l)" -eq 11
-          touch dist/pages/.nojekyll
+        run: bash apps/workstation/scripts/stage-pages.sh
       - uses: actions/upload-pages-artifact@v3
         with:
           path: dist/pages

@@ -1,41 +1,26 @@
 name: Xen Music verification
 on:
-  push:
-    paths:
-      - 'package-lock.json'
-      - 'package.json'
-      - 'apps/workstation/pitch-adapter.mjs'
-      - 'apps/workstation/tests/pitch-adapter.test.mjs'
-      - 'packages/xen-music/**'
-      - 'packages/xen-audio/**'
-      - 'src/**'
-      - 'public/xen-tune-core.browser.js'
-      - '.github/workflows/xen-music-verification.yml'
-  pull_request:
-    paths:
-      - 'package-lock.json'
-      - 'package.json'
-      - 'apps/workstation/pitch-adapter.mjs'
-      - 'apps/workstation/tests/pitch-adapter.test.mjs'
-      - 'packages/xen-music/**'
-      - 'packages/xen-audio/**'
-      - 'src/**'
-      - 'public/xen-tune-core.browser.js'
-      - '.github/workflows/xen-music-verification.yml'
+  workflow_call:
+permissions:
+  contents: read
 jobs:
   verify:
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
       - uses: actions/setup-node@v4
         with:
           node-version: '22'
           cache: npm
-      - run: npm --prefix packages/xen-music test
-      - run: npm --prefix packages/xen-audio test
       - run: npm ci
       - run: npm run build:web
-      - run: npm --prefix packages/xen-music test
+      - name: Cache Playwright browsers
+        uses: actions/cache@v4
+        with:
+          path: ~/.cache/ms-playwright
+          key: ms-playwright-${{ runner.os }}-1.51.1-chromium
       - name: Install browser test tooling
         run: |
           npm install --prefix "$RUNNER_TEMP/xen-music-render" --no-package-lock playwright@1.51.1

@@ -1,4 +1,6 @@
 import assert from 'node:assert/strict';
+import {engines} from './engines.mjs';
+import {openRhythmRail} from './rhythm-rail-helpers.mjs';
 import {verifyEvaluation} from './evaluation-browser.mjs';
 import {verifySoundPCM,verifySoundProjectSet,verifySoundUI} from './sound-browser.mjs';
 import {verifyIndexedRecovery} from './indexed-recovery-browser.mjs';
@@ -6,6 +8,12 @@ import {verifyNativeCanvas} from './native-canvas-browser.mjs';
 import {verifyFileRecoveryHost} from './file-recovery-host-browser.mjs';
 import {verifyTonalHost} from './tonal-host-browser.mjs';
 import {verifyTuningRail} from './tuning-rail-browser.mjs';
+import {verifyRhythmRail} from './rhythm-rail-browser.mjs';
+import {verifyRhythmReferences} from './rhythm-references-browser.mjs';
+import {verifyRhythmTempo} from './rhythm-tempo-browser.mjs';
+import {verifyRhythmEditing} from './rhythm-editing-browser.mjs';
+import {verifyRhythmSnap} from './rhythm-snap-browser.mjs';
+import {verifyGuides} from './guides-browser.mjs';
 import {verifyIdentityHost} from './identity-host-browser.mjs';
 import {verifyTransformHost} from './transform-host-browser.mjs';
 import {measureInteractionLatency} from './interaction-latency-browser.mjs';
@@ -70,11 +78,40 @@ try{
   await verifyIndexedRecovery(browser,url);
   await verifyNativeCanvas(browser,url);
   await verifyFileRecoveryHost(browser,url);
-  await verifyTonalHost(browser,url);await verifyTuningRail(browser,url);await verifyIdentityHost(browser,url);await verifyTransformHost(browser,url);await verifyIntegratedWorkflows(browser,url);await measureInteractionLatency(browser,url,'chromium');
+  await verifyTonalHost(browser,url);await verifyTuningRail(browser,url);await verifyRhythmRail(browser,url);await verifyRhythmReferences(browser,url);await verifyRhythmTempo(browser,url);await verifyRhythmEditing(browser,url);await verifyRhythmSnap(browser,url);await verifyGuides(browser,url);await verifyIdentityHost(browser,url);await verifyTransformHost(browser,url);await verifyIntegratedWorkflows(browser,url);await measureInteractionLatency(browser,url,'chromium');
   await verifyEvaluation(browser,url,{listening:true});
-  for(const name of ['firefox','webkit']){
+  for(const name of engines().filter(name=>name!=='chromium')){ // Chromium above always runs
     const other=await playwright[name].launch({headless:true});
-    try{await verifySoundPCM(other,url);await verifySoundProjectSet(other,url);await verifySoundUI(other,url);await verifyIndexedRecovery(other,url);console.log('IndexedDB engine verified: '+name);await verifyNativeCanvas(other,url);console.log('Native canvas engine verified: '+name);await verifyFileRecoveryHost(other,url);console.log('File/recovery host engine verified: '+name);await verifyTonalHost(other,url);console.log('Tonal host engine verified: '+name);await verifyIdentityHost(other,url);console.log('Identity host engine verified: '+name);await verifyTransformHost(other,url);console.log('Transform host engine verified: '+name);await verifyIntegratedWorkflows(other,url);console.log('Integrated workflows engine verified: '+name);await measureInteractionLatency(other,url,name);await verifyEvaluation(other,url);}finally{await other.close();}
+    try {
+      await verifySoundPCM(other,url);
+      await verifySoundProjectSet(other,url);
+      await verifySoundUI(other,url);
+      await verifyIndexedRecovery(other,url);
+      console.log('IndexedDB engine verified: '+name);
+      await verifyNativeCanvas(other,url);
+      console.log('Native canvas engine verified: '+name);
+      await verifyFileRecoveryHost(other,url);
+      console.log('File/recovery host engine verified: '+name);
+      await verifyTonalHost(other,url);
+      console.log('Tonal host engine verified: '+name);
+      await verifyTuningRail(other,url);
+      await verifyRhythmRail(other,url);
+      await verifyRhythmReferences(other,url);
+      await verifyRhythmTempo(other,url);
+      await verifyRhythmEditing(other,url);
+      await verifyRhythmSnap(other,url);
+      await verifyGuides(other,url);
+      await verifyIdentityHost(other,url);
+      console.log('Identity host engine verified: '+name);
+      await verifyTransformHost(other,url);
+      console.log('Transform host engine verified: '+name);
+      await verifyIntegratedWorkflows(other,url);
+      console.log('Integrated workflows engine verified: '+name);
+      await measureInteractionLatency(other,url,name);
+      await verifyEvaluation(other,url);
+    } finally {
+      await other.close();
+    }
   }
   // The actual launcher's URL resolves all shared engine modules and provides MIME types.
   for(const path of ['apps/workstation/app.mjs','public/xen-tune-core.browser.js',
@@ -399,9 +436,11 @@ try{
   await page.locator('#cycle-selection').click();
   const second=await page.locator('.event.selected').getAttribute('data-event-id');
   assert.notEqual(first,second);
+  await page.locator('#properties > summary').click();
   await page.locator('#event-hz').fill('317.25');await page.locator('#event-start').fill('1.125');
   await page.locator('#event-duration').fill('2.25');await page.locator('#event-gain').fill('.2');
   await page.locator('#apply-event').click();await page.locator('#status').filter({hasText:'Event updated.'}).waitFor();
+  await page.locator('#properties > summary').click();
   const changed=(await save()).events.find(e=>e.id===second);
   close(2**(changed.pitchCurve[0].pitch/1200),317.25,1e-7);
   assert.equal(changed.start,1.125);assert.equal(changed.duration,2.25);assert.equal(changed.amplitude,.2);
@@ -491,7 +530,7 @@ try{
   await page.locator('#undo').click();assert.deepEqual(await save(),groupFixture);
   assert.match(await page.locator('#redo').getAttribute('aria-label'),/Move 2 events/);
   await page.locator('#redo').click();assert.deepEqual(await save(),groupMoved);
-  // Button focus must not consume Delete, Space or Home as another button click.
+  // Editing shortcuts work on button focus; Space activates the focused button.
   await page.locator('#undo').focus();await page.keyboard.press('Delete');
   assert.equal(await paths.count(),1);assert.equal(await page.locator('#edit-action').textContent(),'Delete 2 events');
   await page.locator('#undo').click();assert.deepEqual(await save(),groupMoved);
@@ -501,7 +540,10 @@ try{
   await page.locator('#save').focus();await page.keyboard.press('Control+a');
   assert.deepEqual(await selectedIds(),['a','b','c']);
   await page.keyboard.press('Escape');assert.deepEqual(await selectedIds(),[]);
-  await page.locator('#save').focus();await page.keyboard.press('Space');
+  await page.locator('#save').focus();
+  const keyboardSave=page.waitForEvent('download');await page.keyboard.press('Space');await keyboardSave;
+  assert.notEqual(await page.locator('#playback-status').textContent(),'Playing.');
+  await page.locator('#canvas').focus();await page.keyboard.press('Space');
   await page.locator('#playback-status').filter({hasText:'Playing.'}).waitFor();
   await page.keyboard.press('Space');await page.locator('#playback-status').filter({hasText:'Paused.'}).waitFor();
   await page.keyboard.press('Home');assert.equal(await page.locator('#position').textContent(),'0.00 s');
@@ -611,7 +653,22 @@ try{
         reference:!!document.querySelector('#properties #tonal-panel'),
         recovery:!document.querySelector('#recovery-menu').open};
     });
-    assert.ok(!geometry.overflow&&geometry.panel&&geometry.reference&&geometry.recovery);
+    assert.ok(!geometry.overflow&&!geometry.panel&&geometry.reference&&geometry.recovery);
+    // The reported desktop layout should use two rows, not a persistent sidebar.
+    const viewport=page.viewportSize();
+    await page.setViewportSize({width:1700,height:900});
+    const compact=await page.evaluate(()=>{
+      const a=document.querySelector('.primary-strip'),b=document.querySelector('.editing-strip');
+      const main=document.querySelector('.workspace'),editor=document.querySelector('.editor');
+      const rect=e=>e.getBoundingClientRect();
+      return {primaryHeight:rect(a).height,editingHeight:rect(b).height,
+        fullWidth:Math.abs(rect(main).width-rect(editor).width)<2,
+        overflow:document.documentElement.scrollWidth>innerWidth,
+        propertiesInToolbar:!!b.querySelector('#properties')};
+    });
+    assert.ok(compact.primaryHeight<=48&&compact.editingHeight<=48,JSON.stringify(compact));
+    assert.ok(compact.fullWidth&&!compact.overflow&&compact.propertiesInToolbar,JSON.stringify(compact));
+    await page.setViewportSize(viewport);
     close(geometry.gutter,56,1);
     const timeStart=await read('view-start'),span=await read('view-end')-timeStart,low=await read('view-low');
     const thumb=page.locator('#time-navigator .navigator-body');
@@ -641,7 +698,8 @@ try{
     assert.equal(await page.locator('#add-option').isHidden(),true,'desktop must use Shift without a redundant checkbox');
     assert.equal(await page.locator('#inspector').isHidden(),true);
     const prior=await box();await page.locator('#properties > summary').click();
-    await page.waitForFunction(w=>document.querySelector('#canvas').getBoundingClientRect().width>w,prior.width);
+    assert.equal(await page.locator('#properties .property-body').isVisible(),true);
+    close((await box()).width,prior.width,1);
     await page.locator('#properties > summary').click();
     await page.locator('#canvas').focus();await page.keyboard.press('Escape');
     assert.deepEqual(await saveDocument(),before);
@@ -655,9 +713,9 @@ try{
     assert.equal(await page.locator('#pitch-up').isHidden(),true);
     await page.locator('#shortcuts summary').click();assert.match(await page.locator('#shortcuts').textContent(),/Space/);
     await page.locator('#shortcuts summary').click();
-    const before=await saveDocument(),width=(await box()).width;
+    const before=await saveDocument(),height=(await box()).height;
     await page.locator('#focus-canvas').click();
-    await page.waitForFunction(w=>document.querySelector('#canvas').getBoundingClientRect().width>w,width);
+    await page.waitForFunction(h=>document.querySelector('#canvas').getBoundingClientRect().height>h,height);
     assert.equal(await page.locator('#properties').isHidden(),true);
     await page.keyboard.press('Shift+f');assert.equal(await page.locator('#properties').isVisible(),true);
     await page.locator('#seek').fill('5');await page.locator('#seek').press('Enter');
@@ -683,8 +741,10 @@ try{
     await page.mouse.click(r.x+(ax+bx)/2*r.width/1000,r.y+(ay+by)/2*r.height/440);
     assert.equal(await page.locator('#pause').isEnabled(),true,'selection alone must not pause playback');
     await page.locator('#stop').click();
+    await page.locator('#properties > summary').click();
     await page.locator('#event-duration').fill('9');await page.locator('#event-duration').press('Escape');
     close(Number(await page.locator('#event-duration').inputValue()),2,1e-8);
+    await page.locator('#properties > summary').click();
     assert.deepEqual(await saveDocument(),before);
     assert.equal(await page.locator('#undo').isDisabled(),true);
     console.log('PASS focus canvas, shortcut reference, input cancel, preserved selection and non-disruptive selection during playback.');
@@ -791,12 +851,13 @@ try{
   assert.equal(await touch.locator('#delete').isEnabled(),true);
   assert.deepEqual(await touch.locator('#events .event:not(.draft)').evaluateAll(es=>es.map(e=>[e.dataset.eventId,e.getAttribute('d')])),geometryBefore);
   console.log('PASS touch single-event selection with current canvas geometry and unchanged event paths.');
+  await touch.locator('#properties > summary').tap();
   await touch.locator('#transform-controls > summary').tap();await touch.locator('#transform-kind').selectOption('cents');await touch.locator('#transform-cents').fill('37.125');
   await touch.locator('#transform-prepare').tap();await touch.locator('#transform-preview').waitFor();
   assert.ok(await touch.locator('[data-transform-ghost]').count()>0);await touch.locator('#transform-cancel').tap();assert.equal(await touch.locator('[data-transform-ghost]').count(),0);
   await touch.locator('#transform-prepare').tap();await touch.locator('#transform-apply').tap();assert.notDeepEqual(await touch.locator('#events .event:not(.draft)').evaluateAll(es=>es.map(e=>[e.dataset.eventId,e.getAttribute('d')])),geometryBefore);
   await touch.locator('#undo').tap();assert.deepEqual(await touch.locator('#events .event:not(.draft)').evaluateAll(es=>es.map(e=>[e.dataset.eventId,e.getAttribute('d')])),geometryBefore);
-  await touch.locator('#transform-controls > summary').tap();console.log('PASS touch transformation preview, cancel, apply and undo.');
+  await touch.locator('#transform-controls > summary').tap();await touch.locator('#properties > summary').tap();console.log('PASS touch transformation preview, cancel, apply and undo.');
   await touch.locator('#delete').tap();
   assert.equal(await touch.locator('#events .event:not(.draft)').count(),1);
   await touch.locator('#play').tap();
@@ -916,13 +977,15 @@ try{
   await rhythmPage.locator('#status').filter({hasText:'Ready.'}).waitFor();
   await rhythmPage.locator('#file').setInputFiles({name:'rhythm.json',mimeType:'application/json',buffer:Buffer.from(JSON.stringify(wire({events:[{id:'r',start:.125,duration:.5,amplitude:.14,pitchCurve:[{offsetSeconds:0,pitch:9000},{offsetSeconds:.5,pitch:9100}]}]})))});
   await rhythmPage.locator('#status').filter({hasText:'Project loaded.'}).waitFor();
-  await rhythmPage.locator('#rhythm-panel summary').click();
+  await openRhythmRail(rhythmPage);
   await rhythmPage.locator('#rhythm-tempo-apply').click();
   await rhythmPage.locator('#rhythm-grid-apply').click();
   await rhythmPage.locator('#rhythm-show').check();
   assert.ok(await rhythmPage.locator('.rhythm-guide').count()>0);
   await rhythmPage.locator('#select-all').click();
   await rhythmPage.locator('#rhythm-beats').click();
+  // Quantize follows the Snap time switch (owner decision after B.07.6).
+  await rhythmPage.locator('#rhythm-snap').check();
   await rhythmPage.locator('#rhythm-quantize').click();
   const rd= rhythmPage.waitForEvent('download');await rhythmPage.locator('#save').click();
   const rf=view(JSON.parse(await readFile(await (await rd).path(),'utf8')));
@@ -945,7 +1008,8 @@ try{
   await rhythmPage.mouse.move(px(.43),py);await rhythmPage.mouse.down();await rhythmPage.mouse.move(px(.8),py,{steps:6});await rhythmPage.mouse.up();
   const sd=rhythmPage.waitForEvent('download');await rhythmPage.locator('#save').click();
   const sf=view(JSON.parse(await readFile(await (await sd).path(),'utf8')));
-  assert.equal(sf.music.events.length,2);assert.equal(sf.music.events[1].anchor,'seconds');close(sf.music.events[1].event.start,.5,1e-8);close(sf.music.events[1].event.duration,.25,1e-8);
+  // Cell snapping (owner request after B.07.6): a drag from 0.43 s to 0.8 s fills the 0.25 s cells it covers, 0.25–1 s.
+  assert.equal(sf.music.events.length,2);assert.equal(sf.music.events[1].anchor,'seconds');close(sf.music.events[1].event.start,.25,1e-8);close(sf.music.events[1].event.duration,.75,1e-8);
   assert.deepEqual(sf.music.events[0],rf.music.events[0]);
   await rhythmPage.locator('#rhythm-new-anchor').selectOption('beats');await rhythmPage.locator('#canvas').scrollIntoViewIfNeeded();
   const rb2=await rhythmPage.locator('#canvas').boundingBox(),rp2=await rhythmPage.locator('#plot-clip rect').evaluate(el=>({left:Number(el.getAttribute('x')),width:Number(el.getAttribute('width'))}));
@@ -955,12 +1019,13 @@ try{
   const bf=view(JSON.parse(await readFile(await (await bd).path(),'utf8')));assert.equal(bf.music.events.length,3);assert.equal(bf.music.events[2].anchor,'beats');assert.equal(bf.music.events[2].startBeat,'2/1');assert.equal(bf.music.events[2].durationBeats,'1/1');
   // Visible note/curve strokes stop at their actual endpoints, including selected drafts.
   assert.equal(await rhythmPage.locator('[data-event-id]').first().evaluate(el=>getComputedStyle(el).strokeLinecap),'butt');
-  // Draw from both sides of a guide; a raw point before a later snapped
-  // onset must survive, and an earlier snapped onset must not prepend a hold.
+  // Draw from both sides of a guide. With cell snapping the onset is the
+  // guide at or before the pointer, so an earlier snapped onset must not
+  // prepend a hold, and the curve fills the cells it covers.
   await rhythmPage.locator('#rhythm-new-anchor').selectOption('seconds');
   await rhythmPage.locator('[data-tool=curve]').click();
   let expectedEventCount=3;
-  for(const [rawStart,rawEnd,expectedStart] of [[2.08,2.53,2],[2.42,2.95,2.5]]){
+  for(const [rawStart,rawEnd,expectedStart] of [[2.08,2.53,2],[2.42,2.95,2.25]]){
     await rhythmPage.locator('#canvas').scrollIntoViewIfNeeded();
     const cb=await rhythmPage.locator('#canvas').boundingBox(),cp=await rhythmPage.locator('#plot-clip rect').evaluate(el=>({left:Number(el.getAttribute('x')),width:Number(el.getAttribute('width'))}));
     const cx=t=>cb.x+(cp.left+(t-vs)/(ve-vs)*cp.width)*cb.width/1000,cy=f=>cb.y+(28+f*390)*cb.height/440;
@@ -972,13 +1037,13 @@ try{
     const saved=view(JSON.parse(await readFile(await (await download).path(),'utf8')));
     assert.equal(saved.music.events.length,++expectedEventCount,'Each gesture must create a new event');
     const curve=saved.music.events.at(-1).event;
-    close(curve.start,expectedStart,1e-8);close(curve.duration,.5,1e-8);
+    close(curve.start,expectedStart,1e-8);close(curve.duration,.75,1e-8);
     assert.equal(curve.pitchCurve[0].offsetSeconds,0);
     assert.ok(curve.pitchCurve[1].offsetSeconds<.08,'First drawn motion must be preserved near onset');
     assert.ok(curve.pitchCurve[1].pitch>curve.pitchCurve[0].pitch+100,'First segment must change pitch immediately');
     close(curve.pitchCurve.at(-1).offsetSeconds,curve.duration,1e-10);
   }
-  // A tap just before a guide must produce the minimum snapped span, not fail.
+  // A tap just before a guide fills the cell it is in (owner request: a click right of a cell's middle must not choose the next cell).
   await rhythmPage.locator('#canvas').scrollIntoViewIfNeeded();
   const tapBox=await rhythmPage.locator('#canvas').boundingBox(),tapPlot=await rhythmPage.locator('#plot-clip rect').evaluate(el=>({left:Number(el.getAttribute('x')),width:Number(el.getAttribute('width'))}));
   await rhythmPage.mouse.click(tapBox.x+(tapPlot.left+(3.42-vs)/(ve-vs)*tapPlot.width)*tapBox.width/1000,tapBox.y+(28+.5*390)*tapBox.height/440);
@@ -986,7 +1051,7 @@ try{
   const tapSaved=view(JSON.parse(await readFile(await (await tapDownload).path(),'utf8')));
   assert.equal(tapSaved.music.events.length,++expectedEventCount);
   const tapEvent=tapSaved.music.events.at(-1).event;
-  close(tapEvent.start,3.5,1e-8);close(tapEvent.duration,.25,1e-8);assert.equal(tapEvent.pitchCurve.length,1);
+  close(tapEvent.start,3.25,1e-8);close(tapEvent.duration,.25,1e-8);assert.equal(tapEvent.pitchCurve.length,1);
   await rhythmPage.locator('#rhythm-click').check();await rhythmPage.locator('#play').click();
   await rhythmPage.locator('#stop').click();
   // Adding a second grid keeps the existing grid and events.
@@ -1106,7 +1171,7 @@ try{
     });
     await p.goto(url);await p.locator('#status').filter({hasText:'Ready.'}).waitFor();
     await loadEmpty(p);
-    await p.locator('#rhythm-panel summary').click();
+    await openRhythmRail(p);
     const q=id=>p.locator('#'+id);
     async function save(){
       const dl=p.waitForEvent('download');await q('save').click();

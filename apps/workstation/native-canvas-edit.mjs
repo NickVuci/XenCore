@@ -52,7 +52,7 @@ function finish(doc,events,{tempoMap=doc.project.tempoMap,rhythmGrid=doc.rhythm,
  for(const e of events)if(!original.has(e))checkNativeTimes(e);
  const project=events.length===p.events.length&&events.every((e,i)=>e===p.events[i])&&tempoMap===p.tempoMap?p:music.createPitchContourProject({context:p.context,tempoMap,events});
  // Sound follows its events in the same transaction (B.05.8b, proposal §3.2).
- return createPitchDocument({project,rhythm:rhythmGrid,sound:carrySound(doc.sound,projectEventIds(project),{resized})});
+ return createPitchDocument({project,rhythm:rhythmGrid,sound:carrySound(doc.sound,projectEventIds(project),{resized}),guides:doc.guides});
 }
 function selectedTransform(doc,ids,fn,options){const {set}=select(doc.project,ids);return finish(doc,doc.project.events.map(e=>set.has(nativeEventId(e))?fn(e):e),options);}
 function transformTime(e,c,start,duration){
@@ -264,7 +264,9 @@ const specs={
  'retune-knots':[['kind','ids'],['detach']],
  'move-rhythm':[['kind','ids'],['targetSeconds','snap','tie','deltaCents']],
  'convert-time':[['kind','ids','anchor'],['mode']],tempo:[['kind','tempoMap'],[]],
- rhythm:[['kind','rhythm'],[]]
+ // B07-D13: optional tempoMap sets tempo and reference together as one edit
+ // (first quick metre in a project without a tempo map). Omitted = unchanged.
+ rhythm:[['kind','rhythm'],['tempoMap']]
 };
 export function prepareNativeEdit(doc,settings,op){
  assertPitchDocument(doc);
@@ -301,7 +303,7 @@ export function prepareNativeEdit(doc,settings,op){
    case 'move-rhythm':({document,details}=rhythmicMove(doc,op.ids,op,settings));if(op.deltaCents!==undefined)document=selectedTransform(document,op.ids,e=>music.translatePitchContour(e,p.context,finite(op.deltaCents)));break;
    case 'convert-time':document=convert(doc,op);break;
    case 'tempo':{const t=boundedTempo(op.tempoMap);document=sameCanonical(t,p.tempoMap)?doc:finish(doc,p.events,{tempoMap:t});break;}
-   case 'rhythm':{const r=boundedRhythm(op.rhythm);document=sameCanonical(r,doc.rhythm)?doc:finish(doc,p.events,{rhythmGrid:r});break;}
+   case 'rhythm':{const r=boundedRhythm(op.rhythm),given=Object.hasOwn(op,'tempoMap')?boundedTempo(op.tempoMap):p.tempoMap,t=sameCanonical(given,p.tempoMap)?p.tempoMap:given;document=sameCanonical(r,doc.rhythm)&&sameCanonical(t,p.tempoMap)?doc:finish(doc,p.events,{rhythmGrid:r,tempoMap:t});break;}
   }
   if(['bind','reassign','detach','transpose','convert-degrees'].includes(op.kind))music.validatePitchDependencyProject(document.project);
   if(document.project.context!==p.context)fail('context changes require dependency transaction.');

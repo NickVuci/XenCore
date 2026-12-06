@@ -1,20 +1,245 @@
-name: Core verification
+name: XenCore CI
+
 on:
   push:
+    branches: [master]
+    tags: ['rc/*', 'v*']
   pull_request:
+    branches: [master]
+    types: [opened, synchronize, reopened, ready_for_review, labeled, unlabeled]
+  merge_group:
+    types: [checks_requested]
+  schedule:
+    - cron: '23 6 * * *'
+  workflow_dispatch:
+    inputs:
+      mode:
+        description: Verification scope
+        type: choice
+        options: [full, release-candidate]
+        default: full
+
+permissions:
+  contents: read
+  actions: read
+
+# A newer PR run covers the cumulative PR diff. A push to master covers its own
+# commit range, so give it a unique group and keep every range verified.
+concurrency:
+  group: xencore-ci-${{ github.event.pull_request.number || github.run_id }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
 jobs:
-  verify:
-    runs-on: ubuntu-latest
+  plan:
+    name: Select verification
+    runs-on: ubuntu-24.04
+    outputs:
+      level: ${{ steps.plan.outputs.level }}
+      suites: ${{ steps.plan.outputs.suites }}
+      browsers: ${{ steps.plan.outputs.browsers }}
     steps:
       - uses: actions/checkout@v4
+        if: github.event_name == 'push' || github.event_name == 'pull_request'
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        if: github.event_name != 'push' && github.event_name != 'pull_request'
+        with:
+          persist-credentials: false
+      - run: node scripts/ci-plan.mjs
+        id: plan
+
+  checks:
+    name: Build, lint and selected unit suites
+    needs: plan
+    if: needs.plan.outputs.level != '0'
+    runs-on: ubuntu-24.04
+    env:
+      SUITES: ${{ needs.plan.outputs.suites }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
       - uses: actions/setup-node@v4
         with:
-          node-version: '22'
+          node-version: '22.23.5'
           cache: npm
       - run: npm ci
-      - run: npm run typecheck
-      - run: npm run build
-      - run: npm test
-      - run: npm run build:web
-      - run: npm test
+        id: install
       - run: npm run lint
+        id: lint
+      - run: npm run typecheck
+        id: typecheck
+        if: ${{ !cancelled() && steps.install.outcome == 'success' }}
+      - run: npm run build
+        id: build
+        if: ${{ !cancelled() && steps.install.outcome == 'success' }}
+      - name: Math core (checked-in bundle)
+        id: core_original
+        if: ${{ !cancelled() && steps.install.outcome == 'success' && contains(fromJSON(env.SUITES), 'core') }}
+        run: npm test
+      - name: Xen Music units (checked-in bundle)
+        id: music_original
+        if: ${{ !cancelled() && steps.install.outcome == 'success' && contains(fromJSON(env.SUITES), 'music') }}
+        run: npm --prefix packages/xen-music test
+      - run: npm run build:web
+        id: bundle
+        if: ${{ !cancelled() && steps.install.outcome == 'success' }}
+      - name: Math core (rebuilt bundle)
+        id: core_rebuilt
+        if: ${{ !cancelled() && steps.bundle.outcome == 'success' && contains(fromJSON(env.SUITES), 'core') }}
+        run: npm test
+      - name: Xen Rhythm units
+        id: rhythm
+        if: ${{ !cancelled() && steps.bundle.outcome == 'success' && contains(fromJSON(env.SUITES), 'rhythm') }}
+        run: npm --prefix packages/xen-rhythm test
+      - name: Xen Audio units
+        id: audio
+        if: ${{ !cancelled() && steps.bundle.outcome == 'success' && contains(fromJSON(env.SUITES), 'audio') }}
+        run: npm --prefix packages/xen-audio test
+      - name: Xen Music units
+        id: music
+        if: ${{ !cancelled() && steps.bundle.outcome == 'success' && contains(fromJSON(env.SUITES), 'music') }}
+        run: npm --prefix packages/xen-music test
+      - name: Xen Transport units
+        id: transport
+        if: ${{ !cancelled() && steps.bundle.outcome == 'success' && contains(fromJSON(env.SUITES), 'transport') }}
+        run: npm --prefix packages/xen-transport test
+      - name: Workstation units
+        id: workstation
+        if: ${{ !cancelled() && steps.bundle.outcome == 'success' && contains(fromJSON(env.SUITES), 'workstation') }}
+        run: node --test 'apps/workstation/tests/*.test.mjs'
+      - name: Workstation persistence capacity
+        id: capacity
+        if: ${{ !cancelled() && steps.bundle.outcome == 'success' && needs.plan.outputs.level == '3' }}
+        run: node apps/workstation/tests/persistence-capacity.mjs
+      - name: CI selection tests
+        id: planner
+        if: ${{ !cancelled() && steps.install.outcome == 'success' && needs.plan.outputs.level == '3' }}
+        run: node --test scripts/ci-plan.test.mjs
+      - name: Build portable workstation for stylesheet changes
+        id: portable_build
+        if: ${{ !cancelled() && steps.bundle.outcome == 'success' && contains(fromJSON(env.SUITES), 'portable-build') }}
+        run: npm run release:workstation
+      - name: Build portable XenSound lab for stylesheet changes
+        id: lab_build
+        if: ${{ !cancelled() && steps.bundle.outcome == 'success' && contains(fromJSON(env.SUITES), 'lab-build') }}
+        run: node packages/xen-audio/scripts/build-lab.mjs
+      - name: Report build and unit outcomes
+        if: always()
+        env:
+          STEPS: ${{ toJSON(steps) }}
+        run: |
+          {
+            echo '### Build and unit checks'
+            echo '| Check | Outcome |'
+            echo '| --- | --- |'
+            jq -r '
+              ["install","lint","typecheck","build","core_original","music_original","bundle","core_rebuilt",
+               "rhythm","audio","music","transport","workstation","capacity","planner",
+               "portable_build","lab_build"][] as $id |
+              "| \($id | gsub("_"; " ")) | \(.[$id].outcome // "skipped") |"
+            ' <<< "$STEPS"
+          } >> "$GITHUB_STEP_SUMMARY"
+
+  workstation_browser:
+    name: Workstation browser
+    needs: [plan, checks]
+    if: contains(fromJSON(needs.plan.outputs.suites), 'workstation-browser')
+    uses: ./.github/workflows/xen-workstation-verification.yml
+    with:
+      full: ${{ needs.plan.outputs.level == '3' }}
+      browsers: ${{ needs.plan.outputs.browsers }}
+
+  audio_render:
+    name: Native audio render
+    needs: plan
+    if: contains(fromJSON(needs.plan.outputs.suites), 'audio-render')
+    uses: ./.github/workflows/xen-audio-verification.yml
+
+  music_render:
+    name: Model-to-audio render
+    needs: plan
+    if: contains(fromJSON(needs.plan.outputs.suites), 'music-render')
+    uses: ./.github/workflows/xen-music-verification.yml
+
+  xensound:
+    name: XenSound browsers
+    needs: plan
+    if: contains(fromJSON(needs.plan.outputs.suites), 'xensound')
+    uses: ./.github/workflows/xensound-verification.yml
+    with:
+      browsers: ${{ needs.plan.outputs.browsers }}
+
+  reproducibility:
+    name: Integrated reproducibility
+    needs: plan
+    if: contains(fromJSON(needs.plan.outputs.suites), 'reproducibility')
+    uses: ./.github/workflows/xensound-integrated-reproducibility.yml
+
+  b04:
+    name: B.04 verification
+    needs: plan
+    if: contains(fromJSON(needs.plan.outputs.suites), 'b04')
+    uses: ./.github/workflows/b04-release-evidence.yml
+    with:
+      release_candidate: ${{ contains(fromJSON(needs.plan.outputs.suites), 'candidate') }}
+
+  measurements:
+    name: XenSound measurements
+    needs: plan
+    if: contains(fromJSON(needs.plan.outputs.suites), 'measurements')
+    uses: ./.github/workflows/xensound-baseline.yml
+
+  candidate:
+    name: MVP candidate artifact integrity
+    needs: plan
+    if: contains(fromJSON(needs.plan.outputs.suites), 'candidate')
+    uses: ./.github/workflows/mvp-acceptance.yml
+
+  gate:
+    # This job is the only required status check. It must run for docs-only
+    # changes, skipped suites and upstream failures.
+    name: XenCore CI gate
+    needs: [plan, checks, workstation_browser, audio_render, music_render, xensound, reproducibility, b04, measurements, candidate]
+    if: always()
+    runs-on: ubuntu-24.04
+    env:
+      RESULTS: ${{ toJSON(needs) }}
+    steps:
+      - name: Report verification and enforce selection
+        shell: bash
+        run: |
+          jq -r '
+            . as $jobs |
+            ($jobs.plan.outputs.level // "") as $level |
+            ($jobs.plan.outputs.suites // "[]" | fromjson) as $suites |
+            ["## XenCore CI outcome", "",
+             "| Job | Outcome |", "| --- | --- |"][],
+            (to_entries[] |
+             (.key | gsub("_"; "-")) as $suite |
+             (.key == "plan" or (.key == "checks" and $level != "0") or
+               ($suites | index($suite) != null)) as $selected |
+             .value.result as $result |
+             "| \($suite) | \(if $result == "skipped" and $selected then
+                 "skipped (selected; blocked by a prerequisite)"
+                 elif $result == "skipped" then "skipped (outside selected scope)"
+                 else $result end) |"),
+            "",
+            "Individual test commands and results appear in the named job steps and their logs.",
+            "Physical-device and listening acceptance require separately recorded evidence."
+          ' <<< "$RESULTS" >> "$GITHUB_STEP_SUMMARY"
+          jq -e '
+            . as $jobs |
+            ($jobs.plan.outputs.level // "") as $level |
+            ($jobs.plan.outputs.suites // "[]" | fromjson) as $suites |
+            $jobs.plan.result == "success" and (["0","1","2","3"] | index($level) != null) and
+            all(to_entries[]; . as $job |
+              (.key | gsub("_"; "-")) as $suite |
+              if .key == "plan" or (.key == "checks" and $level != "0") or
+                ($suites | index($suite) != null)
+              then $job.value.result == "success"
+              else $job.value.result == "skipped"
+              end)
+          ' <<< "$RESULTS" > /dev/null

@@ -1,0 +1,9 @@
+{
+ "stage": "B.07.2",
+ "note": "Local cloud container; soft targets only. Same-session paired runs (3 each) of the unchanged latency harness, because the runner was slower than when the B.07.1 baseline was captured.",
+ "p95Ms": {
+  "baseline4d90731": {"viewportRender": [9.0, 9.0, 9.9], "gestureMove": [5.9, 6.4, 6.3], "gestureCommit": [14.4, 11.4, 15.3], "retuneCommit": [16.5, 15.7, 17.7], "saveEncode": [49.5, 57.4, 64.1]},
+  "b07_2": {"viewportRender": [10.7, 10.4, 10.4], "gestureMove": [5.9, 6.3, 6.1], "gestureCommit": [12.2, 14.1, 13.0], "retuneCommit": [15.2, 15.4, 18.4], "saveEncode": [57.9, 73.2, 56.0]}
+ },
+ "viewportFrameMisses": {"baseline4d90731": [0, 0, 0], "b07_2": [0, 0, 0]}
+}

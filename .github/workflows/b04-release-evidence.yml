@@ -1,26 +1,21 @@
 name: B.04 release candidate evidence
 on:
-  push:
-    branches: ['master']
-    paths:
-      - '.github/workflows/b04-release-evidence.yml'
-      - 'apps/workstation/tests/generate-mvp-projects.mjs'
-      - 'apps/workstation/tests/b04-chromium-probe.mjs'
-      - 'apps/workstation/tests/tonal-host-browser.mjs'
-      - 'package*.json'
-      - 'apps/workstation/tests/build-mobile-listener.mjs'
-      - 'apps/workstation/tests/verify-mvp-projects.mjs'
-      - 'apps/workstation/scripts/build-release.mjs'
-  workflow_dispatch:
+  workflow_call:
+    inputs:
+      release_candidate:
+        type: boolean
+        required: true
 permissions:
   contents: read
 jobs:
   reproducibility:
+    if: inputs.release_candidate
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v4
         with:
           fetch-depth: 0
+          persist-credentials: false
       - uses: actions/setup-node@v4
         with:
           node-version: '22.23.5'
@@ -98,10 +93,17 @@ jobs:
         playwright: ['1.51.1','1.63.0']
     steps:
       - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
       - uses: actions/setup-node@v4
         with:
           node-version: '22.23.5'
       - run: npm ci
+      - name: Cache Playwright browsers
+        uses: actions/cache@v4
+        with:
+          path: ~/.cache/ms-playwright
+          key: ms-playwright-${{ runner.os }}-${{ matrix.playwright }}-chromium
       - name: Install exact browser test version
         run: |
           npm install --prefix "$RUNNER_TEMP/b04-browser" --no-package-lock playwright@${{ matrix.playwright }}
@@ -124,6 +126,7 @@ jobs:
           if-no-files-found: warn
 
   dependency-candidate:
+    if: inputs.release_candidate
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v4

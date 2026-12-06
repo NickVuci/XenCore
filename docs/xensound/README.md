@@ -40,4 +40,4 @@ node packages/xen-audio/bench/baseline.mjs --out docs/xensound/baseline-chromium
 | master | `e52a23d`; ancestor of the branch point (unchanged) |
 | XenSound branch | `feature/xen-sound`. The mirror `claude/friendly-shannon-xni1sc` had the same commits and was retired at the B.04 MVP merge (2026-12-05). XenSound merges into `master` by pull request. |
 
-The B.04 release evidence workflow runs on selected pushes to master or manual dispatch. A separate XenSound integrated reproducibility workflow gates the combined candidate. Historical branch-point data above is preserved; master was synchronized through #10.
+The [development and CI policy](../DEVELOPMENT_AND_CI_POLICY.md) defines when XenCore CI runs XenSound browser verification, integrated reproducibility and B.04 release evidence. The branch-point data above records the earlier synchronization through #10.

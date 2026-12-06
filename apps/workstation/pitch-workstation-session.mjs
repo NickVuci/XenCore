@@ -103,6 +103,20 @@ export function createPitchWorkstationSession(initial,{initiallyDirty=false,limi
    return changed;
   });
  }
+ /**
+  * Guide display styles (the optional `guides` section). Music, rhythm,
+  * tuning and sound are untouched; one labelled history entry.
+  */
+ function editGuides(transform,label='Guides'){
+  return guard(()=>{
+   if(typeof transform!=='function'||typeof label!=='string'||!label.trim())fail('TYPE','Invalid guides edit.');
+   const before=snapshot(),doc=before.value,next=createPitchDocument({...doc,guides:transform(doc.guides)});
+   if(JSON.stringify(next.guides)===JSON.stringify(doc.guides))return false;
+   const changed=session.edit(()=>next,label);
+   if(changed)notify('edit',before);
+   return changed;
+  });
+ }
  function cancel(plan){return guard(()=>plans.delete(plan));}
  function step(direction){
   return guard(()=>{const before=snapshot();if(!session[direction]())return false;
@@ -123,7 +137,7 @@ export function createPitchWorkstationSession(initial,{initiallyDirty=false,limi
   return freeze({...tonal,guides:freeze(tonal.guides.map(g=>stableGroups(g,c)))});
  }
  function snap(pitch,min,max){if(settings.snapSource==='off')return null;return snapGuide(session.snapshot().value,settings,pitch,min,max);}
- return freeze({snapshot,configure,prepare,prepareReference,commit,cancel,editSound,guides,snap,
+ return freeze({snapshot,configure,prepare,prepareReference,commit,cancel,editSound,editGuides,guides,snap,
   undo:()=>step('undo'),redo:()=>step('redo'),
   beginLoad:()=>guard(session.beginLoad),prepareLoad:(...a)=>guard(()=>session.prepareLoad(...a)),
   prepareValidatedLoad:(...a)=>guard(()=>session.prepareValidatedLoad(...a)),commitLoad,cancelLoad:t=>guard(()=>session.cancelLoad(t)),

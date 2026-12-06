@@ -124,18 +124,55 @@ export function parsePeriod(text){
 // ---- Tuning recognition ---------------------------------------------------
 // Rail tunings are recognised from member identities: step-k (equal division),
 // j<k> (just intonation, label = ratio) and g-<n>/g-neg-<n> (generator chain).
+// Validated reference objects are immutable. Guide labels may request this
+// description many times per frame; exact reconstruction must run only once
+// per reference identity, and replacements get their own cache entry.
+const tuningDescriptions=new WeakMap();
 export function describeTuning(ref){
  if(!ref||ref.source.kind!=='tuning')return null;
+ if(!Object.isFrozen(ref)||!Object.isFrozen(ref.members))return describeUncachedTuning(ref);
+ if(tuningDescriptions.has(ref))return tuningDescriptions.get(ref);
+ const description=describeUncachedTuning(ref);
+ tuningDescriptions.set(ref,description);
+ return description;
+}
+function describeUncachedTuning(ref){
  const members=ref.members,n=members.length,pText=ref.period?periodText(ref.period):'';
  if(ref.period&&members.every((x,i)=>x.id==='step-'+i)){
   return freeze({family:'equal',size:n,period:pText,divisions:n,label:n+'-'+edSuffix(pText),stepCents:centsOf(ref.period)/n});
  }
  if(members.length&&members.every(x=>/^g-(?:neg-)?\d+$/.test(x.id))){
   const exps=members.map(x=>(x.id.startsWith('g-neg-')?-1:1)*Number(x.id.replace(/^g-(?:neg-)?/,'')));
-  const one=members.find(x=>x.id==='g-1');
-  const generator=one?formatInterval(one.interval):null;
-  const preset=TEMPERAMENT_PRESETS.find(p=>one&&normalizeIntervalText(p.generator)===m.intervalValueKey(one.interval));
-  return freeze({family:'temperament',size:n,period:pText,generator:preset?preset.generator:generator,count:n,down:Math.max(0,-Math.min(...exps)),
+  let count=n,down=Math.max(0,-Math.min(...exps)),generatorValue=null;
+  const stored=members.find(x=>x.label?.startsWith('rail-generator:'));
+  if(stored){
+   // Persist the exact generator, requested chain length and start in an existing
+   // member label. Unlike reduced intervals, this survives period changes and collisions.
+   const match=/^rail-generator:(\d+):(\d+):(.*)$/.exec(stored.label);
+   if(match)try{
+    const c=Number(match[1]),d=Number(match[2]),g=m.parseIntervalValueKey(match[3]);
+    if(!ref.period||!Number.isSafeInteger(c)||c<1||c>MAX_RAIL_NOTES||!Number.isSafeInteger(d)||d<0||d>=c)throw RangeError('Invalid generator metadata');
+    const candidate=generatorMembers(ref.period,g,c,d);
+    const existing=new Map(members.map(x=>[x.id,m.intervalValueKey(x.interval)]));
+    if(candidate.length!==n||!candidate.every(x=>existing.get(x.id)===m.intervalValueKey(x.interval)))throw RangeError('Generator metadata does not match the tuning');
+    generatorValue=g;count=c;down=d;
+   }catch{/* Invalid metadata is not a licence to substitute a different generator. */}
+  }else{
+   // Legacy documents encode reduced generator powers, not the original period
+   // displacement. Recover the canonical representative when a unit power exists.
+   const one=members.find(x=>x.id==='g-1'),minusOne=members.find(x=>x.id==='g-neg-1');
+   if(one)generatorValue=one.interval;
+   else if(minusOne){
+    const inverse=m.parseIntervalValueKey(m.intervalValueKey(minusOne.interval).split(';').filter(Boolean).map(term=>{
+     const [prime,exponent]=term.split(':'),[num,den]=exponent.split('/');
+     return prime+':'+String(-BigInt(num))+'/'+den;
+    }).join(';'));
+    generatorValue=ref.period?m.reduceIntervalValueToPeriod(inverse,ref.period).remainder:inverse;
+   }
+  }
+  const generator=generatorValue?formatInterval(generatorValue):null;
+  const preset=TEMPERAMENT_PRESETS.find(p=>generatorValue&&normalizeIntervalText(p.generator)===m.intervalValueKey(generatorValue));
+  return freeze({family:'temperament',size:n,period:pText,generator:preset?preset.generator:generator,count,down,
    preset:preset?.id??'',label:(preset?preset.label.split(' · ')[0]:'Generator chain')+' · '+n});
  }
  const ratios=members.map(x=>x.label??ratioText(x.interval)??('key:'+m.intervalValueKey(x.interval)));
@@ -252,8 +289,14 @@ export function readRail(context){
 
 // ---- Building commands ---------------------------------------------------
 function freshRootId(context){const ids=new Set(context?.roots.map(r=>r.id)??[]);let i=1;while(ids.has('R'+i))i++;return 'R'+i;}
-function tuningSpec(tuning,period,rootChoice){
- const base={referenceId:RAIL_TUNING,...rootChoice};
+function generatorMembers(period,generator,count,down){
+ const chain=m.createGeneratorScale({id:RAIL_TUNING,period,generator,seed:m.parseIntervalValueKey(''),start:BigInt(-down),count});
+ const seen=new Set(),members=[];
+ for(const d of chain.degrees){const key=m.intervalValueKey(d.interval);if(seen.has(key))continue;seen.add(key);members.push(d);}
+ return members;
+}
+function tuningSpec(tuning,period,rootChoice,referenceId=RAIL_TUNING){
+ const base={referenceId,...rootChoice};
  if(tuning.family==='equal'){
   const n=Number(tuning.divisions);if(!Number.isSafeInteger(n)||n<1||n>MAX_RAIL_NOTES)throw RangeError('Divisions must be a whole number from 1 to '+MAX_RAIL_NOTES+'.');
   return {...base,kind:'equal',period:specText(period),divisions:String(n)};
@@ -268,9 +311,9 @@ function tuningSpec(tuning,period,rootChoice){
   if(!Number.isSafeInteger(count)||count<1||count>MAX_RAIL_NOTES)throw RangeError('Note count must be 1–'+MAX_RAIL_NOTES+'.');
   if(!Number.isSafeInteger(down)||down<0||down>=count)throw RangeError('Generators below root must be 0–'+(count-1)+'.');
   let generator;try{generator=parseIntervalText(tuning.generator);}catch(e){throw RangeError('Generator: '+e.message);}
-  const chain=m.createGeneratorScale({id:RAIL_TUNING,period,generator,seed:m.parseIntervalValueKey(''),start:BigInt(-down),count});
-  const seen=new Set(),rows=[];
-  for(const d of chain.degrees){const key=m.intervalValueKey(d.interval);if(seen.has(key))continue;seen.add(key);rows.push(d.id+' key:'+key);}
+  const metadata='rail-generator:'+count+':'+down+':'+m.intervalValueKey(generator);
+  if(metadata.length>256)throw RangeError('Generator is too complex to persist exactly in the tuning rail.');
+  const rows=generatorMembers(period,generator,count,down).map((d,i)=>d.id+' key:'+m.intervalValueKey(d.interval)+(i===0?' '+metadata:''));
   return {...base,kind:'ratios',period:specText(period),members:rows.join('\n')};
  }
  throw RangeError('Unknown tuning family.');
@@ -310,13 +353,17 @@ export function planRail(context,target){
    if(current!==memberIds){
     const s={referenceId:RAIL_SCALE,kind:'scale',newRoot:false,rootId:ctx.bindings.find(b=>b.referenceId===RAIL_TUNING).rootId,source:RAIL_TUNING,memberIds};
     run(hadScale?{kind:'replace',continuity:true,spec:s}:{kind:'create',spec:s});
+    // Removing the embedded source temporarily does not destroy a surviving scale's
+    // nominal identity. The dependency evaluator separately checks each member.
+    if(!hadScale&&now.scaleRef?.source.kind==='scale'&&!now.foreignScale&&retain.has(RAIL_TUNING)&&
+       context.bindings.find(b=>b.referenceId===RAIL_SCALE)?.rootId===s.rootId)retain.add(RAIL_SCALE);
    }
   }else if(hadScale)run({kind:'remove-reference',referenceId:RAIL_SCALE});
  }
  if(!commands.length)return null;
  const before=new Set(context?.collection.references.map(r=>r.id)??[]),after=new Set(ctx.collection.references.map(r=>r.id));
  const retainIds=[...retain].filter(id=>before.has(id)&&after.has(id));
- return freeze({context:ctx,options:freeze({retainReferenceIds:freeze(retainIds)}),added:freeze(added.filter(id=>after.has(id))),commands:freeze(commands)});
+ return freeze({context:ctx,options:freeze({retainReferenceIds:freeze(retainIds)}),added:freeze(added.filter(id=>after.has(id)&&!retain.has(id))),commands:freeze(commands)});
 }
 function same(ref,spec,period){
  // Compare by rebuilding the candidate; equal member keys and period mean no-op.
@@ -324,7 +371,8 @@ function same(ref,spec,period){
   const p=proposeTonalContext(null,{kind:'create',spec:{...spec,newRoot:true,rootId:'cmp',rootHz:440}});
   const c=p.context.collection.references[0];
   return m.intervalValueKey(ref.period??m.parseIntervalValueKey(''))===m.intervalValueKey(period)&&c.members.length===ref.members.length&&
-   c.members.every((x,i)=>x.id===ref.members[i].id&&m.intervalValueKey(x.interval)===m.intervalValueKey(ref.members[i].interval));
+   c.members.every((x,i)=>x.id===ref.members[i].id&&m.intervalValueKey(x.interval)===m.intervalValueKey(ref.members[i].interval)&&
+    (!x.label?.startsWith('rail-generator:')||x.label===ref.members[i].label));
  }catch{return false;}
 }
 
@@ -335,7 +383,9 @@ export function railSelection(context,settings){
  const r=readRail(context),own=new Set([RAIL_TUNING,RAIL_SCALE]);
  const active=r.scaleRef??r.tuningRef,pairs=active?active.members.map(x=>({referenceId:active.id,memberId:x.id})):[];
  const keep=list=>list.filter(p=>!own.has(p.referenceId)).map(p=>({referenceId:p.referenceId,memberId:p.memberId}));
- return {pitchVisible:[...keep(settings.pitchVisible),...pairs],pitchTargets:[...keep(settings.pitchTargets),...pairs]};
+ const pitchTargets=[...keep(settings.pitchTargets),...pairs];
+ return {pitchVisible:[...keep(settings.pitchVisible),...pairs],pitchTargets,
+  ...(!active&&!pitchTargets.length&&settings.snapSource==='tonal'?{snapSource:'off'}:{})};
 }
 // Gutter label for a guide member owned by the rail, or null.
 export function guideLabelFor(context,member){
@@ -345,4 +395,23 @@ export function guideLabelFor(context,member){
  const info=describeTuning(ref);
  const text=info?.family==='just'?(ref.members[index].label??String(index)):String(index);
  return {text,index,root:index===0,family:info?.family??''};
+}
+
+// ---- Extra tuning guides (Guides panel) -----------------------------------
+// An additional tuning drawn alongside the rail's own. It is an ordinary
+// reference with a fresh ID (edo19, just1 …) on the rail's root (or the first
+// root, or a new root at C4), so the rail and its scale are never touched.
+export function planExtraTuning(context,{family,value,period:periodText}){
+ const period=parsePeriod(periodText);
+ const tuning=family==='equal'?{family,divisions:String(value).trim()}:family==='just'?{family,ratios:String(value)}:null;
+ if(!tuning)throw RangeError('Choose equal divisions or just ratios.');
+ const ids=new Set(context?.collection.references.map(r=>r.id)??[]);
+ const base=family==='equal'?'edo'+tuning.divisions.replace(/[^0-9]/g,''):'just';
+ let id=base,i=2;if(family==='just'){id='just1';i=2;while(ids.has(id))id='just'+(i++);}else while(ids.has(id))id=base+'-'+(i++);
+ const railRoot=readRail(context).rootId,root=railRoot??context?.roots[0]?.id??null;
+ const rootChoice=root?{newRoot:false,rootId:root}:{newRoot:true,rootId:freshRootId(context),rootHz:noteToHz(0,4)};
+ const spec=tuningSpec(tuning,period,rootChoice,id);
+ const p=proposeTonalContext(context,{kind:'create',spec});
+ const ref=p.context.collection.references.find(r=>r.id===id);
+ return freeze({context:p.context,options:p.options,referenceId:id,pairs:freeze(ref.members.map(x=>({referenceId:id,memberId:x.id})))});
 }

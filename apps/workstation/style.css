@@ -175,7 +175,7 @@ input[type=number],input[type=text],select{font:inherit;color:inherit;background
 .evaluation-fields{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,15rem),1fr));gap:.5rem;margin:.5rem 0}
 .evaluation-fields label{display:grid;align-content:start;gap:.2rem;min-width:0}
 .evaluation-fields textarea,.evaluation-dialog details textarea{width:100%;box-sizing:border-box}
-.evaluation-dialog{width:min(42rem,calc(100% - 1rem));max-height:calc(100% - 1rem);overflow:auto;color:inherit;background:#161d28;border:1px solid #738092;border-radius:.5rem;padding:1rem}
+.evaluation-dialog{width:min(42rem,calc(100% - 1rem));max-height:calc(100% - 1rem);overflow:auto;color:var(--text);background:var(--panel);border:1px solid var(--border);border-radius:.5rem;padding:1rem}
 .evaluation-dialog::backdrop{background:#03070ac7}
 .evaluation-panel #test-report-menu{margin:0}
 .evaluation-panel,.evaluation-dialog{overflow-wrap:anywhere}
@@ -237,3 +237,200 @@ input[type=number],input[type=text],select{font:inherit;color:inherit;background
 }
 @media(pointer:coarse){.tuning-rail-panel button,.rail-chips button,.rail-degrees button{min-height:34px}}
 .tuning-rail-panel{text-align:left}.rail-segmented button{flex:1 1 auto}
+/* B.07.2 rhythm rail: a docked bar below the piano roll that expands upwards
+   into References / Tempo / Editing / Metronome sections. View-only layout:
+   opening, closing or resizing never changes the project. */
+.canvas-layout{grid-template-rows:auto auto auto auto}
+.rhythm-rail{grid-column:1/-1;grid-row:4;min-width:0;border-top:1px solid var(--border);background:color-mix(in srgb,var(--panel) 70%,var(--bg));font-size:12px}
+.rhythm-rail-resize{height:7px;cursor:ns-resize;touch-action:none;background:transparent;border-bottom:1px solid var(--border);position:relative}
+.rhythm-rail-resize::after{content:"";position:absolute;left:50%;top:2px;width:36px;height:3px;margin-left:-18px;border-radius:2px;background:var(--border)}
+.rhythm-rail-resize:hover::after,.rhythm-rail-resize:focus-visible::after{background:var(--accent)}.rhythm-rail-resize:focus-visible{outline:2px solid var(--accent);outline-offset:-2px}
+.rhythm-rail-head{display:flex;align-items:center;gap:8px;min-height:40px;padding:3px 6px;min-width:0;flex-wrap:wrap}
+.rhythm-rail-tab{display:flex;align-items:center;gap:6px;min-height:32px;padding:3px 8px;border:1px solid var(--border);border-radius:5px;background:var(--panel);color:var(--muted);font:inherit;font-size:12px;cursor:pointer;min-width:0;max-width:340px}
+.rhythm-rail-tab:hover,.rhythm-rail-tab:focus-visible{color:var(--accent);border-color:var(--accent)}
+.rhythm-rail[data-active=true] .rhythm-rail-tab{color:var(--accent)}
+.rhythm-rail-title{font-weight:650;color:var(--text)}
+.rhythm-rail-summary{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0;font-variant-numeric:tabular-nums}
+.rhythm-rail[data-expanded=true] .rhythm-rail-chevron{transform:rotate(180deg)}
+.rhythm-quick{display:flex;align-items:center;gap:8px;flex-wrap:wrap;min-width:0}
+.rhythm-quick label{display:flex;align-items:center;gap:4px;font-size:12px;white-space:nowrap}
+.rhythm-quick input[type=text]{width:64px;padding:3px 5px;font:inherit;font-variant-numeric:tabular-nums;color:inherit;background:var(--panel);border:1px solid var(--border);border-radius:4px}
+.rhythm-quick input[aria-invalid=true]{border-color:var(--cursor);outline-color:var(--cursor)}
+.rhythm-quick select{font:inherit;font-size:12px;color:inherit;background:var(--panel);border:1px solid var(--border);border-radius:4px;padding:2px 3px}
+.rhythm-quick button{min-height:28px;padding:2px 8px;font-size:12px}
+.rhythm-toggles{display:flex;gap:4px;flex-wrap:wrap}
+.rhythm-toggles label{gap:4px;padding:2px 7px;border:1px solid var(--border);border-radius:5px;background:var(--panel);cursor:pointer;min-height:28px}
+.rhythm-toggles label:has(input:checked){border-color:var(--accent);background:color-mix(in srgb,var(--accent) 18%,var(--panel))}
+.rhythm-toggles label:has(input:disabled){opacity:.5;cursor:default}
+.rhythm-confirm{display:flex;align-items:center;gap:6px;flex-wrap:wrap;margin:0 6px 4px;padding:5px 8px;border:1px solid var(--selected);border-radius:5px;background:var(--panel)}
+.rhythm-confirm[hidden]{display:none}.rhythm-confirm button{min-height:28px;font-size:12px}
+.rhythm-message{margin:0 8px 3px;font-size:11px;color:var(--muted);overflow-wrap:anywhere}.rhythm-message:empty{display:none}.rhythm-message[data-error=true]{color:var(--cursor)}
+.rhythm-rail-body{height:var(--rhythm-rail-height,220px);display:flex;flex-direction:column;min-height:0;border-top:1px solid var(--border)}
+.rhythm-rail-body[hidden]{display:none}
+.rhythm-sections{display:flex;align-items:center;gap:2px;padding:3px 6px;border-bottom:1px solid var(--border);overflow-x:auto}
+.rhythm-sections button{min-height:26px;padding:2px 9px;font-size:12px;border:1px solid transparent;border-radius:4px;background:transparent;color:var(--muted)}
+.rhythm-sections button[aria-current=true]{color:var(--text);border-color:var(--border);background:var(--panel);font-weight:600}
+.rhythm-sections .rhythm-rail-close{margin-left:auto;font-size:14px;min-width:30px}
+.rhythm-section-grid{flex:1;min-height:0;display:grid;grid-template-columns:minmax(260px,1.6fr) minmax(210px,1.1fr) minmax(180px,1fr) minmax(180px,1fr);overflow-x:auto;overflow-y:hidden}
+.rhythm-section{min-width:0;min-height:0;overflow:auto;overscroll-behavior:contain;padding:6px 9px 10px;border-right:1px solid var(--border);display:flex;flex-direction:column;gap:5px}
+.rhythm-section:last-child{border-right:0}
+.rhythm-section:focus{outline:none}.rhythm-section:focus-visible{outline:2px solid var(--accent);outline-offset:-2px}
+.rhythm-section h3{font-size:10px;text-transform:uppercase;letter-spacing:.07em;color:var(--muted);margin:0;font-weight:650}
+.rhythm-section h4{font-size:11px;margin:6px 0 0}
+.rhythm-section p{margin:0}
+.rhythm-section[data-current=true] h3{color:var(--accent)}
+#rhythm-section-metronome .rhythm-controls{grid-template-columns:minmax(0,1fr)}#rhythm-section-metronome .rhythm-controls label:has(input[type=checkbox]){flex-direction:row;align-items:center;gap:5px}
+@media(min-width:601px){
+ .canvas-layout[data-rhythm-expanded=true] .plot-shell #canvas{height:clamp(max(240px,40vh),calc(66vh - var(--rhythm-rail-height,220px)),780px)}
+ .canvas-focus .canvas-layout[data-rhythm-expanded=true] .plot-shell #canvas{height:clamp(max(240px,40vh),calc(75vh - var(--rhythm-rail-height,220px)),1000px)}
+}
+@media(max-width:1000px){.rhythm-section-grid{grid-template-columns:minmax(0,1fr);grid-auto-rows:max-content;overflow:auto}.rhythm-section{overflow:visible;min-height:auto;border-right:0;border-bottom:1px solid var(--border)}}
+@media(pointer:coarse){.rhythm-rail-head{min-height:44px}.rhythm-rail-tab,.rhythm-toggles label,.rhythm-quick button,.rhythm-sections button{min-height:40px}.rhythm-rail-resize{height:14px}}
+@media(max-width:600px){
+ .rhythm-rail-head{gap:5px;padding:3px 4px}.rhythm-quick{gap:5px}.rhythm-rail-tab{flex:1 1 100%;max-width:none}
+ .rhythm-rail[data-expanded=true]{position:fixed;left:0;right:0;bottom:0;z-index:40;max-height:70vh;display:flex;flex-direction:column;background:var(--panel);border:1px solid var(--border);border-radius:8px 8px 0 0;box-shadow:0 -6px 18px #0004;overflow:hidden}
+ .rhythm-rail[data-expanded=true]>*{flex-shrink:0}
+ .rhythm-rail[data-expanded=true] .rhythm-rail-resize{display:none}
+ .rhythm-rail[data-expanded=true] .rhythm-rail-body{height:auto;flex:1 1 auto;min-height:0}
+ .rhythm-rail[data-expanded=true] .rhythm-section-grid{overflow:auto;overscroll-behavior:contain}
+}
+@media(max-height:500px) and (max-width:1000px){.rhythm-rail[data-expanded=true]{max-height:60vh}}
+@media(prefers-reduced-motion:no-preference){.rhythm-rail-chevron{transition:transform .15s}}
+
+/* B.07.3 References: grid list, editor, cycle preview and guide hierarchy.
+   Hierarchy is carried by opacity AND dash pattern, never colour alone
+   (B07-D18); later grids use a distinct dash rhythm. */
+.rhythm-guide.role-cycle{stroke-opacity:.7;stroke-dasharray:none}
+.rhythm-guide.role-meter,.rhythm-guide.role-group{stroke-opacity:.45;stroke-dasharray:none}
+.rhythm-guide.role-pulse{stroke-opacity:.4;stroke-dasharray:4 4}
+.rhythm-guide.role-subdivision{stroke-opacity:.25;stroke-dasharray:1 3}
+.rhythm-guide.alt-grid.role-cycle{stroke-dasharray:14 3}
+.rhythm-guide.alt-grid.role-meter,.rhythm-guide.alt-grid.role-group{stroke-dasharray:10 3}
+.rhythm-guide.alt-grid.role-pulse{stroke-dasharray:8 3 2 3}
+.rhythm-guide.alt-grid.role-subdivision{stroke-dasharray:1 2 1 6}
+.rhythm-references h4{font-size:11px;margin:8px 0 0;color:var(--text)}
+.rhythm-references p{margin:0}
+.rhythm-references .rhythm-message{margin:0}
+.rhythm-grid-list{display:grid;gap:6px}
+.rhythm-grid-card{border:1px solid var(--border);border-radius:6px;padding:3px 7px 5px;background:var(--panel)}
+.rhythm-grid-card[data-selected=true]{border-color:var(--accent);box-shadow:inset 3px 0 0 var(--accent)}
+.rhythm-grid-head{display:flex;gap:4px;align-items:center}
+.rhythm-grid-head .rhythm-target-heading{flex:1;min-width:0;margin:0;padding:3px 0;border:0;background:none;color:var(--text);font:inherit;font-size:11px;font-weight:650;text-align:left;cursor:pointer;overflow-wrap:anywhere}
+.rhythm-grid-head .rhythm-target-heading:hover,.rhythm-grid-head .rhythm-target-heading[aria-pressed=true]{color:var(--accent)}
+.rhythm-grid-head button:not(.rhythm-target-heading){font-size:10px;padding:1px 6px;min-height:22px}
+.rhythm-grid-chain{font-size:10px;overflow-wrap:anywhere}
+.rhythm-target-row>span{padding-left:calc(var(--depth,0) * 8px)}
+.rhythm-preview{display:block;width:100%;height:24px;margin:2px 0;overflow:visible}
+.rhythm-preview-base{stroke:var(--border);vector-effect:non-scaling-stroke}
+.rhythm-preview-tick{stroke:var(--accent);stroke-width:1.5;vector-effect:non-scaling-stroke}
+.rhythm-preview-tick.role-pulse{stroke-opacity:.75}.rhythm-preview-tick.role-subdivision{stroke-opacity:.5}
+.rhythm-more>summary{cursor:pointer;font-size:11px;font-weight:650;margin:6px 0 2px}
+.rhythm-more>.subtle{margin-bottom:4px}
+.rhythm-poly{margin-top:4px}
+#rhythm-edit-main{font-size:11px;padding:2px 7px}
+@media (pointer:coarse){
+ .rhythm-grid-head button:not(.rhythm-target-heading),.rhythm-grid-head .rhythm-target-heading{min-height:44px}
+ .rhythm-target-row label{min-height:44px}
+ .rhythm-more>summary{min-height:44px;display:flex;align-items:center}
+}
+/* B.07.4 Tempo section and tempo lane (B07-D06/D17). The lane spans the rail
+   width; its x axis is the plot's measured time area, so the gutter left of
+   --lane-gutter holds BPM labels like the piano roll's pitch gutter. */
+.rhythm-tempo-lane{flex:0 0 auto;border-bottom:1px solid var(--border);background:color-mix(in srgb,var(--panel) 85%,var(--bg));position:relative}
+.rhythm-tempo-lane[hidden]{display:none}
+.rhythm-tempo-graph{display:block;width:100%;height:78px;touch-action:none;overflow:hidden;user-select:none;-webkit-user-select:none}
+.rhythm-lane-note{position:absolute;right:8px;top:2px;margin:0;font-size:10px;color:var(--muted);pointer-events:none}.rhythm-lane-note:empty{display:none}
+.tempo-tick{stroke:var(--border);stroke-dasharray:2 3;vector-effect:non-scaling-stroke}
+.tempo-tick-label,.tempo-axis-title,.tempo-interp{font-size:9px;fill:var(--muted);font-variant-numeric:tabular-nums}
+.tempo-curve{fill:none;stroke:var(--accent);stroke-width:1.6;vector-effect:non-scaling-stroke;stroke-linejoin:round}
+.tempo-curve.has-candidate{stroke-opacity:.35}
+.tempo-candidate{fill:none;stroke:var(--accent);stroke-width:1.6;stroke-dasharray:5 3;vector-effect:non-scaling-stroke}
+.tempo-point{fill:var(--panel);stroke:var(--accent);stroke-width:1.6;cursor:grab;vector-effect:non-scaling-stroke}
+.tempo-point:hover,.tempo-point:focus-visible,.tempo-point.dragging{fill:var(--accent);outline:none}
+.tempo-point.dragging{cursor:grabbing}
+.tempo-playhead{stroke:var(--cursor);stroke-width:1;vector-effect:non-scaling-stroke;pointer-events:none}
+.rhythm-tempo-readout{display:flex;flex-wrap:wrap;align-items:center;gap:4px 10px;font-variant-numeric:tabular-nums}
+.rhythm-inline-check{display:inline-flex!important;align-items:center;gap:4px;margin:0!important;width:auto}
+.tempo-editor .rhythm-inline-check input{width:auto}
+.rhythm-points-wrap{max-height:168px;overflow:auto;overscroll-behavior:contain;border:1px solid var(--border);border-radius:4px}
+.rhythm-points{width:100%;border-collapse:collapse;font-size:11px;table-layout:fixed}
+.rhythm-points th{position:sticky;top:0;background:var(--panel);text-align:left;font-weight:600;color:var(--muted);padding:2px 3px;font-size:10px}
+.rhythm-points th:last-child{width:28px}
+.rhythm-points td{padding:1px 2px}
+.tempo-editor .rhythm-points input,.rhythm-points select{width:100%;min-width:0;box-sizing:border-box;font:inherit;color:inherit;background:var(--panel);border:1px solid var(--border)}
+.rhythm-points [aria-invalid=true]{border-color:var(--cursor);outline:1px solid var(--cursor)}
+.rhythm-points button{min-height:22px;padding:0 4px;font-size:11px}
+#rhythm-tempo-origin[aria-invalid=true]{border-color:var(--cursor)}
+.tempo-editor .rhythm-message{margin:0}
+@media(pointer:coarse){.rhythm-tempo-graph{height:96px}.rhythm-points input,.rhythm-points select,.rhythm-points button{min-height:36px}}
+@media(pointer:coarse){.tempo-point{r:9px}}
+/* B.07.5 Editing section: each action carries its own reason or effect. */
+.rhythm-editing .rhythm-editing-row{display:flex;align-items:center;gap:6px;font-size:11px}
+.rhythm-editing .rhythm-editing-row select{font:inherit;color:inherit;background:var(--panel);border:1px solid var(--border)}
+.rhythm-anchor-state{font-variant-numeric:tabular-nums;overflow-wrap:anywhere}
+.rhythm-action{display:flex;flex-direction:column;align-items:flex-start;gap:2px}
+.rhythm-action button{font-size:11px}
+.rhythm-action p{font-size:11px}.rhythm-action p:empty{display:none}
+.rhythm-action button:disabled+p{color:var(--muted);font-style:italic}
+.rhythm-chip{min-height:26px;padding:2px 8px;font-size:11px;border-radius:12px;border:1px solid var(--accent);color:var(--accent);background:transparent}
+.event-stored{display:block;font-variant-numeric:tabular-nums}
+.snap-cell{fill:var(--accent);fill-opacity:.08;stroke:var(--accent);stroke-opacity:.35;stroke-dasharray:2 3;vector-effect:non-scaling-stroke;pointer-events:none}
+.tempo-point.preview{cursor:default;stroke-dasharray:2 2}
+/* PR #23 review: stack the sections by the bar's own width, not the viewport,
+   so a narrow canvas (Properties open at 1024 px) never clips Metronome. */
+.rhythm-rail-body{container-type:inline-size;container-name:rhythm-body}
+@container rhythm-body (max-width:860px){.rhythm-section-grid{grid-template-columns:minmax(0,1fr);grid-auto-rows:max-content;overflow:auto}.rhythm-section{overflow:visible;min-height:auto;border-right:0;border-bottom:1px solid var(--border)}}
+/* Guides panel: one row per rhythm grid and tuning. */
+.guides-panel h3{font-size:12px;margin:8px 0 3px}
+.guide-switch{display:flex;align-items:center;gap:6px;font-size:12px}
+.guide-list{display:grid;gap:6px}
+.guide-row{display:grid;gap:3px;padding:4px 0;border-bottom:1px solid var(--border)}
+.guide-row:last-child{border-bottom:0}
+.guide-head{display:flex;align-items:center;gap:6px;font-size:12px;min-width:0}
+.guide-name{min-width:0;overflow-wrap:anywhere}
+.guide-controls{display:flex;flex-wrap:wrap;align-items:center;gap:6px;padding-left:22px}
+.guide-controls input[type=color]{width:34px;height:24px;padding:0;border:1px solid var(--border);background:none}
+.guide-controls input[type=range]{width:70px}
+.guide-controls select,.guide-controls button{font-size:11px}
+.guides-add{display:flex;flex-wrap:wrap;align-items:end;gap:6px;margin-top:8px;font-size:11px}
+.guides-add label{display:flex;flex-direction:column;gap:2px}
+.guides-add input{width:90px}
+#guides-add-value{width:150px}
+.guides-panel .rhythm-message{margin:4px 0 0}
+@media(pointer:coarse){.guide-controls input[type=color]{width:44px;height:36px}.guide-controls input[type=range]{width:120px}}
+
+
+/* Compact top controls: no persistent right-hand inspector column.
+   Disclosures retain their original DOM IDs and document/session semantics. */
+.workspace,.workspace:has(.properties:not([open])){grid-template-columns:minmax(0,1fr)}
+.primary-strip{justify-content:space-between;gap:4px 10px}
+.primary-strip>header{flex:0 0 auto;align-items:center;gap:6px}
+.primary-strip>header h1{font-size:16px;white-space:nowrap}
+.primary-strip>header .subtle{font-size:11px;white-space:nowrap}
+.primary-strip .document-controls,.primary-strip .transport{gap:4px}
+.editing-strip{position:relative;gap:4px 8px}
+.editing-strip .evaluation-links{margin:0;gap:6px;font-size:12px;order:3}
+.editing-strip #hint{order:1;flex:1 1 100px;min-width:0}
+.editing-strip #shortcuts{order:5;flex:none}
+.editing-strip .quick-pitch-lock{white-space:nowrap;min-height:30px;border-left:1px solid var(--border);padding-left:6px}
+.editing-strip #properties{order:4;flex:none;min-width:0;position:static}
+.editing-strip #properties>summary{padding:5px 7px;cursor:pointer;white-space:nowrap;font-size:12px}
+.editing-strip #properties>summary:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+.editing-strip #properties[open]>summary{color:var(--accent)}
+.editing-strip #properties>.property-body{position:absolute;top:calc(100% + 4px);right:0;z-index:32;width:min(380px,100%);max-height:min(68vh,680px);overflow:auto;overscroll-behavior:contain;display:block;padding:0 10px 10px;background:var(--panel);border:1px solid var(--border);border-radius:6px;box-shadow:0 5px 16px #0004}
+.editing-strip #properties #guide-info{display:block;margin:5px 0;font-size:11px;color:var(--muted)}
+.editing-strip #properties #guide-info:empty{display:none}
+@media(min-width:601px) and (max-width:1500px){
+ .primary-strip>header .subtle{position:absolute;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
+ .primary-strip .volume-label input{width:68px}
+ .primary-strip #document-state{max-width:90px}
+}
+@media(max-width:1100px){.primary-strip{justify-content:flex-start}.editing-strip #hint{flex:1 1 80px}}
+@media(max-width:600px){
+ .primary-strip>header{flex-basis:100%}
+ .editing-strip .quick-pitch-lock{min-height:40px}
+ .editing-strip #properties>summary{min-height:40px;align-content:center}
+ .editing-strip #properties>.property-body{width:100%;max-height:48vh}
+ .editing-strip #hint{order:6;flex-basis:100%}
+ .editing-strip .evaluation-links{order:2}
+}

@@ -1,24 +1,15 @@
 name: XenSound verification
 # B.05.2–B.05.7: instrument and xensound-layer PCM verification, the lab and the spectral studio,
-# in Chromium, Firefox and WebKit (served and portable file:// pages).
+# in Chromium, Firefox and WebKit (served and portable file:// pages). Routine PR and push runs
+# pass Chromium only; nightly, full and release-candidate runs pass all three.
 # Gating: any failed check fails the job. Metrics are printed in the log.
 on:
-  push:
-    branches: ['master', 'feature/xen-sound']
-    paths:
-      - 'package-lock.json'
-      - 'packages/xen-audio/**'
-      - 'packages/xen-math/**'
-      - 'public/xen-tune-core.browser.js'
-      - '.github/workflows/xensound-verification.yml'
-  pull_request:
-    paths:
-      - 'package-lock.json'
-      - 'packages/xen-audio/**'
-      - 'packages/xen-math/**'
-      - 'public/xen-tune-core.browser.js'
-      - '.github/workflows/xensound-verification.yml'
-  workflow_dispatch:
+  workflow_call:
+    inputs:
+      browsers:
+        description: JSON array of browser engines for the matrix.
+        type: string
+        default: '["chromium","firefox","webkit"]'
 permissions:
   contents: read
 jobs:
@@ -26,16 +17,22 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        browser: [chromium, firefox, webkit]
+        browser: ${{ fromJSON(inputs.browsers) }}
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
       - uses: actions/setup-node@v4
         with:
           node-version: '22'
           cache: npm
       - run: npm ci
-      - run: npm --prefix packages/xen-audio test
+      - name: Cache Playwright browsers
+        uses: actions/cache@v4
+        with:
+          path: ~/.cache/ms-playwright
+          key: ms-playwright-${{ runner.os }}-1.51.1-${{ matrix.browser }}
       - name: Install browser test tooling
         run: |
           npm install --prefix "$RUNNER_TEMP/xensound" --no-package-lock playwright@1.51.1

@@ -10,7 +10,7 @@ Updated 2026-12-05 by [B.04.3](B04_3_REPOSITORY_RECONCILIATION.md), which audite
 | `feature/xen-sound` | B.05 XenSound: instruments, sound lab and verification in `packages/xen-audio`. Active. **Next to merge**, through [#7](https://github.com/NickVuci/XenCore/pull/7); see the [integration plan](B04_3_REPOSITORY_RECONCILIATION.md#8-pre-xensound-compatibility-and-integration-plan). |
 | `phase-8a-temperament` | Retained. Holds unique post-MVP work that master lacks: temperament catalog, Weil–Euclidean / CWE / least-squares tunings, HNF, patent vals and ET joins, and monzo/val notation. It passes 223/223 tests at its tip. Port it deliberately onto the B.03.2d API; never merge it as-is. See the [inventory](B04_3_REPOSITORY_RECONCILIATION.md#4-unique-historical-functionality-inventory). |
 
-Task branches (`claude/*`) are temporary. Each one is deleted once its pull request merges.
+Task branches are temporary. Delete them after their changes are merged.
 
 ## Retired branches
 
@@ -32,7 +32,7 @@ You can also use the head SHA from the manifest in place of `history/<branch>^{c
 
 ## Policy
 
-- Work on short-lived branches off `master` and merge through pull requests with green CI.
+- Follow the [development and CI policy](DEVELOPMENT_AND_CI_POLICY.md). The repository owner may push Level 0 and Level 1 changes directly when permitted by the owner bypass. Use a short-lived branch and a pull request for Level 2. Level 3 additionally requires comprehensive regression and independent review.
 - Delete a branch once it has merged. Use an immutable `history/<branch>` tag, not a parked branch, when a retired tip needs a named reference.
 - Keep a branch with unmerged unique work only with a written justification here.
 - Never force-push or rewrite published history.

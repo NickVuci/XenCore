@@ -66,7 +66,7 @@ export function createTuningRail(host,{onBegin,onCommit,onSettings,onError,onTog
    draft.period=t.period;draft.customPeriod=!R.PERIOD_PRESETS.some(p=>p.ratio===t.period);draft.family=t.family;
    if(t.family==='equal')draft.divisions=t.divisions;
    if(t.family==='just'){draft.ratios=t.ratios;draft.jiPreset=t.preset;}
-   if(t.family==='temperament'){draft.generator=t.generator??draft.generator;draft.count=t.count;draft.down=t.down;draft.temperamentPreset=t.preset;}
+   if(t.family==='temperament'){draft.generator=t.generator??'';draft.count=t.count;draft.down=t.down;draft.temperamentPreset=t.preset;}
    draft.scale=r.scale;
   }else{draft.family='off';draft.scale=null;}
   return r;

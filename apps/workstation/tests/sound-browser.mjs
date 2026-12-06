@@ -47,6 +47,7 @@ export async function verifySoundUI(browser, url) {
     await page.locator('#sound-level-form button').click();
     assert.ok((await save()).sound.instruments.i1.values['output.level'] < assigned.sound.instruments.i1.values['output.level']);
     await page.locator('#sound-picker > summary').click();
+    await page.locator('#properties > summary').click();
     await page.locator('#sound-advanced > summary').click();
     await page.getByText('Spectrum and partials', {exact: true}).click();
     await page.getByText('Theory · partials', {exact: false}).waitFor();
