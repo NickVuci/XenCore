@@ -1,17 +1,6 @@
 name: XenSound integrated reproducibility
 on:
-  push:
-    branches: ['feature/xen-sound']
-  pull_request:
-    branches: [master]
-    paths:
-      - 'packages/**'
-      - 'apps/workstation/**'
-      - 'src/**'
-      - 'public/**'
-      - 'package*.json'
-      - '.github/workflows/xensound-integrated-reproducibility.yml'
-  workflow_dispatch:
+  workflow_call:
 permissions:
   contents: read
 jobs:
@@ -21,6 +10,7 @@ jobs:
       - uses: actions/checkout@v4
         with:
           fetch-depth: 0
+          persist-credentials: false
       - uses: actions/setup-node@v4
         with:
           node-version: '22.23.5'

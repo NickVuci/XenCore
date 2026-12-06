@@ -1,10 +1,6 @@
 name: MVP candidate artifact integrity
 on:
-  pull_request:
-    branches: [master]
-  push:
-    branches: [master]
-  workflow_dispatch:
+  workflow_call:
 permissions:
   contents: read
   actions: read
@@ -13,6 +9,8 @@ jobs:
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
       - uses: actions/setup-node@v4
         with:
           node-version: '22.23.5'
@@ -27,6 +25,8 @@ jobs:
           node apps/workstation/tests/generate-xensound-projects.mjs
           node apps/workstation/tests/build-mobile-listener.mjs
           node packages/xen-audio/scripts/build-lab.mjs
+      - name: Verify GitHub Pages layout
+        run: bash apps/workstation/scripts/stage-pages.sh
       - name: Stage exactly the distributed files and generate manifest
         shell: bash
         run: |

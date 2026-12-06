@@ -20,6 +20,7 @@ Freeform continuous pitch drawing, polyphony, native note and contour editing, s
 
 ## Verification and documentation
 
+- [Development and CI policy](docs/DEVELOPMENT_AND_CI_POLICY.md)
 - [Documentation index](docs/README.md): current documents versus historical records
 - [Roadmap and repository status](docs/ROADMAP.md)
 - [B.04.3 repository audit and verification](docs/B04_3_REPOSITORY_RECONCILIATION.md)
@@ -28,7 +29,7 @@ Freeform continuous pitch drawing, polyphony, native note and contour editing, s
 - [Release audit and known limitations](docs/B04_1_RELEASE_CANDIDATE_AUDIT.md)
 - [Physical and musical test checklist](docs/B04_2_MANUAL_ACCEPTANCE.md)
 
-Run `npm run lint` and `npm run verify -- --unit` for unified unit/build checks. The full browser verification additionally requires separately installed Playwright browsers and `PLAYWRIGHT_MODULE`; see the workstation guide. The historical math playground remains available at `/public/index.html` when serving the repository root.
+Choose development checks by change level using the policy above. Use `npm run verify -- --unit` for comprehensive local unit and build checks. The browser stage requires Playwright and `PLAYWRIGHT_MODULE`. The historical math playground remains available at `/public/index.html` when serving the repository root.
 
 The shipped browser application has no npm runtime dependencies. Development tooling is subject to a separate advisory audit; use locked installs, do not expose development test servers or run untrusted code, and see the release audit for residual risks. Local recovery is not a backup: export durable JSON files. Physical mobile and Safari acceptance remains outstanding.
 
