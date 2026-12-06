@@ -1,0 +1,87 @@
+# Guides: blank piano roll, styling and several guides together
+
+**Status:** Implemented on branch `claude/guide-styling`; awaiting owner review.
+**Date:** 2026-12-06.
+**Owner decisions (2026-12-06):**
+- **Off by default:** the background seconds and Hz lines only. Tuning guides still appear once a tuning is chosen; rhythm guides still follow the Rhythm bar's Guides switch; axis numbers stay.
+- **Editable per rhythm grid and per tuning:** colour, opacity and line style.
+- **Storage:** styles and shown/hidden choices are saved **in the project file**. This is an approved, backward-compatible schema addition (§2).
+- **Several guides together:** several rhythm grids and several tunings are drawn at the same time, each in its own colour.
+
+## 1. What changed for the user
+
+- **Blank by default.** A new or loaded project draws no background grid. **Properties ▸ Guides ▸ Grid lines** turns the seconds and Hz lines on. The time and Hz numbers on the axes are always shown.
+- **Guides panel** (Properties, open by default) has one row per rhythm grid and one per tuning:
+  - **show/hide**, **colour**, **opacity** (5–100 %), **line** (Default, Solid, Dashed or Dotted) and **Reset**.
+  - Rhythm opacity is applied at the cycle level; finer levels stay proportionally lighter, so the hierarchy is kept. A root line in a tuning is drawn a little stronger than the rest.
+  - If rhythm guides are switched off in the Rhythm bar, the panel says so and offers **Show rhythm guides**.
+- **Distinct default colours.** The first grid and the first tuning keep the theme accent. Later ones get colours from a fixed palette; tunings start half-way round it, so a second grid and a second tuning never share a colour. Later grids keep their alternate dash as well (B07-D18), so colour is never the only cue.
+- **Several tunings at once.** **Add tuning** creates another tuning guide, either equal divisions (for example 19) or just ratios, with any period, and draws it with the others.
+  - It uses the Tuning panel's root, or the first root, or a new root at C4.
+  - It never touches the Tuning panel's own tuning or scale.
+  - **Remove** deletes an added tuning. If notes are bound to it, the panel points to Advanced tonal references, which handles their dependencies.
+  - The Tuning panel's tuning and scale are styled as one guide.
+- **Every change is one undo step** with a plain label ("Colour of grid main", "Hide tuning tuning", "Add tuning guide edo19").
+- **Hiding a guide only stops drawing it.** Snapping, metronome clicks and snap targets are unchanged. The browser test checks this by drawing the same note with its grid shown and hidden.
+
+## 2. Project file (schema addition)
+
+An optional top-level `guides` object, written only when it differs from the defaults, so a project without styles is byte-identical to before:
+
+```json
+"guides": {
+  "grid": true,
+  "rhythm": {"main": {"color": "#c0392b", "opacity": 0.5, "line": "dotted"}},
+  "tonal":  {"edo19": {"line": "dashed"}, "tuning": {"hidden": true}}
+}
+```
+
+Validation (`apps/workstation/guides-document.mjs`):
+- **Strict fields.** `color` is `#rrggbb`; `opacity` is 0.05–1; `line` is solid, dashed or dotted; `hidden` may only be `true`.
+- **Canonical form.** Keys are sorted, empty styles are dropped, and an all-default section becomes absent.
+- **Limits.** At most 256 entries per kind; IDs of 1–128 characters.
+- **Stale IDs.** Styles for grids or tunings that no longer exist are tolerated on load (they are harmless) and pruned on the next guides edit.
+
+**Compatibility.** Older builds reject a file that has a `guides` key, as they already do for any unknown key. Files without styles open everywhere.
+
+Display only: guides never change music, rhythm, tuning or sound. Every document edit carries the section through: canvas edits, tempo and rhythm commands, tonal commits, undo and redo, recovery, save and load.
+
+## 3. Files
+
+| File | Change |
+|---|---|
+| `apps/workstation/guides-document.mjs` | **New.** Validation, defaults, `withGuideChange`, effective style and palette, tonal style keys |
+| `apps/workstation/guides-panel.mjs` | **New.** Guides panel controller |
+| `apps/workstation/pitch-document.mjs`, `pitch-envelope.mjs` | Optional `guides` in the document and codec |
+| `apps/workstation/pitch-workstation-session.mjs` | `editGuides(transform,label)`, one history entry (like `editSound`) |
+| `apps/workstation/native-canvas-edit.mjs` | Carries `guides` through native edits |
+| `apps/workstation/tuning-rail-model.mjs` | `planExtraTuning`; `tuningSpec` takes a reference ID |
+| `apps/workstation/app.mjs` | Grid lines on request; per-guide style, hidden filtering and default palette in `drawGrid`; panel wiring |
+| `apps/workstation/index.html`, `style.css` | Guides panel |
+| `apps/workstation/tests/guides-document.test.mjs` | **New**, 5 unit tests |
+| `apps/workstation/tests/guides-browser.mjs` | **New** browser suite, registered for every engine |
+| `apps/workstation/tests/rhythm-tempo-browser.mjs` | Repair of a post-merge master test (§4) |
+
+## 4. Repair of a failing master test
+
+Master's last XenCore CI run (`078ce52`) failed in the Workstation browser job. A follow-up commit on PR #23 (`3c47a26`) added a lane test that focused a draft point by `data-point-index` and pressed Delete. The merged implementation draws draft points as a non-interactive preview without a committed index, which was itself the fix for that review finding. The test now:
+- asserts that no committed-index point exists while a draft is shown, so there is nothing to Delete;
+- drags the preview point;
+- tries Alt+click on the lane;
+- checks that the document is unchanged.
+
+Its intent (no lane edit can apply a draft index to the committed map) is kept and asserted.
+
+## 5. Verification (actual results, this container)
+
+| Layer | Result |
+|---|---|
+| Workstation unit tests | **Pass**, 149/149 (144 + 5 new) |
+| `browser.mjs`, Chromium | **All suites pass**, including "Guides passed: blank by default, grid lines, several grids and tunings with distinct colours, colour/opacity/line, hide without changing snap, reset, add/remove tuning, save/reload, undo", the tempo suite with the repaired step, the B.02/B.03/B.07 acceptance runs and the persistence suites. Run with the Firefox/WebKit loop disabled locally |
+| Firefox / WebKit | Not installed here; see the PR's XenCore CI gate |
+| Latency | Viewport p95 7.8 ms (no background lines by default) |
+
+## 6. Open items
+
+- Owner review, and checking the colours in the dark theme on a real screen.
+- Snap targets for an added tuning are chosen in Advanced tonal references, as for any extra reference. A one-click "snap to this tuning" could come later.

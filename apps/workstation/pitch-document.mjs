@@ -8,6 +8,7 @@ import {strictParseJSON,checkedJSON,reject,at} from '../../packages/xen-music/st
 import {validateDocumentRhythm} from './rhythm-document.mjs';
 import {PITCH_WORKSTATION_FORMAT,PITCH_MUSIC_FORMAT,withParsedPitchWorkstationEnvelope} from './pitch-envelope.mjs';
 import {validateSound,isEmptySound} from './sound-document.mjs';
+import {validateGuides} from './guides-document.mjs';
 
 export const PROJECT_FILE_FORMAT=PITCH_WORKSTATION_FORMAT;
 const docs=new WeakSet();
@@ -26,11 +27,12 @@ export function checkDocumentSound(sound,project){
  }else{sound=validateSound(JSON.parse(JSON.stringify(sound)),projectEventIds(project));validatedSounds.add(sound);}
  return isEmptySound(sound)?null:sound;
 }
-export function createPitchDocument({project,rhythm=null,sound=null}={}){
+export function createPitchDocument({project,rhythm=null,sound=null,guides=null}={}){
  at('$.music',()=>validatePitchDependencyProject(project));
  const r=at('$.rhythm',()=>validateDocumentRhythm(rhythm));
  if(r!==null&&project.tempoMap===null)reject('DEPENDENCY','$.rhythm','rhythm requires tempo map.');
- const result=freeze({project,rhythm:r,sound:checkDocumentSound(sound,project)});
+ // Guides are display-only and reference ids loosely (stale styles are harmless).
+ const result=freeze({project,rhythm:r,sound:checkDocumentSound(sound,project),guides:validateGuides(guides)});
  docs.add(result);return result;
 }
 function anchorWire(a){
@@ -57,7 +59,7 @@ export function decodePitchDocument(input){
  return withParsedPitchWorkstationEnvelope(strictParseJSON(input),(wire,context,identities)=>{
   const events=wire.music.events.map((w,i)=>nativeEvent(w,identities[i],context,'$.music.events['+i+']'));
   const project=at('$.music',()=>createPitchContourProject({context,tempoMap:wire.music.tempoMap,events}));
-  return createPitchDocument({project,rhythm:wire.rhythm,sound:Object.hasOwn(wire,'sound')?wire.sound:null});
+  return createPitchDocument({project,rhythm:wire.rhythm,sound:Object.hasOwn(wire,'sound')?wire.sound:null,guides:Object.hasOwn(wire,'guides')?wire.guides:null});
  });
 }
 export function encodePitchDocument(doc){
@@ -65,6 +67,8 @@ export function encodePitchDocument(doc){
  const wire={format:PROJECT_FILE_FORMAT,pitchContext:JSON.parse(encodePitchContext(p.context)),music:{format:PITCH_MUSIC_FORMAT,tempoMap:p.tempoMap,events:p.events.map(wireEvent)},rhythm:d.rhythm};
  // Sound is written only when present, so a project without sound is byte-identical to before (D-035 Q1).
  if(d.sound!==null)wire.sound=d.sound;
+ // Guides likewise: written only when they differ from the defaults.
+ if(d.guides!==null)wire.guides=d.guides;
  const text=checkedJSON(wire);
  // Validate that our encoder emits a complete playable document within the
  // same budgets as the decoder. Native numeric/identity values are not inferred.

@@ -399,6 +399,23 @@
       <label><input id="pitch-lock" type="checkbox"> Lock pitch to tonal targets</label>
       <span id="guide-info" class="subtle" aria-live="polite"></span>
           </section>
+          <details id="guides-panel" class="property-section guides-panel" open>
+            <summary>Guides</summary>
+            <label class="guide-switch"><input id="guides-grid" type="checkbox"> Grid lines (seconds and Hz)</label>
+            <h3>Rhythm</h3>
+            <p id="guides-rhythm-note" class="subtle" hidden>Rhythm guides are switched off. <button id="guides-rhythm-on" type="button">Show rhythm guides</button></p>
+            <div id="guides-rhythm" class="guide-list"></div>
+            <h3>Tunings</h3>
+            <div id="guides-tonal" class="guide-list"></div>
+            <form id="guides-add" class="guides-add" aria-label="Add a tuning guide">
+              <label>Add tuning <select id="guides-add-kind"><option value="equal">Equal divisions</option><option value="just">Just ratios</option></select></label>
+              <label>Notes <input id="guides-add-value" value="19" autocomplete="off" spellcheck="false" aria-label="Number of equal divisions"></label>
+              <label>Period <input id="guides-add-period" value="2/1" autocomplete="off" spellcheck="false"></label>
+              <button type="submit">Add</button>
+            </form>
+            <p id="guides-message" class="rhythm-message" role="status" aria-live="polite"></p>
+            <p class="subtle">Styles are saved with the project. Hiding a guide only stops drawing it: snapping and clicks are unchanged.</p>
+          </details>
           <details class="property-section tonal-panel" id="tonal-panel">
             <summary>Advanced tonal references</summary>
             <p id="tonal-state" class="subtle"></p>

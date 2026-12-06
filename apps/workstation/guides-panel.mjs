@@ -1,0 +1,123 @@
+// Guides panel (Properties): grid lines on or off, and for every rhythm grid
+// and every tuning, show/hide, colour, opacity and line style. Several rhythm
+// grids and several tunings can be drawn together; extra tunings are added
+// here. Styles live in the project's optional `guides` section, so each change
+// is one undoable edit. Hiding a guide only stops drawing it: snapping, clicks
+// and pitch targets are unchanged.
+import * as G from './guides-document.mjs';
+import {planExtraTuning,RAIL_TUNING,RAIL_SCALE} from './tuning-rail-model.mjs';
+import {proposeTonalContext} from './tonal-reference.mjs';
+import {affectedDependencies} from './event-identity.mjs';
+const $=id=>document.getElementById(id);
+const el=(tag,text,attrs={})=>{const n=document.createElement(tag);if(text!==undefined&&text!==null)n.textContent=text;for(const [k,v] of Object.entries(attrs))n.setAttribute(k,v);return n;};
+const ACCENT=()=>getComputedStyle(document.documentElement).getPropertyValue('--accent').trim()||'#176bb5';
+function hex(color){
+ // <input type=color> needs #rrggbb; the theme accent may be any CSS colour.
+ const c=document.createElement('canvas').getContext('2d');c.fillStyle='#000';c.fillStyle=color;const v=c.fillStyle;
+ return /^#[0-9a-f]{6}$/i.test(v)?v.toLowerCase():'#176bb5';
+}
+
+/**
+ * @param {object} o
+ * @param {object} o.host workstation session
+ * @param {(label:string)=>void} o.onGuides after a guides edit (redraw)
+ * @param {(plan:object,label:string)=>void} o.onReference commit a tonal reference plan
+ * @param {(patch:object)=>void} o.onSettings session settings patch (visible members)
+ * @param {()=>boolean} o.rhythmOn whether the Rhythm bar's Guides switch is on
+ * @param {()=>void} o.turnRhythmOn
+ */
+export function createGuidesPanel({host,onGuides,onReference,onSettings,rhythmOn,turnRhythmOn,onError=()=>{}}){
+ const doc=()=>host.snapshot().value;
+ let key=null;
+ function message(text,error=false){$('guides-message').textContent=text;$('guides-message').dataset.error=String(error);if(error&&text)onError(text);}
+ function ids(d){return {rhythmIds:(d.rhythm?.grids??[]).map(e=>e.id),tonalIds:G.tonalStyleKeys(d.project.context)};}
+ function change(patch,label){
+  message('');
+  const d=doc();
+  try{if(host.editGuides(g=>G.withGuideChange(g,patch,ids(d)),label))onGuides(label);}
+  catch(e){message(e.message,true);}
+  render(true);
+ }
+ $('guides-grid').addEventListener('change',()=>change({grid:$('guides-grid').checked},$('guides-grid').checked?'Show grid lines':'Hide grid lines'));
+ $('guides-rhythm-on').addEventListener('click',()=>{turnRhythmOn();render(true);});
+
+ function row(kind,id,label,detail,style,index){
+  const eff=G.effectiveStyle(style,index,kind),name=kind==='rhythm'?'grid '+id:'tuning '+id;
+  const r=el('div',null,{class:'guide-row','data-guide-kind':kind,'data-guide-id':id});
+  const show=el('input',null,{type:'checkbox','aria-label':'Show '+name});show.checked=!eff.hidden;
+  show.addEventListener('change',()=>change({kind,id,style:{hidden:!show.checked}},(show.checked?'Show ':'Hide ')+name));
+  const title=el('span',null,{class:'guide-name'});title.append(el('strong',label),el('span',detail?' · '+detail:'',{class:'subtle'}));
+  const swatch=el('input',null,{type:'color','aria-label':'Colour of '+name,'data-guide-field':'color'});swatch.value=hex(eff.color??ACCENT());
+  swatch.addEventListener('change',()=>change({kind,id,style:{color:swatch.value.toLowerCase()}},'Colour of '+name));
+  const opacity=el('input',null,{type:'range',min:'5',max:'100',step:'5','aria-label':'Opacity of '+name,'data-guide-field':'opacity'});
+  opacity.value=String(Math.round((eff.opacity??eff.defaultOpacity)*100));
+  opacity.addEventListener('change',()=>change({kind,id,style:{opacity:Number(opacity.value)/100}},'Opacity of '+name));
+  const line=el('select',null,{'aria-label':'Line style of '+name,'data-guide-field':'line'});
+  for(const [v,t] of [['','Default'],['solid','Solid'],['dashed','Dashed'],['dotted','Dotted']])line.append(el('option',t,{value:v}));
+  line.value=eff.line??'';
+  line.addEventListener('change',()=>change({kind,id,style:{line:line.value||null}},'Line style of '+name));
+  const reset=el('button','Reset',{type:'button','aria-label':'Reset style of '+name,title:'Default colour, opacity and line'});
+  reset.disabled=!style||!(style.color||style.opacity||style.line);
+  reset.addEventListener('click',()=>change({kind,id,style:{color:null,opacity:null,line:null}},'Reset style of '+name));
+  const controls=el('div',null,{class:'guide-controls'});controls.append(swatch,opacity,line,reset);
+  const head=el('label',null,{class:'guide-head'});head.append(show,title);
+  r.append(head,controls);
+  if(kind==='tonal'&&id!==RAIL_TUNING){
+   const remove=el('button','Remove',{type:'button','aria-label':'Remove tuning '+id});
+   remove.addEventListener('click',()=>removeTuning(id));controls.append(remove);
+  }
+  return r;
+ }
+ function render(force=false){
+  const s=host.snapshot(),d=s.value,look=G.readGuides(d.guides),next=[d.guides,d.rhythm,d.project.context,rhythmOn()];
+  if(!force&&key&&next.every((v,i)=>v===key[i]))return;
+  key=next;
+  $('guides-grid').checked=look.grid;
+  const grids=d.rhythm?.grids??[],rhythm=$('guides-rhythm');rhythm.replaceChildren();
+  grids.forEach((e,i)=>rhythm.append(row('rhythm',e.id,e.id,e.grid.levels.length+1+' levels · '+e.grid.period.replace(/\/1$/,'')+' beats',look.rhythm[e.id],i)));
+  if(!grids.length)rhythm.append(el('p','No rhythm grids yet: choose a metre or add a polyrhythm in the Rhythm bar.',{class:'subtle'}));
+  $('guides-rhythm-note').hidden=!grids.length||rhythmOn();
+  const c=d.project.context,keys=G.tonalStyleKeys(c),tonal=$('guides-tonal');tonal.replaceChildren();
+  keys.forEach((k,i)=>{
+   const ref=c.collection.references.find(r=>r.id===k);
+   const detail=(ref?.members.length??0)+' notes'+(k===RAIL_TUNING&&c.collection.references.some(r=>r.id===RAIL_SCALE)?' · with its scale':'')+(k===RAIL_TUNING?' · Tuning panel':'');
+   tonal.append(row('tonal',k,k,detail,look.tonal[k],i));
+  });
+  if(!keys.length)tonal.append(el('p','No tunings yet: choose one in the Tuning panel (T) or add one below.',{class:'subtle'}));
+ }
+
+ // ---- Add and remove extra tunings -------------------------------------------
+ $('guides-add-kind').addEventListener('change',()=>{
+  const equal=$('guides-add-kind').value==='equal';
+  $('guides-add-value').value=equal?'19':'1/1 9/8 5/4 4/3 3/2 5/3 15/8';
+  $('guides-add-value').setAttribute('aria-label',equal?'Number of equal divisions':'Just ratios');
+ });
+ $('guides-add').addEventListener('submit',e=>{
+  e.preventDefault();message('');
+  const before=host.snapshot();
+  let plan;
+  try{plan=planExtraTuning(before.value.project.context,{family:$('guides-add-kind').value,value:$('guides-add-value').value,period:$('guides-add-period').value});}
+  catch(err){message(err.message,true);return;}
+  try{
+   const prepared=host.prepareReference(plan.context,plan.options);
+   onReference(prepared,'Add tuning guide '+plan.referenceId);
+   const s=host.snapshot();
+   onSettings({pitchVisible:[...s.settings.pitchVisible,...plan.pairs]});
+   message('Added '+plan.referenceId+'. It is drawn with the other guides; tick its notes as snap targets in Advanced tonal references if you want to snap to it.');
+  }catch(err){message(err.message,true);}
+  render(true);
+ });
+ function removeTuning(id){
+  message('');
+  const before=host.snapshot(),context=before.value.project.context;
+  try{
+   const p=proposeTonalContext(context,{kind:'remove-reference',referenceId:id});
+   const proposal={context:p.context,options:p.options,added:p.added,commands:[{kind:'remove-reference',referenceId:id}]};
+   if(affectedDependencies(before.value.project,proposal).length){message('Notes are bound to '+id+'. Remove it in Advanced tonal references, which shows how those notes are kept.',true);return;}
+   onReference(host.prepareReference(p.context,p.options),'Remove tuning guide '+id);
+  }catch(err){message(err.message,true);}
+  render(true);
+ }
+ render(true);
+ return Object.freeze({sync:()=>render(),render:()=>render(true)});
+}

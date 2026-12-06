@@ -74,7 +74,7 @@ function checkMusic(music,context,read){
 }
 export function withPitchWorkstationEnvelope(input,operation){return withParsedPitchWorkstationEnvelope(strictParseJSON(input),operation);}
 export function withParsedPitchWorkstationEnvelope(raw,operation){
- record(raw,['format','pitchContext','music','rhythm'],['sound'],'$');   // sound: optional sidecar (D-035 Q1), validated by the document codec
+ record(raw,['format','pitchContext','music','rhythm'],['sound','guides'],'$');   // sound (D-035 Q1) and guides (display styles): optional sidecars, validated by the document codec
  if(raw.format!==PITCH_WORKSTATION_FORMAT)reject('VERSION','$.format','unsupported project file format.');
  return withDecodedPitchContextWire(raw.pitchContext,(context,read)=>m.withRationalDocumentBudget(()=>{
   const identities=checkMusic(raw.music,context,read);checkRhythm(raw.rhythm,'$.rhythm');
