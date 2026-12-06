@@ -57,14 +57,14 @@ Everything else in this stage is verification.
 |---|---|
 | Workstation unit tests | **Pass**, 140/140 (134 + 6 new) |
 | `browser.mjs`, Chromium | **All suites pass**, including "Rhythm snap audit passed: draw and move in four time/pitch snap combinations, unaffected axis exact, snap state line" and the B.02.6e and B.02.7 acceptance runs. Run with the Firefox/WebKit loop disabled locally |
-| Firefox / WebKit, audio probe, portable, release | Not installed here; see §6 |
+| Firefox / WebKit, audio probe, portable, release | Not installed here; **pass in CI** (§6) |
 | Latency, standard fixture | Viewport p95 8.8 ms: unchanged |
 
 Requirements covered: R-031, and the snapping half of R-029.
 
 ## 6. CI
 
-Recorded after the push in the follow-up commit.
+Commit `fcf7db4`: **Xen Workstation verification passed** on Chromium, Firefox and WebKit (the new suite printed its pass line three times), including the native audio probe, release build and portable checks: [run 47685587763](https://github.com/NickVuci/XenCore/actions/runs/47685587763). **Core verification passed**: [run 47685587757](https://github.com/NickVuci/XenCore/actions/runs/47685587757).
 
 ## 7. Next stage
 
