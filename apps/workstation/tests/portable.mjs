@@ -36,7 +36,8 @@ for(const name of engines){
     });
     await page.goto(url);
     await page.locator('#status').filter({hasText:'Ready.'}).waitFor({timeout:10000});
-    assert.ok(await page.locator('#grid line').count()>0);
+    // The canvas has rendered its axes; background grid lines are off by default (Guides panel).
+    assert.ok(await page.locator('#grid [data-axis-tick="time"]').count()>0);assert.equal(await page.locator('#grid .grid-line').count(),0);
     const box=await page.locator('#canvas').boundingBox(),plot=await page.locator('#plot-clip rect').evaluate(el=>({left:Number(el.getAttribute('x')),width:Number(el.getAttribute('width'))}));
     const point=(t,p)=>({x:box.x+(plot.left+t*plot.width)*box.width/1000,y:box.y+(28+p*390)*box.height/440});
     const a=point(.1,.5),b=point(.4,.5);
