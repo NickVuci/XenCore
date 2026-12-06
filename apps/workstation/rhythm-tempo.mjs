@@ -78,8 +78,13 @@ export function createRhythmTempo({snapshot,run,geometry,position,snapBeat=()=>n
  }
  /** Candidate map from the draft: impact read-out, lane preview, button states. */
  function preview(){
-  if(limited())return;
-  compute();invalidate();
+  if(limited()){
+   // Oversized maps are edited as exact text: no table draft may survive.
+   candidate=null;draftError=null;touched=false;invalidate();
+   for(const id of ['rhythm-points-apply','rhythm-points-revert','rhythm-point-add'])$(id).disabled=true;$('rhythm-tempo-impact').textContent='';
+   drawLane();return;
+  }
+  compute();invalidate();$('rhythm-point-add').disabled=false;
   const current=map(),changed=!!candidate&&!T.sameMap(candidate,current);
   $('rhythm-points-apply').disabled=!changed;$('rhythm-points-revert').disabled=!touched;
   // Typing errors are shown inline (not as a status error) until Apply is pressed.
@@ -89,6 +94,7 @@ export function createRhythmTempo({snapshot,run,geometry,position,snapBeat=()=>n
   drawLane();
  }
  function apply(){
+  if(limited())return;
   preview();
   if(draftError){onError(draftError);return;}
   const plan=candidate?T.planMap(doc(),candidate,map()?'Set tempo points':'Set tempo map'):null;

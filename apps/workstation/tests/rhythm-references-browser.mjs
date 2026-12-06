@@ -63,7 +63,8 @@ export async function verifyRhythmReferences(browser,url){
   // Load fields: the form cannot express the extra level and says so.
   await q('rhythm-grid-load').click();
   assert.equal(await q('rhythm-weights').inputValue(),'1,1,1,1');assert.equal(await q('rhythm-subweights').inputValue(),'1/2,1/2');
-  assert.match(await q('rhythm-ref-message').textContent(),/cannot express levels tri/);
+  // Accents set above (pulse 2,1,1,1) cannot be expressed by the form either (PR #23 review).
+  assert.match(await q('rhythm-ref-message').textContent(),/cannot express everything: levels tri would be dropped; accents on pulse would be cleared/);
   // Duplicate, then remove with an inline confirmation naming the grid.
   await action('main','duplicate').click();doc=await save();
   assert.equal(JSON.stringify(grid(doc,'main-2')),JSON.stringify(grid(doc,'main')));

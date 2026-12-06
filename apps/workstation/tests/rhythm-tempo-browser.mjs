@@ -137,6 +137,16 @@ export async function verifyRhythmTempo(browser,url){
   await q('rhythm-tempo-points').fill(rows);await q('rhythm-map-apply').click();
   assert.equal(await q('rhythm-tempo-table').isHidden(),true);assert.match(await q('rhythm-points-limit').textContent(),/65 points/);
   assert.ok(await page.locator('.tempo-point').count()<=65);
+  for(const id of ['rhythm-points-apply','rhythm-points-revert','rhythm-point-add'])assert.equal(await q(id).isDisabled(),true,id+' is off for oversized maps');
+  // PR #23 review: a fresh workstation loading an oversized map keeps no stale one-point candidate.
+  const big=await save();
+  await page.goto(url);await q('status').filter({hasText:'Ready.'}).waitFor();
+  await openRhythmRail(page);await page.locator('[data-rhythm-section="tempo"]').click();
+  await load(big);
+  assert.equal(await q('rhythm-tempo-table').isHidden(),true);assert.equal(await q('rhythm-points-apply').isDisabled(),true);
+  await q('rhythm-points-apply').evaluate(b=>{b.disabled=false;b.click();});
+  assert.deepEqual(await save(),big,'Apply points cannot replace an oversized map');
+  await q('rhythm-tempo-lane-toggle').check();
 
   // Reload keeps the map and the table reads it back.
   await load(dragged);

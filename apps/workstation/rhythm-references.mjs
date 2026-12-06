@@ -127,9 +127,10 @@ export function createRhythmReferences({snapshot,edit,run,onTarget,onError=()=>{
  $('rhythm-accent-level').addEventListener('change',loadAccents);
  $('rhythm-grid-load').addEventListener('click',()=>{
   const e=doc().rhythm?.grids.find(g=>g.id===selected());if(!e)return;
-  const {fields,dropped}=M.formFromGrid(e);
+  const {fields,dropped,unaccented}=M.formFromGrid(e);
   for(const [k,id] of Object.entries({period:'rhythm-period',origin:'rhythm-origin',weights:'rhythm-weights',groups:'rhythm-groups',subweights:'rhythm-subweights'}))$(id).value=fields[k];
-  message(dropped.length?'Loaded. Add / replace rebuilds '+e.id+' from these fields, which cannot express levels '+dropped.join(', ')+'; they would be dropped (Undo restores them).':'Loaded. Add / replace rebuilds '+e.id+' exactly from these fields.');
+  const lost=[dropped.length?'levels '+dropped.join(', ')+' would be dropped':'',unaccented.length?'accents on '+unaccented.join(', ')+' would be cleared':''].filter(Boolean);
+  message(lost.length?'Loaded. Add / replace rebuilds '+e.id+' from these fields, which cannot express everything: '+lost.join('; ')+' (Undo restores them; set accents again under Accents).':'Loaded. Add / replace rebuilds '+e.id+' exactly from these fields.');
  });
  $('rhythm-refinement-mode').replaceChildren(...M.REFINEMENT_MODES.map(m=>el('option',m.label,{value:m.id})));
  $('rhythm-refinement-mode').addEventListener('change',()=>{$('rhythm-refinement').placeholder=M.REFINEMENT_MODES.find(m=>m.id===$('rhythm-refinement-mode').value).placeholder;});

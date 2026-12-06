@@ -92,6 +92,10 @@ test('the named-grid form reproduces preset and established grids exactly, and n
  assert.deepEqual(M.formFromGrid({id:'x',grid:presetGrid('7/8','swing')}).fields,{id:'x',period:'7/2',origin:'0',weights:'1/2,1/2,1/2,1/2,1/2,1/2,1/2',groups:'2,2,3',subweights:'2/3,1/3'});
  const nested=r.appendReferenceSubdivision(presetGrid('4/4','2'),'subdivision',{id:'nested',count:3});
  assert.deepEqual(M.formFromGrid({id:'x',grid:nested}).dropped,['nested']);
+ // Accents are not form fields: an accented grid is reported as a lossy load (PR #23 review).
+ assert.deepEqual(M.formFromGrid({id:'x',grid:presetGrid('4/4')}).unaccented,[]);
+ const plainGrid=presetGrid('4/4','2'),accented=r.createReferenceGrid({period:plainGrid.period,origin:plainGrid.origin,levels:plainGrid.levels.map(l=>l.id==='pulse'?{...l,accents:['2','0','1','1']}:l)});
+ const loaded=M.formFromGrid({id:'x',grid:accented});assert.deepEqual(loaded.dropped,[]);assert.deepEqual(loaded.unaccented,['pulse']);
 });
 
 test('R-023 dense guides drop the finest selected levels first; style follows role and grid order',()=>{

@@ -79,7 +79,11 @@ function runs(steps,spans){
  }
  return i===steps.length?out:null;
 }
-/** Field values for the named-grid form, and the levels the form cannot express. */
+/**
+ * Field values for the named-grid form, the levels the form cannot express
+ * (`dropped`) and the kept levels whose accents it cannot express (`unaccented`).
+ * The load is exact only when both lists are empty.
+ */
 export function formFromGrid(e){
  const g=e.grid,levels=g.levels,pulse=levels.find(l=>l.id==='pulse'),group=levels.find(l=>l.id==='group');
  const fields={id:e.id,period:plain(g.period),origin:plain(g.origin),weights:plain(g.period),groups:'',subweights:''};
@@ -94,7 +98,8 @@ export function formFromGrid(e){
    if(ratios.every(x=>x===ratios[0])){fields.subweights=ratios[0];kept.add('subdivision');}
   }
  }
- return {fields,dropped:levels.map(l=>l.id).filter(id=>!kept.has(id))};
+ // The form has no accent fields: accents on a kept level are lost on rebuild.
+ return {fields,dropped:levels.map(l=>l.id).filter(id=>!kept.has(id)),unaccented:levels.filter(l=>kept.has(l.id)&&l.accents?.length).map(l=>l.id)};
 }
 function divide(a,b){return r.canonicalBeat(r.scaleBeats(a,invert(b)));}
 function invert(b){const [n,d]=r.canonicalBeat(b).split('/');return d+'/'+n;}
