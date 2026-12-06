@@ -24,6 +24,12 @@ export async function verifyRhythmRail(browser,url){
   // R-011: collapsed below the plot, spanning the editor; the old Properties disclosure is gone.
   assert.equal(await q('rhythm-panel').getAttribute('data-expanded'),'false');assert.equal(await q('rhythm-rail-body').isHidden(),true);
   assert.equal(await page.locator('#properties #rhythm-panel').count(),0);
+  async function assertSection(active){
+   for(const name of ['references','tempo','editing','metronome']){
+    assert.equal(await q('rhythm-section-'+name).isVisible(),name===active,name+' visibility');
+    assert.equal(await page.locator('[data-rhythm-section="'+name+'"]').getAttribute('aria-current'),String(name===active));
+   }
+  }
   let g=await geometry();
   assert.ok(g.rail.top>=g.plot.bottom-1&&Math.abs(g.rail.left-g.layout.left)<=1&&Math.abs(g.rail.right-g.layout.right)<=1,'rail docked below the plot');
   assert.ok(g.rail.height<=48,'collapsed header height '+g.rail.height);
@@ -53,6 +59,10 @@ export async function verifyRhythmRail(browser,url){
   const project=await save(),state=await observe();
   for(let i=0;i<5;i++){await q('rhythm-rail-toggle').click();await q('rhythm-rail-toggle').click();}
   await q('rhythm-rail-toggle').click();await q('tuning-rail-toggle').click();
+  await assertSection('references');
+  for(const name of ['tempo','editing','metronome','references']){
+   await page.locator('[data-rhythm-section="'+name+'"]').click();await assertSection(name);
+  }
   assert.equal(await q('rhythm-panel').getAttribute('data-expanded'),'true');
   g=await geometry();assert.ok(g.canvas.height>=Math.max(240,.4*g.vh)-1,'canvas keeps '+g.canvas.height);assert.ok(!g.overflow);
   const handle=q('rhythm-rail-resize');await handle.focus();
@@ -66,9 +76,11 @@ export async function verifyRhythmRail(browser,url){
   // R-013: section keyboard navigation, Escape collapses and restores focus, R toggles from the canvas only.
   await page.locator('[data-rhythm-section=references]').focus();await page.keyboard.press('ArrowRight');
   assert.equal(await page.evaluate(()=>document.activeElement.dataset.rhythmSection),'tempo');assert.equal(await page.locator('[data-rhythm-section=tempo]').getAttribute('aria-current'),'true');
+  await assertSection('tempo');
   await page.keyboard.press('Escape');assert.equal(await q('rhythm-panel').getAttribute('data-expanded'),'false');
   assert.equal(await page.evaluate(()=>document.activeElement.id),'rhythm-rail-toggle');
   await q('canvas').focus();await page.keyboard.press('r');assert.equal(await q('rhythm-panel').getAttribute('data-expanded'),'true');
+  await page.locator('[data-rhythm-section=references]').click();
   await q('rhythm-grid-id').focus();await page.keyboard.type('r');assert.equal(await q('rhythm-panel').getAttribute('data-expanded'),'true','R in a field is text');
   await q('canvas').focus();await page.keyboard.press('r');assert.equal(await q('rhythm-panel').getAttribute('data-expanded'),'false');
   // R-014: a layout change during a canvas drag aborts the gesture without a commit.
@@ -77,6 +89,7 @@ export async function verifyRhythmRail(browser,url){
   await page.keyboard.press('r');await page.mouse.move(c.x+c.width*.6,c.y+c.height*.5);await page.mouse.up();
   assert.equal(await q('undo').getAttribute('aria-label'),undoBefore);assert.equal(JSON.parse(await save()).music.events.length,0);
   // R-017/B07-D21: replacing a variable map needs confirmation; cancel keeps it.
+  await page.locator('[data-rhythm-section=tempo]').click();
   await q('rhythm-tempo-points').fill('0 60 linear-bpm\n4 120 step');await q('rhythm-map-apply').click();
   assert.equal(await q('rhythm-bpm').inputValue(),'');assert.equal(await q('rhythm-rail-summary').textContent(),'4/4 ÷3 · Variable tempo');
   const variable=await save();
@@ -87,6 +100,7 @@ export async function verifyRhythmRail(browser,url){
   assert.equal(JSON.parse(await save()).music.tempoMap.points.length,1);assert.equal(await q('undo').getAttribute('aria-label'),'Undo: Set constant tempo');
   // R-018: a named grid survives metre changes; a custom main asks first.
   assert.equal(await q('rhythm-panel').getAttribute('data-expanded'),'true','R during the drag opened the rail');
+  await page.locator('[data-rhythm-section=references]').click();
   for(const [id,v] of [['grid-id','extra'],['period','2'],['origin','1/3'],['weights','1,1,1'],['groups',''],['subweights','']])await q('rhythm-'+id).fill(v);
   await q('rhythm-grid-upsert').click();const withExtra=JSON.parse(await save());
   await q('rhythm-metre').selectOption('7/8');const seven=JSON.parse(await save());
@@ -107,6 +121,7 @@ export async function verifyRhythmRail(browser,url){
   for(const [w,h] of [[1024,768],[390,844],[844,390]]){
    await page.setViewportSize({width:w,height:h});
    if(await q('rhythm-panel').getAttribute('data-expanded')!=='true')await q('rhythm-rail-toggle').click();
+   await page.locator('[data-rhythm-section=metronome]').click();await assertSection('metronome');
    g=await geometry();assert.ok(!g.overflow,'no overflow at '+w+'x'+h);assert.ok(g.rail.height<=h*.7+2||w>600,'sheet limited at '+w+'x'+h);
    assert.equal(await q('rhythm-rail-toggle').isVisible(),true);
   }

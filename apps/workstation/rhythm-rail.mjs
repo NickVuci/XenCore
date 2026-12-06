@@ -39,9 +39,12 @@ export function createRhythmRail(host,{onCommit,onFunctions=()=>{},onLayout=()=>
  function showSection(name,{focus=false}={}){
   section=name;
   for(const b of rail.querySelectorAll('[data-rhythm-section]'))b.setAttribute('aria-current',String(b.dataset.rhythmSection===name));
-  for(const s of SECTIONS)$('rhythm-section-'+s).dataset.current=String(s===name);
-  const target=$('rhythm-section-'+name);if(expanded())target.scrollIntoView({block:'nearest',inline:'nearest'});
-  if(focus)target.focus({preventScroll:true});
+  for(const s of SECTIONS){
+   const panel=$('rhythm-section-'+s);
+   panel.hidden=s!==name;
+   panel.dataset.current=String(s===name);
+  }
+  if(focus)$('rhythm-section-'+name).focus({preventScroll:true});
  }
  for(const b of rail.querySelectorAll('[data-rhythm-section]'))b.addEventListener('click',()=>{if(!expanded())setExpanded(true);showSection(b.dataset.rhythmSection,{focus:true});});
  rail.querySelector('.rhythm-sections').addEventListener('keydown',e=>{

@@ -152,10 +152,12 @@ export async function verifyRhythmTempo(browser,url){
   assert.match(await q('rhythm-tempo-message').textContent(),/Apply or revert the point draft/);assert.deepEqual(await save(),beforeDraft);
   assert.match(await q('rhythm-lane-note').textContent(),/Showing the point draft/);
   await q('rhythm-points-revert').click();assert.ok(await page.locator('.tempo-point[data-point-index]').count()>0);
-  // PR #23 review: at 1024 px with Properties open the sections stack, so Metronome is never clipped.
+  // At 1024 px the selected Metronome panel fits inside the rail.
   await page.setViewportSize({width:1024,height:768});
+  await page.locator('[data-rhythm-section=metronome]').click();
   {const rail=await q('rhythm-panel').boundingBox(),end=await q('rhythm-section-metronome').boundingBox();assert.ok(end.x+end.width<=rail.x+rail.width+1,'Metronome inside the bar');}
   await page.setViewportSize({width:1280,height:900});
+  await page.locator('[data-rhythm-section=tempo]').click();
   // Origin editing goes through the same field for both editors.
   await q('rhythm-tempo-origin').fill('-0.5');await q('rhythm-points-apply').click();
   assert.equal((await save()).music.tempoMap.startSeconds,'-1/2');

@@ -100,10 +100,10 @@ export async function verifyRhythmReferences(browser,url){
   await q('rhythm-edit-main').click();assert.equal(await q('rhythm-panel').getAttribute('data-expanded'),'true');
   assert.equal(await q('rhythm-grid-id').inputValue(),'main');assert.equal(await card('main').getAttribute('data-selected'),'true');
   assert.deepEqual((await save()).music,base.music,'no reference edit moved a note');
-  // At 1024 px with Properties open, the bar-width query stacks the sections.
+  // At 1024 px with Properties open, the selected panel fits the available width.
   await page.setViewportSize({width:1024,height:768});
   const columns=await page.locator('.rhythm-section-grid').evaluate(e=>getComputedStyle(e).gridTemplateColumns.split(' ').length);
-  assert.equal(columns,1,'narrow desktop rail stacks the sections using its available width');
+  assert.equal(columns,1,'the selected panel uses one column');
   await page.locator('[data-rhythm-section="metronome"]').click();
   const reachable=await page.evaluate(()=>{
    const grid=document.querySelector('.rhythm-section-grid').getBoundingClientRect(),control=document.querySelector('#rhythm-click-end').getBoundingClientRect();

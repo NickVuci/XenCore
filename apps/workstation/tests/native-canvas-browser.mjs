@@ -52,7 +52,7 @@ export async function verifyNativeCanvas(browser,url){
   await q('properties').locator(':scope > summary').click();
   const gain=await save();assert.equal(gain.music.events[0].amplitude,.35);assert.deepEqual(gain.music.events[0].pitch,a.pitch);assert.deepEqual(gain.music.events[0].time,moved.music.events[0].time);
   await q('undo').click();assert.deepEqual(await save(),moved);await q('redo').click();assert.deepEqual(await save(),gain);
-  await openRhythmRail(page);assert.equal(await q('rhythm-seconds').isDisabled(),true);
+  await openRhythmRail(page);await page.locator('[data-rhythm-section=editing]').click();assert.equal(await q('rhythm-seconds').isDisabled(),true);
   await q('rhythm-bpm').fill('90');await q('rhythm-tempo-apply').click();
   // B07-D21: replacing a variable tempo map is confirmed first.
   assert.match(await q('rhythm-confirm-text').textContent(),/Replace the \d+-point tempo map with ♩ = 90\?/);await q('rhythm-confirm-apply').click();

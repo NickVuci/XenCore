@@ -983,6 +983,7 @@ try{
   await rhythmPage.locator('#rhythm-show').check();
   assert.ok(await rhythmPage.locator('.rhythm-guide').count()>0);
   await rhythmPage.locator('#select-all').click();
+  await rhythmPage.locator('[data-rhythm-section=editing]').click();
   await rhythmPage.locator('#rhythm-beats').click();
   // Quantize follows the Snap time switch (owner decision after B.07.6).
   await rhythmPage.locator('#rhythm-snap').check();
@@ -1055,6 +1056,7 @@ try{
   await rhythmPage.locator('#rhythm-click').check();await rhythmPage.locator('#play').click();
   await rhythmPage.locator('#stop').click();
   // Adding a second grid keeps the existing grid and events.
+  await rhythmPage.locator('[data-rhythm-section=references]').click();
   await rhythmPage.locator('#rhythm-grid-id').fill('triples');
   await rhythmPage.locator('#rhythm-period').fill('2');
   await rhythmPage.locator('#rhythm-weights').fill('1,1,1');
@@ -1077,9 +1079,11 @@ try{
   await rhythmPage.locator('#redo').click();assert.ok((await rhythmPage.locator('#rhythm-state').textContent()).includes('2 independent grids'));
   await rhythmPage.locator('#file').setInputFiles({name:'two-grids.json',mimeType:'application/json',buffer:Buffer.from(JSON.stringify(wire(mf)))});
   await rhythmPage.locator('#status').filter({hasText:'Project loaded.'}).waitFor();
+  await rhythmPage.locator('[data-rhythm-section=metronome]').click();
   await rhythmPage.locator('#rhythm-click').check();await rhythmPage.locator('#rhythm-coincidence').selectOption('separate');
   await rhythmPage.locator('#play').click();await rhythmPage.locator('#stop').click();
   async function selectTripleSnap(){
+    await rhythmPage.locator('[data-rhythm-section=references]').click();
     await rhythmPage.locator('#rhythm-snap').check();
     for(const el of await rhythmPage.locator('[data-rhythm-target="snap"]').all())await el.uncheck();
     await rhythmPage.locator('[data-grid-id="triples"][data-level-id="pulse"][data-rhythm-target="snap"]').check();
@@ -1095,6 +1099,7 @@ try{
     return {x:t=>box.x+(plot.left+(t-a)/(b-a)*plot.width)*box.width/1000,y:f=>box.y+(28+f*390)*box.height/440,dx:t=>t/(b-a)*plot.width*box.width/1000};
   }
   await selectTripleSnap();
+  await rhythmPage.locator('[data-rhythm-section=editing]').click();
   await rhythmPage.locator('#rhythm-new-anchor').selectOption('beats');
   await rhythmPage.locator('#reset-camera').click();await rhythmPage.locator('[data-tool=note]').click();
   let xy=await coordinates();
@@ -1181,13 +1186,16 @@ try{
       await q('file').setInputFiles({name:'acceptance.json',mimeType:'application/json',buffer:Buffer.from(JSON.stringify(wire(data)))});
       await q('status').filter({hasText:'Project loaded.'}).waitFor();
     }
+    const section=name=>p.locator('[data-rhythm-section='+name+']').click();
     async function grid(id,period,origin,weights,groups,sub){
+      await section('references');
       for(const [key,value] of Object.entries({'grid-id':id,period,origin,weights,groups,subweights:sub}))await q('rhythm-'+key).fill(value);
       await q('rhythm-grid-upsert').click();
       assert.equal(await q('status').getAttribute('data-error'),'false');
     }
     const target=(id,level,kind)=>p.locator('[data-grid-id="'+id+'"][data-level-id="'+level+'"][data-rhythm-target="'+kind+'"]');
     async function only(kind,choices){
+      await section('references');
       for(const el of await p.locator('[data-rhythm-target="'+kind+'"]').all())await el.uncheck();
       for(const [id,level] of choices)await target(id,level,kind).check();
     }
@@ -1220,6 +1228,7 @@ try{
     assert.equal(await p.locator('.rhythm-guide[data-grid-ids~="triples"]').count(),0);
     assert.ok(await p.locator('.rhythm-guide[data-grid-ids~="duples"]').count()>0);
     assert.equal(await target('triples','pulse','snap').isChecked(),true);assert.equal(await target('triples','pulse','click').isChecked(),true);log(3,'independent visibility');
+    await section('editing');
     await q('rhythm-snap').uncheck();await q('rhythm-new-anchor').selectOption('seconds');await q('reset-camera').click();
     await p.locator('[data-tool=note]').click();
     let pos=await xy();
@@ -1233,6 +1242,7 @@ try{
     assert.ok(Math.abs(free.music.events[0].event.start-.17)<.03);
     assert.ok(free.music.events[2].event.pitchCurve.length>2);log(1,'freeform notes and curves');
     await only('snap',[['triples','pulse']]);await q('rhythm-snap').check();
+    await section('editing');
     await p.locator('[data-tool=select]').click();await q('select-all').click();await q('rhythm-quantize').click();
     const quantized=await save(),delta=free.music.events[0].event.start;
     assert.equal(quantized.music.events[0].event.start,0);
@@ -1278,6 +1288,7 @@ try{
     const audioFixture={...removed,music:{...removed.music,events:[{anchor:'seconds',event:{id:'held',start:0,duration:4,amplitude:.14,pitchCurve:[{offsetSeconds:0,pitch:9000}]}}]}};
     await load(audioFixture);await only('click',[['duples','pulse'],['triples','pulse']]);await q('rhythm-click').check();
     async function begin(policy){
+      await section('metronome');
       await q('stop').click();await q('rhythm-coincidence').selectOption(policy);
       await p.evaluate(()=>{window.__rhythmStarts.length=0;});
       await q('play').click();await q('playback-status').filter({hasText:'Playing.'}).waitFor();
@@ -1296,6 +1307,7 @@ try{
     log(15,'concurrent transport play pause seek stop');
     trace=await begin('merge');assert.ok(trace.some(v=>v.hz===660));assert.ok(!trace.some(v=>v.hz===770),'coincident losing stream not allocated');
     await q('stop').click();log(13,'separate coincident starts vs merged winner; native PCM gate measures timbres');
+    await section('references');
     await target('triples','pulse','click').uncheck();
     assert.equal(await target('triples','pulse','show').isChecked(),true);
     trace=await begin('separate');assert.ok(!trace.some(v=>v.hz===770));
@@ -1308,6 +1320,7 @@ try{
     await load(mixed);await q('reset-camera').click();
     const fixed=p.locator('[data-event-id="held"]'),warp=p.locator('[data-event-id="warp"]');
     const oldFixed=await fixed.getAttribute('d'),oldWarp=await warp.getAttribute('d');
+    await section('tempo');
     await q('rhythm-tempo-origin').fill('0');
     const rows='0 60 linear-period\n2 120 linear-bpm\n4 60 step';
     await q('rhythm-tempo-points').fill(rows);await q('rhythm-map-apply').click();
@@ -1331,6 +1344,7 @@ try{
     // is observational; all scheduling still uses the real AudioContext.
     const empty={...mapped,music:{...mapped.music,events:[]}};
     await load(empty);await only('click',[['duples','pulse'],['triples','pulse']]);await q('rhythm-click').check();
+    await section('metronome');
     await q('rhythm-click-only').check();await q('rhythm-click-end').fill('1.2');await q('rhythm-click-end').press('Tab');
     await q('rhythm-coincidence').selectOption('separate');
     await p.evaluate(()=>{window.__rhythmStarts.length=0;});
@@ -1342,6 +1356,7 @@ try{
     assert.ok(solo.every(v=>[660,770].includes(v.hz)));assert.equal(solo.filter(v=>v.hz===660).length,2);assert.equal(solo.filter(v=>v.hz===770).length,2);
     assert.deepEqual(await save(),empty);
     await load(mapped);await only('click',[['duples','pulse'],['triples','pulse']]);await q('rhythm-click').check();
+    await section('metronome');
     await q('rhythm-click-only').check();await q('rhythm-click-end').fill('3');await q('rhythm-click-end').press('Tab');
     await q('rhythm-coincidence').selectOption('separate');
     await p.evaluate(()=>{window.__rhythmStarts.length=0;});
@@ -1366,6 +1381,7 @@ try{
     const composed=await save();assert.deepEqual(composed.music,mapped.music);
     assert.equal(composed.rhythm.grids.at(-1).grid.origin,'1/7');
     await only('click',[['duples','pulse'],['triples','pulse'],['additive','pulse']]);
+    await section('metronome');
     await q('rhythm-click').check();await q('rhythm-coincidence').selectOption('separate');
     await p.evaluate(()=>{window.__rhythmStarts.length=0;});
     await q('play').click();await q('playback-status').filter({hasText:'Playing.'}).waitFor();
