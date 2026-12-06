@@ -29,7 +29,8 @@ const round=o=>JSON.parse(JSON.stringify(o,(k,v)=>typeof v==='number'?Math.round
 export async function measureInteractionLatency(browser,url,engine){
  const page=await browser.newPage({viewport:{width:1280,height:900},acceptDownloads:true}),errors=[];
  page.on('pageerror',e=>errors.push(e.message));page.on('dialog',d=>d.accept());
- const q=id=>page.locator('#'+id),menu=async id=>{if(!await q(id).evaluate(e=>e.open))await q(id).locator(':scope > summary').click();};
+ // Properties is collapsed by default (eb6a367); open it before a disclosure inside it.
+ const q=id=>page.locator('#'+id),menu=async id=>{if(id!=='properties'&&await q(id).evaluate(el=>!!el.closest('#properties'))&&!await q('properties').evaluate(el=>el.open))await menu('properties');if(!await q(id).evaluate(e=>e.open))await q(id).locator(':scope > summary').click();};
  const phase=p=>page.evaluate(p=>{window.__phase=p;},p);
  try{
   const doc=fixture();
@@ -62,7 +63,16 @@ export async function measureInteractionLatency(browser,url,engine){
   await page.locator('[data-tool=select]').click();
   for(let i=0;i<5;i++){
    const id='e'+(101+i*2),path=page.locator(`[data-event-id="${id}"]`),before=await path.getAttribute('d');
-   const hit=await path.evaluate(el=>{const p=el.getPointAtLength(el.getTotalLength()/2).matrixTransform(el.getScreenCTM());return {x:p.x,y:p.y};});
+   // Neighbouring events' hit areas overlap in this dense fixture; press where
+   // the target itself is topmost, nearest its midpoint, so the gesture grabs it.
+   const hit=await path.evaluate((el,id)=>{
+    const L=el.getTotalLength();
+    for(const f of [.5,.45,.55,.4,.6,.35,.65,.3,.7,.25,.75,.2,.8]){
+     const p=el.getPointAtLength(L*f).matrixTransform(el.getScreenCTM()),top=document.elementFromPoint(p.x,p.y);
+     if((top?.dataset.hitId??top?.dataset.eventId)===id)return {x:p.x,y:p.y};
+    }
+    throw Error('no exposed point on '+id);
+   },id);
    await page.mouse.move(hit.x,hit.y);await phase('gesture');await page.mouse.down();
    await page.mouse.move(hit.x+24,hit.y-6,{steps:20});await page.evaluate(()=>new Promise(r=>requestAnimationFrame(r)));
    await phase('commit');await page.mouse.up();await phase(null);

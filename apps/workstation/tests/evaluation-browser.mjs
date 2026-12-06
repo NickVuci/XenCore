@@ -35,6 +35,8 @@ export async function verifyEvaluation(browser, url, {portable = false, listenin
     };
     const start = async test => {
       await l('test-case').selectOption(test);
+      // Properties is an overlay since eb6a367; a previous case may have left it open over the test controls.
+      if (await l('properties').evaluate(node => node.open)) await l('properties').locator(':scope > summary').click();
       await l('test-start').click();
       await l('test-title').waitFor();
     };
