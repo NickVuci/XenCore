@@ -54,14 +54,27 @@ Preserve prior acceptance records and artifact references. Reuse applicable evid
 
 ## Repository settings and administrator rollout
 
-The repository audit found ten repository-defined workflows, including overlapping push and PR checks and a candidate-artifact workflow on both events. GitHub also lists a separate dynamic Copilot workflow. The active [default-branch ruleset](https://github.com/NickVuci/XenCore/rules/28841893) applies to `master`. It blocks deletion and non-fast-forward updates, requires a pull request and conversation resolution, has zero required approvals, and has no bypass or required status check. The branch summary showed legacy protection disabled and no required contexts. The detailed classic protection endpoint returned HTTP 403 for the connected GitHub integration.
+Observed on 2026-12-06, after PR [#25](https://github.com/NickVuci/XenCore/pull/25) merged:
 
-A repository administrator must apply the rollout in [Settings → Rules → Rulesets](https://github.com/NickVuci/XenCore/settings/rules) and confirm the [classic branch settings](https://github.com/NickVuci/XenCore/settings/branches).
+- [Default branch safety](https://github.com/NickVuci/XenCore/rules/28852572) is active for the default branch, blocks deletion and non-fast-forward updates, and has no bypass actors.
+- [Default branch review and CI](https://github.com/NickVuci/XenCore/rules/28852580) is active for the default branch. It requires a PR, one approval, resolved review threads, dismissal of stale approvals, and the `XenCore CI gate` check with strict up-to-date enforcement. The Repository admin role has an Always bypass for this ruleset only.
+- The branch summary reports legacy protection disabled and no legacy required checks. The detailed classic protection endpoint returned HTTP 403 to the connected integration, so an administrator should confirm it in Settings.
+- Repository auto-merge is disabled. Merge, squash and rebase are allowed.
+- The selective CI workflow and Chromium-only routine browser coverage are already deployed on master.
 
-1. Create an active ruleset for the default branch with **Restrict deletions** and **Block force pushes** and an empty bypass list. Keep both protections active throughout rollout.
-2. Get a completed XenCore CI run so GitHub recognizes **XenCore CI gate**. Update the existing default-branch ruleset to require pull requests with one independent approval, conversation resolution and the **XenCore CI gate** check from GitHub Actions. Preserve the existing review, stale-approval and merge-method settings. Keep destructive protections in the separate ruleset from step 1.
-3. In the PR and status ruleset only, add a bypass for the repository owner with **Always allow**. On this personally owned repository, verify that the **Repository admin** role covers only the intended owner before selecting it. Ensure any classic branch protection or rules that also apply allow this owner path and preserve protections against force pushes and deletion.
-4. Require only the always-triggered gate from this workflow. Remove any obsolete verification contexts if they appear in classic protection or another applicable ruleset. Pages, reusable jobs, nightly evidence and candidate artifacts should have no individually required statuses.
-5. Confirm a docs-only PR reports the gate, a functional PR reports targeted results, and a Level 3 PR requires review. Confirm an owner-authorized Level 0 or 1 push receives its post-push CI result and that force pushes and deletion remain blocked through the no-bypass ruleset.
+### Routine development
 
-GitHub's ruleset bypass is actor-based. It cannot inspect CI's risk plan before a direct push. The owner uses bypass only for Level 0 and verified Level 1. Levels 2 and 3 follow the PR workflow. CI still reports the computed scope after an authorized owner push.
+For Level 0 and verified Level 1 changes, prefer the authorized owner direct-push path instead of creating a PR by default. Do not require a full MVP verification run or wait for post-push CI before making another independent low-risk edit. Inspect post-push failures and correct them promptly. The path-based planner may select a higher scope than the human classification; do not override or disguise the actual selected scope. Level 2 and Level 3 changes continue to follow the review and verification policy above. Moving interactive controls or changing their accessibility is functional unless inspection establishes otherwise.
+
+For an older open PR, compare its base with current master and reconcile overlapping changes before relying on new CI results. Do not interpret a historical full run as evidence that the new selective workflow is ineffective. Do not bypass known functional failures simply to speed up a merge.
+
+### Administrator options to reduce merge friction
+
+The following are recommended options, not settings that were changed by the audit:
+
+1. In [Default branch review and CI](https://github.com/NickVuci/XenCore/rules/28852580), retain `XenCore CI gate` as the sole required check, but turn off **Require branches to be up to date before merging** if the owner accepts the risk of merging without rerunning the gate on the latest combined branch state.
+2. If independent human review is not available for ordinary functional PRs, the owner may set required approvals to zero; retain deliberate independent review for Level 3 under this policy. Do not remove review-thread resolution simply to ignore unresolved defects.
+3. In [Settings → General](https://github.com/NickVuci/XenCore/settings), enable **Allow auto-merge** so eligible PRs can merge once requirements pass.
+4. Confirm [classic branch settings](https://github.com/NickVuci/XenCore/settings/branches) do not impose additional obsolete checks. Keep the separate safety ruleset active, without bypasses.
+
+GitHub ruleset bypass is actor-based, not diff-based. It does not inspect CI risk classification before allowing a direct push; the owner is responsible for using it only within the approved policy.
