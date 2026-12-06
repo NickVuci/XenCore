@@ -1,0 +1,64 @@
+{
+ "baseline": "4d90731",
+ "engine": "158.0.8127.88",
+ "note": "Local cloud container; soft targets only, not reference hardware.",
+ "report": {
+  "engine": "chromium",
+  "fixture": {
+   "events": 200,
+   "knots": 2000,
+   "bound": 40
+  },
+  "viewportRenderMs": {
+   "n": 60,
+   "p50": 4.8,
+   "p95": 6.9,
+   "max": 9.3
+  },
+  "viewportFrameIntervalMs": {
+   "n": 121,
+   "p50": 16.7,
+   "p95": 16.7,
+   "max": 16.8
+  },
+  "viewportFrameMisses": 0,
+  "gestureMoveMs": {
+   "n": 100,
+   "p50": 2.8,
+   "p95": 5.3,
+   "max": 7.6
+  },
+  "gestureFrameMisses": 4,
+  "gestureCommitMs": {
+   "n": 5,
+   "p50": 9.3,
+   "p95": 9.8,
+   "max": 9.8
+  },
+  "retunePlanMs": {
+   "n": 15,
+   "p50": 1.8,
+   "p95": 12.3,
+   "max": 12.3
+  },
+  "retuneCommitMs": {
+   "n": 5,
+   "p50": 11.4,
+   "p95": 13.2,
+   "max": 13.2
+  },
+  "saveEncodeMs": {
+   "n": 10,
+   "p50": 31.9,
+   "p95": 65,
+   "max": 65
+  },
+  "idbCommitToSavedMs": {
+   "n": 6,
+   "p50": 428.2,
+   "p95": 434,
+   "max": 434
+  },
+  "idbCoalesceMs": 400
+ }
+}

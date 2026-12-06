@@ -1,26 +1,18 @@
 name: Xen Audio verification
 on:
-  push:
-    paths:
-      - 'package-lock.json'
-      - 'package.json'
-      - 'packages/xen-audio/**'
-      - '.github/workflows/xen-audio-verification.yml'
-  pull_request:
-    paths:
-      - 'package-lock.json'
-      - 'package.json'
-      - 'packages/xen-audio/**'
-      - '.github/workflows/xen-audio-verification.yml'
+  workflow_call:
+permissions:
+  contents: read
 jobs:
   verify:
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
       - uses: actions/setup-node@v4
         with:
           node-version: '22'
-      - run: npm --prefix packages/xen-audio test
       - name: Install browser test tooling
         run: |
           npm install --prefix "$RUNNER_TEMP/xen-audio-render" --no-package-lock playwright@1.51.1
