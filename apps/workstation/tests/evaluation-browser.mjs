@@ -30,6 +30,7 @@ export async function verifyEvaluation(browser, url, {portable = false, listenin
     observeErrors(lab);
     const l = id => lab.locator('#' + id);
     const menu = async id => {
+      if (id !== 'properties' && await l(id).evaluate(node => !!node.closest('#properties')) && !await l('properties').evaluate(node => node.open)) await menu('properties');
       if (!await l(id).evaluate(node => node.open)) await l(id).locator(':scope > summary').click();
     };
     const start = async test => {

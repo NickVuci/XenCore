@@ -398,3 +398,39 @@ input[type=number],input[type=text],select{font:inherit;color:inherit;background
 #guides-add-value{width:150px}
 .guides-panel .rhythm-message{margin:4px 0 0}
 @media(pointer:coarse){.guide-controls input[type=color]{width:44px;height:36px}.guide-controls input[type=range]{width:120px}}
+
+
+/* Compact top controls: no persistent right-hand inspector column.
+   Disclosures retain their original DOM IDs and document/session semantics. */
+.workspace,.workspace:has(.properties:not([open])){grid-template-columns:minmax(0,1fr)}
+.primary-strip{justify-content:space-between;gap:4px 10px}
+.primary-strip>header{flex:0 0 auto;align-items:center;gap:6px}
+.primary-strip>header h1{font-size:16px;white-space:nowrap}
+.primary-strip>header .subtle{font-size:11px;white-space:nowrap}
+.primary-strip .document-controls,.primary-strip .transport{gap:4px}
+.editing-strip{position:relative;gap:4px 8px}
+.editing-strip .evaluation-links{margin:0;gap:6px;font-size:12px;order:3}
+.editing-strip #hint{order:1;flex:1 1 100px;min-width:0}
+.editing-strip #shortcuts{order:5;flex:none}
+.editing-strip .quick-pitch-lock{white-space:nowrap;min-height:30px;border-left:1px solid var(--border);padding-left:6px}
+.editing-strip #properties{order:4;flex:none;min-width:0;position:static}
+.editing-strip #properties>summary{padding:5px 7px;cursor:pointer;white-space:nowrap;font-size:12px}
+.editing-strip #properties>summary:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+.editing-strip #properties[open]>summary{color:var(--accent)}
+.editing-strip #properties>.property-body{position:absolute;top:calc(100% + 4px);right:0;z-index:32;width:min(380px,100%);max-height:min(68vh,680px);overflow:auto;overscroll-behavior:contain;display:block;padding:0 10px 10px;background:var(--panel);border:1px solid var(--border);border-radius:6px;box-shadow:0 5px 16px #0004}
+.editing-strip #properties #guide-info{display:block;margin:5px 0;font-size:11px;color:var(--muted)}
+.editing-strip #properties #guide-info:empty{display:none}
+@media(min-width:601px) and (max-width:1500px){
+ .primary-strip>header .subtle{position:absolute;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
+ .primary-strip .volume-label input{width:68px}
+ .primary-strip #document-state{max-width:90px}
+}
+@media(max-width:1100px){.primary-strip{justify-content:flex-start}.editing-strip #hint{flex:1 1 80px}}
+@media(max-width:600px){
+ .primary-strip>header{flex-basis:100%}
+ .editing-strip .quick-pitch-lock{min-height:40px}
+ .editing-strip #properties>summary{min-height:40px;align-content:center}
+ .editing-strip #properties>.property-body{width:100%;max-height:48vh}
+ .editing-strip #hint{order:6;flex-basis:100%}
+ .editing-strip .evaluation-links{order:2}
+}

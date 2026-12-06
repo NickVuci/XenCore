@@ -9,9 +9,9 @@ const cents=f=>1200*Math.log2(f),near=(a,b,tol=1e-8)=>assert.ok(Math.abs(a-b)<=t
 export async function verifyIdentityHost(browser,url){
  const page=await browser.newPage({viewport:{width:1100,height:850},acceptDownloads:true}),errors=[];
  page.on('pageerror',e=>errors.push(e.message));page.on('dialog',d=>d.accept());
- const q=id=>page.locator('#'+id),menu=async id=>{if(!await q(id).evaluate(e=>e.open))await q(id).locator(':scope > summary').click();};
+ const q=id=>page.locator('#'+id),menu=async id=>{if(id!=='properties'&&await q(id).evaluate(el=>!!el.closest('#properties'))&&!await q('properties').evaluate(el=>el.open))await menu('properties');if(!await q(id).evaluate(e=>e.open))await q(id).locator(':scope > summary').click();};
  async function save(){const d=page.waitForEvent('download');await q('save').click();return JSON.parse(await readFile(await (await d).path(),'utf8'));}
- async function select(id){await page.locator('[data-tool=select]').click();await q('canvas').scrollIntoViewIfNeeded();const hit=await page.locator('[data-event-id="'+id+'"]').evaluate(el=>{const p=el.getPointAtLength(el.getTotalLength()/2).matrixTransform(el.getScreenCTM());return {x:p.x,y:p.y};});await page.mouse.click(hit.x,hit.y);}
+ async function select(id){if(await q('properties').evaluate(el=>el.open))await q('properties').locator(':scope > summary').click();await page.locator('[data-tool=select]').click();await q('canvas').scrollIntoViewIfNeeded();const hit=await page.locator('[data-event-id="'+id+'"]').evaluate(el=>{const p=el.getPointAtLength(el.getTotalLength()/2).matrixTransform(el.getScreenCTM());return {x:p.x,y:p.y};});await page.mouse.click(hit.x,hit.y);await menu('properties');}
  async function degree(ref,member){await q('identity-target-kind').selectOption('degree');await q('identity-target-reference').selectOption(ref);await q('identity-target-member').selectOption(member);}
  async function preview(){await q('identity-preview-bind').click();await q('identity-preview').waitFor();}
  async function apply(){await q('identity-apply').click();await q('identity-preview').waitFor({state:'hidden'});}

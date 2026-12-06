@@ -11,7 +11,7 @@ export async function verifyTonalHost(browser,url){
  const page=await browser.newPage({viewport:{width:1100,height:850},acceptDownloads:true}),errors=[];
  page.on('pageerror',e=>errors.push(e.message));page.on('dialog',d=>d.accept());
  const q=id=>page.locator('#'+id);
- const menu=async id=>{if(!await q(id).evaluate(el=>el.open))await q(id).locator(':scope > summary').click();};
+ const menu=async id=>{if(id!=='properties'&&await q(id).evaluate(el=>!!el.closest('#properties'))&&!await q('properties').evaluate(el=>el.open))await menu('properties');if(!await q(id).evaluate(el=>el.open))await q(id).locator(':scope > summary').click();};
  const field=(id,value)=>q('tonal-'+id).fill(String(value));
  const choice=(id,value)=>q('tonal-'+id).selectOption(value);
  const box=(r,f,m)=>page.locator('[data-tonal-reference="'+r+'"][data-tonal-field="'+f+'"]'+(m?'[data-tonal-member="'+m+'"]':':not([data-tonal-member])'));
