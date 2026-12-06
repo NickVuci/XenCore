@@ -87,7 +87,16 @@ export async function verifyRhythmReferences(browser,url){
     // Repeat one identical pure query: an engine must return one outcome.
     const last=M.densityTiers(c,all).at(-1).selection,outcomes={};
     for(let i=0;i<3000;i++){let n;try{n=r.projectCollectionGuides(c,map,0,400,{maxGuides:512,selection:last}).length;}catch(e){n=e.message;}outcomes[n]=(outcomes[n]??0)+1;}
-    const probe=[];for(let i=0;i<200000;i++){const a=BigInt(i%97),b=BigInt(7);const q=a/b,m=a%b;if(q*b+m!==a){probe.push(i);if(probe.length>3)break;}}
+    // Micro-probes of the exact arithmetic the guide path relies on, each hot.
+    const probe={};const note=(k,v)=>{(probe[k]??=[]).length<3&&probe[k].push(v);};
+    const divmod=(o,n)=>{let c=o/n,i=o%n;if(i<0n){i+=n;c--;}return [c,i];};
+    for(let k=0;k<60000;k++){const o=BigInt(k%2000-200),n=BigInt(1+k%13),[c,i]=divmod(o,n),x=k%2000-200,m=1+k%13;if(Number(c)!==Math.floor(x/m)||Number(i)!==((x%m)+m)%m)note('divmod',[x,m,String(c),String(i)]);}
+    const ord=(cy,len,lo)=>BigInt(cy)*BigInt(len)+BigInt(lo);
+    for(let k=0;k<60000;k++){const v=ord(String(k%300),1+k%9,k%5);if(Number(v)!==(k%300)*(1+k%9)+k%5)note('ordinal',[k,String(v)]);}
+    for(let k=0;k<20000;k++){const n=k%600,d=1+k%6,b=n+'/'+d,cmp=r.compareBeats(b,'200');if(Math.sign(n/d-200)!==cmp)note('compare',[b,cmp]);
+     const sum=r.addBeats(b,'1/3');const [sn,sd]=sum.split('/').map(Number);if(Math.abs(sn/sd-(n/d+1/3))>1e-9)note('add',[b,sum]);}
+    const cyc=r.createRhythmCycle(['4']);
+    for(let k=0;k<20000;k++){const n=k%2400,b=n+'/3',at=r.locateBeat(cyc,b,'1/3');if(Number(at.cycleIndex)!==Math.floor((n-1)/12))note('locate',[b,at.cycleIndex,at.phase]);}
     return {outcomes,bigintProbe:probe,tiers:M.densityTiers(c,all).map(t=>{let n;try{n=r.projectCollectionGuides(c,map,0,400,{maxGuides:512,selection:t.selection}).length;}catch(e){n=e.message;}return [M.minimumGuides(c,t.selection,r.secondsToBeat(map,400)-r.secondsToBeat(map,0)),t.selection.length,n];})};
    },saved).catch(x=>'diagnostic failed: '+x.message);
    const state=await page.evaluate(()=>({density:document.getElementById('rhythm-density').textContent,status:document.getElementById('status').textContent,
