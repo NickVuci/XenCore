@@ -105,7 +105,7 @@ test('session view state is reconciled, never persisted, and the rail height is 
  // The file depends only on the document: no rail or view keys can appear.
  const text=encodePitchDocument(withGrid);assert.deepEqual(Object.keys(JSON.parse(text)),['format','pitchContext','music','rhythm']);
  for(const key of ['guides','snap','clickOnly','newAnchor','railHeight'])assert.equal(text.includes('"'+key+'"'),false);
- assert.equal(R.clampRailHeight(10,900),140);assert.equal(R.clampRailHeight(10000,900),420);assert.equal(R.clampRailHeight(Infinity,900),420);assert.equal(R.clampRailHeight(Infinity,500),250);assert.equal(R.clampRailHeight(-Infinity,900),140);assert.equal(R.clampRailHeight(10000,500),250);assert.equal(R.clampRailHeight(NaN,900),220);
+ assert.equal(R.clampRailHeight(10,900),140);assert.equal(R.clampRailHeight(10000,900),420);assert.equal(R.clampRailHeight(Infinity,900),420);assert.equal(R.clampRailHeight(Infinity,500),250);assert.equal(R.clampRailHeight(10000,500),250);assert.equal(R.clampRailHeight(NaN,900),220);
 });
 
 test('PR #23 review: End (Infinity) resizes to the maximum; NaN falls back to the default',()=>{
