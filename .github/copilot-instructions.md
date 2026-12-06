@@ -1,9 +1,5 @@
 # Instructions for coding assistants
 
-This replaces a VS Code scaffolding template that did not describe this repository. It was retired in B.04.3.
+Follow [AGENTS.md](../AGENTS.md) and the [development and CI policy](../docs/DEVELOPMENT_AND_CI_POLICY.md). The [documentation index](../docs/README.md) identifies current requirements and historical evidence.
 
-- Read [docs/README.md](../docs/README.md) first. It separates current documents from historical records.
-- `master` is the authoritative MVP. Branch policy and live branches: [docs/BRANCHES.md](../docs/BRANCHES.md). Never force-push or rewrite history.
-- Preserve the approved musical architecture, exactness and determinism ([docs/EXACTNESS.md](../docs/EXACTNESS.md), [docs/DETERMINISM.md](../docs/DETERMINISM.md)). Persistence schema changes need explicit owner approval.
-- Verify with `npm ci`, `npm run lint`, then `npm run verify -- --unit`. The full browser stage (`npm run verify -- --browser`) needs Playwright Chromium, Firefox and WebKit. Do not weaken, skip or retry-to-green tests, and never report an unexecuted test as passed.
-- Physical-device and listening acceptance cannot be replaced by emulation.
+Classify the diff before choosing tests or opening a pull request. Owner-authorized Levels 0 and 1 can use a direct push. Use relevant tests for Level 2 and comprehensive regression and review for Level 3. Preserve mathematical requirements, persistence compatibility and existing assertions. Record the checks that ran, skipped or failed. Use the MVP acceptance procedures when a release milestone, architectural change or regression calls for them.

@@ -3,22 +3,7 @@ name: XenSound verification
 # in Chromium, Firefox and WebKit (served and portable file:// pages).
 # Gating: any failed check fails the job. Metrics are printed in the log.
 on:
-  push:
-    branches: ['master', 'feature/xen-sound']
-    paths:
-      - 'package-lock.json'
-      - 'packages/xen-audio/**'
-      - 'packages/xen-math/**'
-      - 'public/xen-tune-core.browser.js'
-      - '.github/workflows/xensound-verification.yml'
-  pull_request:
-    paths:
-      - 'package-lock.json'
-      - 'packages/xen-audio/**'
-      - 'packages/xen-math/**'
-      - 'public/xen-tune-core.browser.js'
-      - '.github/workflows/xensound-verification.yml'
-  workflow_dispatch:
+  workflow_call:
 permissions:
   contents: read
 jobs:
@@ -30,12 +15,13 @@ jobs:
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
       - uses: actions/setup-node@v4
         with:
           node-version: '22'
           cache: npm
       - run: npm ci
-      - run: npm --prefix packages/xen-audio test
       - name: Install browser test tooling
         run: |
           npm install --prefix "$RUNNER_TEMP/xensound" --no-package-lock playwright@1.51.1
