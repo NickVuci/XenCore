@@ -298,7 +298,7 @@ function drawGrid(){
     const tiers=densityTiers(rd.rhythm,rhythmSelection('show')),possible=tiers.filter(t=>minimumGuides(rd.rhythm,t.selection,beats)<=512);
     if(!possible.length)error=new RangeError('even the coarsest chosen level is too dense at this zoom.');
     for(const tier of possible){
-      try{guides=projectCollectionGuides(rd.rhythm,rd.anchored.tempoMap,view.start,view.start+view.span,{maxGuides:512,selection:tier.selection});hidden=tier.hidden;break;}catch(err){error??=err;}
+      try{guides=projectCollectionGuides(rd.rhythm,rd.anchored.tempoMap,view.start,view.start+view.span,{maxGuides:512,selection:tier.selection});hidden=tier.hidden;break;}catch(err){error=err;}
     }
     if(guides){
       for(const g of guides){

@@ -79,9 +79,16 @@ export async function verifyRhythmReferences(browser,url){
   // Level-aware density: zoomed far out, only the finest levels drop.
   await q('view-start').fill('0');await q('view-end').fill('400');await q('apply-view').click();
   await page.waitForFunction(()=>document.getElementById('rhythm-density').textContent.startsWith('Finest guides hidden'),null,{timeout:10000}).catch(async e=>{
+   const saved=await save();
+   const tiers=await page.evaluate(async saved=>{
+    const r=await import(new URL('../../packages/xen-rhythm/index.mjs',location.href).href),M=await import(new URL('./rhythm-references-model.mjs',location.href).href);
+    const c=r.deserializeReferenceCollection(JSON.stringify(saved.rhythm)),map=r.deserializeTempoMap(JSON.stringify(saved.music.tempoMap));
+    const all=c.grids.flatMap(e=>[{gridId:e.id,levelId:'cycle'},...e.grid.levels.map(l=>({gridId:e.id,levelId:l.id}))]);
+    return M.densityTiers(c,all).map(t=>{let n;try{n=r.projectCollectionGuides(c,map,0,400,{maxGuides:512,selection:t.selection}).length;}catch(e){n=e.message;}return [M.minimumGuides(c,t.selection,r.secondsToBeat(map,400)-r.secondsToBeat(map,0)),t.selection.length,n];});
+   },saved).catch(x=>'diagnostic failed: '+x.message);
    const state=await page.evaluate(()=>({density:document.getElementById('rhythm-density').textContent,status:document.getElementById('status').textContent,
     view:[document.getElementById('view-start').value,document.getElementById('view-end').value],guides:document.querySelectorAll('.rhythm-guide').length,guidesOn:document.getElementById('rhythm-show').checked}));
-   throw new Error('Dense view did not report hidden levels: '+JSON.stringify(state),{cause:e});
+   throw new Error('Dense view did not report hidden levels: '+JSON.stringify(state)+' tiers '+JSON.stringify(tiers),{cause:e});
   });
   assert.ok(await page.locator('.rhythm-guide').count()>0,'coarser guides remain');
   assert.equal(await page.locator('.rhythm-guide.role-subdivision').count(),0);
