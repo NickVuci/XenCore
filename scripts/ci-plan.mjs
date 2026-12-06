@@ -3,10 +3,30 @@ import { appendFileSync, readFileSync } from 'node:fs';
 import { pathToFileURL } from 'node:url';
 
 const units = ['core', 'rhythm', 'audio', 'music', 'transport', 'workstation'];
-const comprehensive = [...units, 'workstation-browser', 'xensound', 'reproducibility', 'b04', 'measurements'];
-const documentation = /^(?:[^/]+\.md|LICENSE|(?:docs|packages|apps)\/.*\.md|\.github\/copilot-instructions\.md)$/;
+// Routine Level 3 (a push or PR touching shared or sensitive paths) runs the
+// gating regression suites. Evidence and measurement jobs (B.04 fixture matrix,
+// XenSound cost measurements) run nightly, on manual full runs and on release
+// candidates, together with the Firefox and WebKit browser engines.
+const regression = [...units, 'workstation-browser', 'xensound', 'reproducibility'];
+const comprehensive = [...regression, 'b04', 'measurements'];
+const allBrowsers = ['chromium', 'firefox', 'webkit'];
+const routineBrowsers = ['chromium'];
+// Markdown anywhere, plus every docs/ file (evidence images and JSON) except the
+// XenSound CI measurements that the xen-audio unit suite reads.
+const documentation = /^(?:[^/]+\.md|LICENSE|(?:docs|packages|apps)\/.*\.md|\.github\/copilot-instructions\.md|docs\/(?!xensound\/[^/]+\.json$).+)$/;
+const audioEvidence = /^docs\/xensound\/[^/]+\.json$/;
 const style = /^(?:apps\/workstation\/|packages\/xen-audio\/lab\/|public\/).*\.css$/;
-const workstationUi = /^apps\/workstation\/(?:index\.html|(?:navigator|viewport|tooltips|tempo-editor|event-identity-editor|tonal-editor|transform-editor|sound-controls|tuning-rail)\.mjs|evaluation\/ui\.mjs|tests\/[^/]+\.test\.mjs)$/;
+// Isolated editor, host and UI modules and their tests. Shared wiring (app.mjs),
+// recovery and persistence, documents, sound playback, mathematical adapters,
+// timing models, fixtures and the browser runner stay comprehensive.
+const workstationUi = new RegExp('^apps/workstation/(?:index\\.html|(?:' + [
+  'navigator', 'viewport', 'tooltips', 'tempo-editor', 'event-identity-editor', 'tonal-editor', 'transform-editor',
+  'sound-controls', 'sound-editor', 'tuning-rail', 'tuning-rail-model', 'rhythm-rail', 'rhythm-rail-model',
+  'rhythm-references', 'rhythm-references-model', 'rhythm-editing-model', 'rhythm-tempo', 'canvas-host',
+  'native-canvas-edit', 'identity-target',
+].join('|') + ')\\.mjs|evaluation/(?:ui|catalogue|report|diagnostics)\\.mjs|tests/(?:[^/]+\\.test|[^/]+-browser|rhythm-rail-helpers)\\.mjs)$');
+const xensoundLab = /^packages\/xen-audio\/(?:lab\/[^/]+\.(?:html|mjs)|tests\/(?:lab|studio|render-instruments|render-xensound)\.mjs|scripts\/build-lab\.mjs)$/;
+const audioBench = /^packages\/xen-audio\/bench\/[^/]+\.mjs$/;
 const coreTest = /^(?:(?:src|test)\/.*|[^/]+)\.test\.ts$/;
 
 // These are the consumers of each targeted suite. Cross-package runtime changes
@@ -20,16 +40,26 @@ const dependents = {
 
 export function select({ paths, mode = 'routine' }) {
   if (mode === 'release-candidate') {
-    return { level: 3, suites: [...comprehensive, 'candidate'], reason: 'Release candidate' };
+    return { level: 3, suites: [...comprehensive, 'candidate'], browsers: allBrowsers, reason: 'Release candidate' };
   }
   if (mode === 'full' || !paths?.length) {
-    return { level: 3, suites: comprehensive, reason: mode === 'full' ? 'Comprehensive run requested' : 'Change list unavailable or empty' };
+    return {
+      level: 3,
+      suites: comprehensive,
+      browsers: allBrowsers,
+      reason: mode === 'full' ? 'Comprehensive run requested' : 'Change list unavailable or empty',
+    };
   }
 
   let level = 0;
   const suites = new Set();
   for (const path of paths) {
     if (documentation.test(path)) continue;
+    if (audioEvidence.test(path)) {
+      level = Math.max(level, 2);
+      suites.add('audio');
+      continue;
+    }
     if (style.test(path)) {
       level = Math.max(level, 1);
       if (path.startsWith('apps/workstation/')) suites.add('portable-build');
@@ -50,8 +80,12 @@ export function select({ paths, mode = 'routine' }) {
       suites.add('workstation').add('workstation-browser');
       continue;
     }
-    if (/^packages\/xen-audio\/lab\/(?:lab|studio)\.(?:html|mjs)$/.test(path)) {
+    if (xensoundLab.test(path)) {
       suites.add('audio').add('xensound');
+      continue;
+    }
+    if (audioBench.test(path)) {
+      suites.add('measurements');
       continue;
     }
     const packageTest = /^packages\/xen-(rhythm|audio|music|transport)\/tests\/[^/]+\.test\.mjs$/.exec(path);
@@ -63,11 +97,12 @@ export function select({ paths, mode = 'routine' }) {
     }
     return {
       level: 3,
-      suites: comprehensive,
-      reason: 'Shared, sensitive or unclassified paths require comprehensive regression',
+      suites: regression,
+      browsers: routineBrowsers,
+      reason: 'Shared, sensitive or unclassified paths require regression across all suites',
     };
   }
-  return { level, suites: [...suites].sort(), reason: 'Changed paths and their test dependencies' };
+  return { level, suites: [...suites].sort(), browsers: routineBrowsers, reason: 'Changed paths and their test dependencies' };
 }
 
 function git(...args) {
@@ -111,14 +146,18 @@ function main() {
     selection = select({ paths });
     count = paths?.length;
   }
-  const { level, suites, reason } = selection;
-  appendFileSync(process.env.GITHUB_OUTPUT, `level=${level}\nsuites=${JSON.stringify(suites)}\n`);
+  const { level, suites, browsers, reason } = selection;
+  appendFileSync(
+    process.env.GITHUB_OUTPUT,
+    `level=${level}\nsuites=${JSON.stringify(suites)}\nbrowsers=${JSON.stringify(browsers)}\n`,
+  );
   const summary = [
     '### Verification plan',
     '',
     `- Level ${level} · ${reason}`,
     `- Changed paths compared · ${count ?? 'not used'}`,
     `- Selected suites · ${suites.join(', ') || 'none'}`,
+    `- Browser engines · ${browsers.join(', ')}`,
     '',
   ].join('\n');
   appendFileSync(process.env.GITHUB_STEP_SUMMARY, summary);

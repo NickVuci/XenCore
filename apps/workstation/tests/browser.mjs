@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import {engines} from './engines.mjs';
 import {openRhythmRail} from './rhythm-rail-helpers.mjs';
 import {verifyEvaluation} from './evaluation-browser.mjs';
 import {verifySoundPCM,verifySoundProjectSet,verifySoundUI} from './sound-browser.mjs';
@@ -78,7 +79,7 @@ try{
   await verifyFileRecoveryHost(browser,url);
   await verifyTonalHost(browser,url);await verifyTuningRail(browser,url);await verifyRhythmRail(browser,url);await verifyRhythmReferences(browser,url);await verifyRhythmTempo(browser,url);await verifyRhythmEditing(browser,url);await verifyRhythmSnap(browser,url);await verifyIdentityHost(browser,url);await verifyTransformHost(browser,url);await verifyIntegratedWorkflows(browser,url);await measureInteractionLatency(browser,url,'chromium');
   await verifyEvaluation(browser,url,{listening:true});
-  for(const name of ['firefox','webkit']){
+  for(const name of engines().filter(name=>name!=='chromium')){ // Chromium above always runs
     const other=await playwright[name].launch({headless:true});
     try {
       await verifySoundPCM(other,url);
