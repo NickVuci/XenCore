@@ -82,8 +82,8 @@ No existing test was changed. Nothing outside `apps/workstation` changed.
 | Package unit tests | **Pass.** xen-music 69/69, xen-audio 63/63, xen-transport 17/17, xen-rhythm 62/62. `persistence-capacity.mjs` passes |
 | Core TypeScript (`typecheck`, `build`, vitest) | **Not run:** `node_modules` is absent and package installs are blocked in this container. B.07.4 changes no TypeScript |
 | `browser.mjs`, Chromium | **All suites pass**, including "Rhythm tempo passed: point table, exact-text equality, preview/revert, playhead tempo, lane alignment, drag/cancel, add/delete, stale draft, origin, limits, reload, phone", the rail and references suites, B.02.6e and B.02.7 acceptance, evaluation, recovery, XenSound, identity, transform and integrated suites. Run with the Firefox/WebKit loop disabled locally |
-| `browser.mjs`, Firefox / WebKit | **Not run locally:** those browsers are not installed here. The new suite is registered for both, so CI will run it |
-| `native-audio-probe.mjs`, `portable.mjs`, release build, render tests | Not run locally. No audio, transport or release code changed |
+| `browser.mjs`, Firefox / WebKit | Not installed here. **CI passes** on all three engines (the new suite printed its pass line three times): [Xen Workstation verification run 47678573484](https://github.com/NickVuci/XenCore/actions/runs/47678573484), with Core verification also green. The first CI run failed in Chromium: the alignment probe held a lane node across a redraw. The probe now reads both playheads in one task (commit `e688d07`) |
+| `native-audio-probe.mjs`, `portable.mjs`, release build, render tests | Not run locally; **pass in the same CI run**. No audio, transport or release code changed |
 | Lane alignment (R-027) | Lane x(t) equals canvas x(t) within 1 px at the default view, an explicit range, zoom-in, a pan to 0.75–3.25 s, with the tuning rail open, and at 1100×880 |
 | Latency, standard fixture (lane off) | Viewport p95 9.7 ms, gesture move p95 7.1 ms, commit p95 13 ms: in line with B.07.3 |
 | Lane cost, 4096-point map | Synchronous redraw on zoom, p95: lane off 4.3 ms / lane on 9.3 ms at an 8 s view; lane off 2.7 ms / lane on 11.2 ms at a 400 s view (258 points in view, curve only). Under one frame |
@@ -93,7 +93,7 @@ Requirements covered: R-025, R-026, R-027 and R-028, with R-001 to R-024 still g
 ## 6. Open items
 
 - Owner review of B.07.3 and B.07.4.
-- Firefox and WebKit runs (CI), and real-device checks: touch drag on a phone or tablet, screen reader on the lane points, and listening to tempo changes during playback.
+- Real-device checks: touch drag on a phone or tablet, screen reader on the lane points, and listening to tempo changes during playback.
 - A canvas ghost of the notes a tempo draft would move (plan: "where feasible") is not built.
 - This branch predates master's risk-based CI policy (PR #22). Merging master into the branch, or rebasing, is still to be decided before a pull request.
 
