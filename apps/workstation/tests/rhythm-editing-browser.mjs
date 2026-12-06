@@ -65,6 +65,7 @@ export async function verifyRhythmEditing(browser,url){
   for(const level of ['cycle','pulse'])await page.locator('[data-grid-id="main"][data-level-id="'+level+'"][data-rhythm-target="snap"]').uncheck();
   assert.equal(await q('rhythm-quantize').isDisabled(),true);assert.equal(await text('rhythm-quantize-note'),'Quantize needs a Snap level: tick Snap on a level under References.');
   await page.locator('[data-grid-id="main"][data-level-id="pulse"][data-rhythm-target="snap"]').check();
+  await page.locator('[data-rhythm-section=editing]').click();
   await q('rhythm-quantize').click();assert.equal(await q('undo').getAttribute('aria-label'),'Undo: Quantize group onset');
   const quantized=await save();// Oracle: only the picked note is selected; its onset beat 1/2 ties between pulses 0 and 1, and ties go earlier.
   assert.deepEqual(quantized.music.events.map(e=>e.time.startBeat),['0/1','7/2']);
