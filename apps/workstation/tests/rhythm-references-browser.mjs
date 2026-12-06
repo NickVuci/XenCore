@@ -43,6 +43,9 @@ export async function verifyRhythmReferences(browser,url){
   assert.notEqual(dash,altDash,'not distinguished by colour alone');
   // Exact phase shift: cycle starts no longer coincide.
   await action('poly2','edit').click();assert.equal(await q('rhythm-grid-id').inputValue(),'poly2');
+  // Audit F3: selecting a grid loads its own fields, so Replace never rebuilds it from another grid's values.
+  assert.equal(await q('rhythm-weights').inputValue(),'2,2');assert.equal(await q('rhythm-period').inputValue(),'4');assert.equal(await q('rhythm-subweights').inputValue(),'');
+  assert.equal(await q('rhythm-grid-upsert').textContent(),'Replace poly2');
   await page.locator('#rhythm-phase-details > summary').click();
   await q('rhythm-shift').fill('1/3');await q('rhythm-shift-apply').click();
   const unshifted=doc;doc=await save();assert.equal(grid(doc,'poly2').origin,'1/3');assert.deepEqual(grid(doc,'poly2').levels,grid(unshifted,'poly2').levels,'spans unchanged');

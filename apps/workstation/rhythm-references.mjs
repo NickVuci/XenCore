@@ -92,6 +92,7 @@ export function createRhythmReferences({snapshot,edit,run,onTarget,onError=()=>{
   else if(M.ID_PATTERN.test(id)&&id!=='cycle')state='“'+id+'” is a new grid: Add / replace creates it from the fields below.';
   else state='Choose a grid in the list, or enter a new grid ID.';
   $('rhythm-editor-state').textContent=state;
+  $('rhythm-grid-upsert').textContent=e?'Replace '+e.id:'Add grid';
   for(const b of ['rhythm-grid-load','rhythm-accent-apply','rhythm-shift-apply','rhythm-rotate-apply'])$(b).disabled=!e||!mapped;
   for(const b of ['rhythm-poly-add'])$(b).disabled=!mapped;
   // Parent options and accent levels follow the selected grid.
@@ -116,7 +117,7 @@ export function createRhythmReferences({snapshot,edit,run,onTarget,onError=()=>{
   $('rhythm-preview-note').textContent=simplified?'Preview shows the coarser levels only.':'';
  }
  function select(id,{focus=true}={}){
-  $('rhythm-grid-id').value=id;listKey=null;message('');renderList();renderEditor();loadAccents();
+  $('rhythm-grid-id').value=id;listKey=null;message('');loadFields({quiet:true});renderList();renderEditor();loadAccents();
   if(focus)document.querySelector('#rhythm-targets [data-grid-action="edit"][data-grid="'+CSS.escape(id)+'"]')?.focus({preventScroll:false});
  }
  function loadAccents(){
@@ -125,13 +126,18 @@ export function createRhythmReferences({snapshot,edit,run,onTarget,onError=()=>{
  }
  $('rhythm-grid-id').addEventListener('input',()=>{listKey=null;message('');renderList();renderEditor();loadAccents();});
  $('rhythm-accent-level').addEventListener('change',loadAccents);
- $('rhythm-grid-load').addEventListener('click',()=>{
+ // Selecting a grid always loads its fields, so Add / replace never rebuilds
+ // it from another grid's leftover values (B.07 audit F3). `quiet` reports
+ // only when the form cannot express the whole grid.
+ function loadFields({quiet=false}={}){
   const e=doc().rhythm?.grids.find(g=>g.id===selected());if(!e)return;
   const {fields,dropped,unsupported,unaccented}=M.formFromGrid(e);
   for(const [k,id] of Object.entries({period:'rhythm-period',origin:'rhythm-origin',weights:'rhythm-weights',groups:'rhythm-groups',subweights:'rhythm-subweights'}))$(id).value=fields[k];
   const lost=[dropped.length?'levels '+dropped.join(', ')+' would be dropped':'',unaccented.length?'accents on '+unaccented.join(', ')+' would be cleared':'',unsupported.length?'level roles or parent relationships on '+unsupported.join(', ')+' would change':''].filter(Boolean);
-  message(lost.length?'Loaded. Add / replace rebuilds '+e.id+' from these fields, which cannot express everything: '+lost.join('; ')+' (Undo restores the original grid'+(unaccented.length?'; set accents again under Accents':'')+').':'Loaded. Add / replace rebuilds '+e.id+' exactly from these fields.');
- });
+  if(quiet&&!lost.length)return;
+  message(lost.length?'Loaded. Replace '+e.id+' rebuilds it from these fields, which cannot express everything: '+lost.join('; ')+' (Undo restores the original grid'+(unaccented.length?'; set accents again under Accents':'')+').':'Loaded. Replace '+e.id+' rebuilds it exactly from these fields.');
+ }
+ $('rhythm-grid-load').addEventListener('click',()=>loadFields());
  $('rhythm-refinement-mode').replaceChildren(...M.REFINEMENT_MODES.map(m=>el('option',m.label,{value:m.id})));
  $('rhythm-refinement-mode').addEventListener('change',()=>{$('rhythm-refinement').placeholder=M.REFINEMENT_MODES.find(m=>m.id===$('rhythm-refinement-mode').value).placeholder;});
  $('rhythm-accent-apply').addEventListener('click',()=>attempt(d=>M.planAccents(d,selected(),$('rhythm-accent-level').value,$('rhythm-accents').value)));
