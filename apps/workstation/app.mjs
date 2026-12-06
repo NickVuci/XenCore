@@ -20,6 +20,7 @@ import {createRhythmReferences} from './rhythm-references.mjs';
 import {createRhythmTempo} from './rhythm-tempo.mjs';
 import {guideStyle,densityTiers,minimumGuides,hiddenText} from './rhythm-references-model.mjs';
 import {DEFAULT_VIEW as DEFAULT_RHYTHM_VIEW} from './rhythm-rail-model.mjs';
+import {editingState,storedTimeText,anchorSummary,newAnchorText} from './rhythm-editing-model.mjs';
 import {createTransformEditor} from './transform-editor.mjs';
 import {createEventIdentityEditor} from './event-identity-editor.mjs';
 import {findNative,drawCommand,moveCommand,resizeCommand,inspectorCommand} from './canvas-host.mjs';
@@ -237,20 +238,22 @@ function syncRhythm(){
 function rhythmFunctionChanged(kind,{silent=false}={}){
  if(silent)return;
  if(kind==='guides')drawGrid();
- else if(kind==='snap'||kind==='newAnchor'){abortGesture();drawEvents();}
+ else if(kind==='snap'||kind==='newAnchor'){abortGesture();drawEvents();if(kind==='newAnchor')syncRhythmSelection();}
  else if(kind==='click'||kind==='coincidence'){stopPlayback();playbackStatus('Metronome setting applied to next playback.');}
  else if(kind==='clickOnly'){abortGesture();stopPlayback(true);drawNavigators();}
  else if(kind==='clickEnd'){abortGesture();stopPlayback(true);try{clickEnd();drawNavigators();}catch(e){status(e.message,true);}}
 }
 function syncRhythmSelection(){
+ // B.07.5: same enablement rules as before; each action states why it is
+ // disabled or what it will do (rhythm-editing-model.mjs).
  const d=history.snapshot().value,chosen=d.anchored?.events.filter(e=>selectedIds.has(nativeEventId(e)))??[];
- const anchors=new Set(chosen.map(e=>e.anchor));
- $('rhythm-anchor-state').textContent=selectedIds.size?(anchors.size>1?'Mixed anchors':anchors.has('beats')?'Beat anchored':'Seconds anchored'):'No selection';
- $('rhythm-beats').disabled=!selectedIds.size||!d.anchored?.tempoMap||anchors.size===1&&anchors.has('beats')||chosen.some(e=>isPitchAnchoredContour(e)&&e.anchor!=='beats');
- $('rhythm-seconds').disabled=!selectedIds.size||!anchors.has('beats')||chosen.some(e=>isPitchAnchoredContour(e)&&e.anchor!=='seconds');
- $('rhythm-quantize').disabled=!selectedIds.size||!d.rhythm||anchors.size>1||!rhythmSelection('snap').length;
- $('rhythm-editing-reason').textContent=!selectedIds.size?'Select notes to anchor or quantize them.':anchors.size>1?'Mixed anchors: anchor the selection to one type before quantizing.':
-  chosen.some(isPitchAnchoredContour)?'Notes bound to a pitch identity keep their time anchor.':!d.rhythm||!rhythmSelection('snap').length?'Quantize needs a snap level under References.':'';
+ const st=editingState(chosen,{mapped:!!d.anchored?.tempoMap,grids:d.rhythm?.grids.length??0,snapLevels:rhythmSelection('snap').length,isBound:isPitchAnchoredContour});
+ $('rhythm-anchor-state').textContent=st.state;
+ for(const [id,key] of [['rhythm-beats','toBeats'],['rhythm-seconds','toSeconds'],['rhythm-quantize','quantize']]){
+  $(id).disabled=!st[key].enabled;$(id+'-note').textContent=st.count?st[key].text:'';
+ }
+ $('rhythm-editing-reason').textContent=st.count?'':'Select notes to anchor or quantize them.';
+ $('rhythm-new-anchor-help').textContent=newAnchorText(rhythmView().newAnchor,!!d.anchored?.tempoMap);
 }
 function rhythmicEdit(label,fn){
  try{abortGesture();const plan=host.prepare(fn(history.snapshot().value));stopPlayback();if(assignPrepared(plan,label)){render();editNotice(label+'.');return true;}return false;}
@@ -381,11 +384,12 @@ function syncInspector(force=false){
     const n=selectedIds.size;
     if(n>1){let first=Infinity,last=0,low=Infinity,high=-Infinity;
       for(const item of project.events)if(selectedIds.has(item.id)){first=Math.min(first,item.start);last=Math.max(last,item.start+item.duration);const b=bounds(item);low=Math.min(low,b.low);high=Math.max(high,b.high);}
-      $('selection-summary').textContent=n+' events · '+fmt(first)+'–'+fmt(last)+' s · '+fmt(hz(low))+'–'+fmt(hz(high))+' Hz';
+      $('selection-summary').textContent=n+' events · '+fmt(first)+'–'+fmt(last)+' s · '+fmt(hz(low))+'–'+fmt(hz(high))+' Hz'+anchorSummary(canonical().project.events.filter(e=>selectedIds.has(nativeEventId(e))));
     }else $('selection-summary').textContent=project.events.length+' events · '+fmt(durationCache)+' s';
     $('selection-summary').hidden=false;return;
   }
   $('selection-summary').hidden=true;
+  $('event-stored').textContent=storedTimeText(findNative(canonical(),e.id));
   const root=rootPitch();
   if(!force&&e===inspectorEvent&&root===inspectorRoot)return;
   inspectorEvent=e;inspectorRoot=root;

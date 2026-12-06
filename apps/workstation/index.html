@@ -242,7 +242,7 @@
                 <button id="rhythm-tempo-apply" type="button" data-help="Set a constant tempo">Set</button>
                 <label>Metre <select id="rhythm-metre" aria-label="Metre of the main grid"></select></label>
                 <label>Sub <select id="rhythm-subdivision" aria-label="Subdivision of the main grid"></select></label>
-                <span id="rhythm-felt" class="rail-hint"></span><button id="rhythm-edit-main" type="button" hidden>Edit in References</button>
+                <span id="rhythm-felt" class="rail-hint"></span><button id="rhythm-edit-main" type="button" hidden>Edit in References</button><button id="rhythm-anchor-chip" type="button" class="rhythm-chip" hidden data-help="New notes follow the tempo. Open Editing to change.">New notes: beats</button>
                 <span class="rhythm-toggles" role="group" aria-label="Rhythm functions">
                   <label data-help="Show rhythm guide lines"><input id="rhythm-show" type="checkbox"> Guides</label>
                   <label data-help="Snap drawn and moved notes in time to the snap levels"><input id="rhythm-snap" type="checkbox"> Snap time</label>
@@ -354,15 +354,15 @@
                 <div class="rhythm-controls"><button id="rhythm-map-apply" type="button">Apply tempo map</button><button id="rhythm-map-reset" type="button">Reset fields</button></div>
                 <p class="subtle">Seconds-anchored notes stay in place when the tempo changes; beat-anchored notes follow it.</p>
               </section>
-              <section id="rhythm-section-editing" class="rhythm-section" aria-labelledby="rhythm-editing-title" tabindex="-1">
+              <section id="rhythm-section-editing" class="rhythm-section rhythm-editing" aria-labelledby="rhythm-editing-title" tabindex="-1">
                 <h3 id="rhythm-editing-title">Editing</h3>
-                <div class="rhythm-controls">
-                  <label>New events <select id="rhythm-new-anchor"><option value="seconds">Seconds</option><option value="beats">Beats</option></select></label>
-                  <p id="rhythm-anchor-state" class="subtle"></p>
-                  <button id="rhythm-beats" type="button">Anchor to beats</button>
-                  <button id="rhythm-seconds" type="button">Anchor to seconds</button>
-                  <button id="rhythm-quantize" type="button">Quantize group onset</button>
-                </div>
+                <label class="rhythm-editing-row">New events <select id="rhythm-new-anchor" aria-describedby="rhythm-new-anchor-help"><option value="seconds">Seconds</option><option value="beats">Beats</option></select></label>
+                <p id="rhythm-new-anchor-help" class="subtle"></p>
+                <h4>Selection</h4>
+                <p id="rhythm-anchor-state" class="rhythm-anchor-state" role="status"></p>
+                <div class="rhythm-action"><button id="rhythm-beats" type="button" aria-describedby="rhythm-beats-note">Anchor to beats</button><p id="rhythm-beats-note" class="subtle"></p></div>
+                <div class="rhythm-action"><button id="rhythm-seconds" type="button" aria-describedby="rhythm-seconds-note">Anchor to seconds</button><p id="rhythm-seconds-note" class="subtle"></p></div>
+                <div class="rhythm-action"><button id="rhythm-quantize" type="button" aria-describedby="rhythm-quantize-note">Quantize group onset</button><p id="rhythm-quantize-note" class="subtle"></p></div>
                 <p id="rhythm-editing-reason" class="subtle" role="status"></p>
                 <p class="subtle">Seconds: notes stay put when the tempo changes. Beats: notes follow the tempo. Anchoring keeps the current timing. Quantize moves the selected group as one; it never rounds individual notes or curve points.</p>
               </section>
@@ -461,6 +461,7 @@ fifth 3/2</textarea></label>
       <label>First pitch (Hz)<input id="event-hz" type="number" min="15" max="16000" step="any" required></label>
       <label>Gain<input id="event-gain" type="number" min="0" max="1" step="any" required></label>
       <button id="apply-event" type="submit">Apply edit</button><button id="reset-event" type="button">Reset fields</button>
+      <span id="event-stored" class="subtle event-stored"></span>
       <span id="event-relative" class="subtle"></span>
     </form>
     <section id="transform-panel" class="identity-panel transform-panel" hidden aria-label="Pitch transformations">

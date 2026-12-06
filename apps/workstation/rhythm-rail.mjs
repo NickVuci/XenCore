@@ -131,7 +131,8 @@ export function createRhythmRail(host,{onCommit,onFunctions=()=>{},onLayout=()=>
   const before=view;view=Object.freeze({...view,...patch});writeInputs();render();
   onFunctions(kind);if(before.clickOnly!==view.clickOnly&&kind!=='clickOnly')onFunctions('clickOnly');
  });
- $('rhythm-new-anchor').addEventListener('change',()=>{view=Object.freeze({...view,newAnchor:$('rhythm-new-anchor').value});onFunctions('newAnchor');});
+ $('rhythm-new-anchor').addEventListener('change',()=>{view=Object.freeze({...view,newAnchor:$('rhythm-new-anchor').value});render();onFunctions('newAnchor');});
+ $('rhythm-anchor-chip').addEventListener('click',()=>{open('editing');$('rhythm-new-anchor').focus({preventScroll:true});});
  $('rhythm-coincidence').addEventListener('change',()=>{view=Object.freeze({...view,coincidence:$('rhythm-coincidence').value});onFunctions('coincidence');});
  $('rhythm-click-end').addEventListener('change',()=>{view=Object.freeze({...view,clickEnd:$('rhythm-click-end').valueAsNumber});onFunctions('clickEnd');});
  function writeInputs(){
@@ -160,6 +161,7 @@ export function createRhythmRail(host,{onCommit,onFunctions=()=>{},onLayout=()=>
   metre.value=read?.custom?'custom':read&&active?read.metre:'free';
   sub.value=read&&!read.custom?read.subdivision:'none';
   sub.disabled=!!read?.custom;$('rhythm-edit-main').hidden=!read?.custom;
+  $('rhythm-anchor-chip').hidden=!(m&&view.newAnchor==='beats');
   $('rhythm-felt').textContent=read&&!read.custom?R.feltPulse(read.metre,m):'';
   const c=d.rhythm?.grids??[];
   $('rhythm-streams').textContent=c.length?'Click streams: '+c.map((e,i)=>e.id+' '+Math.min(3000,660+i*110)+' Hz (accent '+Math.min(4500,990+i*165)+' Hz)').join(' · '):'No click streams: add a reference first.';

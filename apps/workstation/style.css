@@ -364,3 +364,13 @@ input[type=number],input[type=text],select{font:inherit;color:inherit;background
 .tempo-editor .rhythm-message{margin:0}
 @media(pointer:coarse){.rhythm-tempo-graph{height:96px}.rhythm-points input,.rhythm-points select,.rhythm-points button{min-height:36px}}
 @media(pointer:coarse){.tempo-point{r:9px}}
+/* B.07.5 Editing section: each action carries its own reason or effect. */
+.rhythm-editing .rhythm-editing-row{display:flex;align-items:center;gap:6px;font-size:11px}
+.rhythm-editing .rhythm-editing-row select{font:inherit;color:inherit;background:var(--panel);border:1px solid var(--border)}
+.rhythm-anchor-state{font-variant-numeric:tabular-nums;overflow-wrap:anywhere}
+.rhythm-action{display:flex;flex-direction:column;align-items:flex-start;gap:2px}
+.rhythm-action button{font-size:11px}
+.rhythm-action p{font-size:11px}.rhythm-action p:empty{display:none}
+.rhythm-action button:disabled+p{color:var(--muted);font-style:italic}
+.rhythm-chip{min-height:26px;padding:2px 8px;font-size:11px;border-radius:12px;border:1px solid var(--accent);color:var(--accent);background:transparent}
+.event-stored{display:block;font-variant-numeric:tabular-nums}
