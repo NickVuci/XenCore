@@ -11,7 +11,7 @@ This is the accepted B.01–B.03 executable under B.04 release verification, not
 - **Time:** concurrent rhythmic reference grids, unequal groupings, phase alignment and variable tempo maps are supported. Seconds and beat anchoring are distinct; tempo changes transform beat-anchored contours while leaving absolute seconds events unchanged. Click streams and transport use the accepted scheduling engine.
 - **Save and recovery:** there is one project file format, `xen-workstation-project-v1` (music `xen-music-contour-v1`, optional pitch context, rhythm collection and tempo map). It keeps exact identities and temporal structure. Files in any other format are rejected; there are no import converters or lossy export copies before the first versioned release. IndexedDB stores working-copy recovery with conflicts and previous generations; it is not durable backup. Export JSON and reopen to verify. Undo history is not persisted. Storage permissions and file download support depend on browser/origin.
 - **Limits:** the editor's historical audible range and resource budgets remain enforced; near-limit and physical-device usability are not guaranteed. No per-knot anchoring or XenSound branch features are included. Desktop automated WebKit is not physical Safari. The listening lab does not replace full editing or physical listening tests.
-- **Verify:** `npm run verify -- --unit`; full browser checks require the pinned Playwright installation and `PLAYWRIGHT_MODULE`. See [B.03 integrated acceptance](../../docs/B03_6G_INTEGRATED_ACCEPTANCE.md), [B.04 audit](../../docs/B04_1_RELEASE_CANDIDATE_AUDIT.md) and [manual checklist](../../docs/B04_2_MANUAL_ACCEPTANCE.md).
+- **Verify** using the [development and CI policy](../../docs/DEVELOPMENT_AND_CI_POLICY.md). Comprehensive browser checks require the pinned Playwright installation and `PLAYWRIGHT_MODULE`. See [B.03 integrated acceptance](../../docs/B03_6G_INTEGRATED_ACCEPTANCE.md), [B.04 audit](../../docs/B04_1_RELEASE_CANDIDATE_AUDIT.md) and [manual checklist](../../docs/B04_2_MANUAL_ACCEPTANCE.md).
 
 ## Historical milestone notes
 
@@ -111,8 +111,8 @@ Single-pointer drawing is supported; multitouch gestures are not implemented.
 
 ## Tests
 
-The GitHub Actions workstation workflow runs the browser interaction suite in
-Chromium using Playwright, plus the model and audio regression suites. It launches the actual Python development server, tests correct module MIME types and visible startup errors, then exercises the editor. Tests
+When selected by XenCore CI, the Workstation browser job uses Playwright for
+interaction and integration tests across Chromium, Firefox and WebKit. It launches the actual Python development server, tests correct module MIME types and visible startup errors, then exercises the editor. Tests
 cover mouse and touch drawing, audition, editing, viewport navigation, file
 round trips, malformed imports, scheduled playback and seek/cancel behavior.
 Audio calls are instrumented in the browser tests while using actual Web Audio.

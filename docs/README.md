@@ -11,6 +11,7 @@ Start here. Documents are grouped by authority. When records conflict, a **curre
 | Architecture: package boundaries and dependency direction | [WORKSTATION_ARCHITECTURE.md](WORKSTATION_ARCHITECTURE.md) (current summary first) |
 | Mathematical core principles | [ARCHITECTURE.md](ARCHITECTURE.md), [EXACTNESS.md](EXACTNESS.md), [DETERMINISM.md](DETERMINISM.md), [CONTINUOUS_PITCH.md](CONTINUOUS_PITCH.md) |
 | Roadmap, milestone status, outstanding tasks | [ROADMAP.md](ROADMAP.md) |
+| Development, test selection and CI | [DEVELOPMENT_AND_CI_POLICY.md](DEVELOPMENT_AND_CI_POLICY.md) |
 | Branches and the cleanup procedure | [BRANCHES.md](BRANCHES.md), [BRANCH_MANIFEST.tsv](BRANCH_MANIFEST.tsv) |
 | Latest audit and verification | [B04_3_REPOSITORY_RECONCILIATION.md](B04_3_REPOSITORY_RECONCILIATION.md) |
 | Open physical acceptance | [B04_2_MANUAL_ACCEPTANCE.md](B04_2_MANUAL_ACCEPTANCE.md) |
