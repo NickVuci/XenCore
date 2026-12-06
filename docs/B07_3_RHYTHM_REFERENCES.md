@@ -42,9 +42,11 @@ The **References** section of the Rhythm bar is now a working editor for every g
 | `apps/workstation/README.md` | References paragraph |
 | `apps/workstation/tests/rhythm-references.test.mjs` | **New**, 6 unit tests (R-021 to R-024 plus form round-trip) |
 | `apps/workstation/tests/rhythm-references-browser.mjs` | **New** browser suite, wired into `browser.mjs` for every engine |
+| `packages/xen-rhythm/integer.mjs` | **New.** `bigInt(n)`: safe-integer check, then `BigInt(String(n))`. Used for every Number → BigInt conversion in `reference.mjs`, `collection.mjs`, `alignment.mjs`, `editing.mjs` and `tempo-map.mjs` (§4a) |
+| `packages/xen-rhythm/tests/integer.test.mjs` | **New**, 2 tests: helper semantics, and guide enumeration over -50..800 with exact 2/7 spacing |
 | `docs/b07/b073/` | Desktop and mobile screenshots of References |
 
-No existing test was changed.
+No existing test was changed. The only change outside the workstation is the xen-rhythm conversion helper; its public API is unchanged.
 
 ## 3. Semantics preserved
 
@@ -67,13 +69,26 @@ No existing test was changed.
   - rename (CG-15, out of B.07);
   - hearing accents: the metronome already plays accents above 1, and the Metronome section is B.07.7.
 
+## 4a. Firefox engine fault and the xen-rhythm fix
+
+CI failed on Firefox only: the dense-view step showed "Guides hidden" where Chromium dropped only the finest level. Several diagnostic CI rounds narrowed it to the JavaScript engine, not the app:
+
+- Once a function was hot (JIT-optimised), `BigInt(number)` on a small safe integer sometimes returned garbage (for example `BigInt(14)` gave `4576571499686658062`).
+- In xen-rhythm this broke guide enumeration ("p is undefined" in `guideAt`) and made exact guide counts disagree, so every density tier failed.
+
+The fix converts through the decimal string, `BigInt(String(n))`, which the fault does not affect. It is applied in one helper (`packages/xen-rhythm/integer.mjs`) used by every conversion in xen-rhythm. `referenceGuidesInRange` also counts with a Number and converts once per guide. Results are identical on every engine; the unit test checks a long enumeration exactly.
+
+- Commit: `fix(xen-rhythm): convert Numbers to BigInt through their decimal string`. After it, CI's Core and Xen Workstation jobs both passed, Firefox and WebKit included.
+- Not changed: xen-math's `BigRational.fromInt(number)` uses the same conversion. No failure has been seen there, but the same workaround may be needed if one appears.
+- The temporary diagnostics used to find the fault have been removed.
+
 ## 5. Verification (actual results, this container)
 
 | Layer | Result |
 |---|---|
-| `npm run verify -- --unit` | **Pass.** Core 359/359 (twice), xen-music 69/69, xen-audio 63/63, xen-transport 17/17, xen-rhythm 60/60, workstation 120/120 (including the 6 new References tests), persistence-capacity pass |
+| `npm run verify -- --unit` | **Pass.** Core 359/359 (twice), xen-music 69/69, xen-audio 63/63, xen-transport 17/17, xen-rhythm 62/62, workstation 120/120 (including the 6 new References tests), persistence-capacity pass |
 | `browser.mjs`, Chromium | **All suites pass**, including "Rhythm references passed: grid list and selectors, polyrhythm, alignment, guide hierarchy, phase shift, rotation error, accents, count refinement, load fields, duplicate, confirmed remove, snap note, level-aware density, custom main, narrow layout", and the unchanged B.02.6e, rail, tuning, canvas, recovery, evaluation and integrated suites |
-| Firefox / WebKit | Not installed here; CI runs them (the new suite is registered for every engine) |
+| Firefox / WebKit | Not installed here. CI runs them (the new suite is registered for every engine): **pass** after the §4a fix |
 | Latency, standard fixture | Paired runs, viewport p95: 10.0 / 9.7 / 8.5 ms (B.07.3) vs 8.5 / 9.3 / 9.0 ms (B.07.2). Within run-to-run noise; gesture and commit unchanged |
 | Dense guides | 7/8 ÷4 plus a 5:4:3 polyrhythm at 120 BPM. Synchronous redraw p95 at 8 s / 60 s / 400 s view: 9.7 / 12.8 / 17.4 ms, drawing 153 / 421 / 401 guides. B.07.2 drew nothing at the last two zooms (all hidden) |
 
@@ -81,7 +96,8 @@ Requirements covered: R-021, R-022, R-023 and R-024, with R-001 to R-020 still g
 
 ## 6. Open items
 
-- Firefox, WebKit and real-device checks are still outstanding: CI and the owner.
+- Real-device checks are still outstanding (owner). Firefox and WebKit pass in CI.
+- xen-math `BigRational.fromInt` may need the same Firefox workaround (§4a).
 - Guide drawing at extreme zoom-out is about 17 ms, slightly over one frame (16.7 ms). It happens only when hundreds of guides are visible. A later pass can reuse line elements if this shows up in use.
 - PR #18 and branch `claude/relaxed-hopper-qfhajb` are still open.
 

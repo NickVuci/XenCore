@@ -79,47 +79,9 @@ export async function verifyRhythmReferences(browser,url){
   // Level-aware density: zoomed far out, only the finest levels drop.
   await q('view-start').fill('0');await q('view-end').fill('400');await q('apply-view').click();
   await page.waitForFunction(()=>document.getElementById('rhythm-density').textContent.startsWith('Finest guides hidden'),null,{timeout:10000}).catch(async e=>{
-   const saved=await save();
-   const tiers=await page.evaluate(async saved=>{
-    const r=await import(new URL('../../packages/xen-rhythm/index.mjs',location.href).href),M=await import(new URL('./rhythm-references-model.mjs',location.href).href);
-    const c=r.deserializeReferenceCollection(JSON.stringify(saved.rhythm)),map=r.deserializeTempoMap(JSON.stringify(saved.music.tempoMap));
-    const all=c.grids.flatMap(e=>[{gridId:e.id,levelId:'cycle'},...e.grid.levels.map(l=>({gridId:e.id,levelId:l.id}))]);
-    // Repeat one identical pure query: an engine must return one outcome.
-    const last=M.densityTiers(c,all).at(-1).selection,outcomes={};
-    for(let i=0;i<3000;i++){let n;try{n=r.projectCollectionGuides(c,map,0,400,{maxGuides:512,selection:last}).length;}catch(e){n=e.message;}outcomes[n]=(outcomes[n]??0)+1;}
-    // Micro-probes of the exact arithmetic the guide path relies on, each hot.
-    const probe={};const note=(k,v)=>{(probe[k]??=[]).length<3&&probe[k].push(v);};
-    const divmod=(o,n)=>{let c=o/n,i=o%n;if(i<0n){i+=n;c--;}return [c,i];};
-    for(let k=0;k<60000;k++){const o=BigInt(k%2000-200),n=BigInt(1+k%13),[c,i]=divmod(o,n),x=k%2000-200,m=1+k%13;if(Number(c)!==Math.floor(x/m)||Number(i)!==((x%m)+m)%m)note('divmod',[x,m,String(c),String(i)]);}
-    const ord=(cy,len,lo)=>BigInt(cy)*BigInt(len)+BigInt(lo);
-    for(let k=0;k<60000;k++){const v=ord(String(k%300),1+k%9,k%5);if(Number(v)!==(k%300)*(1+k%9)+k%5)note('ordinal',[k,String(v)]);}
-    for(let k=0;k<20000;k++){const n=k%600,d=1+k%6,b=n+'/'+d,cmp=r.compareBeats(b,'200');if(Math.sign(n/d-200)!==cmp)note('compare',[b,cmp]);
-     const sum=r.addBeats(b,'1/3');const [sn,sd]=sum.split('/').map(Number);if(Math.abs(sn/sd-(n/d+1/3))>1e-9)note('add',[b,sum]);}
-    const loop=(a,b,n)=>{const out=[];for(let k=a;k<b;k++){let i=k%n;if(i<0n)i+=n;out.push(Number(i));}return out;};
-    for(let k=0;k<4000;k++){const a=BigInt(k%50-10),n=BigInt(1+k%11),got=loop(a,a+40n,n),x=Number(a),m=Number(n);
-     for(let j=0;j<40;j++)if(got[j]!==(((x+j)%m)+m)%m){note('bigintLoop',[x,m,j,got[j]]);break;}}
-    // guideAt's exact shape: BigInt(length) inside, ordinal from first+BigInt(i).
-    const ph=Array.from({length:14},(_,i)=>({phase:String(i)}));
-    const at=(phases,ordinal)=>{const n=BigInt(phases.length);let cycle=ordinal/n,index=ordinal%n;if(index<0n){index+=n;cycle--;}const q=phases[Number(index)];return q?Number(cycle)*1000+Number(q.phase):'undef@'+ordinal+'/'+n+'='+cycle+'r'+index;};
-    for(const first of [0n,-50n,7n,1234n]){for(let i=0;i<6000;i++){const o=first+BigInt(i),x=Number(o),got=at(ph,o),want=Math.floor(x/14)*1000+(((x%14)+14)%14);if(got!==want){note('guideAt',[String(first),i,got,want]);break;}}}
-    const qdiv=(a,b)=>{const q=a/b;return [q,a%b];};
-    for(let k=0;k<50000;k++){const a=BigInt(k)*3n-7000n,b=BigInt(1+k%29),[q,m]=qdiv(a,b);if(q*b+m!==a||(m!==0n&&(m<0n)!==(a<0n)))note('divShape',[String(a),String(b),String(q),String(m)]);}
-    for(let k=0;k<20000;k++){const a=(1n<<70n)+BigInt(k),b=BigInt(3+k%5),[q,m]=qdiv(a,b);if(q*b+m!==a)note('bigDiv',[String(a),String(b)]);}
-    const cyc=r.createRhythmCycle(['4']);
-    for(let k=0;k<20000;k++){const n=k%2400,b=n+'/3',at=r.locateBeat(cyc,b,'1/3');if(Number(at.cycleIndex)!==Math.floor((n-1)/12))note('locate',[b,at.cycleIndex,at.phase]);}
-    // The same grids built in memory by the plan functions, as the app does.
-    const P=await import(new URL('./rhythm-references-model.mjs',location.href).href),RM=await import(new URL('./rhythm-rail-model.mjs',location.href).href);
-    let mem=r.createReferenceCollection([{id:'main',grid:RM.presetGrid('4/4','2')}]);const fake=()=>({rhythm:mem,project:{tempoMap:map}});
-    mem=P.planPolyrhythm(fake(),'3:2','4').command.rhythm;mem=P.planShift(fake(),'poly2','1/3').command.rhythm;
-    mem=P.planAccents(fake(),'main','pulse','2,1,1,1').command.rhythm;mem=P.planAddLevel(fake(),'main','pulse','tri','count','3').command.rhythm;
-    const memAll=mem.grids.flatMap(e=>[{gridId:e.id,levelId:'cycle'},...e.grid.levels.map(l=>({gridId:e.id,levelId:l.id}))]),memLast=M.densityTiers(mem,memAll).at(-1).selection;
-    const run=(col,sel)=>{const o={};for(let i=0;i<3000;i++){let n;try{n=r.projectCollectionGuides(col,map,0,400,{maxGuides:512,selection:sel}).length;}catch(e){n=e.message;}o[n]=(o[n]??0)+1;}return o;};
-    const memOutcomes=run(mem,memLast),copyOutcomes=run(r.deserializeReferenceCollection(JSON.stringify(mem)),memLast);
-    return {outcomes,memOutcomes,copyOutcomes,same:JSON.stringify(mem)===JSON.stringify(c),bigintProbe:probe,tiers:M.densityTiers(c,all).map(t=>{let n;try{n=r.projectCollectionGuides(c,map,0,400,{maxGuides:512,selection:t.selection}).length;}catch(e){n=e.message;}return [M.minimumGuides(c,t.selection,r.secondsToBeat(map,400)-r.secondsToBeat(map,0)),t.selection.length,n];})};
-   },saved).catch(x=>'diagnostic failed: '+x.message);
    const state=await page.evaluate(()=>({density:document.getElementById('rhythm-density').textContent,status:document.getElementById('status').textContent,
-    view:[document.getElementById('view-start').value,document.getElementById('view-end').value],range:document.getElementById('rhythm-density').dataset.range,attempts:document.getElementById('rhythm-density').dataset.attempts,show:document.querySelectorAll('[data-rhythm-target="show"]:checked').length,guides:document.querySelectorAll('.rhythm-guide').length,guidesOn:document.getElementById('rhythm-show').checked}));
-   throw new Error('Dense view did not report hidden levels: '+JSON.stringify(state)+' tiers '+JSON.stringify(tiers),{cause:e});
+    view:[document.getElementById('view-start').value,document.getElementById('view-end').value],show:document.querySelectorAll('[data-rhythm-target="show"]:checked').length,guides:document.querySelectorAll('.rhythm-guide').length,guidesOn:document.getElementById('rhythm-show').checked}));
+   throw new Error('Dense view did not report hidden levels: '+JSON.stringify(state),{cause:e});
   });
   assert.ok(await page.locator('.rhythm-guide').count()>0,'coarser guides remain');
   assert.equal(await page.locator('.rhythm-guide.role-subdivision').count(),0);

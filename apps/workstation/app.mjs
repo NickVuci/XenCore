@@ -297,13 +297,9 @@ function drawGrid(){
     const map=rd.anchored.tempoMap,beats=secondsToBeat(map,view.start+view.span)-secondsToBeat(map,view.start);
     const tiers=densityTiers(rd.rhythm,rhythmSelection('show')),possible=tiers.filter(t=>minimumGuides(rd.rhythm,t.selection,beats)<=512);
     if(!possible.length)error=new RangeError('even the coarsest chosen level is too dense at this zoom.');
-    // The exact range and each attempt are kept on the status element so a
-    // density report can be reproduced outside the page.
-    const attempts=[];
     for(const tier of possible){
-      try{guides=projectCollectionGuides(rd.rhythm,rd.anchored.tempoMap,view.start,view.start+view.span,{maxGuides:512,selection:tier.selection});hidden=tier.hidden;attempts.push(tier.selection.length+':'+guides.length);break;}catch(err){error=err;attempts.push(tier.selection.length+':'+err.message+' @ '+String(err.stack).split('\n').slice(0,6).join(' < ')+' per-grid '+JSON.stringify([...new Set(tier.selection.map(p=>p.gridId))].map(id=>{try{return id+'='+projectCollectionGuides(rd.rhythm,rd.anchored.tempoMap,view.start,view.start+view.span,{maxGuides:4096,selection:tier.selection.filter(p=>p.gridId===id)}).length;}catch(e){return id+'!'+e.message;}})));}
+      try{guides=projectCollectionGuides(rd.rhythm,rd.anchored.tempoMap,view.start,view.start+view.span,{maxGuides:512,selection:tier.selection});hidden=tier.hidden;break;}catch(err){error=err;}
     }
-    $('rhythm-density').dataset.range=JSON.stringify([view.start,view.span,beats]);$('rhythm-density').dataset.attempts=attempts.join(' | ');
     if(guides){
       for(const g of guides){
         const st=guideStyle(g.members,order),line=node('line',{x1:x(g.seconds),x2:x(g.seconds),y1:plot.top,y2:plot.bottom,class:'rhythm-guide role-'+st.role+(st.role==='cycle'?' cycle-guide':'')+(st.gridIndex>0?' alt-grid':''),'data-beat':g.beat,'data-role':st.role,'data-grid-ids':st.gridIds.join(' ')});
