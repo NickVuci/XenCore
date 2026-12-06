@@ -100,7 +100,15 @@ export async function verifyRhythmReferences(browser,url){
      for(let j=0;j<40;j++)if(got[j]!==(((x+j)%m)+m)%m){note('bigintLoop',[x,m,j,got[j]]);break;}}
     const cyc=r.createRhythmCycle(['4']);
     for(let k=0;k<20000;k++){const n=k%2400,b=n+'/3',at=r.locateBeat(cyc,b,'1/3');if(Number(at.cycleIndex)!==Math.floor((n-1)/12))note('locate',[b,at.cycleIndex,at.phase]);}
-    return {outcomes,bigintProbe:probe,tiers:M.densityTiers(c,all).map(t=>{let n;try{n=r.projectCollectionGuides(c,map,0,400,{maxGuides:512,selection:t.selection}).length;}catch(e){n=e.message;}return [M.minimumGuides(c,t.selection,r.secondsToBeat(map,400)-r.secondsToBeat(map,0)),t.selection.length,n];})};
+    // The same grids built in memory by the plan functions, as the app does.
+    const P=await import(new URL('./rhythm-references-model.mjs',location.href).href),RM=await import(new URL('./rhythm-rail-model.mjs',location.href).href);
+    let mem=r.createReferenceCollection([{id:'main',grid:RM.presetGrid('4/4','2')}]);const fake=()=>({rhythm:mem,project:{tempoMap:map}});
+    mem=P.planPolyrhythm(fake(),'3:2','4').command.rhythm;mem=P.planShift(fake(),'poly2','1/3').command.rhythm;
+    mem=P.planAccents(fake(),'main','pulse','2,1,1,1').command.rhythm;mem=P.planAddLevel(fake(),'main','pulse','tri','count','3').command.rhythm;
+    const memAll=mem.grids.flatMap(e=>[{gridId:e.id,levelId:'cycle'},...e.grid.levels.map(l=>({gridId:e.id,levelId:l.id}))]),memLast=M.densityTiers(mem,memAll).at(-1).selection;
+    const run=(col,sel)=>{const o={};for(let i=0;i<3000;i++){let n;try{n=r.projectCollectionGuides(col,map,0,400,{maxGuides:512,selection:sel}).length;}catch(e){n=e.message;}o[n]=(o[n]??0)+1;}return o;};
+    const memOutcomes=run(mem,memLast),copyOutcomes=run(r.deserializeReferenceCollection(JSON.stringify(mem)),memLast);
+    return {outcomes,memOutcomes,copyOutcomes,same:JSON.stringify(mem)===JSON.stringify(c),bigintProbe:probe,tiers:M.densityTiers(c,all).map(t=>{let n;try{n=r.projectCollectionGuides(c,map,0,400,{maxGuides:512,selection:t.selection}).length;}catch(e){n=e.message;}return [M.minimumGuides(c,t.selection,r.secondsToBeat(map,400)-r.secondsToBeat(map,0)),t.selection.length,n];})};
    },saved).catch(x=>'diagnostic failed: '+x.message);
    const state=await page.evaluate(()=>({density:document.getElementById('rhythm-density').textContent,status:document.getElementById('status').textContent,
     view:[document.getElementById('view-start').value,document.getElementById('view-end').value],range:document.getElementById('rhythm-density').dataset.range,attempts:document.getElementById('rhythm-density').dataset.attempts,show:document.querySelectorAll('[data-rhythm-target="show"]:checked').length,guides:document.querySelectorAll('.rhythm-guide').length,guidesOn:document.getElementById('rhythm-show').checked}));
