@@ -114,6 +114,7 @@ function updateDocumentUI(){
     $(id).dataset.help=name+' · '+(id==='undo'?'Ctrl/Cmd+Z':'Ctrl/Cmd+Shift+Z or Ctrl/Cmd+Y');$(id).setAttribute('aria-label',name);
   }
   $('edit-action').textContent=h.lastAction??'No editing actions';$('action-status').textContent=$('edit-action').textContent;
+  // The longest text is mirrored in .document-state-sizer (index.html) to keep the toolbar height fixed.
   $('document-state').textContent=h.dirty?'Unsaved changes':'No changes since export/load';
   window.removeEventListener('beforeunload',protectUnload);
   if(h.dirty&&!testing)window.addEventListener('beforeunload',protectUnload);

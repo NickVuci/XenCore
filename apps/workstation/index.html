@@ -31,7 +31,7 @@
             </div>
           </details>
           <button id="undo" type="button" disabled title="Ctrl/Command+Z">Undo</button><button id="redo" type="button" disabled title="Ctrl/Command+Shift+Z">Redo</button>
-          <span id="document-state" class="subtle">No changes since export/load</span>
+          <span class="document-state-box"><span id="document-state" class="subtle">No changes since export/load</span><span class="document-state-sizer subtle" aria-hidden="true">No changes since export/load</span></span>
           <details id="recovery-menu"><summary>Recovery <span id="recovery-indicator"></span></summary>
             <div class="recovery-panel"><p id="recovery-message"></p>
               <label id="recovery-source-label" hidden>Recovery copy <select id="recovery-source"></select></label><button id="restore-recovery" type="button" hidden>Restore working copy</button><button id="discard-recovery" type="button" hidden>Discard recovery</button><button id="export-recovery-raw" type="button" hidden>Export captured raw records</button><button id="reopen-recovery" type="button" hidden>Reconnect recovery</button>
