@@ -86,3 +86,65 @@ test('notes bound to the rail tuning are reported as dependencies before a chang
  assert.equal(affected.length,1);assert.equal(affected[0].canRetain,false,'step-7 does not exist in 5-EDO');
  assert.equal(affectedDependencies(project,R.planRail(c,{...base,rootHz:440,tuning:{family:'equal',divisions:12}}))[0].canRetain,true);
 });
+
+test('CR-006 turning off the rail restores free pitch only when no other snap targets remain',()=>{
+ const tuned=plan(null,{tuning:{family:'equal',divisions:12}});
+ const off=plan(tuned,{tuning:null});
+ const old={snapSource:'tonal',pitchVisible:[],pitchTargets:[{referenceId:'tuning',memberId:'step-0'}]};
+ assert.deepEqual(R.railSelection(off,old),{pitchVisible:[],pitchTargets:[],snapSource:'off'});
+ const other={referenceId:'other',memberId:'x'};
+ assert.deepEqual(R.railSelection(off,{...old,pitchTargets:[other]}),{pitchVisible:[],pitchTargets:[other]});
+});
+
+test('CR-007 scale members retain identity across a period change',()=>{
+ const tuning={family:'equal',divisions:12},scale={kind:'named',id:'major'};
+ const c=plan(null,{tuning,scale});
+ const identity=m.degreePitchIdentity({referenceId:'scale',memberId:'step-7',periodIndex:0n});
+ const free=music.createSecondsEvent({id:'scale-note',start:0,duration:1,amplitude:.2,pitchCurve:[{offsetSeconds:0,pitch:m.hzToPitch(330)}]});
+ const project=music.createPitchContourProject({context:c,events:[music.bindPitchContour(free,c,identity)]});
+ const proposal=R.planRail(c,{...base,period:'3/1',tuning,scale});
+ assert.ok(proposal.options.retainReferenceIds.includes('scale'));
+ const affected=affectedDependencies(project,proposal);
+ assert.equal(affected.length,1);assert.equal(affected[0].canRetain,true);
+ const removed=R.planRail(c,{...base,tuning,scale:{kind:'custom',indices:[0,2,4]}});
+ assert.equal(affectedDependencies(project,removed)[0].canRetain,false);
+});
+
+test('CR-008 negative-only generator survives persistence and subsequent root and period edits',()=>{
+ const tuning={family:'temperament',generator:'3/2',count:4,down:3};
+ let c=roundtrip(plan(null,{tuning}));
+ let t=R.readRail(c).tuning;
+ assert.equal(t.generator,'3/2');assert.equal(t.down,3);assert.equal(t.count,4);
+ c=roundtrip(plan(c,{rootHz:330,tuning:t}));
+ assert.equal(R.readRail(c).tuning.generator,'3/2');
+ c=roundtrip(plan(c,{rootHz:330,period:'3/1',tuning:R.readRail(c).tuning}));
+ assert.equal(R.readRail(c).tuning.generator,'3/2');
+ const legacy={...R.readRail(c).tuningRef,members:R.readRail(c).tuningRef.members.map(x=>({...x,label:undefined}))};
+ assert.equal(R.describeTuning(legacy).generator,'3/2');
+});
+
+test('CR-008 exact period-displaced and degenerate generators never fall back to a preset',()=>{
+ for(const tuning of [{family:'temperament',generator:'3/1',count:4,down:3},{family:'temperament',generator:'7/4',count:1,down:0}]){
+  const c=roundtrip(plan(null,{tuning})),r=R.readRail(c);
+  assert.equal(r.tuning.generator,tuning.generator);assert.equal(r.tuning.count,tuning.count);assert.equal(r.tuning.down,tuning.down);
+ }
+ const c=plan(null,{tuning:{family:'temperament',generator:'7/4',count:1,down:0}});
+ const ref=R.readRail(c).tuningRef;
+ assert.equal(R.describeTuning({...ref,members:ref.members.map(x=>({...x,label:undefined}))}).generator,null);
+});
+
+test('generator description is cached by immutable reference identity for repeated guide rendering',()=>{
+ const tuning={family:'temperament',generator:'3/2',count:100,down:99};
+ const c=plan(null,{tuning}),ref=R.readRail(c).tuningRef;
+ const description=R.describeTuning(ref);
+ assert.equal(description.generator,'3/2');
+ for(const member of ref.members){
+  assert.strictEqual(R.describeTuning(ref),description);
+  assert.ok(R.guideLabelFor(c,{referenceId:'tuning',memberId:member.id}));
+ }
+ const replaced=plan(c,{rootHz:330,tuning});
+ const ref2=R.readRail(replaced).tuningRef;
+ assert.notStrictEqual(ref2,ref);
+ assert.notStrictEqual(R.describeTuning(ref2),description);
+ assert.equal(R.describeTuning(ref2).generator,'3/2');
+});

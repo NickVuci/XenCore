@@ -175,7 +175,7 @@ input[type=number],input[type=text],select{font:inherit;color:inherit;background
 .evaluation-fields{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,15rem),1fr));gap:.5rem;margin:.5rem 0}
 .evaluation-fields label{display:grid;align-content:start;gap:.2rem;min-width:0}
 .evaluation-fields textarea,.evaluation-dialog details textarea{width:100%;box-sizing:border-box}
-.evaluation-dialog{width:min(42rem,calc(100% - 1rem));max-height:calc(100% - 1rem);overflow:auto;color:inherit;background:#161d28;border:1px solid #738092;border-radius:.5rem;padding:1rem}
+.evaluation-dialog{width:min(42rem,calc(100% - 1rem));max-height:calc(100% - 1rem);overflow:auto;color:var(--text);background:var(--panel);border:1px solid var(--border);border-radius:.5rem;padding:1rem}
 .evaluation-dialog::backdrop{background:#03070ac7}
 .evaluation-panel #test-report-menu{margin:0}
 .evaluation-panel,.evaluation-dialog{overflow-wrap:anywhere}

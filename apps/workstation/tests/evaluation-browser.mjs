@@ -56,7 +56,29 @@ export async function verifyEvaluation(browser, url, {portable = false, listenin
     await lab.mouse.move(...point(.4,.36),{steps:8});await lab.mouse.move(...point(.6,.6),{steps:8});await lab.mouse.up();
     await l('test-objective-result').filter({hasText:'1 / 3'}).waitFor();
     await l('undo').click();await l('redo').click();
-    await completed();await results();await l('test-pass').click();
+    await completed();
+    // CR-001/004: native Space activation and modal shortcut isolation.
+    await l('select-all').click();
+    const selected=await lab.locator('.event.selected').count();
+    assert.ok(selected>0,'a musical event is selected before opening feedback');
+    await l('report-feedback').press('Space');
+    assert.equal(await l('feedback-dialog').isVisible(),true);
+    await l('feedback-close').focus();
+    await lab.keyboard.press('Delete');
+    assert.equal(await lab.locator('.event.selected').count(),selected,'modal Delete must not edit the underlying project');
+    for(const colorScheme of ['light','dark']){
+      await lab.emulateMedia({colorScheme});
+      const colors=await l('feedback-dialog').evaluate(el=>{
+        const dialog=getComputedStyle(el),body=getComputedStyle(document.body);
+        return {text:dialog.color,body:body.color,panel:dialog.backgroundColor};
+      });
+      assert.equal(colors.text,colors.body);
+      assert.equal(colors.panel,colorScheme==='light'?'rgb(255, 255, 255)':'rgb(32, 37, 45)');
+    }
+    await lab.emulateMedia({colorScheme:'light'});
+    await l('feedback-close').press('Space');
+    assert.equal(await l('feedback-dialog').isHidden(),true);
+    await results();await l('test-pass').click();
 
     await start('TONAL-22');await menu('tonal-panel');await menu('tonal-create');
     await l('tonal-reference-id').fill('edo22');await l('tonal-kind').selectOption('equal');
