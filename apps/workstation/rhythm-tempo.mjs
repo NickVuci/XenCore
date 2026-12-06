@@ -185,18 +185,22 @@ export function createRhythmTempo({snapshot,run,geometry,position,snapBeat=()=>n
   }
   // Points closer than ~12 px cannot be picked apart: draw the curve only.
   const dense=knots.length>g.width/12;
+  // While a table draft is shown, its points are a preview only: their
+  // indices belong to the draft, not the committed map (PR #23 review).
+  const previewOnly=!gesture&&!!b;
   for(const p of dense?[]:knots){
-   const pt=shownMap.points[p.index],c=svgEl('circle',{cx:g.x(p.t),cy:Y(p.bpm),r:5,class:'tempo-point'+(gesture?.index===p.index?' dragging':''),tabindex:'0',role:'button',
+   const pt=shownMap.points[p.index],c=svgEl('circle',previewOnly?{cx:g.x(p.t),cy:Y(p.bpm),r:5,class:'tempo-point preview','data-preview-index':p.index,'aria-hidden':'true'}:{cx:g.x(p.t),cy:Y(p.bpm),r:5,class:'tempo-point'+(gesture?.index===p.index?' dragging':''),tabindex:'0',role:'button',
     'data-point-index':p.index,'aria-label':'Tempo point '+(p.index+1)+': beat '+formatExact(pt.beat)+', ♩ = '+formatExact(pt.bpm)+', '+T.INTERPOLATION_LABELS[pt.interpolation].toLowerCase()+(p.index===0?'. Drag up or down to change its tempo.':'. Drag to move; Delete removes it.')});
    c.append(svgEl('title',{},c.getAttribute('aria-label')));graph.append(c);
   }
   playheadLine=svgEl('line',{y1:0,y2:g.height,class:'tempo-playhead'});graph.append(playheadLine);lastHead=null;playhead();
-  note.textContent=gesture?'Release to apply; Escape cancels.':touched?'Apply valid point-table changes or revert them before editing the lane.':dense?knots.length+' points in view: zoom in to edit them here, or use the table.':knots.length?'':'No tempo point in view; the curve shows the held tempo.';
+  note.textContent=gesture?'Release to apply; Escape cancels.':previewOnly?'Showing the point draft: Apply or Revert it to edit in the lane.':dense?knots.length+' points in view: zoom in to edit them here, or use the table.':knots.length?'':'No tempo point in view; the curve shows the held tempo.';
  }
  function pointer(e){const r=graph.getBoundingClientRect();return {x:e.clientX-r.left,y:e.clientY-r.top};}
  graph.addEventListener('pointerdown',e=>{
-  if(e.button!==0||gesture||touched)return;
+  if(e.button!==0||gesture)return;
   const m=map(),g=laneGeometry();if(!m||!g||!range)return;
+  if(touched&&(e.altKey||e.target.closest?.('[data-preview-index]'))){message('Apply or revert the point draft before editing in the lane.',true);return;}
   const circle=e.target.closest?.('[data-point-index]');
   if(!circle){
    if(!e.altKey)return;

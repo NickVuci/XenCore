@@ -162,6 +162,6 @@ export function reconcileView(view,doc){
 export const RAIL_HEIGHT=freeze({min:140,initial:220,step:16});
 export function clampRailHeight(px,viewportHeight){
  const max=Math.max(RAIL_HEIGHT.min,Math.min(420,Math.round(viewportHeight*.5)));
- const value=px===Infinity?max:px===-Infinity?RAIL_HEIGHT.min:Number.isFinite(px)?px:RAIL_HEIGHT.initial;
- return Math.max(RAIL_HEIGHT.min,Math.min(max,Math.round(value)));
+ // +Infinity means "the maximum" (End key, aria-valuemax); NaN falls back to the default.
+ return Math.max(RAIL_HEIGHT.min,Math.min(max,Math.round(px===Infinity?max:Number.isFinite(px)?px:RAIL_HEIGHT.initial)));
 }

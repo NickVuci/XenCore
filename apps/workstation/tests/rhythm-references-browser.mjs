@@ -100,17 +100,16 @@ export async function verifyRhythmReferences(browser,url){
   await q('rhythm-edit-main').click();assert.equal(await q('rhythm-panel').getAttribute('data-expanded'),'true');
   assert.equal(await q('rhythm-grid-id').inputValue(),'main');assert.equal(await card('main').getAttribute('data-selected'),'true');
   assert.deepEqual((await save()).music,base.music,'no reference edit moved a note');
-  // At 1024 px with Properties open, horizontal scrolling keeps Metronome reachable.
+  // At 1024 px with Properties open, the bar-width query stacks the sections.
   await page.setViewportSize({width:1024,height:768});
-  const scroll=await page.locator('.rhythm-section-grid').evaluate(e=>({width:e.clientWidth,content:e.scrollWidth}));
-  assert.ok(scroll.content>scroll.width,'narrow desktop rail has a horizontal scrollbar for its fixed-width sections');
+  const columns=await page.locator('.rhythm-section-grid').evaluate(e=>getComputedStyle(e).gridTemplateColumns.split(' ').length);
+  assert.equal(columns,1,'narrow desktop rail stacks the sections using its available width');
   await page.locator('[data-rhythm-section="metronome"]').click();
   const reachable=await page.evaluate(()=>{
-   const grid=document.querySelector('.rhythm-section-grid');grid.scrollLeft=grid.scrollWidth;
-   const bounds=grid.getBoundingClientRect(),control=document.querySelector('#rhythm-click-end').getBoundingClientRect();
-   return control.left>=bounds.left&&control.right<=bounds.right;
+   const grid=document.querySelector('.rhythm-section-grid').getBoundingClientRect(),control=document.querySelector('#rhythm-click-end').getBoundingClientRect();
+   return control.left>=grid.left&&control.right<=grid.right&&control.top>=grid.top&&control.bottom<=grid.bottom;
   });
-  assert.equal(reachable,true,'Metronome controls remain reachable at the end of the rail');
+  assert.equal(reachable,true,'Metronome controls remain reachable after selecting their section');
   // Narrow layout: no horizontal page overflow with the list open.
   await page.setViewportSize({width:390,height:844});
   assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth>innerWidth),false);

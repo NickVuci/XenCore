@@ -5,7 +5,7 @@
 // settings (unchanged semantics, element IDs and data attributes).
 import * as M from './rhythm-references-model.mjs';
 import {formatExact} from './rhythm-rail-model.mjs';
-import {createReferenceGrid,equalReferenceLevel,subdivideReferenceLevel,withReferenceCollectionGrid,removeReferenceCollectionGrid,createGroupedReferenceGrid,appendReferenceSubdivision,subdivideDuration} from '../../packages/xen-rhythm/index.mjs';
+import {createReferenceGrid,equalReferenceLevel,subdivideReferenceLevel,withReferenceCollectionGrid,removeReferenceCollectionGrid} from '../../packages/xen-rhythm/index.mjs';
 import {asReferenceCollection} from './rhythm-document.mjs';
 const $=id=>document.getElementById(id);
 const el=(tag,text,attrs={})=>{const n=document.createElement(tag);if(text!==undefined&&text!==null)n.textContent=text;for(const [k,v] of Object.entries(attrs))n.setAttribute(k,v);return n;};
@@ -147,7 +147,6 @@ export function createRhythmReferences({snapshot,edit,run,onTarget,onError=()=>{
  }
 
  // ---- Established forms (behaviour unchanged since B.02.6) -----------------
- const weights=id=>$(id).value.trim().split(/[\s,]+/).filter(Boolean);
  $('rhythm-grid-apply').addEventListener('click',()=>edit('Set main grid',d=>{
   const count=$('rhythm-pulses').valueAsNumber,div=$('rhythm-divisions').valueAsNumber;
   if(!Number.isInteger(count)||count<1||count>16||!Number.isInteger(div)||div<1||div>16)throw new RangeError('Use 1–16 pulses and divisions.');
@@ -156,11 +155,8 @@ export function createRhythmReferences({snapshot,edit,run,onTarget,onError=()=>{
   return {kind:'rhythm',rhythm:withReferenceCollectionGrid(asReferenceCollection(d.rhythm),'main',grid)};
  }));
  $('rhythm-grid-upsert').addEventListener('click',()=>edit('Add / replace rhythmic grid',d=>{
-  const id=$('rhythm-grid-id').value.trim(),period=$('rhythm-period').value.trim(),origin=$('rhythm-origin').value.trim();
-  const pulses=subdivideDuration(period,weights('rhythm-weights')),groups=weights('rhythm-groups');
-  let g=groups.length?createGroupedReferenceGrid({pulses,groups:groups.map(Number),origin}):createReferenceGrid({period,origin,levels:[{id:'pulse',role:'pulse',parentId:'cycle',steps:pulses}]});
-  const sub=weights('rhythm-subweights');
-  if(sub.length)g=appendReferenceSubdivision(g,'pulse',{id:'subdivision',weights:sub});
+  const id=$('rhythm-grid-id').value.trim();
+  const g=M.gridFromForm({period:$('rhythm-period').value.trim(),origin:$('rhythm-origin').value.trim(),weights:$('rhythm-weights').value,groups:$('rhythm-groups').value,subweights:$('rhythm-subweights').value});
   return {kind:'rhythm',rhythm:withReferenceCollectionGrid(asReferenceCollection(d.rhythm),id,g)};
  }));
  $('rhythm-grid-remove').addEventListener('click',()=>edit('Remove rhythmic grid',d=>({kind:'rhythm',rhythm:removeReferenceCollectionGrid(asReferenceCollection(d.rhythm),$('rhythm-grid-id').value.trim())})));

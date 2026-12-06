@@ -81,7 +81,8 @@ function runs(steps,spans){
 }
 /**
  * Field values for the named-grid form, levels it cannot express (`dropped`),
- * kept levels with unsupported structure (`unsupported`), and lost accents.
+ * kept levels with unsupported structure (`unsupported`), lost accents, and
+ * `exact`: whether Add / replace rebuilds the grid byte-identically.
  */
 export function formFromGrid(e){
  const g=e.grid,levels=g.levels,pulse=levels.find(l=>l.id==='pulse'),group=levels.find(l=>l.id==='group');
@@ -104,8 +105,20 @@ export function formFromGrid(e){
    l.id==='subdivision'?{role:'subdivision',parentId:'pulse'}:null;
   return expected&&(l.role!==expected.role||(l.parentId??null)!==expected.parentId);
  }).map(l=>l.id);
+ const dropped=levels.map(l=>l.id).filter(id=>!kept.has(id)),unaccented=levels.filter(l=>kept.has(l.id)&&l.accents?.length).map(l=>l.id);
  // The form has no accent fields: accents on a kept level are lost on rebuild.
- return {fields,dropped:levels.map(l=>l.id).filter(id=>!kept.has(id)),unsupported,unaccented:levels.filter(l=>kept.has(l.id)&&l.accents?.length).map(l=>l.id)};
+ // Compare the canonical grid to its form reconstruction to detect any loss.
+ let exact=false;
+ try{exact=r.serializeReferenceGrid(gridFromForm(fields))===r.serializeReferenceGrid(g);}catch{exact=false;}
+ return {fields,dropped,unsupported,unaccented,exact};
+}
+/** The established Add / replace construction (unchanged since B.02.6), from form field text. */
+export function gridFromForm({period,origin,weights,groups,subweights}){
+ const list=t=>String(t??'').trim().split(/[\s,]+/).filter(Boolean);
+ const pulses=r.subdivideDuration(period,list(weights)),g0=list(groups);
+ let g=g0.length?r.createGroupedReferenceGrid({pulses,groups:g0.map(Number),origin}):r.createReferenceGrid({period,origin,levels:[{id:'pulse',role:'pulse',parentId:'cycle',steps:pulses}]});
+ const sub=list(subweights);if(sub.length)g=r.appendReferenceSubdivision(g,'pulse',{id:'subdivision',weights:sub});
+ return g;
 }
 function divide(a,b){return r.canonicalBeat(r.scaleBeats(a,invert(b)));}
 function invert(b){const [n,d]=r.canonicalBeat(b).split('/');return d+'/'+n;}
@@ -158,9 +171,10 @@ export function minimumGuides(c,selection,beats){
  for(const p of selection){
   const g=grids.get(p.gridId);if(!g)continue;
   const count=p.levelId==='cycle'?1:g.levels.find(l=>l.id===p.levelId)?.steps.length??0;
-  most=Math.max(most,Math.floor(Math.max(0,beats)/num(g.period))*count);
+  // Guaranteed for unequal steps too: any window holds every complete cycle it spans.
+  most=Math.max(most,count*Math.floor(Math.max(0,beats)/num(g.period)));
  }
- return most;
+ return Math.max(0,Math.floor(most));
 }
 export function hiddenText(hidden){
  if(!hidden.length)return '';

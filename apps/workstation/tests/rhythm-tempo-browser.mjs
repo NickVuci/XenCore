@@ -143,6 +143,18 @@ export async function verifyRhythmTempo(browser,url){
   await row(1,'bpm').fill('99');await q('canvas').focus();await page.keyboard.press('Control+z');
   assert.match(await q('rhythm-tempo-message').textContent(),/point draft was reset/);
   assert.notEqual(await row(1,'bpm').inputValue(),'99');
+  // PR #23 review: while a table draft is shown, lane points are a preview and cannot be edited.
+  const beforeDraft=await save();
+  await row(1,'bpm').fill('77');
+  assert.ok(await page.locator('.tempo-point.preview').count()>0);assert.equal(await page.locator('.tempo-point[data-point-index]').count(),0);
+  {const b=await page.locator('.tempo-point.preview').last().boundingBox();await page.mouse.move(b.x+b.width/2,b.y+b.height/2);await page.mouse.down();await page.mouse.move(b.x+30,b.y-10,{steps:3});await page.mouse.up();}
+  assert.match(await q('rhythm-tempo-message').textContent(),/Apply or revert the point draft/);assert.deepEqual(await save(),beforeDraft);
+  assert.match(await q('rhythm-lane-note').textContent(),/Showing the point draft/);
+  await q('rhythm-points-revert').click();assert.ok(await page.locator('.tempo-point[data-point-index]').count()>0);
+  // PR #23 review: at 1024 px with Properties open the sections stack, so Metronome is never clipped.
+  await page.setViewportSize({width:1024,height:768});
+  {const rail=await q('rhythm-panel').boundingBox(),end=await q('rhythm-section-metronome').boundingBox();assert.ok(end.x+end.width<=rail.x+rail.width+1,'Metronome inside the bar');}
+  await page.setViewportSize({width:1280,height:900});
   // Origin editing goes through the same field for both editors.
   await q('rhythm-tempo-origin').fill('-0.5');await q('rhythm-points-apply').click();
   assert.equal((await save()).music.tempoMap.startSeconds,'-1/2');
