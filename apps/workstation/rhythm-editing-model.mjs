@@ -64,3 +64,14 @@ export function newAnchorText(anchor,mapped){
  if(!mapped)return 'New notes are anchored to seconds until the project has a tempo.';
  return anchor==='beats'?'New notes are anchored to beats: they follow tempo changes.':'New notes are anchored to seconds: they stay put when the tempo changes.';
 }
+/**
+ * One line naming both snaps (B.07.6). Time and pitch snapping are
+ * independent: either, both or neither can be on.
+ * @param {{time:boolean,levels:{gridId:string,levelId:string}[],pitch:'off'|'tonal',pitchTargets:number}} s
+ */
+export function snapState({time,levels,pitch,pitchTargets}){
+ const names=levels.map(l=>l.gridId+' '+l.levelId),list=names.length<=1?names.join(''):names.slice(0,-1).join(', ')+' and '+names.at(-1);
+ const t=!time?'Time snap off':levels.length?'Time snaps to '+list:'Time snap on, but no level is ticked for Snap';
+ const p=pitch!=='tonal'?'pitch snap off':pitchTargets?'pitch snaps to '+plural(pitchTargets,'tonal target'):'pitch snap on, but no tonal target is selected';
+ return t+' · '+p+'.';
+}

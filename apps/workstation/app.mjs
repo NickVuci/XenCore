@@ -20,7 +20,7 @@ import {createRhythmReferences} from './rhythm-references.mjs';
 import {createRhythmTempo} from './rhythm-tempo.mjs';
 import {guideStyle,densityTiers,minimumGuides,hiddenText} from './rhythm-references-model.mjs';
 import {DEFAULT_VIEW as DEFAULT_RHYTHM_VIEW} from './rhythm-rail-model.mjs';
-import {editingState,storedTimeText,anchorSummary,newAnchorText} from './rhythm-editing-model.mjs';
+import {editingState,storedTimeText,anchorSummary,newAnchorText,snapState} from './rhythm-editing-model.mjs';
 import {createTransformEditor} from './transform-editor.mjs';
 import {createEventIdentityEditor} from './event-identity-editor.mjs';
 import {findNative,drawCommand,moveCommand,resizeCommand,inspectorCommand} from './canvas-host.mjs';
@@ -254,6 +254,8 @@ function syncRhythmSelection(){
  }
  $('rhythm-editing-reason').textContent=st.count?'':'Select notes to anchor or quantize them.';
  $('rhythm-new-anchor-help').textContent=newAnchorText(rhythmView().newAnchor,!!d.anchored?.tempoMap);
+ const settings=host.snapshot().settings;
+ $('rhythm-snap-state').textContent=snapState({time:rhythmView().snap&&!!d.rhythm,levels:rhythmSelection('snap'),pitch:settings.snapSource,pitchTargets:settings.pitchTargets.length});
 }
 function rhythmicEdit(label,fn){
  try{abortGesture();const plan=host.prepare(fn(history.snapshot().value));stopPlayback();if(assignPrepared(plan,label)){render();editNotice(label+'.');return true;}return false;}
