@@ -296,3 +296,40 @@ input[type=number],input[type=text],select{font:inherit;color:inherit;background
 }
 @media(max-height:500px) and (max-width:1000px){.rhythm-rail[data-expanded=true]{max-height:60vh}}
 @media(prefers-reduced-motion:no-preference){.rhythm-rail-chevron{transition:transform .15s}}
+
+/* B.07.3 References: grid list, editor, cycle preview and guide hierarchy.
+   Hierarchy is carried by opacity AND dash pattern, never colour alone
+   (B07-D18); later grids use a distinct dash rhythm. */
+.rhythm-guide.role-cycle{stroke-opacity:.7;stroke-dasharray:none}
+.rhythm-guide.role-meter,.rhythm-guide.role-group{stroke-opacity:.45;stroke-dasharray:none}
+.rhythm-guide.role-pulse{stroke-opacity:.4;stroke-dasharray:4 4}
+.rhythm-guide.role-subdivision{stroke-opacity:.25;stroke-dasharray:1 3}
+.rhythm-guide.alt-grid.role-cycle{stroke-dasharray:14 3}
+.rhythm-guide.alt-grid.role-meter,.rhythm-guide.alt-grid.role-group{stroke-dasharray:10 3}
+.rhythm-guide.alt-grid.role-pulse{stroke-dasharray:8 3 2 3}
+.rhythm-guide.alt-grid.role-subdivision{stroke-dasharray:1 2 1 6}
+.rhythm-references h4{font-size:11px;margin:8px 0 0;color:var(--text)}
+.rhythm-references p{margin:0}
+.rhythm-references .rhythm-message{margin:0}
+.rhythm-grid-list{display:grid;gap:6px}
+.rhythm-grid-card{border:1px solid var(--border);border-radius:6px;padding:3px 7px 5px;background:var(--panel)}
+.rhythm-grid-card[data-selected=true]{border-color:var(--accent);box-shadow:inset 3px 0 0 var(--accent)}
+.rhythm-grid-head{display:flex;gap:4px;align-items:center}
+.rhythm-grid-head .rhythm-target-heading{flex:1;min-width:0;margin:0;padding:3px 0;border:0;background:none;color:var(--text);font:inherit;font-size:11px;font-weight:650;text-align:left;cursor:pointer;overflow-wrap:anywhere}
+.rhythm-grid-head .rhythm-target-heading:hover,.rhythm-grid-head .rhythm-target-heading[aria-pressed=true]{color:var(--accent)}
+.rhythm-grid-head button:not(.rhythm-target-heading){font-size:10px;padding:1px 6px;min-height:22px}
+.rhythm-grid-chain{font-size:10px;overflow-wrap:anywhere}
+.rhythm-target-row>span{padding-left:calc(var(--depth,0) * 8px)}
+.rhythm-preview{display:block;width:100%;height:24px;margin:2px 0;overflow:visible}
+.rhythm-preview-base{stroke:var(--border);vector-effect:non-scaling-stroke}
+.rhythm-preview-tick{stroke:var(--accent);stroke-width:1.5;vector-effect:non-scaling-stroke}
+.rhythm-preview-tick.role-pulse{stroke-opacity:.75}.rhythm-preview-tick.role-subdivision{stroke-opacity:.5}
+.rhythm-more>summary{cursor:pointer;font-size:11px;font-weight:650;margin:6px 0 2px}
+.rhythm-more>.subtle{margin-bottom:4px}
+.rhythm-poly{margin-top:4px}
+#rhythm-edit-main{font-size:11px;padding:2px 7px}
+@media (pointer:coarse){
+ .rhythm-grid-head button:not(.rhythm-target-heading),.rhythm-grid-head .rhythm-target-heading{min-height:44px}
+ .rhythm-target-row label{min-height:44px}
+ .rhythm-more>summary{min-height:44px;display:flex;align-items:center}
+}

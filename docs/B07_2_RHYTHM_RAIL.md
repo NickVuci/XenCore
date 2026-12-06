@@ -1,6 +1,6 @@
 # B.07.2 — Rhythm bar: native bottom rail and essential controls
 
-**Status:** Implemented on branch `claude/magical-curie-agmnme`; awaiting owner review. No pull request has been opened.
+**Status:** Implemented on branch `claude/magical-curie-agmnme` and accepted by the owner on 2026-12-06, including the D02 deviation. No pull request has been opened. Next: [B.07.3](B07_3_RHYTHM_REFERENCES.md).
 **Date:** 2026-12-06.
 **Baseline:** master `4d90731` (the same baseline as [B.07.1](B07_1_XEN_RHYTHM_SPECIFICATION.md)).
 **Specification:** [B07_1_XEN_RHYTHM_SPECIFICATION.md](B07_1_XEN_RHYTHM_SPECIFICATION.md), approved with the recommended defaults. Scope is §7.3, stage 2.
@@ -69,7 +69,7 @@ Why:
 - Every existing browser test drives these controls directly by ID, in arbitrary order.
 - With exclusive tabs, each of those ~26 call sites would need a tab switch inserted. That goes beyond the single-opener change D15 allows.
 
-The navigator already has the tab keyboard model (arrow keys, Home/End), so switching to true tabs in B.07.3 (when the References section is rebuilt) only means hiding the inactive sections. Please confirm or overrule this deviation.
+The navigator already has the tab keyboard model (arrow keys, Home/End), so switching to true tabs in B.07.3 (when the References section is rebuilt) only means hiding the inactive sections. **The owner accepted this deviation on 2026-12-06.**
 
 ## 5. Semantics preserved
 

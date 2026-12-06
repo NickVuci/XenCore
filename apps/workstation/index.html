@@ -242,7 +242,7 @@
                 <button id="rhythm-tempo-apply" type="button" data-help="Set a constant tempo">Set</button>
                 <label>Metre <select id="rhythm-metre" aria-label="Metre of the main grid"></select></label>
                 <label>Sub <select id="rhythm-subdivision" aria-label="Subdivision of the main grid"></select></label>
-                <span id="rhythm-felt" class="rail-hint"></span>
+                <span id="rhythm-felt" class="rail-hint"></span><button id="rhythm-edit-main" type="button" hidden>Edit in References</button>
                 <span class="rhythm-toggles" role="group" aria-label="Rhythm functions">
                   <label data-help="Show rhythm guide lines"><input id="rhythm-show" type="checkbox"> Guides</label>
                   <label data-help="Snap drawn and moved notes in time to the snap levels"><input id="rhythm-snap" type="checkbox"> Snap time</label>
@@ -260,21 +260,29 @@
                 <button id="rhythm-rail-close" type="button" class="rhythm-rail-close" aria-label="Collapse rhythm panel" title="Collapse · R or Escape">▾</button>
               </nav>
               <div class="rhythm-section-grid">
-              <section id="rhythm-section-references" class="rhythm-section" aria-labelledby="rhythm-references-title" tabindex="-1">
+              <section id="rhythm-section-references" class="rhythm-section rhythm-references" aria-labelledby="rhythm-references-title" tabindex="-1">
                 <h3 id="rhythm-references-title">References</h3>
                 <p id="rhythm-state" class="subtle"></p>
-                <div class="rhythm-controls">
-                  <label>Pulses per cycle <input id="rhythm-pulses" type="number" min="1" max="16" step="1" value="4"></label>
-                  <label>Divisions per pulse <input id="rhythm-divisions" type="number" min="1" max="16" step="1" value="2"></label>
-                  <button id="rhythm-grid-apply" type="button">Set main grid</button>
+                <p id="rhythm-alignment" class="subtle"></p>
+                <p id="rhythm-density" class="subtle" role="status"></p>
+                <h4 id="rhythm-grids-title">Grids</h4>
+                <p class="subtle">Choose which levels are drawn (View), attract edits (Snap) and sound (Click). The Guides, Snap time and Metronome switches above turn each function on or off.</p>
+                <p id="rhythm-target-note" class="subtle" role="status"></p>
+                <div id="rhythm-targets" class="rhythm-grid-list" role="group" aria-labelledby="rhythm-grids-title"></div>
+                <div class="rhythm-controls rhythm-poly">
+                  <label>Polyrhythm <input id="rhythm-poly-ratio" value="3:2" list="rhythm-poly-presets" autocomplete="off" spellcheck="false" data-help="Equal pulse streams sharing one span, for example 3:2 or 4:3. Each stream becomes its own grid."></label>
+                  <label>Over (beats) <input id="rhythm-poly-span" value="4" inputmode="decimal" autocomplete="off"></label>
+                  <button id="rhythm-poly-add" type="button">Add polyrhythm</button>
+                  <datalist id="rhythm-poly-presets"><option value="3:2"></option><option value="4:3"></option><option value="3:4"></option><option value="5:4"></option><option value="5:3"></option><option value="7:4"></option></datalist>
                 </div>
-                <p id="rhythm-density" class="subtle"></p>
-                <p class="subtle">Choose visibility, snap targets and click targets for each level. The Guides, Snap time and Metronome switches above enable each function.</p>
-                <div id="rhythm-targets"></div>
-                <h4>Named grids</h4>
+                <h4 id="rhythm-editor-title">Grid editor</h4>
+                <p id="rhythm-editor-state" class="subtle"></p>
+                <svg id="rhythm-preview" class="rhythm-preview" viewBox="0 0 1000 24" preserveAspectRatio="none" role="img" aria-label="No grid selected"></svg>
+                <p id="rhythm-preview-note" class="subtle"></p>
                 <p class="subtle">Add or replace a named grid. Period and origin are exact beats. Pulse weights partition the period; optional groups count pulses.</p>
                 <div class="rhythm-controls">
-                  <label>Grid ID <input id="rhythm-grid-id" value="extra" maxlength="64"></label>
+                  <label>Grid ID <input id="rhythm-grid-id" value="extra" maxlength="64" autocomplete="off" spellcheck="false"></label>
+                  <button id="rhythm-grid-load" type="button">Load fields from grid</button>
                   <label>Period <input id="rhythm-period" value="4"></label>
                   <label>Origin <input id="rhythm-origin" value="0"></label>
                   <label>Pulse weights <input id="rhythm-weights" value="1,1,1,1" placeholder="1,1,1"></label>
@@ -283,11 +291,40 @@
                   <button id="rhythm-grid-upsert" type="button">Add / replace grid</button>
                   <button id="rhythm-grid-remove" type="button">Remove named grid</button>
                 </div>
+                <p id="rhythm-ref-message" class="rhythm-message" role="status" aria-live="polite"></p>
+                <h4>Add a level</h4>
                 <div class="rhythm-controls">
-                  <label>Parent level <input id="rhythm-parent" value="subdivision"></label>
-                  <label>New level ID <input id="rhythm-level-id" value="nested"></label>
-                  <label>Refinement weights <input id="rhythm-refinement" value="1,1,1"></label>
+                  <label>Parent level <input id="rhythm-parent" value="subdivision" list="rhythm-parent-options" autocomplete="off" spellcheck="false"></label>
+                  <label>New level ID <input id="rhythm-level-id" value="nested" autocomplete="off" spellcheck="false"></label>
+                  <label>Divide by <select id="rhythm-refinement-mode"></select></label>
+                  <label>Refinement <input id="rhythm-refinement" value="1,1,1" autocomplete="off" spellcheck="false"></label>
                   <button id="rhythm-level-add" type="button">Append subdivision</button>
+                  <datalist id="rhythm-parent-options"></datalist>
+                </div>
+                <details id="rhythm-accents-details" class="rhythm-more">
+                  <summary>Accents</summary>
+                  <p class="subtle">One weight per step: 1 is normal, 2 is accented, 0 is silent. Leave empty to clear. The metronome plays weights above 1 as accents.</p>
+                  <div class="rhythm-controls">
+                    <label>Level <select id="rhythm-accent-level"></select></label>
+                    <label>Weights <input id="rhythm-accents" placeholder="2,1,1,1" autocomplete="off" spellcheck="false"></label>
+                    <button id="rhythm-accent-apply" type="button">Set accents</button>
+                  </div>
+                </details>
+                <details id="rhythm-phase-details" class="rhythm-more">
+                  <summary>Phase and rotation</summary>
+                  <p class="subtle">Shift moves the whole grid by an exact number of beats (it may be negative). Rotate starts the cycle at an existing boundary shared by all its levels.</p>
+                  <div class="rhythm-controls">
+                    <label>Shift (beats) <input id="rhythm-shift" placeholder="1/3" autocomplete="off" spellcheck="false"></label>
+                    <button id="rhythm-shift-apply" type="button">Shift grid</button>
+                    <label>Rotate to beat <input id="rhythm-rotate" placeholder="1" autocomplete="off" spellcheck="false"></label>
+                    <button id="rhythm-rotate-apply" type="button">Rotate grid</button>
+                  </div>
+                </details>
+                <h4>Main grid by counts</h4>
+                <div class="rhythm-controls">
+                  <label>Pulses per cycle <input id="rhythm-pulses" type="number" min="1" max="16" step="1" value="4"></label>
+                  <label>Divisions per pulse <input id="rhythm-divisions" type="number" min="1" max="16" step="1" value="2"></label>
+                  <button id="rhythm-grid-apply" type="button">Set main grid</button>
                 </div>
                 <p class="subtle">Changing references never moves notes.</p>
               </section>

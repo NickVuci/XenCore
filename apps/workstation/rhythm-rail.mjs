@@ -7,7 +7,7 @@ const $=id=>document.getElementById(id);
 const el=(tag,text,attrs={})=>{const n=document.createElement(tag);if(text!==undefined)n.textContent=text;for(const [k,v] of Object.entries(attrs))n.setAttribute(k,v);return n;};
 const SECTIONS=['references','tempo','editing','metronome'];
 
-export function createRhythmRail(host,{onCommit,onFunctions=()=>{},onLayout=()=>{},onError=()=>{}}){
+export function createRhythmRail(host,{onCommit,onFunctions=()=>{},onLayout=()=>{},onError=()=>{},onEditMain=()=>{}}){
  const rail=$('rhythm-panel'),body=$('rhythm-rail-body'),toggle=$('rhythm-rail-toggle'),handle=$('rhythm-rail-resize'),layout=rail.closest('.canvas-layout');
  const bpm=$('rhythm-bpm'),metre=$('rhythm-metre'),sub=$('rhythm-subdivision');
  let view={...R.DEFAULT_VIEW},section='references',height=R.RAIL_HEIGHT.initial,pending=null,lastDoc=null;
@@ -90,6 +90,8 @@ export function createRhythmRail(host,{onCommit,onFunctions=()=>{},onLayout=()=>
   if(onCommit(p.plan.command,p.plan.label))p.afterCommit();render();toggle.focus({preventScroll:true});
  });
  $('rhythm-confirm-cancel').addEventListener('click',()=>cancelPending(true));
+ function open(name){if(!expanded())setExpanded(true);showSection(name);}
+ $('rhythm-edit-main').addEventListener('click',()=>{open('references');onEditMain();});
 
  // ---- Quick tempo --------------------------------------------------------
  function commitTempo(){
@@ -156,7 +158,7 @@ export function createRhythmRail(host,{onCommit,onFunctions=()=>{},onLayout=()=>
   $('rhythm-state').textContent=R.stateText(d);
   metre.value=read?.custom?'custom':read&&active?read.metre:'free';
   sub.value=read&&!read.custom?read.subdivision:'none';
-  sub.disabled=!!read?.custom;
+  sub.disabled=!!read?.custom;$('rhythm-edit-main').hidden=!read?.custom;
   $('rhythm-felt').textContent=read&&!read.custom?R.feltPulse(read.metre,m):'';
   const c=d.rhythm?.grids??[];
   $('rhythm-streams').textContent=c.length?'Click streams: '+c.map((e,i)=>e.id+' '+Math.min(3000,660+i*110)+' Hz (accent '+Math.min(4500,990+i*165)+' Hz)').join(' · '):'No click streams: add a reference first.';
@@ -176,5 +178,6 @@ export function createRhythmRail(host,{onCommit,onFunctions=()=>{},onLayout=()=>
  }
  showSection('references');applyHeight();sync();
  return Object.freeze({sync,reset,render,view:()=>view,expanded,
-  toggle:()=>setExpanded(!expanded(),{focus:true}),cancel:()=>cancelPending()});
+  toggle:()=>setExpanded(!expanded(),{focus:true}),cancel:()=>cancelPending(),
+  /** Commit a plan, asking inline first when it carries a confirmation. */run:(plan,after)=>{cancelPending();message('');run(plan,after);},open});
 }

@@ -4,7 +4,7 @@ import {createXenTransport,MAX_STANDALONE_METRONOME_SECONDS} from '../../package
 import {createProject,createNote,createEvent,stretchedEvent,
   findEvent,projectDuration,toAudioEvents,MAX_POINTS} from '../../packages/xen-music/index.mjs';
 
-import {createReferenceGrid,equalReferenceLevel,subdivideReferenceLevel,projectCollectionGuides,snapCollectionTime,withReferenceCollectionGrid,removeReferenceCollectionGrid,createGroupedReferenceGrid,appendReferenceSubdivision,subdivideDuration} from '../../packages/xen-rhythm/index.mjs';
+import {projectCollectionGuides,snapCollectionTime,secondsToBeat} from '../../packages/xen-rhythm/index.mjs';
 import {createPitchContourProject,isPitchAnchoredContour} from '../../packages/xen-music/index.mjs';
 import {asReferenceCollection} from './rhythm-document.mjs';
 import {formatTempoEditor,parseTempoEditor} from './tempo-editor.mjs';
@@ -16,6 +16,8 @@ import {createSoundControls} from './sound-controls.mjs';
 import {createTonalEditor} from './tonal-editor.mjs';
 import {createTuningRail} from './tuning-rail.mjs';
 import {createRhythmRail} from './rhythm-rail.mjs';
+import {createRhythmReferences} from './rhythm-references.mjs';
+import {guideStyle,densityTiers,minimumGuides,hiddenText} from './rhythm-references-model.mjs';
 import {DEFAULT_VIEW as DEFAULT_RHYTHM_VIEW} from './rhythm-rail-model.mjs';
 import {createTransformEditor} from './transform-editor.mjs';
 import {createEventIdentityEditor} from './event-identity-editor.mjs';
@@ -96,7 +98,7 @@ function initializeRhythmTargets(previous,{reset=false}={}){
  }
  host.configure(patch);
 }
-let rhythmTargetKey=null,rhythmSettingsRevision=-1,tempoEditorKey=null;
+let tempoEditorKey=null,rhythmReferences=null;
 function protectUnload(e){e.preventDefault();e.returnValue='';}
 function updateDocumentUI(){
   const h=history.snapshot();
@@ -136,7 +138,7 @@ function changeHistory(direction){
 function afterReplacement({queue=true}={}){
  tonalEditor?.cancel();tuningRail?.cancel();identityEditor?.cancel();transformEditor?.cancel();const next=canonical();
  abortGesture();stopPlayback(true);soundControls?.stopPreview();audio.stopAll();setSelection([]);overlapIds=[];
- rhythmTargetKey=null;tempoEditorKey=null;rhythmRail?.reset();
+ rhythmReferences?.invalidate();tempoEditorKey=null;rhythmRail?.reset();
  initializeRhythmTargets(next,{reset:true});
  applyHistory({queue});viewportDirty.clear();fitView();syncViewportFields(true);
 }
@@ -217,26 +219,6 @@ function snapTime(t,options={}){
  if(gesture?.guideBeats)gesture.guideBeats.set(g.seconds,g.beat);
  return g.seconds;
 }
-function syncRhythmTargets(d){
- const c=d.rhythm;
- const revision=host.snapshot().settingsRevision;
- if(rhythmTargetKey===c&&rhythmSettingsRevision===revision)return;
- rhythmTargetKey=c;rhythmSettingsRevision=revision;
- const root=$('rhythm-targets');root.replaceChildren();
- if(!c)return;
- for(const e of c.grids){
-  const heading=document.createElement('div');heading.className='rhythm-target-heading';heading.textContent=e.id+' · '+e.grid.period+' beats · origin '+e.grid.origin;root.append(heading);
-  for(const l of [{id:'cycle',role:'cycle'},...e.grid.levels]){
-   const key=e.id+':'+l.id;
-   const settings=Object.fromEntries(Object.entries(targetField).map(([kind,field])=>[kind,host.snapshot().settings[field].some(p=>rhythmKey(p)===key)])),row=document.createElement('div'),name=document.createElement('span');row.className='rhythm-target-row';name.textContent=l.id;row.append(name);
-   for(const [kind,label] of [['show','View'],['snap','Snap'],['click','Click']]){
-    const wrap=document.createElement('label'),box=document.createElement('input');box.type='checkbox';box.checked=settings[kind];box.dataset.gridId=e.id;box.dataset.levelId=l.id;box.dataset.rhythmTarget=kind;box.setAttribute('aria-label',e.id+' '+l.id+' '+label);wrap.append(box,document.createTextNode(label));row.append(wrap);
-    box.addEventListener('change',()=>{abortGesture();const field=targetField[kind],old=host.snapshot().settings[field],next=old.filter(p=>rhythmKey(p)!==key);if(box.checked)next.push({gridId:e.id,levelId:l.id});host.configure({[field]:next});if(kind==='click')stopPlayback();drawGrid();drawEvents();});
-   }
-   root.append(row);
-  }
- }
-}
 function syncTempoEditor(map,force=false){
  if(!force&&map===tempoEditorKey)return;
  tempoEditorKey=map;
@@ -246,8 +228,7 @@ function syncTempoEditor(map,force=false){
 function syncRhythm(){
  const d=history.snapshot().value,m=d.anchored?.tempoMap;
  rhythmRail?.sync();
- for(const id of ['rhythm-grid-apply','rhythm-grid-upsert','rhythm-grid-remove','rhythm-level-add'])$(id).disabled=!m;
- syncRhythmTargets(d);syncTempoEditor(m??null);
+ rhythmReferences?.sync();syncTempoEditor(m??null);
 }
 // Effects of a session rhythm function change. Silent changes come from
 // reconciliation after an edit (e.g. the last grid was removed); the edit has
@@ -276,29 +257,6 @@ function rhythmicEdit(label,fn){
 }
 $('rhythm-map-apply').addEventListener('click',()=>rhythmicEdit('Set tempo map',d=>({kind:'tempo',tempoMap:parseTempoEditor($('rhythm-tempo-origin').value,$('rhythm-tempo-points').value)})));
 $('rhythm-map-reset').addEventListener('click',()=>syncTempoEditor(history.snapshot().value.anchored?.tempoMap??null,true));
-$('rhythm-grid-apply').addEventListener('click',()=>rhythmicEdit('Set main grid',d=>{
- const count=$('rhythm-pulses').valueAsNumber,div=$('rhythm-divisions').valueAsNumber;
- if(!Number.isInteger(count)||count<1||count>16||!Number.isInteger(div)||div<1||div>16)throw new RangeError('Use 1–16 pulses and divisions.');
- const pulse=equalReferenceLevel(count,count,{id:'pulse',parentId:'cycle'}),g=createReferenceGrid({period:count,levels:[pulse]});
- const grid=div===1?g:createReferenceGrid({period:count,levels:[pulse,subdivideReferenceLevel(g,'pulse',{id:'subdivision',weights:Array(div).fill(1)})]});
- return {kind:'rhythm',rhythm:withReferenceCollectionGrid(asReferenceCollection(d.rhythm),'main',grid)};
-}));
-const weights=id=>$(id).value.trim().split(/[\s,]+/).filter(Boolean);
-$('rhythm-grid-upsert').addEventListener('click',()=>rhythmicEdit('Add / replace rhythmic grid',d=>{
- const id=$('rhythm-grid-id').value.trim(),period=$('rhythm-period').value.trim(),origin=$('rhythm-origin').value.trim();
- const pulses=subdivideDuration(period,weights('rhythm-weights')),groups=weights('rhythm-groups');
- let g=groups.length?createGroupedReferenceGrid({pulses,groups:groups.map(Number),origin}):createReferenceGrid({period,origin,levels:[{id:'pulse',role:'pulse',parentId:'cycle',steps:pulses}]});
- const sub=weights('rhythm-subweights');
- if(sub.length)g=appendReferenceSubdivision(g,'pulse',{id:'subdivision',weights:sub});
- return {kind:'rhythm',rhythm:withReferenceCollectionGrid(asReferenceCollection(d.rhythm),id,g)};
-}));
-$('rhythm-grid-remove').addEventListener('click',()=>rhythmicEdit('Remove rhythmic grid',d=>({kind:'rhythm',rhythm:removeReferenceCollectionGrid(asReferenceCollection(d.rhythm),$('rhythm-grid-id').value.trim())})));
-$('rhythm-level-add').addEventListener('click',()=>rhythmicEdit('Append rhythmic subdivision',d=>{
- const c=asReferenceCollection(d.rhythm),id=$('rhythm-grid-id').value.trim(),entry=c.grids.find(e=>e.id===id);
- if(!entry)throw new RangeError('Unknown grid ID.');
- const next=appendReferenceSubdivision(entry.grid,$('rhythm-parent').value.trim(),{id:$('rhythm-level-id').value.trim(),weights:weights('rhythm-refinement')});
- return {kind:'rhythm',rhythm:withReferenceCollectionGrid(c,id,next)};
-}));
 for(const [id,anchor] of [['rhythm-beats','beats'],['rhythm-seconds','seconds']])$(id).addEventListener('click',()=>rhythmicEdit('Anchor to '+anchor,d=>({kind:'convert-time',ids:[...selectedIds],anchor,mode:'numerical'})));
 $('rhythm-quantize').addEventListener('click',()=>rhythmicEdit('Quantize group onset',d=>({kind:'move-rhythm',ids:[...selectedIds],snap:true})));
 function tonalGuides(){
@@ -333,9 +291,23 @@ function drawGrid(){
   }
   const rd=history.snapshot().value;$('rhythm-density').textContent='';
   if(rd.rhythm&&rhythmView().guides){
-    try{const guides=projectCollectionGuides(rd.rhythm,rd.anchored.tempoMap,view.start,view.start+view.span,{maxGuides:512,selection:rhythmSelection('show')});for(const g of guides){
-      grid.append(node('line',{x1:x(g.seconds),x2:x(g.seconds),y1:plot.top,y2:plot.bottom,class:'rhythm-guide'+(g.members.some(m=>m.role==='cycle')?' cycle-guide':''),'data-beat':g.beat,'data-grid-ids':[...new Set(g.members.map(m=>m.gridId))].join(' ')}));
-    }}catch(err){$('rhythm-density').textContent='Guides hidden: '+err.message;}
+    // B07-D18: role hierarchy, a distinct dash for later grids, and dense
+    // views drop the finest visible levels first instead of hiding all.
+    const order=rd.rhythm.grids.map(e=>e.id);let guides=null,hidden=[],error=null;
+    const map=rd.anchored.tempoMap,beats=secondsToBeat(map,view.start+view.span)-secondsToBeat(map,view.start);
+    const tiers=densityTiers(rd.rhythm,rhythmSelection('show')),possible=tiers.filter(t=>minimumGuides(rd.rhythm,t.selection,beats)<=512);
+    if(!possible.length)error=new RangeError('even the coarsest chosen level is too dense at this zoom.');
+    for(const tier of possible){
+      try{guides=projectCollectionGuides(rd.rhythm,rd.anchored.tempoMap,view.start,view.start+view.span,{maxGuides:512,selection:tier.selection});hidden=tier.hidden;break;}catch(err){error??=err;}
+    }
+    if(guides){
+      for(const g of guides){
+        const st=guideStyle(g.members,order),line=node('line',{x1:x(g.seconds),x2:x(g.seconds),y1:plot.top,y2:plot.bottom,class:'rhythm-guide role-'+st.role+(st.role==='cycle'?' cycle-guide':'')+(st.gridIndex>0?' alt-grid':''),'data-beat':g.beat,'data-role':st.role,'data-grid-ids':st.gridIds.join(' ')});
+        if(st.gridIndex>0)line.setAttribute('data-grid-index',String(st.gridIndex));
+        grid.append(line);
+      }
+      $('rhythm-density').textContent=hiddenText(hidden);
+    }else if(error)$('rhythm-density').textContent='Guides hidden: '+error.message;
   }
   const tonal=tonalGuides();visibleTonalGuides=tonal.guides;tonalEditor?.setGuides(tonal);
   // The tuning rail's degrees label the gutter like piano-roll note names;
@@ -1161,8 +1133,17 @@ rhythmRail=createRhythmRail(host,{
  onCommit:(command,label)=>rhythmicEdit(label,()=>command),
  onFunctions:rhythmFunctionChanged,
  onLayout:()=>{abortGesture();clearPan();},
+ onError:message=>status(message,true),
+ onEditMain:()=>rhythmReferences.select('main')
+});
+rhythmReferences=createRhythmReferences({
+ snapshot:()=>host.snapshot(),
+ edit:rhythmicEdit,
+ run:(plan,after)=>rhythmRail.run(plan,after),
+ onTarget:(kind,field,next)=>{abortGesture();host.configure({[field]:next});if(kind==='click')stopPlayback();drawGrid();drawEvents();},
  onError:message=>status(message,true)
 });
+rhythmReferences.sync();
 transformEditor=createTransformEditor(host,{
  onBegin:()=>{abortGesture();identityEditor?.cancel();tonalEditor?.cancel();},
  onCommit:(plan,label)=>{abortGesture();const changed=assignPrepared(plan,label);if(changed){stopPlayback();render();editNotice(label+'.');}},
