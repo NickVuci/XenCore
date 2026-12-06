@@ -74,7 +74,30 @@ try{
   await verifyEvaluation(browser,url,{listening:true});
   for(const name of ['firefox','webkit']){
     const other=await playwright[name].launch({headless:true});
-    try{await verifySoundPCM(other,url);await verifySoundProjectSet(other,url);await verifySoundUI(other,url);await verifyIndexedRecovery(other,url);console.log('IndexedDB engine verified: '+name);await verifyNativeCanvas(other,url);console.log('Native canvas engine verified: '+name);await verifyFileRecoveryHost(other,url);console.log('File/recovery host engine verified: '+name);await verifyTonalHost(other,url);console.log('Tonal host engine verified: '+name);await verifyIdentityHost(other,url);console.log('Identity host engine verified: '+name);await verifyTransformHost(other,url);console.log('Transform host engine verified: '+name);await verifyIntegratedWorkflows(other,url);console.log('Integrated workflows engine verified: '+name);await measureInteractionLatency(other,url,name);await verifyEvaluation(other,url);}finally{await other.close();}
+    try {
+      await verifySoundPCM(other,url);
+      await verifySoundProjectSet(other,url);
+      await verifySoundUI(other,url);
+      await verifyIndexedRecovery(other,url);
+      console.log('IndexedDB engine verified: '+name);
+      await verifyNativeCanvas(other,url);
+      console.log('Native canvas engine verified: '+name);
+      await verifyFileRecoveryHost(other,url);
+      console.log('File/recovery host engine verified: '+name);
+      await verifyTonalHost(other,url);
+      console.log('Tonal host engine verified: '+name);
+      await verifyTuningRail(other,url);
+      await verifyIdentityHost(other,url);
+      console.log('Identity host engine verified: '+name);
+      await verifyTransformHost(other,url);
+      console.log('Transform host engine verified: '+name);
+      await verifyIntegratedWorkflows(other,url);
+      console.log('Integrated workflows engine verified: '+name);
+      await measureInteractionLatency(other,url,name);
+      await verifyEvaluation(other,url);
+    } finally {
+      await other.close();
+    }
   }
   // The actual launcher's URL resolves all shared engine modules and provides MIME types.
   for(const path of ['apps/workstation/app.mjs','public/xen-tune-core.browser.js',
