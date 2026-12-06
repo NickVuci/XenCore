@@ -653,6 +653,21 @@ try{
         recovery:!document.querySelector('#recovery-menu').open};
     });
     assert.ok(!geometry.overflow&&!geometry.panel&&geometry.reference&&geometry.recovery);
+    // The reported desktop layout should use two rows, not a persistent sidebar.
+    const viewport=page.viewportSize();
+    await page.setViewportSize({width:1700,height:900});
+    const compact=await page.evaluate(()=>{
+      const a=document.querySelector('.primary-strip'),b=document.querySelector('.editing-strip');
+      const main=document.querySelector('.workspace'),editor=document.querySelector('.editor');
+      const rect=e=>e.getBoundingClientRect();
+      return {primaryHeight:rect(a).height,editingHeight:rect(b).height,
+        fullWidth:Math.abs(rect(main).width-rect(editor).width)<2,
+        overflow:document.documentElement.scrollWidth>innerWidth,
+        propertiesInToolbar:!!b.querySelector('#properties')};
+    });
+    assert.ok(compact.primaryHeight<=48&&compact.editingHeight<=48,JSON.stringify(compact));
+    assert.ok(compact.fullWidth&&!compact.overflow&&compact.propertiesInToolbar,JSON.stringify(compact));
+    await page.setViewportSize(viewport);
     close(geometry.gutter,56,1);
     const timeStart=await read('view-start'),span=await read('view-end')-timeStart,low=await read('view-low');
     const thumb=page.locator('#time-navigator .navigator-body');
