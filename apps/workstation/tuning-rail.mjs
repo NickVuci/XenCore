@@ -99,7 +99,11 @@ export function createTuningRail(host,{onBegin,onCommit,onSettings,onError,onTog
   const s=host.snapshot(),patch=R.railSelection(s.value.project.context,s.settings);
   // A first tuning turns snapping on so new notes land on it; the checkbox
   // below stays the single place to turn it off again.
-  if(!wasTuned&&R.readRail(s.value.project.context).tuningRef)patch.snapSource='tonal';
+  const after=R.readRail(s.value.project.context);
+  if(!wasTuned&&after.tuningRef)patch.snapSource='tonal';
+  // Removing the tuning must not leave tonal snapping pointed at no targets,
+  // which would block drawing; fall back to free pitch when nothing else remains.
+  else if(wasTuned&&!after.tuningRef&&!after.others&&s.settings.snapSource==='tonal')patch.snapSource='off';
   onSettings(patch);
   sync(true);
  }
