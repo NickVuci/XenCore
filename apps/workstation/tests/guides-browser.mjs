@@ -17,6 +17,7 @@ export async function verifyGuides(browser,url){
  const strokes=sel=>page.locator(sel).evaluateAll(l=>l.map(x=>({stroke:getComputedStyle(x).stroke,opacity:getComputedStyle(x).strokeOpacity,dash:getComputedStyle(x).strokeDasharray})));
  try{
   await page.goto(url);await q('status').filter({hasText:'Ready.'}).waitFor();
+  await q('properties').locator(':scope > summary').click();
   // Blank by default: no background lines, axis numbers kept.
   assert.equal(await page.locator('.grid-line').count(),0);assert.ok(await page.locator('[data-axis-tick="time"]').count()>0);
   assert.equal(await q('guides-grid').isChecked(),false);
