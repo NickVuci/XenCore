@@ -142,7 +142,7 @@ function changeHistory(direction){
 function afterReplacement({queue=true}={}){
  tonalEditor?.cancel();tuningRail?.cancel();identityEditor?.cancel();transformEditor?.cancel();const next=canonical();
  abortGesture();stopPlayback(true);soundControls?.stopPreview();audio.stopAll();setSelection([]);overlapIds=[];
- rhythmReferences?.invalidate();tempoEditorKey=null;rhythmRail?.reset();rhythmTempo?.reset();
+ rhythmReferences?.invalidate();tempoEditorKey=null;rhythmRail?.reset();rhythmTempo?.reset();guidesPanel?.reset();
  initializeRhythmTargets(next,{reset:true});
  applyHistory({queue});viewportDirty.clear();fitView();syncViewportFields(true);
 }

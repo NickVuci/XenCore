@@ -83,6 +83,13 @@ export async function verifyGuides(browser,url){
   await row('tonal','edo19').getByRole('button',{name:'Remove tuning edo19'}).click();
   assert.equal(await q('undo').getAttribute('aria-label'),'Undo: Remove tuning guide edo19');assert.equal(await row('tonal','edo19').count(),0);
   await q('undo').click();assert.equal(await row('tonal','edo19').count(),1);
+  // PR #24 review: undoing a Remove, and undo then redo of an Add, draw the tuning again.
+  assert.ok(await page.locator('.tonal-guide[data-tonal-key="edo19"]').count()>0,'undone Remove is drawn');
+  await q('guides-add-value').fill('5');await page.locator('#guides-add button[type=submit]').click();
+  assert.ok(await page.locator('.tonal-guide[data-tonal-key="edo5"]').count()>0);
+  await q('undo').click();assert.equal(await page.locator('.tonal-guide[data-tonal-key="edo5"]').count(),0);
+  await q('redo').click();assert.ok(await page.locator('.tonal-guide[data-tonal-key="edo5"]').count()>0,'redone Add is drawn');
+  assert.equal(await row('tonal','edo5').locator('input[type=checkbox]').isChecked(),true);
   assert.deepEqual(errors,[]);
   console.log('Guides passed: blank by default, grid lines, several grids and tunings with distinct colours, colour/opacity/line, hide without changing snap, reset, add/remove tuning, save/reload, undo');
  }finally{await page.close();}

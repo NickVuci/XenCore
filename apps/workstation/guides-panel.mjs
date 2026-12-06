@@ -100,8 +100,8 @@ export function createGuidesPanel({host,onGuides,onReference,onSettings,rhythmOn
   catch(err){message(err.message,true);return;}
   try{
    const prepared=host.prepareReference(plan.context,plan.options);
-   onReference(prepared,'Add tuning guide '+plan.referenceId);
-   const s=host.snapshot();
+   adding=true;try{onReference(prepared,'Add tuning guide '+plan.referenceId);}finally{adding=false;}
+   const s=host.snapshot();lastContext=s.value.project.context;
    onSettings({pitchVisible:[...s.settings.pitchVisible,...plan.pairs]});
    message('Added '+plan.referenceId+'. It is drawn with the other guides; tick its notes as snap targets in Advanced tonal references if you want to snap to it.');
   }catch(err){message(err.message,true);}
@@ -118,6 +118,30 @@ export function createGuidesPanel({host,onGuides,onReference,onSettings,rhythmOn
   }catch(err){message(err.message,true);}
   render(true);
  }
+ // Visibility of tunings lives in session settings, outside history. When undo,
+ // redo or an undone Remove brings a tuning back, re-show it if none of its
+ // notes are visible, as the Tuning panel does for its own (PR #24 review).
+ // Only references that were absent before are re-shown, so a tuning hidden
+ // member by member in Advanced tonal references stays as chosen.
+ let lastContext=host.snapshot().value.project.context,adding=false;
+ function reshow(){
+  const s=host.snapshot(),c=s.value.project.context;
+  if(c===lastContext||adding)return;
+  const before=new Set(lastContext?.collection.references.map(r=>r.id)??[]);lastContext=c;
+  const back=(c?.collection.references??[]).filter(r=>r.id!==RAIL_TUNING&&r.id!==RAIL_SCALE&&!before.has(r.id)&&!s.settings.pitchVisible.some(p=>p.referenceId===r.id));
+  if(!back.length)return;
+  queueMicrotask(()=>{
+   // Re-check after the committing editor has set its own visibility
+   // (Advanced tonal references shows new references itself).
+   const now=host.snapshot();if(now.value.project.context!==c)return;
+   const still=back.filter(r=>!now.settings.pitchVisible.some(p=>p.referenceId===r.id));
+   if(!still.length)return;
+   const pairs=still.flatMap(r=>r.members.map(x=>({referenceId:r.id,memberId:x.id})));
+   onSettings({pitchVisible:[...now.settings.pitchVisible,...pairs]});
+  });
+ }
+ /** Whole-project replacement: adopt the loaded context without re-showing anything. */
+ function reset(){lastContext=host.snapshot().value.project.context;render(true);}
  render(true);
- return Object.freeze({sync:()=>render(),render:()=>render(true)});
+ return Object.freeze({sync:()=>{reshow();render();},render:()=>render(true),reset});
 }

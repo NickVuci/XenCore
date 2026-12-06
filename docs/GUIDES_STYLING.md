@@ -82,6 +82,15 @@ Its intent (no lane edit can apply a draft index to the committed map) is kept a
 | Firefox / WebKit, portable | **Pass in CI** on PR #24: [XenCore CI run 47697756280](https://github.com/NickVuci/XenCore/actions/runs/47697756280). The new suite printed its pass line on all three engines. The first run failed only in `portable.mjs`, whose startup check asserted that background grid lines exist; it now checks the axis ticks and that no background line is drawn |
 | Latency | Viewport p95 7.8 ms (no background lines by default) |
 
+## 5a. Review follow-up (PR #24)
+
+**Undo and redo of tuning guides.** Tonal visibility is a session setting outside history. After Add, then Undo, then Redo (or an undone Remove), the tuning came back with none of its notes visible, so nothing was drawn. The Guides panel now does what the Tuning panel does for its own tuning: when a context change brings back a reference that was absent before and has no visible notes, it shows all of them.
+- The check runs after any other editor has set visibility, so Advanced tonal references (which shows new references itself) never gets duplicates.
+- Whole-project loads are left alone.
+- A tuning hidden note by note in Advanced tonal references stays hidden while it exists.
+
+The browser test covers an undone Remove and an Add → Undo → Redo. It fails without the fix.
+
 ## 6. Open items
 
 - Owner review, and checking the colours in the dark theme on a real screen.
