@@ -70,9 +70,10 @@ export async function verifyRhythmTempo(browser,url){
   await q('rhythm-tempo-lane-toggle').check();await seek(2);await q('rhythm-point-add').click();
   assert.equal(await row(1,'beat').inputValue(),'2');
   assert.match(await q('rhythm-lane-note').textContent(),/Showing the point draft: Apply or Revert it to edit in the lane/);
-  const draftBase=await save(),draftUndo=await undoLabel(),draftPoint=await pointCenter(1);
-  await point(1).focus();await page.keyboard.press('Delete');
-  assert.equal(await undoLabel(),draftUndo);assert.deepEqual(await save(),draftBase,'Delete cannot apply a draft index to the committed map');
+  // Draft points are drawn as a non-interactive preview: no committed index, nothing to focus or Delete.
+  const draftBase=await save(),draftUndo=await undoLabel();
+  assert.equal(await page.locator('.tempo-point[data-point-index]').count(),0,'Delete cannot apply a draft index to the committed map');
+  const previewBox=await page.locator('.tempo-point.preview[data-preview-index="1"]').boundingBox(),draftPoint={x:previewBox.x+previewBox.width/2,y:previewBox.y+previewBox.height/2};
   await page.mouse.move(draftPoint.x,draftPoint.y);await page.mouse.down();await page.mouse.move(draftPoint.x+35,draftPoint.y-12,{steps:3});await page.mouse.up();
   assert.equal(await undoLabel(),draftUndo);assert.deepEqual(await save(),draftBase,'dragging a draft point is blocked');
   const laneBox=await q('rhythm-tempo-graph').boundingBox();

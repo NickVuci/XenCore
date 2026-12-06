@@ -18,8 +18,10 @@ import {createTuningRail} from './tuning-rail.mjs';
 import {createRhythmRail} from './rhythm-rail.mjs';
 import {createRhythmReferences} from './rhythm-references.mjs';
 import {createRhythmTempo} from './rhythm-tempo.mjs';
+import {createGuidesPanel} from './guides-panel.mjs';
 import {guideStyle,densityTiers,minimumGuides,hiddenText} from './rhythm-references-model.mjs';
 import {DEFAULT_VIEW as DEFAULT_RHYTHM_VIEW} from './rhythm-rail-model.mjs';
+import {readGuides,effectiveStyle,dashFor,tonalStyleKey,tonalStyleKeys} from './guides-document.mjs';
 import {editingState,storedTimeText,anchorSummary,newAnchorText,snapState} from './rhythm-editing-model.mjs';
 import {createTransformEditor} from './transform-editor.mjs';
 import {createEventIdentityEditor} from './event-identity-editor.mjs';
@@ -121,7 +123,7 @@ function applyHistory({sync=true,queue=true}={}){
   const existing=new Set(project.events.map(e=>e.id));
   setSelection([...selectedIds].filter(id=>existing.has(id)));
   if(sync)syncPitchLock();
-  syncRhythm();tonalEditor?.sync();tuningRail?.sync();identityEditor?.sync(selectedIds);transformEditor?.sync(selectedIds);
+  syncRhythm();tonalEditor?.sync();tuningRail?.sync();guidesPanel?.sync();identityEditor?.sync(selectedIds);transformEditor?.sync(selectedIds);
   updateDocumentUI();soundControls?.sync();
   if(queue)queueRecovery();
 }
@@ -140,7 +142,7 @@ function changeHistory(direction){
 function afterReplacement({queue=true}={}){
  tonalEditor?.cancel();tuningRail?.cancel();identityEditor?.cancel();transformEditor?.cancel();const next=canonical();
  abortGesture();stopPlayback(true);soundControls?.stopPreview();audio.stopAll();setSelection([]);overlapIds=[];
- rhythmReferences?.invalidate();tempoEditorKey=null;rhythmRail?.reset();rhythmTempo?.reset();
+ rhythmReferences?.invalidate();tempoEditorKey=null;rhythmRail?.reset();rhythmTempo?.reset();guidesPanel?.reset();
  initializeRhythmTargets(next,{reset:true});
  applyHistory({queue});viewportDirty.clear();fitView();syncViewportFields(true);
 }
@@ -251,7 +253,7 @@ function syncRhythm(){
 // already paused playback and redraws, as before.
 function rhythmFunctionChanged(kind,{silent=false}={}){
  if(silent)return;
- if(kind==='guides')drawGrid();
+ if(kind==='guides'){drawGrid();guidesPanel?.sync();}
  else if(kind==='snap'||kind==='newAnchor'){abortGesture();hideSnapCell();drawEvents();syncRhythmSelection();}
  else if(kind==='click'||kind==='coincidence'){stopPlayback();playbackStatus('Metronome setting applied to next playback.');}
  else if(kind==='clickOnly'){abortGesture();stopPlayback(true);drawNavigators();}
@@ -299,12 +301,22 @@ function describeGuide(g){
  const names=g.members.slice(0,6).map(m=>m.referenceId+'/'+m.memberId+' @ '+String(m.periodIndex));
  return names.join(', ')+(g.members.length>6?' + '+(g.members.length-6)+' more':'')+(g.members.length>1?(g.coincidence==='exact'?' · exact aliases':' · numerical coincidence (distinct roots)'):'');
 }
+// Guide styling from the project's `guides` section. Inline styles override
+// the role CSS only for the fields the user set; unset fields keep the defaults.
+const RHYTHM_ROLE_WEIGHT=Object.freeze({cycle:1,meter:.65,group:.65,pulse:.57,subdivision:.36});
+function styleGuide(line,style,weight){
+  if(style.color)line.style.stroke=style.color;
+  if(style.opacity!==null)line.style.strokeOpacity=String(Math.min(1,style.opacity*weight));
+  const dash=dashFor(style.line);if(dash)line.style.strokeDasharray=dash;
+}
 function drawGrid(){
   updatePlot();grid.replaceChildren();hideSnapCell();
+  // Background seconds/Hz lines are off unless the project asks for them (Guides panel).
+  const look=readGuides(canonical().guides);
   const step=timeStep(view.span),first=Math.ceil(view.start/step);
   for(let i=0;i<24;i++){
     const t=(first+i)*step;if(t>view.start+view.span+1e-10)break;
-    grid.append(node('line',{x1:x(t),x2:x(t),y1:plot.top,y2:plot.bottom,class:'grid-line'}));
+    if(look.grid)grid.append(node('line',{x1:x(t),x2:x(t),y1:plot.top,y2:plot.bottom,class:'grid-line'}));
     // The editable bounds already identify the two endpoints. Keep the ruler's interior ticks only.
     const edge=22*1000/Math.max(1,svg.getBoundingClientRect().width);
     if(x(t)>plot.left+edge&&x(t)<plot.right-edge)grid.append(node('text',{x:x(t),y:18,'text-anchor':'middle',class:'tick-label','data-axis-tick':'time'},fmt(t)+' s'));
@@ -315,7 +327,9 @@ function drawGrid(){
     // views drop the finest visible levels first instead of hiding all.
     const order=rd.rhythm.grids.map(e=>e.id);let guides=null,hidden=[],error=null;
     const map=rd.anchored.tempoMap,beats=secondsToBeat(map,view.start+view.span)-secondsToBeat(map,view.start);
-    const tiers=densityTiers(rd.rhythm,rhythmSelection('show')),possible=tiers.filter(t=>minimumGuides(rd.rhythm,t.selection,beats)<=512);
+    // Grids hidden in the Guides panel are not drawn; snapping and clicks are unaffected.
+    const shown=rhythmSelection('show').filter(p=>!look.rhythm[p.gridId]?.hidden);
+    const tiers=densityTiers(rd.rhythm,shown),possible=tiers.filter(t=>minimumGuides(rd.rhythm,t.selection,beats)<=512);
     if(!possible.length)error=new RangeError('even the coarsest chosen level is too dense at this zoom.');
     for(const tier of possible){
       try{guides=projectCollectionGuides(rd.rhythm,rd.anchored.tempoMap,view.start,view.start+view.span,{maxGuides:512,selection:tier.selection});hidden=tier.hidden;break;}catch(err){error=err;}
@@ -324,12 +338,18 @@ function drawGrid(){
       for(const g of guides){
         const st=guideStyle(g.members,order),line=node('line',{x1:x(g.seconds),x2:x(g.seconds),y1:plot.top,y2:plot.bottom,class:'rhythm-guide role-'+st.role+(st.role==='cycle'?' cycle-guide':'')+(st.gridIndex>0?' alt-grid':''),'data-beat':g.beat,'data-role':st.role,'data-grid-ids':st.gridIds.join(' ')});
         if(st.gridIndex>0)line.setAttribute('data-grid-index',String(st.gridIndex));
+        const owner=st.gridIds.find(id=>!look.rhythm[id]?.hidden)??st.gridIds[0];
+        styleGuide(line,effectiveStyle(look.rhythm[owner],order.indexOf(owner),'rhythm'),RHYTHM_ROLE_WEIGHT[st.role]??.5);
         grid.append(line);
       }
       $('rhythm-density').textContent=hiddenText(hidden);
     }else if(error)$('rhythm-density').textContent='Guides hidden: '+error.message;
   }
-  const tonal=tonalGuides();visibleTonalGuides=tonal.guides;tonalEditor?.setGuides(tonal);
+  const tonalAll=tonalGuides(),context=canonical().project.context,keys=tonalStyleKeys(context);
+  // A tonal guide is drawn unless every reference it belongs to is hidden.
+  const keyOf=g=>g.members.map(m=>tonalStyleKey(m.referenceId,context)).find(k=>!look.tonal[k]?.hidden)??null;
+  const tonal={...tonalAll,guides:tonalAll.guides.filter(g=>keyOf(g)!==null)};
+  visibleTonalGuides=tonal.guides;tonalEditor?.setGuides(tonalAll);
   // The tuning rail's degrees label the gutter like piano-roll note names;
   // without them the gutter shows numeric Hz. Labels never overlap.
   const canvasRect=svg.getBoundingClientRect(),unitsPerPx=440/Math.max(1,canvasRect.height);
@@ -340,13 +360,15 @@ function drawGrid(){
   const pitchTicks=Math.max(3,Math.min(12,Math.floor(canvasRect.height/65)));
   for(let i=0;i<=pitchTicks;i++){
     const p=view.low+view.range*i/pitchTicks,py=y(p);
-    grid.append(node('line',{x1:plot.left,x2:plot.right,y1:py,y2:py,class:'grid-line'}));
+    if(look.grid)grid.append(node('line',{x1:plot.left,x2:plot.right,y1:py,y2:py,class:'grid-line'}));
     if(!labelled&&i>0&&i<pitchTicks)grid.append(node('text',{x:plot.left-7*1000/canvasRect.width,y:py+4,'text-anchor':'end',class:'tick-label','data-axis-tick':'pitch'},fmt(hz(p))));
   }
   const roots=new Set(degreeLabels.filter(l=>l.root).map(l=>l.pitch));
   for(const g of tonal.guides){
     const py=y(g.pitch),line=node('line',{x1:plot.left,x2:plot.right,y1:py,y2:py,
       class:'tonal-guide'+(g.members.length>1?' coincident':'')+(roots.has(g.pitch)?' root-guide':''),'data-tonal-pitch':g.pitch,'data-tonal-count':g.members.length,'data-tonal-coincidence':g.coincidence});
+    const key=keyOf(g);line.setAttribute('data-tonal-key',key);
+    styleGuide(line,effectiveStyle(look.tonal[key],keys.indexOf(key),'tonal'),roots.has(g.pitch)?1.6:1);
     line.append(node('title',{},describeGuide(g)));grid.append(line);
     if(g.members.length>1&&!labelled)grid.append(node('text',{x:plot.left+4,y:clamp(py-3,plot.top+10,plot.bottom-3),class:'guide-label','data-tonal-alias-count':g.members.length},'×'+g.members.length));
   }
@@ -1165,6 +1187,7 @@ tuningRail=createTuningRail(host,{
  onError:message=>status(message,true),
  onAdvanced:()=>{if(document.querySelector('main').classList.contains('canvas-focus'))toggleCanvasFocus();$('properties').open=true;$('tonal-panel').open=true;$('tonal-panel').scrollIntoView({block:'nearest'});$('tonal-panel').querySelector('summary').focus({preventScroll:true});}
 });
+let guidesPanel=null;
 rhythmRail=createRhythmRail(host,{
  onCommit:(command,label)=>rhythmicEdit(label,()=>command),
  onFunctions:rhythmFunctionChanged,
@@ -1181,6 +1204,13 @@ rhythmReferences=createRhythmReferences({
  onError:message=>status(message,true)
 });
 rhythmReferences.sync();
+guidesPanel=createGuidesPanel({host,
+ onGuides:()=>{applyHistory({sync:false});render();},
+ onReference:(plan,label)=>{abortGesture();if(assignPrepared(plan,label)){stopPlayback();render();editNotice(label+'.');}},
+ onSettings:configureTonal,
+ rhythmOn:()=>rhythmView().guides,
+ turnRhythmOn:()=>{if(!$('rhythm-show').checked)$('rhythm-show').click();},
+ onError:message=>status(message,true)});
 // B.07.4: point table, read-outs and the tempo lane. The lane shares the plot's
 // measured time area (B07-D17); its snap targets are the active time-snap levels.
 rhythmTempo=createRhythmTempo({

@@ -295,8 +295,8 @@ function generatorMembers(period,generator,count,down){
  for(const d of chain.degrees){const key=m.intervalValueKey(d.interval);if(seen.has(key))continue;seen.add(key);members.push(d);}
  return members;
 }
-function tuningSpec(tuning,period,rootChoice){
- const base={referenceId:RAIL_TUNING,...rootChoice};
+function tuningSpec(tuning,period,rootChoice,referenceId=RAIL_TUNING){
+ const base={referenceId,...rootChoice};
  if(tuning.family==='equal'){
   const n=Number(tuning.divisions);if(!Number.isSafeInteger(n)||n<1||n>MAX_RAIL_NOTES)throw RangeError('Divisions must be a whole number from 1 to '+MAX_RAIL_NOTES+'.');
   return {...base,kind:'equal',period:specText(period),divisions:String(n)};
@@ -395,4 +395,23 @@ export function guideLabelFor(context,member){
  const info=describeTuning(ref);
  const text=info?.family==='just'?(ref.members[index].label??String(index)):String(index);
  return {text,index,root:index===0,family:info?.family??''};
+}
+
+// ---- Extra tuning guides (Guides panel) -----------------------------------
+// An additional tuning drawn alongside the rail's own. It is an ordinary
+// reference with a fresh ID (edo19, just1 …) on the rail's root (or the first
+// root, or a new root at C4), so the rail and its scale are never touched.
+export function planExtraTuning(context,{family,value,period:periodText}){
+ const period=parsePeriod(periodText);
+ const tuning=family==='equal'?{family,divisions:String(value).trim()}:family==='just'?{family,ratios:String(value)}:null;
+ if(!tuning)throw RangeError('Choose equal divisions or just ratios.');
+ const ids=new Set(context?.collection.references.map(r=>r.id)??[]);
+ const base=family==='equal'?'edo'+tuning.divisions.replace(/[^0-9]/g,''):'just';
+ let id=base,i=2;if(family==='just'){id='just1';i=2;while(ids.has(id))id='just'+(i++);}else while(ids.has(id))id=base+'-'+(i++);
+ const railRoot=readRail(context).rootId,root=railRoot??context?.roots[0]?.id??null;
+ const rootChoice=root?{newRoot:false,rootId:root}:{newRoot:true,rootId:freshRootId(context),rootHz:noteToHz(0,4)};
+ const spec=tuningSpec(tuning,period,rootChoice,id);
+ const p=proposeTonalContext(context,{kind:'create',spec});
+ const ref=p.context.collection.references.find(r=>r.id===id);
+ return freeze({context:p.context,options:p.options,referenceId:id,pairs:freeze(ref.members.map(x=>({referenceId:id,memberId:x.id})))});
 }

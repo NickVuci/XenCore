@@ -16,6 +16,7 @@ Start here. Documents are grouped by authority. When records conflict, a **curre
 | Latest audit and verification | [B04_3_REPOSITORY_RECONCILIATION.md](B04_3_REPOSITORY_RECONCILIATION.md) |
 | Open physical acceptance | [B04_2_MANUAL_ACCEPTANCE.md](B04_2_MANUAL_ACCEPTANCE.md) |
 | Release audit, known limitations, dependency advisories | [B04_1_RELEASE_CANDIDATE_AUDIT.md](B04_1_RELEASE_CANDIDATE_AUDIT.md) (closure section), with updates in B.04.3 §6 |
+| Guide styling and the `guides` project section | [GUIDES_STYLING.md](GUIDES_STYLING.md) |
 | Deferred usability ideas | [WORKSTATION_UX_BACKLOG.md](WORKSTATION_UX_BACKLOG.md) |
 
 ## Accepted milestone records (historical evidence)
