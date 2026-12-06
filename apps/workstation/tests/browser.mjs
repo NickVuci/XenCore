@@ -491,7 +491,7 @@ try{
   await page.locator('#undo').click();assert.deepEqual(await save(),groupFixture);
   assert.match(await page.locator('#redo').getAttribute('aria-label'),/Move 2 events/);
   await page.locator('#redo').click();assert.deepEqual(await save(),groupMoved);
-  // Button focus must not consume Delete, Space or Home as another button click.
+  // Editing shortcuts work on button focus; Space activates the focused button.
   await page.locator('#undo').focus();await page.keyboard.press('Delete');
   assert.equal(await paths.count(),1);assert.equal(await page.locator('#edit-action').textContent(),'Delete 2 events');
   await page.locator('#undo').click();assert.deepEqual(await save(),groupMoved);
@@ -501,7 +501,10 @@ try{
   await page.locator('#save').focus();await page.keyboard.press('Control+a');
   assert.deepEqual(await selectedIds(),['a','b','c']);
   await page.keyboard.press('Escape');assert.deepEqual(await selectedIds(),[]);
-  await page.locator('#save').focus();await page.keyboard.press('Space');
+  await page.locator('#save').focus();
+  const keyboardSave=page.waitForEvent('download');await page.keyboard.press('Space');await keyboardSave;
+  assert.notEqual(await page.locator('#playback-status').textContent(),'Playing.');
+  await page.locator('#canvas').focus();await page.keyboard.press('Space');
   await page.locator('#playback-status').filter({hasText:'Playing.'}).waitFor();
   await page.keyboard.press('Space');await page.locator('#playback-status').filter({hasText:'Paused.'}).waitFor();
   await page.keyboard.press('Home');assert.equal(await page.locator('#position').textContent(),'0.00 s');
