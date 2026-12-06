@@ -5,7 +5,7 @@
 // settings (unchanged semantics, element IDs and data attributes).
 import * as M from './rhythm-references-model.mjs';
 import {formatExact} from './rhythm-rail-model.mjs';
-import {createReferenceGrid,equalReferenceLevel,subdivideReferenceLevel,withReferenceCollectionGrid,removeReferenceCollectionGrid,createGroupedReferenceGrid,appendReferenceSubdivision,subdivideDuration} from '../../packages/xen-rhythm/index.mjs';
+import {createReferenceGrid,equalReferenceLevel,subdivideReferenceLevel,withReferenceCollectionGrid,removeReferenceCollectionGrid} from '../../packages/xen-rhythm/index.mjs';
 import {asReferenceCollection} from './rhythm-document.mjs';
 const $=id=>document.getElementById(id);
 const el=(tag,text,attrs={})=>{const n=document.createElement(tag);if(text!==undefined&&text!==null)n.textContent=text;for(const [k,v] of Object.entries(attrs))n.setAttribute(k,v);return n;};
@@ -127,9 +127,10 @@ export function createRhythmReferences({snapshot,edit,run,onTarget,onError=()=>{
  $('rhythm-accent-level').addEventListener('change',loadAccents);
  $('rhythm-grid-load').addEventListener('click',()=>{
   const e=doc().rhythm?.grids.find(g=>g.id===selected());if(!e)return;
-  const {fields,dropped,unaccented}=M.formFromGrid(e);
+  const {fields,dropped,unaccented,exact}=M.formFromGrid(e);
   for(const [k,id] of Object.entries({period:'rhythm-period',origin:'rhythm-origin',weights:'rhythm-weights',groups:'rhythm-groups',subweights:'rhythm-subweights'}))$(id).value=fields[k];
   const lost=[dropped.length?'levels '+dropped.join(', ')+' would be dropped':'',unaccented.length?'accents on '+unaccented.join(', ')+' would be cleared':''].filter(Boolean);
+  if(!exact&&!lost.length)lost.push('the level roles or structure would be rebuilt differently');
   message(lost.length?'Loaded. Add / replace rebuilds '+e.id+' from these fields, which cannot express everything: '+lost.join('; ')+' (Undo restores them; set accents again under Accents).':'Loaded. Add / replace rebuilds '+e.id+' exactly from these fields.');
  });
  $('rhythm-refinement-mode').replaceChildren(...M.REFINEMENT_MODES.map(m=>el('option',m.label,{value:m.id})));
@@ -156,11 +157,8 @@ export function createRhythmReferences({snapshot,edit,run,onTarget,onError=()=>{
   return {kind:'rhythm',rhythm:withReferenceCollectionGrid(asReferenceCollection(d.rhythm),'main',grid)};
  }));
  $('rhythm-grid-upsert').addEventListener('click',()=>edit('Add / replace rhythmic grid',d=>{
-  const id=$('rhythm-grid-id').value.trim(),period=$('rhythm-period').value.trim(),origin=$('rhythm-origin').value.trim();
-  const pulses=subdivideDuration(period,weights('rhythm-weights')),groups=weights('rhythm-groups');
-  let g=groups.length?createGroupedReferenceGrid({pulses,groups:groups.map(Number),origin}):createReferenceGrid({period,origin,levels:[{id:'pulse',role:'pulse',parentId:'cycle',steps:pulses}]});
-  const sub=weights('rhythm-subweights');
-  if(sub.length)g=appendReferenceSubdivision(g,'pulse',{id:'subdivision',weights:sub});
+  const id=$('rhythm-grid-id').value.trim();
+  const g=M.gridFromForm({period:$('rhythm-period').value.trim(),origin:$('rhythm-origin').value.trim(),weights:$('rhythm-weights').value,groups:$('rhythm-groups').value,subweights:$('rhythm-subweights').value});
   return {kind:'rhythm',rhythm:withReferenceCollectionGrid(asReferenceCollection(d.rhythm),id,g)};
  }));
  $('rhythm-grid-remove').addEventListener('click',()=>edit('Remove rhythmic grid',d=>({kind:'rhythm',rhythm:removeReferenceCollectionGrid(asReferenceCollection(d.rhythm),$('rhythm-grid-id').value.trim())})));

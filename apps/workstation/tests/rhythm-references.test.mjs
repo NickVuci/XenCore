@@ -109,9 +109,23 @@ test('R-023 dense guides drop the finest selected levels first; style follows ro
  assert.deepEqual(M.guideStyle([{gridId:'poly3',levelId:'pulse',role:'pulse'},{gridId:'main',levelId:'cycle',role:'cycle'}],['main','poly3']),{role:'cycle',gridIndex:0,gridIds:['poly3','main'],label:'poly3 pulse, main cycle'});
  assert.equal(M.guideStyle([{gridId:'poly3',levelId:'pulse',role:'pulse'}],['main','poly3']).gridIndex,1);
  // Lower bound: the densest single level (main subdivision, 8 per 4 beats) over 100 beats.
- assert.equal(M.minimumGuides(c,all,100),199);assert.equal(M.minimumGuides(c,tiers[3].selection,100),24);
+ // A closed window of k complete periods holds every step boundary at least k times (PR #23 review: this replaces
+ // the average-density bound, which overshot for unequal steps): 25 cycles × 8 subdivisions, and 25 cycle starts.
+ assert.equal(M.minimumGuides(c,all,100),200);assert.equal(M.minimumGuides(c,tiers[3].selection,100),25);
  const map=r.createConstantTempoMap(120);
  for(const t of tiers)if(M.minimumGuides(c,t.selection,100)>64)assert.throws(()=>r.projectCollectionGuides(c,map,0,50,{maxGuides:64,selection:t.selection}),/limit/,'a skipped tier never fits');
  const preview=M.cyclePreview(presetGrid('6/8','2'));assert.equal(preview.simplified,false);
  assert.deepEqual(preview.marks.filter(m=>m.role!=='subdivision').map(m=>m.phase+' '+m.role),['0/1 cycle','1/2 pulse','1/1 pulse','3/2 group','2/1 pulse','5/2 pulse']);
+});
+
+test('PR #23 review: exact-load check, unequal-step density bound, rail maximum',()=>{
+ // A kept ID with a different role is not an exact round trip.
+ const odd=r.createReferenceGrid({period:4,levels:[{id:'pulse',role:'group',parentId:'cycle',steps:['1','1','1','1']}]});
+ const f=M.formFromGrid({id:'x',grid:odd});assert.deepEqual(f.dropped,[]);assert.equal(f.exact,false);
+ assert.equal(M.formFromGrid({id:'x',grid:presetGrid('7/8','swing')}).exact,true);
+ // 255 steps of 1/1024 and one of 3841/1024 over 4 beats: [1, 9.04] holds exactly 512 guides
+ // (all 256 boundaries of the cycles starting at 4 and 8; none of the cycle at 0).
+ const steps=[...Array(255).fill('1/1024'),'3841/1024'],g=r.createReferenceGrid({period:4,levels:[{id:'pulse',role:'pulse',parentId:'cycle',steps}]});
+ const c=r.createReferenceCollection([{id:'u',grid:g}]),sel=[{gridId:'u',levelId:'pulse'}];
+ assert.ok(M.minimumGuides(c,sel,8.04)<=512,'a lower bound never exceeds an achievable count');
 });

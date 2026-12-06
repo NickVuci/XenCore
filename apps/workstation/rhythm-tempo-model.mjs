@@ -227,6 +227,8 @@ export function sampleLane(map,start,span,width){
   }
   if(i+1<n&&S[i+1]<=end){i++;t=S[i];}else break;
  }
+ // A point exactly at the right edge: include its right-continuous value.
+ if(i>=0&&S[i]===end)add(end,bpm[i]);
  for(let k=0;k<n;k++)if(S[k]>=start&&S[k]<=end)knots.push(freeze({index:k,t:S[k],bpm:bpm[k],interpolation:m.points[k].interpolation}));
  let lo=Infinity,hi=-Infinity;for(const q of path){lo=Math.min(lo,q.bpm);hi=Math.max(hi,q.bpm);}
  return freeze({path:freeze(path),knots:freeze(knots),min:lo,max:hi});

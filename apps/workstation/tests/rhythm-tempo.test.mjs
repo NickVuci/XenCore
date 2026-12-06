@@ -139,3 +139,8 @@ test('mode text distinguishes constant, variable and free',()=>{
  assert.equal(T.modeText(r.createConstantTempoMap('241/2')),'Constant tempo · ♩ = 120.5 from beat 0 at 0 s.');
  assert.equal(T.modeText(parseTempoEditor('0','0 60 linear-period\n4 120 linear-bpm\n8 60 step')),'Variable tempo · 3 points (linear period, linear bpm) · ♩ 60 → 60.');
 });
+
+test('PR #23 review: a step exactly at the right edge enters the axis range and path',()=>{
+ const s=T.sampleLane(parseTempoEditor('0','0 60 step\n2 120 step'),0,2,200);
+ assert.deepEqual(s.path.at(-1),{t:2,bpm:120});assert.equal(s.max,120);assert.deepEqual(s.knots.map(k=>k.index),[0,1]);
+});
