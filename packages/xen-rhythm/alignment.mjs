@@ -1,5 +1,6 @@
 // Exact rational phase congruences. All rhythms share a beat coordinate;
 // these are mathematical reference coincidences, never sounded events.
+import {bigInt} from './integer.mjs';
 import {canonicalBeat,compareBeats,addBeats} from './temporal.mjs';
 import {referencePhases} from './reference.mjs';
 import {collectionSelectedLevels,MAX_REFERENCE_GRIDS} from './collection.mjs';
@@ -143,8 +144,8 @@ export function guideCoincidencesInRange(input,start,end,{maxResults=4096,maxMem
  for(const f of p.families){
   const phase=bounded(f.a*q.factor),first=ceil(lo-phase,q.period),last=floor(hi-phase,q.period),n=last-first+1n;
   if(n<=0n)continue;
-  count+=n;members+=n*BigInt(f.members.length);
-  if(count>BigInt(maxResults)||members>BigInt(maxMembers))throw new RangeError('Alignment range output limit exceeded.');
+  count+=n;members+=n*bigInt(f.members.length);
+  if(count>bigInt(maxResults)||members>bigInt(maxMembers))throw new RangeError('Alignment range output limit exceeded.');
   plans.push({f,first,last});
  }
  const out=[];

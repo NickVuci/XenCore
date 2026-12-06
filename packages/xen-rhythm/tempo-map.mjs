@@ -1,4 +1,5 @@
 // B.02.3 — monotonic beat <-> elapsed seconds maps, independent of sound.
+import {bigInt} from './integer.mjs';
 import {BigRational} from '../xen-math/index.mjs';
 import {canonicalBeat,evaluateRhythmValue} from './temporal.mjs';
 export const TEMPO_INTERPOLATIONS=Object.freeze(['step','linear-bpm','linear-period']);
@@ -66,7 +67,7 @@ export function beatToSecondsExact(map,beat){
 }
 function sqrtInteger(n){
  if(n<2n)return n;
- let x=1n<<BigInt(Math.ceil(n.toString(2).length/2));
+ let x=1n<<bigInt(Math.ceil(n.toString(2).length/2));
  while(true){const y=(x+n/x)>>1n;if(y>=x)return x;x=y;}
 }
 function rationalSqrt(r){
