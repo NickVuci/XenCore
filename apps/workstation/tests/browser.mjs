@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import {openRhythmRail} from './rhythm-rail-helpers.mjs';
 import {verifyEvaluation} from './evaluation-browser.mjs';
 import {verifySoundPCM,verifySoundProjectSet,verifySoundUI} from './sound-browser.mjs';
 import {verifyIndexedRecovery} from './indexed-recovery-browser.mjs';
@@ -6,6 +7,7 @@ import {verifyNativeCanvas} from './native-canvas-browser.mjs';
 import {verifyFileRecoveryHost} from './file-recovery-host-browser.mjs';
 import {verifyTonalHost} from './tonal-host-browser.mjs';
 import {verifyTuningRail} from './tuning-rail-browser.mjs';
+import {verifyRhythmRail} from './rhythm-rail-browser.mjs';
 import {verifyIdentityHost} from './identity-host-browser.mjs';
 import {verifyTransformHost} from './transform-host-browser.mjs';
 import {measureInteractionLatency} from './interaction-latency-browser.mjs';
@@ -70,7 +72,7 @@ try{
   await verifyIndexedRecovery(browser,url);
   await verifyNativeCanvas(browser,url);
   await verifyFileRecoveryHost(browser,url);
-  await verifyTonalHost(browser,url);await verifyTuningRail(browser,url);await verifyIdentityHost(browser,url);await verifyTransformHost(browser,url);await verifyIntegratedWorkflows(browser,url);await measureInteractionLatency(browser,url,'chromium');
+  await verifyTonalHost(browser,url);await verifyTuningRail(browser,url);await verifyRhythmRail(browser,url);await verifyIdentityHost(browser,url);await verifyTransformHost(browser,url);await verifyIntegratedWorkflows(browser,url);await measureInteractionLatency(browser,url,'chromium');
   await verifyEvaluation(browser,url,{listening:true});
   for(const name of ['firefox','webkit']){
     const other=await playwright[name].launch({headless:true});
@@ -87,6 +89,7 @@ try{
       await verifyTonalHost(other,url);
       console.log('Tonal host engine verified: '+name);
       await verifyTuningRail(other,url);
+      await verifyRhythmRail(other,url);
       await verifyIdentityHost(other,url);
       console.log('Identity host engine verified: '+name);
       await verifyTransformHost(other,url);
@@ -942,7 +945,7 @@ try{
   await rhythmPage.locator('#status').filter({hasText:'Ready.'}).waitFor();
   await rhythmPage.locator('#file').setInputFiles({name:'rhythm.json',mimeType:'application/json',buffer:Buffer.from(JSON.stringify(wire({events:[{id:'r',start:.125,duration:.5,amplitude:.14,pitchCurve:[{offsetSeconds:0,pitch:9000},{offsetSeconds:.5,pitch:9100}]}]})))});
   await rhythmPage.locator('#status').filter({hasText:'Project loaded.'}).waitFor();
-  await rhythmPage.locator('#rhythm-panel summary').click();
+  await openRhythmRail(rhythmPage);
   await rhythmPage.locator('#rhythm-tempo-apply').click();
   await rhythmPage.locator('#rhythm-grid-apply').click();
   await rhythmPage.locator('#rhythm-show').check();
@@ -1132,7 +1135,7 @@ try{
     });
     await p.goto(url);await p.locator('#status').filter({hasText:'Ready.'}).waitFor();
     await loadEmpty(p);
-    await p.locator('#rhythm-panel summary').click();
+    await openRhythmRail(p);
     const q=id=>p.locator('#'+id);
     async function save(){
       const dl=p.waitForEvent('download');await q('save').click();

@@ -4,7 +4,7 @@ import {createXenTransport,MAX_STANDALONE_METRONOME_SECONDS} from '../../package
 import {createProject,createNote,createEvent,stretchedEvent,
   findEvent,projectDuration,toAudioEvents,MAX_POINTS} from '../../packages/xen-music/index.mjs';
 
-import {createConstantTempoMap,createReferenceGrid,equalReferenceLevel,subdivideReferenceLevel,projectCollectionGuides,snapCollectionTime,withReferenceCollectionGrid,removeReferenceCollectionGrid,createGroupedReferenceGrid,appendReferenceSubdivision,subdivideDuration} from '../../packages/xen-rhythm/index.mjs';
+import {createReferenceGrid,equalReferenceLevel,subdivideReferenceLevel,projectCollectionGuides,snapCollectionTime,withReferenceCollectionGrid,removeReferenceCollectionGrid,createGroupedReferenceGrid,appendReferenceSubdivision,subdivideDuration} from '../../packages/xen-rhythm/index.mjs';
 import {createPitchContourProject,isPitchAnchoredContour} from '../../packages/xen-music/index.mjs';
 import {asReferenceCollection} from './rhythm-document.mjs';
 import {formatTempoEditor,parseTempoEditor} from './tempo-editor.mjs';
@@ -15,6 +15,8 @@ import {soundPlayback} from './sound-playback.mjs';
 import {createSoundControls} from './sound-controls.mjs';
 import {createTonalEditor} from './tonal-editor.mjs';
 import {createTuningRail} from './tuning-rail.mjs';
+import {createRhythmRail} from './rhythm-rail.mjs';
+import {DEFAULT_VIEW as DEFAULT_RHYTHM_VIEW} from './rhythm-rail-model.mjs';
 import {createTransformEditor} from './transform-editor.mjs';
 import {createEventIdentityEditor} from './event-identity-editor.mjs';
 import {findNative,drawCommand,moveCommand,resizeCommand,inspectorCommand} from './canvas-host.mjs';
@@ -61,6 +63,9 @@ const history=Object.freeze({snapshot(){const h=host.snapshot();return {...h,ver
  undo:host.undo,redo:host.redo});
 const canonical=()=>host.snapshot().value;
 let soundControls=null;
+let rhythmRail=null;
+// Session-only rhythm functions and playback options; the rail is their only owner (B07-D14).
+const rhythmView=()=>rhythmRail?.view()??DEFAULT_RHYTHM_VIEW;
 let transformEditor=null,transformGhosts=null,tonalEditor=null,tuningRail=null,identityEditor=null,identityGhosts=null,identityKinds=new Map(),identityKindsProject=null,tonalGhosts=null,tonalProjection=null,tonalSnapCache=null,visibleTonalGuides=[];
 let recovery=null,recoveryStore=null,recoveryTimer=null,recoveryQueued=false,recoveryBusy=false,recoveryInit=0;
 let recoveryChannel=null;
@@ -131,7 +136,7 @@ function changeHistory(direction){
 function afterReplacement({queue=true}={}){
  tonalEditor?.cancel();tuningRail?.cancel();identityEditor?.cancel();transformEditor?.cancel();const next=canonical();
  abortGesture();stopPlayback(true);soundControls?.stopPreview();audio.stopAll();setSelection([]);overlapIds=[];
- rhythmTargetKey=null;tempoEditorKey=null;$('rhythm-click-only').checked=false;
+ rhythmTargetKey=null;tempoEditorKey=null;rhythmRail?.reset();
  initializeRhythmTargets(next,{reset:true});
  applyHistory({queue});viewportDirty.clear();fitView();syncViewportFields(true);
 }
@@ -139,19 +144,19 @@ function allowReplacement(){
   return !history.snapshot().dirty||window.confirm('Replace the current unsaved project? Export it first if you want to keep it.');
 }
 const audio=createXenAudioEngine({onError:e=>status('Audio: '+e.message,true)});
-function clickOnlyEnabled(){return $('rhythm-click').checked&&$('rhythm-click-only').checked&&!$('rhythm-click-only').disabled;}
+function clickOnlyEnabled(){const v=rhythmView();return v.click&&v.clickOnly;}
 function clickEnd(){
- const end=$('rhythm-click-end').valueAsNumber;
+ const end=rhythmView().clickEnd;
  if(!Number.isFinite(end)||end<=0||end>MAX_STANDALONE_METRONOME_SECONDS)throw new RangeError('Click-only end time must be greater than zero and at most 3600 seconds.');
  return end;
 }
 function playbackEnd(){return clickOnlyEnabled()?clickEnd():durationCache;}
 function metronomeConfig(){
  const d=history.snapshot().value;
- if(!$('rhythm-click').checked||!d.rhythm)return null;
+ if(!rhythmView().click||!d.rhythm)return null;
  const standalone=clickOnlyEnabled()?{standaloneEndSeconds:clickEnd()}:{};
  const selection=rhythmSelection('click');
- return {collection:d.rhythm,tempoMap:d.anchored.tempoMap,...standalone,options:{coincidence:$('rhythm-coincidence').value,streams:d.rhythm.grids.map((e,i)=>({id:e.id,selection:selection.filter(s=>s.gridId===e.id),frequencyHz:Math.min(3000,660+i*110),accentHz:Math.min(4500,990+i*165)}))}};
+ return {collection:d.rhythm,tempoMap:d.anchored.tempoMap,...standalone,options:{coincidence:rhythmView().coincidence,streams:d.rhythm.grids.map((e,i)=>({id:e.id,selection:selection.filter(s=>s.gridId===e.id),frequencyHz:Math.min(3000,660+i*110),accentHz:Math.min(4500,990+i*165)}))}};
 }
 const transport=createXenTransport({audio,prepareRun:soundPlayback(audio,canonical,()=>soundControls?.sync()),groupId:'transport',getMetronome:metronomeConfig,onChange:transportChanged,
   onNotice:()=>status('Playback timing warning: late note resumed at its current pitch.',true)});
@@ -203,7 +208,7 @@ function rhythmSelection(kind){
  return host.snapshot().settings[targetField[kind]];
 }
 function timeSnapEnabled(){
- const d=history.snapshot().value;return $('rhythm-snap').checked&&!!d.rhythm&&rhythmSelection('snap').length>0;
+ const d=history.snapshot().value;return rhythmView().snap&&!!d.rhythm&&rhythmSelection('snap').length>0;
 }
 function snapTime(t,options={}){
  const d=history.snapshot().value;if(!timeSnapEnabled())return t;
@@ -238,20 +243,22 @@ function syncTempoEditor(map,force=false){
  const fields=map?formatTempoEditor(map):{startSeconds:'0',points:'0 120 step'};
  $('rhythm-tempo-origin').value=fields.startSeconds;$('rhythm-tempo-points').value=fields.points;
 }
-function syncClickOnly(){
- const enabled=$('rhythm-click').checked&&!$('rhythm-click').disabled;
- $('rhythm-click-only').disabled=!enabled;
- if(!enabled)$('rhythm-click-only').checked=false;
- $('rhythm-click-end').disabled=!clickOnlyEnabled();
-}
 function syncRhythm(){
- const d=history.snapshot().value,m=d.anchored?.tempoMap,grids=d.rhythm?.grids.length??0,available=grids>0;
- $('rhythm-state').textContent=m?(m.points.length===1?'Tempo: '+m.points[0].bpm+' BPM':'Variable tempo map · '+m.points.length+' points')+(grids?' · '+grids+(grids===1?' grid':' independent grids'):' · no guide grid'):'Free time · no tempo map';
- for(const id of ['rhythm-show','rhythm-snap','rhythm-click']){const el=$(id);el.disabled=!available;if(!available)el.checked=false;}
+ const d=history.snapshot().value,m=d.anchored?.tempoMap;
+ rhythmRail?.sync();
  for(const id of ['rhythm-grid-apply','rhythm-grid-upsert','rhythm-grid-remove','rhythm-level-add'])$(id).disabled=!m;
- $('rhythm-coincidence').disabled=!available;
- $('rhythm-new-anchor').disabled=!m;if(!m)$('rhythm-new-anchor').value='seconds';
- syncRhythmTargets(d);syncTempoEditor(m??null);syncClickOnly();
+ syncRhythmTargets(d);syncTempoEditor(m??null);
+}
+// Effects of a session rhythm function change. Silent changes come from
+// reconciliation after an edit (e.g. the last grid was removed); the edit has
+// already paused playback and redraws, as before.
+function rhythmFunctionChanged(kind,{silent=false}={}){
+ if(silent)return;
+ if(kind==='guides')drawGrid();
+ else if(kind==='snap'||kind==='newAnchor'){abortGesture();drawEvents();}
+ else if(kind==='click'||kind==='coincidence'){stopPlayback();playbackStatus('Metronome setting applied to next playback.');}
+ else if(kind==='clickOnly'){abortGesture();stopPlayback(true);drawNavigators();}
+ else if(kind==='clickEnd'){abortGesture();stopPlayback(true);try{clickEnd();drawNavigators();}catch(e){status(e.message,true);}}
 }
 function syncRhythmSelection(){
  const d=history.snapshot().value,chosen=d.anchored?.events.filter(e=>selectedIds.has(nativeEventId(e)))??[];
@@ -260,12 +267,13 @@ function syncRhythmSelection(){
  $('rhythm-beats').disabled=!selectedIds.size||!d.anchored?.tempoMap||anchors.size===1&&anchors.has('beats')||chosen.some(e=>isPitchAnchoredContour(e)&&e.anchor!=='beats');
  $('rhythm-seconds').disabled=!selectedIds.size||!anchors.has('beats')||chosen.some(e=>isPitchAnchoredContour(e)&&e.anchor!=='seconds');
  $('rhythm-quantize').disabled=!selectedIds.size||!d.rhythm||anchors.size>1||!rhythmSelection('snap').length;
+ $('rhythm-editing-reason').textContent=!selectedIds.size?'Select notes to anchor or quantize them.':anchors.size>1?'Mixed anchors: anchor the selection to one type before quantizing.':
+  chosen.some(isPitchAnchoredContour)?'Notes bound to a pitch identity keep their time anchor.':!d.rhythm||!rhythmSelection('snap').length?'Quantize needs a snap level under References.':'';
 }
 function rhythmicEdit(label,fn){
- try{abortGesture();const plan=host.prepare(fn(history.snapshot().value));stopPlayback();if(assignPrepared(plan,label)){render();editNotice(label+'.');}}
- catch(err){status(label+': '+err.message,true);}
+ try{abortGesture();const plan=host.prepare(fn(history.snapshot().value));stopPlayback();if(assignPrepared(plan,label)){render();editNotice(label+'.');return true;}return false;}
+ catch(err){status(label+': '+err.message,true);return false;}
 }
-$('rhythm-tempo-apply').addEventListener('click',()=>rhythmicEdit('Set constant tempo',d=>({kind:'tempo',tempoMap:createConstantTempoMap($('rhythm-bpm').value.trim())})));
 $('rhythm-map-apply').addEventListener('click',()=>rhythmicEdit('Set tempo map',d=>({kind:'tempo',tempoMap:parseTempoEditor($('rhythm-tempo-origin').value,$('rhythm-tempo-points').value)})));
 $('rhythm-map-reset').addEventListener('click',()=>syncTempoEditor(history.snapshot().value.anchored?.tempoMap??null,true));
 $('rhythm-grid-apply').addEventListener('click',()=>rhythmicEdit('Set main grid',d=>{
@@ -291,13 +299,6 @@ $('rhythm-level-add').addEventListener('click',()=>rhythmicEdit('Append rhythmic
  const next=appendReferenceSubdivision(entry.grid,$('rhythm-parent').value.trim(),{id:$('rhythm-level-id').value.trim(),weights:weights('rhythm-refinement')});
  return {kind:'rhythm',rhythm:withReferenceCollectionGrid(c,id,next)};
 }));
-$('rhythm-coincidence').addEventListener('change',()=>{stopPlayback();playbackStatus('Metronome setting applied to next playback.');});
-$('rhythm-show').addEventListener('change',drawGrid);
-$('rhythm-snap').addEventListener('change',()=>{abortGesture();drawEvents();});
-$('rhythm-new-anchor').addEventListener('change',()=>{abortGesture();drawEvents();});
-$('rhythm-click').addEventListener('change',()=>{stopPlayback();syncClickOnly();playbackStatus('Metronome setting applied to next playback.');});
-$('rhythm-click-only').addEventListener('change',()=>{abortGesture();stopPlayback(true);syncClickOnly();drawNavigators();});
-$('rhythm-click-end').addEventListener('change',()=>{abortGesture();stopPlayback(true);try{clickEnd();drawNavigators();}catch(e){status(e.message,true);}});
 for(const [id,anchor] of [['rhythm-beats','beats'],['rhythm-seconds','seconds']])$(id).addEventListener('click',()=>rhythmicEdit('Anchor to '+anchor,d=>({kind:'convert-time',ids:[...selectedIds],anchor,mode:'numerical'})));
 $('rhythm-quantize').addEventListener('click',()=>rhythmicEdit('Quantize group onset',d=>({kind:'move-rhythm',ids:[...selectedIds],snap:true})));
 function tonalGuides(){
@@ -331,7 +332,7 @@ function drawGrid(){
     if(x(t)>plot.left+edge&&x(t)<plot.right-edge)grid.append(node('text',{x:x(t),y:18,'text-anchor':'middle',class:'tick-label','data-axis-tick':'time'},fmt(t)+' s'));
   }
   const rd=history.snapshot().value;$('rhythm-density').textContent='';
-  if(rd.rhythm&&$('rhythm-show').checked){
+  if(rd.rhythm&&rhythmView().guides){
     try{const guides=projectCollectionGuides(rd.rhythm,rd.anchored.tempoMap,view.start,view.start+view.span,{maxGuides:512,selection:rhythmSelection('show')});for(const g of guides){
       grid.append(node('line',{x1:x(g.seconds),x2:x(g.seconds),y1:plot.top,y2:plot.bottom,class:'rhythm-guide'+(g.members.some(m=>m.role==='cycle')?' cycle-guide':''),'data-beat':g.beat,'data-grid-ids':[...new Set(g.members.map(m=>m.gridId))].join(' ')}));
     }}catch(err){$('rhythm-density').textContent='Guides hidden: '+err.message;}
@@ -663,7 +664,7 @@ function createDraft(g){
 }
 function prepareGesture(g){
  const doc=canonical(),opts={snap:timeSnapEnabled(),selection:rhythmSelection('snap'),guideBeats:g.guideBeats};
- if(g.draft)g.prepared=host.prepare(drawCommand(doc,g.draft,$('rhythm-new-anchor').value,opts));
+ if(g.draft)g.prepared=host.prepare(drawCommand(doc,g.draft,rhythmView().newAnchor,opts));
  else if(g.previewEvent){
   g.prepared=host.prepare(resizeCommand(doc,g.original,g.side,g.previewEvent,opts));
   g.previewEvent=findEvent(g.prepared.realized,g.id);
@@ -871,6 +872,7 @@ document.addEventListener('keydown',e=>{
     else if(e.code==='Space'||e.key===' '){e.preventDefault();if(!e.repeat){abortGesture();clearPan();togglePlayback();}}
     else if(e.key==='Home'){e.preventDefault();if(!e.repeat)stopAndReset();}
     else if(e.key.toLowerCase()==='t'&&!e.shiftKey){e.preventDefault();if(!e.repeat)tuningRail?.toggle();}
+    else if(e.key.toLowerCase()==='r'&&!e.shiftKey){e.preventDefault();if(!e.repeat)rhythmRail?.toggle();}
     else if(e.key.toLowerCase()==='f'){e.preventDefault();if(!e.repeat){if(e.shiftKey)toggleCanvasFocus();else fitView();}}
     else if(e.key==='ArrowLeft'){e.preventDefault();timePan(-.2);}
     else if(e.key==='ArrowRight'){e.preventDefault();timePan(.2);}
@@ -1155,6 +1157,12 @@ tuningRail=createTuningRail(host,{
  onError:message=>status(message,true),
  onAdvanced:()=>{if(document.querySelector('main').classList.contains('canvas-focus'))toggleCanvasFocus();$('properties').open=true;$('tonal-panel').open=true;$('tonal-panel').scrollIntoView({block:'nearest'});$('tonal-panel').querySelector('summary').focus({preventScroll:true});}
 });
+rhythmRail=createRhythmRail(host,{
+ onCommit:(command,label)=>rhythmicEdit(label,()=>command),
+ onFunctions:rhythmFunctionChanged,
+ onLayout:()=>{abortGesture();clearPan();},
+ onError:message=>status(message,true)
+});
 transformEditor=createTransformEditor(host,{
  onBegin:()=>{abortGesture();identityEditor?.cancel();tonalEditor?.cancel();},
  onCommit:(plan,label)=>{abortGesture();const changed=assignPrepared(plan,label);if(changed){stopPlayback();render();editNotice(label+'.');}},
@@ -1280,7 +1288,7 @@ evaluation=installEvaluation({
   try{host.commitLoad(host.prepareValidatedLoad(token,doc,{dirty:false}),{discardDirty:true});}
   catch(error){host.cancelLoad(token);throw error;}
   loadingRevision++;
-  $('rhythm-snap').checked=false;$('rhythm-show').checked=false;$('rhythm-click').checked=false;
+  rhythmRail.reset({functions:true});
   setTool('note');afterReplacement({queue:false});
   if(initialView)setView(initialView,{explicit:true});
  }

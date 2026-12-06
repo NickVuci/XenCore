@@ -1,10 +1,10 @@
 # B.07.1 — Xen Rhythm architecture and UX specification
 
-**Status:** Specification for owner approval. No production code, test assertion or project schema is changed by B.07.1.
+**Status:** Approved by the owner on 2026-12-06 with the recommended defaults (every §4 recommendation, including B07-D13 and B07-D21 for B.07.2). PR #18 and the superseded branch were not closed (no explicit instruction). B.07.1 itself changed no production code, test assertion or project schema. Implementation record: [B.07.2](B07_2_RHYTHM_RAIL.md).
 **Date:** 2026-12-06.
 **Authoritative baseline:** master [`4d90731`](https://github.com/NickVuci/XenCore/commit/4d90731fabb84c6e6f2a8b6b45dfb8c139512df8), which includes the B.06 historical review remediation (PR #16, CR-001 to CR-008 and the PR #16 follow-up), verification cleanup (PR #17) and the artifact download race fix (PR #20).
 **Plan under reconciliation:** [B07_XEN_RHYTHM_UI_PLAN.md](B07_XEN_RHYTHM_UI_PLAN.md) (draft, PR #19, commit `e7d4be7`, planned against `cf8e2a2`).
-**Next stage, blocked on approval:** B.07.2, the native bottom rail and essential controls.
+**Next stage:** B.07.2, the native bottom rail and essential controls — implemented; see [B07_2_RHYTHM_RAIL.md](B07_2_RHYTHM_RAIL.md).
 
 ## Contents
 

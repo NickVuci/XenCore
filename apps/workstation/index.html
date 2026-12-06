@@ -121,7 +121,7 @@
           <form id="sound-level-form"><label>Level (dB) <input id="sound-level" type="number" min="-12" max="12" step="any"></label> <button type="submit">Set level</button></form>
         </div>
       </details>
-      <p id="hint" class="hint">Drag a horizontal note at any pitch.</p><details id="shortcuts" class="shortcuts"><summary>Shortcuts</summary><div class="shortcut-panel"><dl><dt>Play / Pause</dt><dd>Space</dd><dt>Stop / beginning</dt><dd>Home</dd><dt>Note / Curve / Select / Pan</dt><dd>N / C / V / H</dd><dt>Extend selection</dt><dd>Shift + click or drag</dd><dt>Select all / delete</dt><dd>Ctrl or Cmd+A / Delete</dd><dt>Undo / redo</dt><dd>Ctrl or Cmd+Z / Shift+Z</dd><dt>Fit all / focus canvas</dt><dd>F / Shift+F</dd><dt>Tuning panel</dt><dd>T</dd><dt>Pan / zoom</dt><dd>Arrow keys / Ctrl or Cmd+wheel</dd><dt>Apply / cancel numeric edits</dt><dd>Enter / Escape</dd></dl></div></details>
+      <p id="hint" class="hint">Drag a horizontal note at any pitch.</p><details id="shortcuts" class="shortcuts"><summary>Shortcuts</summary><div class="shortcut-panel"><dl><dt>Play / Pause</dt><dd>Space</dd><dt>Stop / beginning</dt><dd>Home</dd><dt>Note / Curve / Select / Pan</dt><dd>N / C / V / H</dd><dt>Extend selection</dt><dd>Shift + click or drag</dd><dt>Select all / delete</dt><dd>Ctrl or Cmd+A / Delete</dd><dt>Undo / redo</dt><dd>Ctrl or Cmd+Z / Shift+Z</dd><dt>Fit all / focus canvas</dt><dd>F / Shift+F</dd><dt>Tuning panel</dt><dd>T</dd><dt>Rhythm panel</dt><dd>R</dd><dt>Pan / zoom</dt><dd>Arrow keys / Ctrl or Cmd+wheel</dd><dt>Apply / cancel numeric edits</dt><dd>Enter / Escape</dd></dl></div></details>
     </section>
     <section id="sound-loss" class="sound-loss" aria-label="Sound availability" hidden>
       <p id="sound-loss-message" role="status"></p>
@@ -230,6 +230,101 @@
           </div>
 
           <span id="time-range" class="sr-only"></span>
+          <section id="rhythm-panel" class="rhythm-rail" aria-label="Rhythm" data-expanded="false">
+            <div id="rhythm-rail-resize" class="rhythm-rail-resize" role="separator" aria-orientation="horizontal" aria-label="Resize rhythm panel" aria-controls="rhythm-rail-body" tabindex="0" hidden></div>
+            <div class="rhythm-rail-head">
+              <button id="rhythm-rail-toggle" type="button" class="rhythm-rail-tab" aria-expanded="false" aria-controls="rhythm-rail-body" data-help="Rhythm: tempo, metre, guides, snapping and metronome · R">
+                <svg viewBox="0 0 16 16" width="14" height="14" aria-hidden="true" focusable="false"><path d="M3 2v12M8 2v12M13 2v12" stroke="currentColor" stroke-width="1.3" fill="none"/><path d="M1 13.5h14" stroke="currentColor" stroke-width="1.3"/></svg>
+                <span class="rhythm-rail-title">Rhythm</span><span id="rhythm-rail-summary" class="rhythm-rail-summary">Free time</span><span class="rhythm-rail-chevron" aria-hidden="true">▴</span>
+              </button>
+              <div class="rhythm-quick" role="group" aria-label="Quick rhythm settings">
+                <label class="rhythm-quick-tempo" data-help="Tempo in beats per minute; one beat is shown as a quarter note. Integers, decimals or exact fractions. Enter applies, Escape reverts.">♩ = <input id="rhythm-bpm" type="text" value="120" inputmode="decimal" spellcheck="false" autocomplete="off" aria-label="Tempo in beats per minute"></label>
+                <button id="rhythm-tempo-apply" type="button" data-help="Set a constant tempo">Set</button>
+                <label>Metre <select id="rhythm-metre" aria-label="Metre of the main grid"></select></label>
+                <label>Sub <select id="rhythm-subdivision" aria-label="Subdivision of the main grid"></select></label>
+                <span id="rhythm-felt" class="rail-hint"></span>
+                <span class="rhythm-toggles" role="group" aria-label="Rhythm functions">
+                  <label data-help="Show rhythm guide lines"><input id="rhythm-show" type="checkbox"> Guides</label>
+                  <label data-help="Snap drawn and moved notes in time to the snap levels"><input id="rhythm-snap" type="checkbox"> Snap time</label>
+                  <label data-help="Play metronome clicks with playback"><input id="rhythm-click" type="checkbox"> Metronome</label>
+                </span>
+              </div>
+            </div>
+            <div id="rhythm-confirm" class="rhythm-confirm" role="alertdialog" aria-labelledby="rhythm-confirm-text" hidden>
+              <span id="rhythm-confirm-text"></span><button id="rhythm-confirm-apply" type="button">Replace</button><button id="rhythm-confirm-cancel" type="button">Cancel</button>
+            </div>
+            <p id="rhythm-message" class="rhythm-message" role="status"></p>
+            <div id="rhythm-rail-body" class="rhythm-rail-body" hidden>
+              <nav class="rhythm-sections" aria-label="Rhythm sections">
+                <button type="button" data-rhythm-section="references" aria-current="true">References</button><button type="button" data-rhythm-section="tempo">Tempo</button><button type="button" data-rhythm-section="editing">Editing</button><button type="button" data-rhythm-section="metronome">Metronome</button>
+                <button id="rhythm-rail-close" type="button" class="rhythm-rail-close" aria-label="Collapse rhythm panel" title="Collapse · R or Escape">▾</button>
+              </nav>
+              <div class="rhythm-section-grid">
+              <section id="rhythm-section-references" class="rhythm-section" aria-labelledby="rhythm-references-title" tabindex="-1">
+                <h3 id="rhythm-references-title">References</h3>
+                <p id="rhythm-state" class="subtle"></p>
+                <div class="rhythm-controls">
+                  <label>Pulses per cycle <input id="rhythm-pulses" type="number" min="1" max="16" step="1" value="4"></label>
+                  <label>Divisions per pulse <input id="rhythm-divisions" type="number" min="1" max="16" step="1" value="2"></label>
+                  <button id="rhythm-grid-apply" type="button">Set main grid</button>
+                </div>
+                <p id="rhythm-density" class="subtle"></p>
+                <p class="subtle">Choose visibility, snap targets and click targets for each level. The Guides, Snap time and Metronome switches above enable each function.</p>
+                <div id="rhythm-targets"></div>
+                <h4>Named grids</h4>
+                <p class="subtle">Add or replace a named grid. Period and origin are exact beats. Pulse weights partition the period; optional groups count pulses.</p>
+                <div class="rhythm-controls">
+                  <label>Grid ID <input id="rhythm-grid-id" value="extra" maxlength="64"></label>
+                  <label>Period <input id="rhythm-period" value="4"></label>
+                  <label>Origin <input id="rhythm-origin" value="0"></label>
+                  <label>Pulse weights <input id="rhythm-weights" value="1,1,1,1" placeholder="1,1,1"></label>
+                  <label>Group counts (optional) <input id="rhythm-groups" value="" placeholder="2,2,3"></label>
+                  <label>Subdivision weights <input id="rhythm-subweights" value="1,1"></label>
+                  <button id="rhythm-grid-upsert" type="button">Add / replace grid</button>
+                  <button id="rhythm-grid-remove" type="button">Remove named grid</button>
+                </div>
+                <div class="rhythm-controls">
+                  <label>Parent level <input id="rhythm-parent" value="subdivision"></label>
+                  <label>New level ID <input id="rhythm-level-id" value="nested"></label>
+                  <label>Refinement weights <input id="rhythm-refinement" value="1,1,1"></label>
+                  <button id="rhythm-level-add" type="button">Append subdivision</button>
+                </div>
+                <p class="subtle">Changing references never moves notes.</p>
+              </section>
+              <section id="rhythm-section-tempo" class="rhythm-section tempo-editor" aria-labelledby="rhythm-tempo-title" tabindex="-1">
+                <h3 id="rhythm-tempo-title">Tempo</h3>
+                <p class="subtle">Set a constant tempo with ♩ = above, or enter a variable map: one row per point with beat, BPM and interpolation (step, linear-bpm or linear-period). Use exact integers or fractions. The final row must be step. Start seconds anchors the first point.</p>
+                <label>Start seconds <input id="rhythm-tempo-origin" type="text" value="0"></label>
+                <label for="rhythm-tempo-points">Tempo points</label>
+                <textarea id="rhythm-tempo-points" rows="4" spellcheck="false">0 120 step</textarea>
+                <div class="rhythm-controls"><button id="rhythm-map-apply" type="button">Apply tempo map</button><button id="rhythm-map-reset" type="button">Reset fields</button></div>
+                <p class="subtle">Seconds-anchored notes stay in place when the tempo changes; beat-anchored notes follow it.</p>
+              </section>
+              <section id="rhythm-section-editing" class="rhythm-section" aria-labelledby="rhythm-editing-title" tabindex="-1">
+                <h3 id="rhythm-editing-title">Editing</h3>
+                <div class="rhythm-controls">
+                  <label>New events <select id="rhythm-new-anchor"><option value="seconds">Seconds</option><option value="beats">Beats</option></select></label>
+                  <p id="rhythm-anchor-state" class="subtle"></p>
+                  <button id="rhythm-beats" type="button">Anchor to beats</button>
+                  <button id="rhythm-seconds" type="button">Anchor to seconds</button>
+                  <button id="rhythm-quantize" type="button">Quantize group onset</button>
+                </div>
+                <p id="rhythm-editing-reason" class="subtle" role="status"></p>
+                <p class="subtle">Seconds: notes stay put when the tempo changes. Beats: notes follow the tempo. Anchoring keeps the current timing. Quantize moves the selected group as one; it never rounds individual notes or curve points.</p>
+              </section>
+              <section id="rhythm-section-metronome" class="rhythm-section" aria-labelledby="rhythm-metronome-title" tabindex="-1">
+                <h3 id="rhythm-metronome-title">Metronome</h3>
+                <div class="rhythm-controls">
+                  <label>Coincident clicks <select id="rhythm-coincidence"><option value="merge">Merge</option><option value="separate">Separate</option></select></label>
+                  <label><input id="rhythm-click-only" type="checkbox"> Click only (no notes)</label>
+                  <label>End time (seconds) <input id="rhythm-click-end" type="number" min="0.001" max="3600" step="any" value="60"></label>
+                </div>
+                <p id="rhythm-streams" class="subtle"></p>
+                <p class="subtle">Turn on Metronome above and choose click levels under References. Click only uses the normal Play, Pause, Seek and Stop controls, ends at the end time and never adds notes.</p>
+              </section>
+              </div>
+            </div>
+          </section>
         </div>
           <details id="sound-expression" class="property-section" hidden>
             <summary>Expression for selected event</summary>
@@ -302,66 +397,6 @@ fifth 3/2</textarea></label>
               <button type="button" id="tonal-commit">Apply preview</button><button type="button" id="tonal-cancel">Cancel</button>
             </section>
             <p id="tonal-error" role="status" class="subtle"></p>
-          </details>
-          <details class="property-section" id="rhythm-panel">
-            <summary>Rhythm and timing</summary>
-            <p id="rhythm-state" class="subtle"></p>
-            <div class="rhythm-controls">
-              <label>Constant BPM <input id="rhythm-bpm" type="text" value="120" inputmode="decimal"></label>
-              <button id="rhythm-tempo-apply" type="button">Set tempo</button>
-              <label>Pulses per cycle <input id="rhythm-pulses" type="number" min="1" max="16" step="1" value="4"></label>
-              <label>Divisions per pulse <input id="rhythm-divisions" type="number" min="1" max="16" step="1" value="2"></label>
-              <button id="rhythm-grid-apply" type="button">Set grid</button>
-              <label><input id="rhythm-show" type="checkbox"> Guides</label>
-              <label><input id="rhythm-snap" type="checkbox"> Snap time</label>
-              <label><input id="rhythm-click" type="checkbox"> Metronome</label>
-              <p id="rhythm-density" class="subtle"></p>
-              <label>New events <select id="rhythm-new-anchor"><option value="seconds">Seconds</option><option value="beats">Beats</option></select></label>
-              <p id="rhythm-anchor-state" class="subtle"></p>
-              <button id="rhythm-beats" type="button">Anchor to beats</button>
-              <button id="rhythm-seconds" type="button">Anchor to seconds</button>
-              <button id="rhythm-quantize" type="button">Quantize group onset</button>
-            </div>
-            <div class="rhythm-collection tempo-editor">
-              <h3>Variable tempo map</h3>
-              <p class="subtle">One row per point: beat, BPM, interpolation (step, linear-bpm, linear-period). Use exact integers or fractions. Final row must be step. Start seconds anchors the first point.</p>
-              <label>Start seconds <input id="rhythm-tempo-origin" type="text" value="0"></label>
-              <label for="rhythm-tempo-points">Tempo points</label>
-              <textarea id="rhythm-tempo-points" rows="4" spellcheck="false">0 120 step</textarea>
-              <div class="rhythm-controls"><button id="rhythm-map-apply" type="button">Apply tempo map</button><button id="rhythm-map-reset" type="button">Reset fields</button></div>
-            </div>
-            <div class="rhythm-collection">
-              <h3>Metronome playback</h3>
-              <div class="rhythm-controls">
-                <label><input id="rhythm-click-only" type="checkbox"> Click only (no notes)</label>
-                <label>End time (seconds) <input id="rhythm-click-end" type="number" min="0.001" max="3600" step="any" value="60"></label>
-              </div>
-              <p class="subtle">Enable Metronome above and choose click targets. Click-only mode uses the normal Play, Pause, Seek and Stop controls; it ends at the specified time and never adds events to the project.</p>
-            </div>
-            <div class="rhythm-collection">
-              <h3>Independent grids</h3>
-              <p class="subtle">Add or replace a named grid. Period and origin are exact beats. Pulse weights partition the period; optional groups count pulses.</p>
-              <div class="rhythm-controls">
-                <label>Grid ID <input id="rhythm-grid-id" value="extra" maxlength="64"></label>
-                <label>Period <input id="rhythm-period" value="4"></label>
-                <label>Origin <input id="rhythm-origin" value="0"></label>
-                <label>Pulse weights <input id="rhythm-weights" value="1,1,1,1" placeholder="1,1,1"></label>
-                <label>Group counts (optional) <input id="rhythm-groups" value="" placeholder="2,2,3"></label>
-                <label>Subdivision weights <input id="rhythm-subweights" value="1,1"></label>
-                <button id="rhythm-grid-upsert" type="button">Add / replace grid</button>
-                <button id="rhythm-grid-remove" type="button">Remove named grid</button>
-              </div>
-              <div class="rhythm-controls">
-                <label>Parent level <input id="rhythm-parent" value="subdivision"></label>
-                <label>New level ID <input id="rhythm-level-id" value="nested"></label>
-                <label>Refinement weights <input id="rhythm-refinement" value="1,1,1"></label>
-                <button id="rhythm-level-add" type="button">Append subdivision</button>
-                <label>Coincident clicks <select id="rhythm-coincidence"><option value="merge">Merge</option><option value="separate">Separate</option></select></label>
-              </div>
-              <p class="subtle">Qualified levels: choose visibility, snap targets and click targets independently. Global toggles above enable each function. Clicks use one stream per grid.</p>
-              <div id="rhythm-targets"></div>
-            </div>
-            <p class="subtle">New events use seconds unless Beats is selected. Anchor selection explicitly; quantization shifts the group without rounding its individual notes or curve knots. Set tempo replaces the map with a constant tempo.</p>
           </details>
           <section class="property-section" aria-label="Selection properties"><h2 id="properties-heading">Selection</h2>
             <p id="selection-summary" class="subtle">No events selected.</p>
