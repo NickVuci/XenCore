@@ -35,6 +35,7 @@ import {viewportFromRanges,viewportRanges,fitEvents} from './viewport.mjs';
 import {navigatorDomain,navigatorInterval,dragInterval,intervalView,intervalFractions} from './navigator.mjs';
 import {tooltipPosition,installControlHelp} from './tooltips.mjs';
 import {installEvaluation} from './evaluation/ui.mjs';
+import {createMidiPanel} from './midi-panel.mjs';
 
 const $=id=>document.getElementById(id);
 const svg=$('canvas'),grid=$('grid'),events=$('events'),cursor=$('cursor');
@@ -1101,6 +1102,14 @@ function downloadText(text,name){
  try{a.click();}catch(e){URL.revokeObjectURL(url);throw e;}finally{a.remove();}
  setTimeout(()=>URL.revokeObjectURL(url),60000);
 }
+function downloadBytes(bytes,name,type){
+ const url=URL.createObjectURL(new Blob([bytes],{type})),a=document.createElement('a');
+ a.href=url;a.download=name;a.hidden=true;document.body.append(a);
+ try{a.click();}catch(e){URL.revokeObjectURL(url);throw e;}finally{a.remove();}
+ setTimeout(()=>URL.revokeObjectURL(url),60000);
+}
+// MIDI export reads the committed document; it never edits it.
+createMidiPanel({$,getDocument:()=>{abortGesture();return host.snapshot().value;},download:downloadBytes,status});
 function exportWorkingCopy(){
  abortGesture();let token;
  try{
