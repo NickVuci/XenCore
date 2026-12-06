@@ -9,12 +9,196 @@
 </head>
 <body>
   <main>
+    <p id="sandbox-label" class="subtle" hidden>Recovery sandbox · isolated storage</p>
+    <div class="toolbar primary-strip">
     <header><h1>Xen Workstation</h1><span class="subtle">Freeform pitch &amp; time · v0.1.1</span>
+    </header>
+      <section class="document-controls" aria-label="Document management">
+        <div class="buttons document-buttons">
+          <button id="save" type="button">Save</button><button id="load" type="button">Load</button>
+          <input id="file" type="file" accept=".json,application/json" hidden>
+          <button id="undo" type="button" disabled title="Ctrl/Command+Z">Undo</button><button id="redo" type="button" disabled title="Ctrl/Command+Shift+Z">Redo</button>
+          <span id="document-state" class="subtle">No changes since export/load</span>
+          <details id="recovery-menu"><summary>Recovery <span id="recovery-indicator"></span></summary>
+            <div class="recovery-panel"><p id="recovery-message"></p>
+              <label id="recovery-source-label" hidden>Recovery copy <select id="recovery-source"></select></label><button id="restore-recovery" type="button" hidden>Restore working copy</button><button id="discard-recovery" type="button" hidden>Discard recovery</button><button id="export-recovery-raw" type="button" hidden>Export captured raw records</button><button id="reopen-recovery" type="button" hidden>Reconnect recovery</button>
+            </div>
+          </details>
+          <span id="recovery-status" class="sr-only" role="status">No recovery copy yet.</span>
+        </div>
+        <span id="edit-action" class="subtle sr-only" aria-live="polite">No editing actions</span>
+      </section>
+      <section class="transport" aria-label="Transport">
+        <div class="transport-buttons" role="group" aria-label="Playback controls">
+          <button id="play" type="button" class="transport-button" aria-label="Play" title="Play · Space toggles play/pause"><svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true" focusable="false" fill="currentColor"><path d="M7 4v16l14-8z"/></svg></button>
+          <button id="pause" type="button" disabled class="transport-button" aria-label="Pause" title="Pause · Space toggles play/pause"><svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true" focusable="false" fill="currentColor"><path d="M6 4h4v16H6zm8 0h4v16h-4z"/></svg></button>
+          <button id="stop" type="button" class="transport-button" aria-label="Stop" title="Stop and return to beginning · Home"><svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true" focusable="false" fill="currentColor"><rect x="5" y="5" width="14" height="14" rx="1"/></svg></button>
+        </div>
+        <label class="position-field"><input id="seek" type="number" min="0" step="any" value="0" aria-label="Playback position in seconds">s</label>
+        <output id="position" for="seek" class="sr-only">0.00 s</output>
+        <button id="center-playhead" title="Center time view on playhead">Locate</button>
+        <label class="volume-label">Volume <input id="master-volume" aria-label="Master volume" type="range" min="0" max="1" step=".01" value="1"><output id="volume-value">100%</output></label>
+        <label><input id="follow-playhead" type="checkbox"> Follow</label>
+        <details id="audio-sync"><summary>Audio sync</summary><div class="sync-panel"><p>Automatic output compensation is enabled. If the playhead still leads the sound, add device delay here while stopped or paused.</p><label>Extra delay (ms) <input id="sync-delay" type="number" min="0" max="1000" step="1" value="0"></label><button id="apply-sync" type="button">Apply</button><button id="reset-sync" type="button">Reset</button><p id="sync-info" role="status" class="subtle">Audio not initialized.</p></div></details>
+      </section>
+    </div>
+    <section class="toolbar editing-strip" aria-label="Editing">
+      <div class="buttons tool-modes" role="group" aria-label="Drawing tool">
+        <span class="group-label">Tool</span>
+        <button type="button" data-tool="note" aria-pressed="true" title="N">Note</button><button type="button" data-tool="curve" aria-pressed="false" title="C">Curve</button><button type="button" data-tool="select" aria-pressed="false" title="V">Select</button><button type="button" data-tool="pan" aria-pressed="false" title="H">Pan</button>
+      </div>
+      <div class="buttons selection-actions" role="group" aria-label="Selection actions">
+        <button id="select-all" type="button" disabled title="Ctrl/Command+A">Select all</button><button id="delete" type="button" disabled>Delete</button><button id="cycle-selection" type="button" hidden>Next overlap</button>
+        <span id="selection" class="subtle">No selection</span>
+      </div>
+      <div class="buttons tool-options" role="group" aria-label="Tool options"><label id="add-option" hidden title="Touch selection: tap to toggle or drag to extend"><input id="add-selection" type="checkbox" disabled> Add selection</label><label><input id="audition" type="checkbox" checked> Audition</label></div>
+      <details id="sound-picker" class="sound-picker">
+        <summary>Instrument</summary>
+        <div class="sound-picker-body">
+          <p id="sound-assignment" class="subtle"></p>
+          <label>Choose instrument <select id="sound-choice"></select></label>
+          <p id="sound-preset-description" class="subtle"></p>
+          <div class="buttons"><button id="sound-apply" type="button">Set instrument</button><button id="sound-preview" type="button">Preview</button></div>
+          <form id="sound-level-form"><label>Level (dB) <input id="sound-level" type="number" min="-12" max="12" step="any"></label> <button type="submit">Set level</button></form>
+        </div>
+      </details>
+      <label class="quick-pitch-lock" title="Lock pitch to tonal targets"><input id="pitch-lock" type="checkbox"> Snap pitch</label>
     <div class="evaluation-links" aria-label="Evaluation tools">
       <a id="open-test-mode" target="_blank" rel="noopener">Test Mode</a>
       <button id="report-feedback" type="button">Report feedback</button>
     </div>
-    </header>
+      <details id="properties" class="properties">
+        <summary>Properties</summary>
+        <div class="property-body">
+          <details id="sound-advanced" class="property-section">
+            <summary>Advanced sound</summary>
+            <div id="sound-editor"></div>
+            <div id="sound-mixer"></div>
+            <p id="sound-cost" class="subtle"></p>
+          </details>
+          <span id="guide-info" class="subtle" aria-live="polite"></span>
+          <details id="guides-panel" class="property-section guides-panel" open>
+            <summary>Guides</summary>
+            <label class="guide-switch"><input id="guides-grid" type="checkbox"> Grid lines (seconds and Hz)</label>
+            <h3>Rhythm</h3>
+            <p id="guides-rhythm-note" class="subtle" hidden>Rhythm guides are switched off. <button id="guides-rhythm-on" type="button">Show rhythm guides</button></p>
+            <div id="guides-rhythm" class="guide-list"></div>
+            <h3>Tunings</h3>
+            <div id="guides-tonal" class="guide-list"></div>
+            <form id="guides-add" class="guides-add" aria-label="Add a tuning guide">
+              <label>Add tuning <select id="guides-add-kind"><option value="equal">Equal divisions</option><option value="just">Just ratios</option></select></label>
+              <label>Notes <input id="guides-add-value" value="19" autocomplete="off" spellcheck="false" aria-label="Number of equal divisions"></label>
+              <label>Period <input id="guides-add-period" value="2/1" autocomplete="off" spellcheck="false"></label>
+              <button type="submit">Add</button>
+            </form>
+            <p id="guides-message" class="rhythm-message" role="status" aria-live="polite"></p>
+            <p class="subtle">Styles are saved with the project. Hiding a guide only stops drawing it: snapping and clicks are unchanged.</p>
+          </details>
+          <details class="property-section tonal-panel" id="tonal-panel">
+            <summary>Advanced tonal references</summary>
+            <p id="tonal-state" class="subtle"></p>
+            <label>Pitch snap source <select id="tonal-snap-source"><option value="off">Off</option><option value="tonal">Tonal</option></select></label>
+            <p class="subtle">Drawing always creates absolute pitches. Show and Target are independent and session-only.</p>
+            <div id="tonal-references"></div>
+            <details id="tonal-coincidences"><summary>Inspect visible coincidences</summary>
+              <p id="tonal-coincidence-info" class="subtle"></p>
+              <label>Guide <select id="tonal-coincidence-choice"></select></label>
+              <div id="tonal-coincidence-members" class="tonal-members"></div>
+              <button id="tonal-coincidence-prev" type="button">Previous members</button><button id="tonal-coincidence-next" type="button">Next members</button>
+            </details>
+            <details id="tonal-roots"><summary>Stable roots</summary><div id="tonal-root-list"></div>
+              <form id="tonal-root-form" class="tonal-fields"><label>New root ID <input id="tonal-root-id" maxlength="64" value="R1" required></label><label>Hz <input id="tonal-root-hz" type="number" step="any" min="0" value="220" required></label><button type="submit" id="tonal-add-root">Preview new root</button></form>
+            </details>
+            <details id="tonal-create"><summary>Add reference</summary>
+              <form id="tonal-create-form" class="tonal-fields">
+                <label>Operation <select id="tonal-operation"><option value="create">Add new reference</option><option value="replace">Replace reference</option></select></label>
+                <label id="tonal-continuity-label" class="tonal-wide" hidden><input id="tonal-continuity" type="checkbox"> Explicitly retain nominal IDs on the same stable root</label>
+                <label>Reference ID <input id="tonal-reference-id" value="ref1" maxlength="64" required></label>
+                <label>Construction <select id="tonal-kind"><option value="equal">Equal division</option><option value="ratios">Ratio list / finite</option><option value="scale">Scale from tuning</option><option value="generator">Generator chain</option><option value="mos">MOS (aL bs)</option><option value="duplicate">Duplicate reference</option></select></label>
+                <label>Root <select id="tonal-root-choice"><option value="">New independent root</option></select></label>
+                <div id="tonal-new-root-fields" class="tonal-fields tonal-wide"><label>New root ID <input id="tonal-new-root-id" value="R1" maxlength="64"></label><label>Hz <input id="tonal-new-root-hz" type="number" step="any" min="0" value="220"></label></div>
+                <label data-tonal-kinds="equal ratios generator mos">Exact period <input id="tonal-period" value="2/1" maxlength="8192" spellcheck="false"></label>
+                <label data-tonal-kinds="equal">Preset <select id="tonal-ed-preset"><option value="">Custom</option><option value="12">12edo</option><option value="22">22edo</option><option value="13">13edt</option></select></label>
+                <label data-tonal-kinds="equal">Divisions <input id="tonal-divisions" type="number" min="1" max="512" step="1" value="22"></label>
+                <label class="tonal-wide" data-tonal-kinds="ratios">Members (ID ratio optional label; one per line)<textarea id="tonal-members" rows="4" maxlength="262144" spellcheck="false">unison 1/1
+third 5/4
+fifth 3/2</textarea></label>
+                <label data-tonal-kinds="scale duplicate">Source <select id="tonal-source"></select></label>
+                <label class="tonal-wide" data-tonal-kinds="scale">Member IDs (space or comma separated)<textarea id="tonal-member-ids" rows="2" maxlength="32768" spellcheck="false">step-0 step-4 step-7</textarea></label>
+                <details class="tonal-wide" id="tonal-scale-picker" data-tonal-kinds="scale"><summary>Choose source members</summary><button id="tonal-scale-all" type="button">All</button><button id="tonal-scale-none" type="button">None</button><div id="tonal-scale-members" class="tonal-members"></div></details>
+                <label data-tonal-kinds="generator">Generator <input id="tonal-generator" value="3/2" maxlength="8192"></label>
+                <label data-tonal-kinds="generator">Seed <input id="tonal-seed" value="1/1" maxlength="8192"></label>
+                <label data-tonal-kinds="generator">Start index <input id="tonal-start" type="number" step="1" value="-1"></label>
+                <label data-tonal-kinds="generator">Count <input id="tonal-count" type="number" min="1" max="512" value="7"></label>
+                <label data-tonal-kinds="mos">Large steps <input id="tonal-large" type="number" min="1" max="256" value="5"></label>
+                <label data-tonal-kinds="mos">Small steps <input id="tonal-small" type="number" min="1" max="256" value="2"></label>
+                <label data-tonal-kinds="mos">L weight <input id="tonal-large-weight" value="2" maxlength="1024"></label>
+                <label data-tonal-kinds="mos">s weight <input id="tonal-small-weight" value="1" maxlength="1024"></label>
+                <label data-tonal-kinds="mos">Rotation <input id="tonal-rotation" type="number" step="1" value="0"></label>
+                <label data-tonal-kinds="scale generator mos">Transpose (ratio) <input id="tonal-transpose" value="1/1" maxlength="8192"></label>
+                <label data-tonal-kinds="scale generator mos">Mode index (optional) <input id="tonal-mode" type="number" min="0" step="1" placeholder="Base scale"></label>
+                <p class="tonal-wide subtle">Use ratios such as 3/2 or canonical keys prefixed by key: (e.g. key:2:1/22). Blank period means finite for ratio lists and generators. MOS weights are logarithmic step sizes; 1:0 collapses small steps.</p>
+                <button type="submit" id="tonal-preview-create">Preview reference</button>
+              </form>
+            </details>
+            <section id="tonal-dependencies" hidden aria-label="Dependency choices"><p id="tonal-dependency-summary" role="status"></p><div id="tonal-dependency-rows"></div><button type="button" id="tonal-dependency-prev">Previous events</button><button type="button" id="tonal-dependency-next">Next events</button><button type="button" id="tonal-dependency-follow">Follow all retainable</button><button type="button" id="tonal-dependency-preserve">Preserve all retainable</button><button type="button" id="tonal-dependency-detach">Detach all</button><button type="button" id="tonal-dependency-preview">Validate choices and preview</button><button type="button" id="tonal-dependency-cancel">Cancel</button></section>
+            <section id="tonal-preview" hidden aria-label="Reference transaction preview">
+              <p id="tonal-preview-summary" role="status"></p><div id="tonal-preview-events"></div>
+              <button type="button" id="tonal-commit">Apply preview</button><button type="button" id="tonal-cancel">Cancel</button>
+            </section>
+            <p id="tonal-error" role="status" class="subtle"></p>
+          </details>
+          <section class="property-section" aria-label="Selection properties"><h2 id="properties-heading">Selection</h2>
+            <p id="selection-summary" class="subtle">No events selected.</p>
+    <form id="inspector" class="inspector" aria-label="Selected event inspector" hidden>
+      <strong id="inspector-title">Selected event</strong>
+      <label>Start (s)<input id="event-start" type="number" min="0" step="any" required></label>
+      <label>Duration (s)<input id="event-duration" type="number" min="0" step="any" required></label>
+      <label>First pitch (Hz)<input id="event-hz" type="number" min="15" max="16000" step="any" required></label>
+      <label>Gain<input id="event-gain" type="number" min="0" max="1" step="any" required></label>
+      <button id="apply-event" type="submit">Apply edit</button><button id="reset-event" type="button">Reset fields</button>
+      <span id="event-stored" class="subtle event-stored"></span>
+      <span id="event-relative" class="subtle"></span>
+    </form>
+    <section id="transform-panel" class="identity-panel transform-panel" hidden aria-label="Pitch transformations">
+ <details id="transform-controls"><summary>Pitch transformations</summary>
+ <p id="transform-count" class="subtle"></p><p id="transform-source-state" class="subtle"></p>
+ <div id="transform-fields">
+ <label>Operation <select id="transform-kind"><option value="interval">Exact interval</option><option value="ed">Equal division steps</option><option value="convert">Convert degrees to intervals</option><option value="cents">Numerical cents</option><option value="quantize">Quantize group by knot</option><option value="retune">Retune each knot (shape change)</option></select></label>
+ <label data-transform-kind="interval">Exact ratio or key: <input id="transform-interval" value="3/2" maxlength="8192" spellcheck="false"></label>
+ <div data-transform-kind="ed"><label>Exact period <input id="transform-period" value="2/1" maxlength="8192"></label><label>Divisions <input id="transform-divisions" value="22" inputmode="numeric"></label><label>Signed steps <input id="transform-steps" value="1" inputmode="text"></label></div>
+ <label data-transform-kind="interval ed convert"><span><input id="transform-convert" type="checkbox"> Explicitly convert selected degree identities to intervals</span></label>
+ <label data-transform-kind="cents">Signed cents <input id="transform-cents" value="100" inputmode="decimal"></label>
+ <div data-transform-kind="quantize"><label>Anchor event <select id="transform-event"></select></label><label>Native knot <select id="transform-knot"></select></label><p class="subtle">Use the active snap source. One common pitch shift; no time or identity change.</p></div>
+ <div data-transform-kind="retune"><p class="subtle">Retunes each knot to the nearest selected tonal target.</p><label><span><input id="transform-detach" type="checkbox"> Explicitly detach bound events before retuning</span></label><p class="subtle">This can change the shape of a contour.</p></div>
+ </div>
+ <button type="button" id="transform-prepare">Preview transformation</button>
+ <section id="transform-preview" hidden aria-label="Transformation preview"><p id="transform-summary" role="status"></p><p id="transform-viewport-note" class="subtle" role="status"></p><div id="transform-report"></div><button id="transform-apply" type="button">Apply preview</button><button id="transform-cancel" type="button">Cancel</button></section>
+ <p id="transform-error" role="status" class="subtle"></p></details></section>
+    <section id="identity-panel" class="identity-panel" hidden aria-label="Musical pitch identity">
+      <p id="identity-summary" class="subtle"></p>
+      <details id="identity-controls"><summary>Pitch identity</summary>
+        <p class="subtle">Binding is optional. Choose a specific root or nominal member, not the nearest guide.</p>
+        <div id="identity-single">
+          <div id="identity-target"></div>
+          <label id="identity-knot-label">Native anchor knot <select id="identity-knot"></select></label>
+          <label>Sound behavior <select id="identity-mode"><option value="preserve">Preserve sound</option><option value="align">Align knot</option></select></label>
+          <button id="identity-preview-bind" type="button">Preview binding</button>
+        </div>
+        <button id="identity-preview-detach" type="button">Preview detach</button>
+        <section id="identity-preview" hidden aria-label="Identity edit preview">
+          <p id="identity-preview-summary" role="status"></p><div id="identity-preview-events"></div>
+          <button id="identity-apply" type="button">Apply preview</button><button id="identity-cancel" type="button">Cancel</button>
+        </section>
+        <p id="identity-error" role="status" class="subtle"></p>
+      </details>
+    </section>
+
+          </section>
+        </div>
+      </details>
+      <p id="hint" class="hint">Drag a horizontal note at any pitch.</p><details id="shortcuts" class="shortcuts"><summary>Shortcuts</summary><div class="shortcut-panel"><dl><dt>Play / Pause</dt><dd>Space</dd><dt>Stop / beginning</dt><dd>Home</dd><dt>Note / Curve / Select / Pan</dt><dd>N / C / V / H</dd><dt>Extend selection</dt><dd>Shift + click or drag</dd><dt>Select all / delete</dt><dd>Ctrl or Cmd+A / Delete</dd><dt>Undo / redo</dt><dd>Ctrl or Cmd+Z / Shift+Z</dd><dt>Fit all / focus canvas</dt><dd>F / Shift+F</dd><dt>Tuning panel</dt><dd>T</dd><dt>Rhythm panel</dt><dd>R</dd><dt>Pan / zoom</dt><dd>Arrow keys / Ctrl or Cmd+wheel</dd><dt>Apply / cancel numeric edits</dt><dd>Enter / Escape</dd></dl></div></details>
+    </section>
     <section id="test-panel" class="evaluation-panel" aria-label="Testing Centre" hidden>
       <div class="evaluation-row"><h2>Testing Centre</h2><span class="subtle">Scratch project</span><details id="test-report-menu"><summary>Reports</summary><div class="evaluation-row">
         <button id="test-report" type="button">Export JSON</button><button id="test-csv" type="button">CSV</button>
@@ -69,59 +253,6 @@
           <p id="test-message" role="status"></p>
         </details>
       </div>
-    </section>
-    <p id="sandbox-label" class="subtle" hidden>Recovery sandbox · isolated storage</p>
-    <div class="toolbar primary-strip">
-      <section class="document-controls" aria-label="Document management">
-        <div class="buttons document-buttons">
-          <button id="save" type="button">Save</button><button id="load" type="button">Load</button>
-          <input id="file" type="file" accept=".json,application/json" hidden>
-          <button id="undo" type="button" disabled title="Ctrl/Command+Z">Undo</button><button id="redo" type="button" disabled title="Ctrl/Command+Shift+Z">Redo</button>
-          <span id="document-state" class="subtle">No changes since export/load</span>
-          <details id="recovery-menu"><summary>Recovery <span id="recovery-indicator"></span></summary>
-            <div class="recovery-panel"><p id="recovery-message"></p>
-              <label id="recovery-source-label" hidden>Recovery copy <select id="recovery-source"></select></label><button id="restore-recovery" type="button" hidden>Restore working copy</button><button id="discard-recovery" type="button" hidden>Discard recovery</button><button id="export-recovery-raw" type="button" hidden>Export captured raw records</button><button id="reopen-recovery" type="button" hidden>Reconnect recovery</button>
-            </div>
-          </details>
-          <span id="recovery-status" class="sr-only" role="status">No recovery copy yet.</span>
-        </div>
-        <span id="edit-action" class="subtle sr-only" aria-live="polite">No editing actions</span>
-      </section>
-      <section class="transport" aria-label="Transport">
-        <div class="transport-buttons" role="group" aria-label="Playback controls">
-          <button id="play" type="button" class="transport-button" aria-label="Play" title="Play · Space toggles play/pause"><svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true" focusable="false" fill="currentColor"><path d="M7 4v16l14-8z"/></svg></button>
-          <button id="pause" type="button" disabled class="transport-button" aria-label="Pause" title="Pause · Space toggles play/pause"><svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true" focusable="false" fill="currentColor"><path d="M6 4h4v16H6zm8 0h4v16h-4z"/></svg></button>
-          <button id="stop" type="button" class="transport-button" aria-label="Stop" title="Stop and return to beginning · Home"><svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true" focusable="false" fill="currentColor"><rect x="5" y="5" width="14" height="14" rx="1"/></svg></button>
-        </div>
-        <label class="position-field"><input id="seek" type="number" min="0" step="any" value="0" aria-label="Playback position in seconds">s</label>
-        <output id="position" for="seek" class="sr-only">0.00 s</output>
-        <button id="center-playhead" title="Center time view on playhead">Locate</button>
-        <label class="volume-label">Volume <input id="master-volume" aria-label="Master volume" type="range" min="0" max="1" step=".01" value="1"><output id="volume-value">100%</output></label>
-        <label><input id="follow-playhead" type="checkbox"> Follow</label>
-        <details id="audio-sync"><summary>Audio sync</summary><div class="sync-panel"><p>Automatic output compensation is enabled. If the playhead still leads the sound, add device delay here while stopped or paused.</p><label>Extra delay (ms) <input id="sync-delay" type="number" min="0" max="1000" step="1" value="0"></label><button id="apply-sync" type="button">Apply</button><button id="reset-sync" type="button">Reset</button><p id="sync-info" role="status" class="subtle">Audio not initialized.</p></div></details>
-      </section>
-    </div>
-    <section class="toolbar editing-strip" aria-label="Editing">
-      <div class="buttons tool-modes" role="group" aria-label="Drawing tool">
-        <span class="group-label">Tool</span>
-        <button type="button" data-tool="note" aria-pressed="true" title="N">Note</button><button type="button" data-tool="curve" aria-pressed="false" title="C">Curve</button><button type="button" data-tool="select" aria-pressed="false" title="V">Select</button><button type="button" data-tool="pan" aria-pressed="false" title="H">Pan</button>
-      </div>
-      <div class="buttons selection-actions" role="group" aria-label="Selection actions">
-        <button id="select-all" type="button" disabled title="Ctrl/Command+A">Select all</button><button id="delete" type="button" disabled>Delete</button><button id="cycle-selection" type="button" hidden>Next overlap</button>
-        <span id="selection" class="subtle">No selection</span>
-      </div>
-      <div class="buttons tool-options" role="group" aria-label="Tool options"><label id="add-option" hidden title="Touch selection: tap to toggle or drag to extend"><input id="add-selection" type="checkbox" disabled> Add selection</label><label><input id="audition" type="checkbox" checked> Audition</label></div>
-      <details id="sound-picker" class="sound-picker">
-        <summary>Instrument</summary>
-        <div class="sound-picker-body">
-          <p id="sound-assignment" class="subtle"></p>
-          <label>Choose instrument <select id="sound-choice"></select></label>
-          <p id="sound-preset-description" class="subtle"></p>
-          <div class="buttons"><button id="sound-apply" type="button">Set instrument</button><button id="sound-preview" type="button">Preview</button></div>
-          <form id="sound-level-form"><label>Level (dB) <input id="sound-level" type="number" min="-12" max="12" step="any"></label> <button type="submit">Set level</button></form>
-        </div>
-      </details>
-      <p id="hint" class="hint">Drag a horizontal note at any pitch.</p><details id="shortcuts" class="shortcuts"><summary>Shortcuts</summary><div class="shortcut-panel"><dl><dt>Play / Pause</dt><dd>Space</dd><dt>Stop / beginning</dt><dd>Home</dd><dt>Note / Curve / Select / Pan</dt><dd>N / C / V / H</dd><dt>Extend selection</dt><dd>Shift + click or drag</dd><dt>Select all / delete</dt><dd>Ctrl or Cmd+A / Delete</dd><dt>Undo / redo</dt><dd>Ctrl or Cmd+Z / Shift+Z</dd><dt>Fit all / focus canvas</dt><dd>F / Shift+F</dd><dt>Tuning panel</dt><dd>T</dd><dt>Rhythm panel</dt><dd>R</dd><dt>Pan / zoom</dt><dd>Arrow keys / Ctrl or Cmd+wheel</dd><dt>Apply / cancel numeric edits</dt><dd>Enter / Escape</dd></dl></div></details>
     </section>
     <section id="sound-loss" class="sound-loss" aria-label="Sound availability" hidden>
       <p id="sound-loss-message" role="status"></p>
@@ -386,139 +517,6 @@
             <div id="sound-expression-editor"></div>
           </details>
       </section>
-      <details id="properties" class="properties" open>
-        <summary>Properties</summary>
-        <div class="property-body">
-          <details id="sound-advanced" class="property-section">
-            <summary>Advanced sound</summary>
-            <div id="sound-editor"></div>
-            <div id="sound-mixer"></div>
-            <p id="sound-cost" class="subtle"></p>
-          </details>
-          <section class="property-section reference" aria-label="Pitch snapping"><h2>Pitch snapping</h2>
-      <label><input id="pitch-lock" type="checkbox"> Lock pitch to tonal targets</label>
-      <span id="guide-info" class="subtle" aria-live="polite"></span>
-          </section>
-          <details id="guides-panel" class="property-section guides-panel" open>
-            <summary>Guides</summary>
-            <label class="guide-switch"><input id="guides-grid" type="checkbox"> Grid lines (seconds and Hz)</label>
-            <h3>Rhythm</h3>
-            <p id="guides-rhythm-note" class="subtle" hidden>Rhythm guides are switched off. <button id="guides-rhythm-on" type="button">Show rhythm guides</button></p>
-            <div id="guides-rhythm" class="guide-list"></div>
-            <h3>Tunings</h3>
-            <div id="guides-tonal" class="guide-list"></div>
-            <form id="guides-add" class="guides-add" aria-label="Add a tuning guide">
-              <label>Add tuning <select id="guides-add-kind"><option value="equal">Equal divisions</option><option value="just">Just ratios</option></select></label>
-              <label>Notes <input id="guides-add-value" value="19" autocomplete="off" spellcheck="false" aria-label="Number of equal divisions"></label>
-              <label>Period <input id="guides-add-period" value="2/1" autocomplete="off" spellcheck="false"></label>
-              <button type="submit">Add</button>
-            </form>
-            <p id="guides-message" class="rhythm-message" role="status" aria-live="polite"></p>
-            <p class="subtle">Styles are saved with the project. Hiding a guide only stops drawing it: snapping and clicks are unchanged.</p>
-          </details>
-          <details class="property-section tonal-panel" id="tonal-panel">
-            <summary>Advanced tonal references</summary>
-            <p id="tonal-state" class="subtle"></p>
-            <label>Pitch snap source <select id="tonal-snap-source"><option value="off">Off</option><option value="tonal">Tonal</option></select></label>
-            <p class="subtle">Drawing always creates absolute pitches. Show and Target are independent and session-only.</p>
-            <div id="tonal-references"></div>
-            <details id="tonal-coincidences"><summary>Inspect visible coincidences</summary>
-              <p id="tonal-coincidence-info" class="subtle"></p>
-              <label>Guide <select id="tonal-coincidence-choice"></select></label>
-              <div id="tonal-coincidence-members" class="tonal-members"></div>
-              <button id="tonal-coincidence-prev" type="button">Previous members</button><button id="tonal-coincidence-next" type="button">Next members</button>
-            </details>
-            <details id="tonal-roots"><summary>Stable roots</summary><div id="tonal-root-list"></div>
-              <form id="tonal-root-form" class="tonal-fields"><label>New root ID <input id="tonal-root-id" maxlength="64" value="R1" required></label><label>Hz <input id="tonal-root-hz" type="number" step="any" min="0" value="220" required></label><button type="submit" id="tonal-add-root">Preview new root</button></form>
-            </details>
-            <details id="tonal-create"><summary>Add reference</summary>
-              <form id="tonal-create-form" class="tonal-fields">
-                <label>Operation <select id="tonal-operation"><option value="create">Add new reference</option><option value="replace">Replace reference</option></select></label>
-                <label id="tonal-continuity-label" class="tonal-wide" hidden><input id="tonal-continuity" type="checkbox"> Explicitly retain nominal IDs on the same stable root</label>
-                <label>Reference ID <input id="tonal-reference-id" value="ref1" maxlength="64" required></label>
-                <label>Construction <select id="tonal-kind"><option value="equal">Equal division</option><option value="ratios">Ratio list / finite</option><option value="scale">Scale from tuning</option><option value="generator">Generator chain</option><option value="mos">MOS (aL bs)</option><option value="duplicate">Duplicate reference</option></select></label>
-                <label>Root <select id="tonal-root-choice"><option value="">New independent root</option></select></label>
-                <div id="tonal-new-root-fields" class="tonal-fields tonal-wide"><label>New root ID <input id="tonal-new-root-id" value="R1" maxlength="64"></label><label>Hz <input id="tonal-new-root-hz" type="number" step="any" min="0" value="220"></label></div>
-                <label data-tonal-kinds="equal ratios generator mos">Exact period <input id="tonal-period" value="2/1" maxlength="8192" spellcheck="false"></label>
-                <label data-tonal-kinds="equal">Preset <select id="tonal-ed-preset"><option value="">Custom</option><option value="12">12edo</option><option value="22">22edo</option><option value="13">13edt</option></select></label>
-                <label data-tonal-kinds="equal">Divisions <input id="tonal-divisions" type="number" min="1" max="512" step="1" value="22"></label>
-                <label class="tonal-wide" data-tonal-kinds="ratios">Members (ID ratio optional label; one per line)<textarea id="tonal-members" rows="4" maxlength="262144" spellcheck="false">unison 1/1
-third 5/4
-fifth 3/2</textarea></label>
-                <label data-tonal-kinds="scale duplicate">Source <select id="tonal-source"></select></label>
-                <label class="tonal-wide" data-tonal-kinds="scale">Member IDs (space or comma separated)<textarea id="tonal-member-ids" rows="2" maxlength="32768" spellcheck="false">step-0 step-4 step-7</textarea></label>
-                <details class="tonal-wide" id="tonal-scale-picker" data-tonal-kinds="scale"><summary>Choose source members</summary><button id="tonal-scale-all" type="button">All</button><button id="tonal-scale-none" type="button">None</button><div id="tonal-scale-members" class="tonal-members"></div></details>
-                <label data-tonal-kinds="generator">Generator <input id="tonal-generator" value="3/2" maxlength="8192"></label>
-                <label data-tonal-kinds="generator">Seed <input id="tonal-seed" value="1/1" maxlength="8192"></label>
-                <label data-tonal-kinds="generator">Start index <input id="tonal-start" type="number" step="1" value="-1"></label>
-                <label data-tonal-kinds="generator">Count <input id="tonal-count" type="number" min="1" max="512" value="7"></label>
-                <label data-tonal-kinds="mos">Large steps <input id="tonal-large" type="number" min="1" max="256" value="5"></label>
-                <label data-tonal-kinds="mos">Small steps <input id="tonal-small" type="number" min="1" max="256" value="2"></label>
-                <label data-tonal-kinds="mos">L weight <input id="tonal-large-weight" value="2" maxlength="1024"></label>
-                <label data-tonal-kinds="mos">s weight <input id="tonal-small-weight" value="1" maxlength="1024"></label>
-                <label data-tonal-kinds="mos">Rotation <input id="tonal-rotation" type="number" step="1" value="0"></label>
-                <label data-tonal-kinds="scale generator mos">Transpose (ratio) <input id="tonal-transpose" value="1/1" maxlength="8192"></label>
-                <label data-tonal-kinds="scale generator mos">Mode index (optional) <input id="tonal-mode" type="number" min="0" step="1" placeholder="Base scale"></label>
-                <p class="tonal-wide subtle">Use ratios such as 3/2 or canonical keys prefixed by key: (e.g. key:2:1/22). Blank period means finite for ratio lists and generators. MOS weights are logarithmic step sizes; 1:0 collapses small steps.</p>
-                <button type="submit" id="tonal-preview-create">Preview reference</button>
-              </form>
-            </details>
-            <section id="tonal-dependencies" hidden aria-label="Dependency choices"><p id="tonal-dependency-summary" role="status"></p><div id="tonal-dependency-rows"></div><button type="button" id="tonal-dependency-prev">Previous events</button><button type="button" id="tonal-dependency-next">Next events</button><button type="button" id="tonal-dependency-follow">Follow all retainable</button><button type="button" id="tonal-dependency-preserve">Preserve all retainable</button><button type="button" id="tonal-dependency-detach">Detach all</button><button type="button" id="tonal-dependency-preview">Validate choices and preview</button><button type="button" id="tonal-dependency-cancel">Cancel</button></section>
-            <section id="tonal-preview" hidden aria-label="Reference transaction preview">
-              <p id="tonal-preview-summary" role="status"></p><div id="tonal-preview-events"></div>
-              <button type="button" id="tonal-commit">Apply preview</button><button type="button" id="tonal-cancel">Cancel</button>
-            </section>
-            <p id="tonal-error" role="status" class="subtle"></p>
-          </details>
-          <section class="property-section" aria-label="Selection properties"><h2 id="properties-heading">Selection</h2>
-            <p id="selection-summary" class="subtle">No events selected.</p>
-    <form id="inspector" class="inspector" aria-label="Selected event inspector" hidden>
-      <strong id="inspector-title">Selected event</strong>
-      <label>Start (s)<input id="event-start" type="number" min="0" step="any" required></label>
-      <label>Duration (s)<input id="event-duration" type="number" min="0" step="any" required></label>
-      <label>First pitch (Hz)<input id="event-hz" type="number" min="15" max="16000" step="any" required></label>
-      <label>Gain<input id="event-gain" type="number" min="0" max="1" step="any" required></label>
-      <button id="apply-event" type="submit">Apply edit</button><button id="reset-event" type="button">Reset fields</button>
-      <span id="event-stored" class="subtle event-stored"></span>
-      <span id="event-relative" class="subtle"></span>
-    </form>
-    <section id="transform-panel" class="identity-panel transform-panel" hidden aria-label="Pitch transformations">
- <details id="transform-controls"><summary>Pitch transformations</summary>
- <p id="transform-count" class="subtle"></p><p id="transform-source-state" class="subtle"></p>
- <div id="transform-fields">
- <label>Operation <select id="transform-kind"><option value="interval">Exact interval</option><option value="ed">Equal division steps</option><option value="convert">Convert degrees to intervals</option><option value="cents">Numerical cents</option><option value="quantize">Quantize group by knot</option><option value="retune">Retune each knot (shape change)</option></select></label>
- <label data-transform-kind="interval">Exact ratio or key: <input id="transform-interval" value="3/2" maxlength="8192" spellcheck="false"></label>
- <div data-transform-kind="ed"><label>Exact period <input id="transform-period" value="2/1" maxlength="8192"></label><label>Divisions <input id="transform-divisions" value="22" inputmode="numeric"></label><label>Signed steps <input id="transform-steps" value="1" inputmode="text"></label></div>
- <label data-transform-kind="interval ed convert"><span><input id="transform-convert" type="checkbox"> Explicitly convert selected degree identities to intervals</span></label>
- <label data-transform-kind="cents">Signed cents <input id="transform-cents" value="100" inputmode="decimal"></label>
- <div data-transform-kind="quantize"><label>Anchor event <select id="transform-event"></select></label><label>Native knot <select id="transform-knot"></select></label><p class="subtle">Use the active snap source. One common pitch shift; no time or identity change.</p></div>
- <div data-transform-kind="retune"><p class="subtle">Retunes each knot to the nearest selected tonal target.</p><label><span><input id="transform-detach" type="checkbox"> Explicitly detach bound events before retuning</span></label><p class="subtle">This can change the shape of a contour.</p></div>
- </div>
- <button type="button" id="transform-prepare">Preview transformation</button>
- <section id="transform-preview" hidden aria-label="Transformation preview"><p id="transform-summary" role="status"></p><p id="transform-viewport-note" class="subtle" role="status"></p><div id="transform-report"></div><button id="transform-apply" type="button">Apply preview</button><button id="transform-cancel" type="button">Cancel</button></section>
- <p id="transform-error" role="status" class="subtle"></p></details></section>
-    <section id="identity-panel" class="identity-panel" hidden aria-label="Musical pitch identity">
-      <p id="identity-summary" class="subtle"></p>
-      <details id="identity-controls"><summary>Pitch identity</summary>
-        <p class="subtle">Binding is optional. Choose a specific root or nominal member, not the nearest guide.</p>
-        <div id="identity-single">
-          <div id="identity-target"></div>
-          <label id="identity-knot-label">Native anchor knot <select id="identity-knot"></select></label>
-          <label>Sound behavior <select id="identity-mode"><option value="preserve">Preserve sound</option><option value="align">Align knot</option></select></label>
-          <button id="identity-preview-bind" type="button">Preview binding</button>
-        </div>
-        <button id="identity-preview-detach" type="button">Preview detach</button>
-        <section id="identity-preview" hidden aria-label="Identity edit preview">
-          <p id="identity-preview-summary" role="status"></p><div id="identity-preview-events"></div>
-          <button id="identity-apply" type="button">Apply preview</button><button id="identity-cancel" type="button">Cancel</button>
-        </section>
-        <p id="identity-error" role="status" class="subtle"></p>
-      </details>
-    </section>
-
-          </section>
-        </div>
-      </details>
     </div>
     <footer class="status-bar" aria-label="Workstation status">
       <span id="pointer-readout" class="subtle readout" aria-label="Pointer coordinates">Move or draw on the canvas for pitch and time.</span>
