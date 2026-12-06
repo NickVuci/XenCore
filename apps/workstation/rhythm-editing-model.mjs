@@ -30,9 +30,10 @@ export function storedTimeText(e){
 /**
  * Read the selection and decide each Editing action.
  * @param {object[]} chosen selected native events (anchored project events)
- * @param {{mapped:boolean,grids:number,snapLevels:number,isBound:(e:object)=>boolean}} ctx
+ * @param {{mapped:boolean,grids:number,snapLevels:number,timeSnap?:boolean,isBound:(e:object)=>boolean}} ctx
+ * Quantize follows the Snap time switch (owner decision, 2026-12-06).
  */
-export function editingState(chosen,{mapped,grids,snapLevels,isBound}){
+export function editingState(chosen,{mapped,grids,snapLevels,timeSnap=true,isBound}){
  const n=chosen.length,beats=chosen.filter(e=>e.anchor==='beats').length,seconds=n-beats;
  const boundSeconds=chosen.filter(e=>e.anchor!=='beats'&&isBound(e)).length,boundBeats=chosen.filter(e=>e.anchor==='beats'&&isBound(e)).length;
  const mixed=beats>0&&seconds>0;
@@ -48,7 +49,7 @@ export function editingState(chosen,{mapped,grids,snapLevels,isBound}){
  const toSeconds=!n?{reason:'Select notes to anchor them.'}:!beats?{reason:'Already anchored to seconds.'}:boundBeats?{reason:bound(boundBeats)}:
   {effect:plural(beats,'note')+' will stay put when the tempo changes. Their current timing is kept.'};
  const quantize=!n?{reason:'Select notes to quantize them.'}:!grids?{reason:'Quantize needs a grid: choose a metre or add one under References.'}:
-  mixed?{reason:'Mixed anchors: anchor the selection to one type before quantizing.'}:!snapLevels?{reason:'Quantize needs a Snap level: tick Snap on a level under References.'}:
+  mixed?{reason:'Mixed anchors: anchor the selection to one type before quantizing.'}:!timeSnap?{reason:'Quantize follows Snap time: turn on Snap time in the Rhythm bar.'}:!snapLevels?{reason:'Quantize needs a Snap level: tick Snap on a level under References.'}:
   {effect:'Moves the selection as one group so its earliest onset lands on the nearest snap guide. Spacing and curve shapes are kept; no note or point is rounded on its own.'};
  const pack=o=>freeze({enabled:!o.reason,text:o.reason??o.effect});
  return freeze({count:n,seconds,beats,mixed,state,toBeats:pack(toBeats),toSeconds:pack(toSeconds),quantize:pack(quantize)});

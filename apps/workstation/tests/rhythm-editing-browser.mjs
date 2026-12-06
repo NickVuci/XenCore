@@ -57,7 +57,11 @@ export async function verifyRhythmEditing(browser,url){
   assert.equal(await q('rhythm-quantize').isDisabled(),false);
   await pick('secs');assert.ok(Math.abs(Number(await q('event-start').inputValue())-.5)<1e-9,'timing kept');
   // Without a snap level quantize says what is missing.
-  await q('rhythm-snap').uncheck();await page.locator('[data-rhythm-section="references"]').click();
+  // Quantize follows the Snap time switch (owner decision, B.07.6 follow-up).
+  await q('rhythm-snap').uncheck();
+  assert.equal(await q('rhythm-quantize').isDisabled(),true);assert.equal(await text('rhythm-quantize-note'),'Quantize follows Snap time: turn on Snap time in the Rhythm bar.');
+  await q('rhythm-snap').check();assert.equal(await q('rhythm-quantize').isDisabled(),false);
+  await page.locator('[data-rhythm-section="references"]').click();
   for(const level of ['cycle','pulse'])await page.locator('[data-grid-id="main"][data-level-id="'+level+'"][data-rhythm-target="snap"]').uncheck();
   assert.equal(await q('rhythm-quantize').isDisabled(),true);assert.equal(await text('rhythm-quantize-note'),'Quantize needs a Snap level: tick Snap on a level under References.');
   await page.locator('[data-grid-id="main"][data-level-id="pulse"][data-rhythm-target="snap"]').check();

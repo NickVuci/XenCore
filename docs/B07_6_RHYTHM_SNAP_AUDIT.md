@@ -37,7 +37,7 @@ Everything else in this stage is verification.
 
 ## 3. Observations (no change made)
 
-- **Quantize does not depend on the Snap time switch.** It uses the ticked Snap levels even when Snap time is off. This is the established behaviour: quantize is an explicit command, and the switch governs drawing and moving. The Editing line explains which levels quantize will use. Changing this would need a decision.
+- **Quantize did not depend on the Snap time switch.** It used the ticked Snap levels even when Snap time was off. The owner decided to change this; see §8.
 - **Move undo label.** A move is labelled "Move event" or "Move selection" depending on the selection, in every snap mode. Tests accept either.
 - **No transformation was added** (D09). CA-11 (start/end/duration quantize, scaling, per-knot anchoring) and snap direction or tie choice (CS-08) remain out of scope.
 
@@ -65,6 +65,25 @@ Requirements covered: R-031, and the snapping half of R-029.
 ## 6. CI
 
 Commit `fcf7db4`: **Xen Workstation verification passed** on Chromium, Firefox and WebKit (the new suite printed its pass line three times), including the native audio probe, release build and portable checks: [run 47685587763](https://github.com/NickVuci/XenCore/actions/runs/47685587763). **Core verification passed**: [run 47685587757](https://github.com/NickVuci/XenCore/actions/runs/47685587757).
+
+## 8. Follow-up (owner requests, 2026-12-06)
+
+These two changes alter accepted behaviour at the owner's request. They are recorded here rather than as silent fixes.
+
+**Cell snapping for drawing.** Reported problems: the drawn note and the guides did not line up with the mouse, and clicking right of a cell's middle filled the next cell. Pointer geometry was measured and is exact: a drag starting on a guide's drawn x stores that guide's time, to 1e-15 s. The cause was the policy: the onset snapped to the *nearest* guide, so any point past a cell's middle jumped to the next guide.
+- With Snap time on, a **click** fills the cell under the pointer: onset at the guide at or before the pointer, end at the guide after it.
+- **Dragging right** extends to the end of the cell under the pointer. **Dragging left** starts at the pointer's cell and keeps the onset cell.
+- **Curves** use the same onset and end their last point at the end of the pointer's cell.
+- While the Note or Curve tool hovers with Snap time on, the cell a click would fill is **highlighted**.
+- **Move and resize** keep nearest-guide snapping, which is the expected behaviour for dragging an existing note or edge.
+
+Four expectations in `tests/browser.mjs` encoded the old nearest-onset rule, and were updated to the requested behaviour (with comments saying so):
+- a drag from 0.43 to 0.8 s now gives 0.25–1 s instead of 0.5–0.75 s;
+- two curves now give 2.0–2.75 s and 2.25–3.0 s instead of 2.0–2.5 s and 2.5–3.0 s;
+- a tap at 3.42 s now gives 3.25–3.5 s instead of 3.5–3.75 s.
+The beat-anchored draws in the same file land on the same beats as before. The new browser test checks clicks at 2.2, 2.5 and 2.8 s (all fill 2–3 s), the hover highlight and a leftward drag (3.6 → 1.3 s fills 1–4 s).
+
+**Quantize follows Snap time.** With the switch off, Quantize group onset is disabled with the reason "Quantize follows Snap time: turn on Snap time in the Rhythm bar." One existing browser step now turns Snap time on before quantizing; its assertions are unchanged.
 
 ## 7. Next stage
 

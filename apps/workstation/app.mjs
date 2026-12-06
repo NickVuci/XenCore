@@ -167,6 +167,20 @@ const transport=createXenTransport({audio,prepareRun:soundPlayback(audio,canonic
 const clamp=(x,a,b)=>Math.max(a,Math.min(b,x));
 const ns='http://www.w3.org/2000/svg';
 handles=node('g');draftLayer=node('g');events.append(handles,draftLayer);
+// Hover feedback for cell snapping: the cell a click would fill (B.07.6 fix).
+const snapCellLayer=node('g',{class:'snap-cell-layer','aria-hidden':'true'});events.before(snapCellLayer);
+function hideSnapCell(){snapCellLayer.replaceChildren();}
+function drawSnapCell(p){
+  if(gesture||!['note','curve'].includes(tool)||!timeSnapEnabled()||!insidePlot(p)){hideSnapCell();return;}
+  try{
+    const t=timeAt(p.x),start=cellStart(t),end=cellEnd(t,start+MIN_DURATION);
+    const a=Math.max(plot.left,x(start)),b=Math.min(plot.right,x(end));
+    if(!(b>a)){hideSnapCell();return;}
+    const rect=snapCellLayer.firstChild??snapCellLayer.appendChild(node('rect',{class:'snap-cell'}));
+    rect.setAttribute('x',a);rect.setAttribute('width',b-a);rect.setAttribute('y',plot.top);rect.setAttribute('height',plot.height);
+    rect.dataset.start=String(start);rect.dataset.end=String(end);
+  }catch{hideSnapCell();}
+}
 function node(tag,attrs={},text){
   const n=document.createElementNS(ns,tag);
   for(const [k,v] of Object.entries(attrs))n.setAttribute(k,String(v));
@@ -238,7 +252,7 @@ function syncRhythm(){
 function rhythmFunctionChanged(kind,{silent=false}={}){
  if(silent)return;
  if(kind==='guides')drawGrid();
- else if(kind==='snap'||kind==='newAnchor'){abortGesture();drawEvents();if(kind==='newAnchor')syncRhythmSelection();}
+ else if(kind==='snap'||kind==='newAnchor'){abortGesture();hideSnapCell();drawEvents();syncRhythmSelection();}
  else if(kind==='click'||kind==='coincidence'){stopPlayback();playbackStatus('Metronome setting applied to next playback.');}
  else if(kind==='clickOnly'){abortGesture();stopPlayback(true);drawNavigators();}
  else if(kind==='clickEnd'){abortGesture();stopPlayback(true);try{clickEnd();drawNavigators();}catch(e){status(e.message,true);}}
@@ -247,7 +261,7 @@ function syncRhythmSelection(){
  // B.07.5: same enablement rules as before; each action states why it is
  // disabled or what it will do (rhythm-editing-model.mjs).
  const d=history.snapshot().value,chosen=d.anchored?.events.filter(e=>selectedIds.has(nativeEventId(e)))??[];
- const st=editingState(chosen,{mapped:!!d.anchored?.tempoMap,grids:d.rhythm?.grids.length??0,snapLevels:rhythmSelection('snap').length,isBound:isPitchAnchoredContour});
+ const st=editingState(chosen,{mapped:!!d.anchored?.tempoMap,grids:d.rhythm?.grids.length??0,snapLevels:rhythmSelection('snap').length,timeSnap:rhythmView().snap,isBound:isPitchAnchoredContour});
  $('rhythm-anchor-state').textContent=st.state;
  for(const [id,key] of [['rhythm-beats','toBeats'],['rhythm-seconds','toSeconds'],['rhythm-quantize','quantize']]){
   $(id).disabled=!st[key].enabled;$(id+'-note').textContent=st.count?st[key].text:'';
@@ -286,7 +300,7 @@ function describeGuide(g){
  return names.join(', ')+(g.members.length>6?' + '+(g.members.length-6)+' more':'')+(g.members.length>1?(g.coincidence==='exact'?' · exact aliases':' · numerical coincidence (distinct roots)'):'');
 }
 function drawGrid(){
-  updatePlot();grid.replaceChildren();
+  updatePlot();grid.replaceChildren();hideSnapCell();
   const step=timeStep(view.span),first=Math.ceil(view.start/step);
   for(let i=0;i<24;i++){
     const t=(first+i)*step;if(t>view.start+view.span+1e-10)break;
@@ -620,11 +634,24 @@ function freshId(){
   while(project.events.some(e=>e.id===id));
   return id;
 }
+// Cell snapping: with time snap on, a click or drag fills the grid cells the
+// pointer covers. The onset is the guide at or before the pointer and the
+// end the guide after it, so the note always sits under the mouse.
+function cellStart(t){
+  try{return snapTime(t,{direction:'previous'});}catch{return snapTime(t);}
+}
+function cellEnd(t,min){return snapTime(Math.max(t,min),{direction:'next',minSeconds:min});}
 function createDraft(g){
   if(g.tool==='note'){
-    let end=snapTime(g.lastTime),start=Math.min(g.startTime,end),finish=Math.max(g.startTime,end);
-    if(timeSnapEnabled()&&finish-start<MIN_DURATION)finish=snapTime(start+MIN_DURATION,{direction:'next',minSeconds:start+MIN_DURATION});
-    return createNote({id:g.id,start,duration:Math.max(MIN_DURATION,finish-start),pitch:g.startPitch});
+    if(!timeSnapEnabled()){
+      const start=Math.min(g.startTime,g.lastTime),finish=Math.max(g.startTime,g.lastTime);
+      return createNote({id:g.id,start,duration:Math.max(MIN_DURATION,finish-start),pitch:g.startPitch});
+    }
+    // Dragging right extends to the end of the pointer's cell; dragging left
+    // starts at the pointer's cell and keeps the onset cell.
+    const left=g.lastTime<g.rawStartTime,start=left?cellStart(g.lastTime):g.startTime;
+    const finish=cellEnd(left?g.rawStartTime:g.lastTime,start+MIN_DURATION);
+    return createNote({id:g.id,start,duration:finish-start,pitch:g.startPitch});
   }
   const last=g.points.at(-1);
   if(!timeSnapEnabled())return createEvent({id:g.id,start:g.startTime,duration:Math.max(MIN_DURATION,last.offsetSeconds),amplitude:.14,pitchCurve:g.points});
@@ -634,7 +661,7 @@ function createDraft(g){
   const min=g.startTime+MIN_DURATION;
   // When onset snaps forward, the raw pointer may still precede it. Query
   // at least the minimum release time so the next eligible guide exists.
-  const end=snapTime(Math.max(min,g.rawStartTime+last.offsetSeconds),{minSeconds:min});
+  const end=cellEnd(g.rawStartTime+last.offsetSeconds,min);
   const duration=end-g.startTime;
   const pitchCurve=last.offsetSeconds===0?g.points:g.points.map((p,i)=>({
     offsetSeconds:i===g.points.length-1?duration:(p.offsetSeconds/last.offsetSeconds)*duration,pitch:p.pitch
@@ -736,18 +763,19 @@ svg.addEventListener('pointerdown',e=>{
     const selectionBefore=[...selectedIds],overlapBefore=overlapIds.slice();
     let drawn;try{drawn=activeSnap(pitch).pitch;}catch(err){status(err.message,true);drawEvents();return;}
     stopPlayback();setSelection([]);overlapIds=[];
-    let onset;try{onset=snapTime(t);}catch(err){status(err.message,true);return;}
-    gesture={pointer:e.pointerId,tool,id:freshId(),startTime:onset,rawStartTime:t,lastTime:onset,startPitch:drawn,selectionBefore,overlapBefore,
+    let onset;try{onset=timeSnapEnabled()?cellStart(t):t;}catch(err){status(err.message,true);return;}
+    gesture={pointer:e.pointerId,tool,id:freshId(),startTime:onset,rawStartTime:t,lastTime:t,startPitch:drawn,selectionBefore,overlapBefore,
       points:[{offsetSeconds:0,pitch:drawn}],guideBeats:new Map()};
     try{if(timeSnapEnabled())snapTime(t);gesture.draft=createDraft(gesture);prepareGesture(gesture);}catch(err){gesture=null;setSelection(selectionBefore);overlapIds=overlapBefore;status(err.message,true);drawEvents();return;}
     beginAudition(gesture,drawn);
   }
   svg.setPointerCapture(e.pointerId);drawEvents();
 });
-svg.addEventListener('pointermove',e=>{if(panPointers.has(e.pointerId))movePan(e);else if(gesture)updateGesture(e);else readout(point(e));trackGridPointer(e);});
+svg.addEventListener('pointermove',e=>{if(panPointers.has(e.pointerId))movePan(e);else if(gesture)updateGesture(e);else{const p=point(e);readout(p);drawSnapCell(p);}trackGridPointer(e);});
 svg.addEventListener('pointerdown',trackGridPointer);
 svg.addEventListener('pointerup',e=>{if(e.pointerType==='touch')hideGridTooltip();else trackGridPointer(e);});
 for(const type of ['pointerleave','pointercancel','lostpointercapture'])svg.addEventListener(type,hideGridTooltip);
+svg.addEventListener('pointerleave',hideSnapCell);svg.addEventListener('pointerdown',hideSnapCell);
 window.addEventListener('scroll',hideGridTooltip,true);
 window.addEventListener('blur',hideGridTooltip);
 document.addEventListener('visibilitychange',hideGridTooltip);
@@ -789,6 +817,7 @@ function updateToolHint(){
  $('hint').textContent=tool==='note'?'Drag to draw a note.':tool==='curve'?'Draw a curve from left to right.':tool==='pan'?'Drag to pan; pinch to zoom.':touchSelection.matches?'Drag to select; Add selection extends or toggles.':'Drag to select; Shift extends or toggles.';
 }
 function setTool(next){
+  hideSnapCell();
   if(next===tool)return;
   endNavigator(false);abortGesture();clearPan();tool=next;overlapIds=[];svg.classList.toggle('select',tool==='select');svg.classList.toggle('pan',tool==='pan');
   for(const button of document.querySelectorAll('[data-tool]'))button.setAttribute('aria-pressed',String(button.dataset.tool===tool));

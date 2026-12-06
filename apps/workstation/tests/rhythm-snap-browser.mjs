@@ -41,12 +41,29 @@ export async function verifyRhythmSnap(browser,url){
   }
   const d=(t,p)=>drawn[t+'/'+p];
   assert.ok(!Number.isInteger(d(false,false).start)&&!guides.includes(d(false,false).pitch[0]),'raw point is off both grids');
-  assert.equal(d(true,false).start,Math.round(d(false,false).start),'time snaps to the nearest 1 s pulse');
-  assert.ok(Number.isInteger(d(true,false).start+d(true,false).duration),'the end snaps too');
+  // Cell snapping: the note fills the 1 s cells the drag covered.
+  assert.equal(d(true,false).start,Math.floor(d(false,false).start),'onset is the guide at or before the pointer');
+  assert.equal(d(true,false).start+d(true,false).duration,Math.ceil(d(false,false).start+d(false,false).duration),'end is the guide after the pointer');
   assert.ok(guides.includes(d(false,true).pitch[0]),'pitch lands on a drawn tonal guide');
   assert.deepEqual(d(true,false).pitch,d(false,false).pitch,'time snap leaves pitch exact');
   assert.equal(d(false,true).start,d(false,false).start,'pitch snap leaves time exact');assert.equal(d(false,true).duration,d(false,false).duration);
   assert.equal(d(true,true).start,d(true,false).start);assert.equal(d(true,true).duration,d(true,false).duration);assert.deepEqual(d(true,true).pitch,d(false,true).pitch);
+  // ---- Click: right of a cell's middle still fills that cell ---------------
+  await set(true,false);
+  // Map time to client x from two drawn guides (the plot area, not the whole SVG).
+  const marks=await page.locator('.rhythm-guide').evaluateAll(ls=>ls.map(l=>{const p=l.ownerSVGElement.createSVGPoint();p.x=+l.getAttribute('x1');p.y=+l.getAttribute('y1');return {beat:l.dataset.beat,x:p.matrixTransform(l.getScreenCTM()).x};}));
+  const g2=marks.find(m=>m.beat==='2/1').x,g3=marks.find(m=>m.beat==='3/1').x,at=t=>g2+(g3-g2)*(t-2);
+  for(const [t,start] of [[2.8,2],[2.2,2],[2.5,2]]){
+   await page.mouse.move(at(t),y);
+   assert.deepEqual(await page.locator('.snap-cell').evaluate(r=>[Number(r.dataset.start),Number(r.dataset.end)]),[start,start+1],'hover shows the cell under the pointer');
+   await page.mouse.down();await page.mouse.up();
+   const e=read(await save())[0];assert.equal(e.start,start,'click at '+t+' s fills the cell it is in');assert.equal(e.start+e.duration,start+1);
+   await q('undo').click();
+  }
+  // Dragging left from inside a cell keeps that cell and extends back to the pointer's cell.
+  await page.mouse.move(at(3.6),y);await page.mouse.down();await page.mouse.move(at(1.3),y,{steps:4});await page.mouse.up();
+  {const e=read(await save())[0];assert.equal(e.start,1);assert.equal(e.start+e.duration,4);}
+  await q('undo').click();
   // ---- Move --------------------------------------------------------------
   await set(false,false);
   await page.mouse.move(x1,y);await page.mouse.down();await page.mouse.move(x2,y,{steps:4});await page.mouse.up();

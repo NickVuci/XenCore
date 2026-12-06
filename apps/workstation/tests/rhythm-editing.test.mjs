@@ -44,6 +44,13 @@ test('reasons name the cause; effects name the consequence',()=>{
  assert.equal(E.editingState([sec,beat],ctx()).toSeconds.text,'1 note will stay put when the tempo changes. Their current timing is kept.');
 });
 
+test('quantize follows the Snap time switch',()=>{
+ const off=E.editingState([sec],ctx({timeSnap:false}));
+ assert.equal(off.quantize.enabled,false);assert.equal(off.quantize.text,'Quantize follows Snap time: turn on Snap time in the Rhythm bar.');
+ assert.equal(off.toBeats.enabled,true,'anchoring does not depend on snapping');
+ assert.equal(E.editingState([sec],ctx({timeSnap:true})).quantize.enabled,true);
+});
+
 test('selection state is explicit about seconds, beats and mixed',()=>{
  assert.equal(E.editingState([],ctx()).state,'No selection');
  assert.equal(E.editingState([sec,beat],ctx()).state,'2 notes · mixed anchors (1 seconds, 1 beats)');

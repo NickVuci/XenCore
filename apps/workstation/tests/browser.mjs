@@ -960,6 +960,8 @@ try{
   assert.ok(await rhythmPage.locator('.rhythm-guide').count()>0);
   await rhythmPage.locator('#select-all').click();
   await rhythmPage.locator('#rhythm-beats').click();
+  // Quantize follows the Snap time switch (owner decision after B.07.6).
+  await rhythmPage.locator('#rhythm-snap').check();
   await rhythmPage.locator('#rhythm-quantize').click();
   const rd= rhythmPage.waitForEvent('download');await rhythmPage.locator('#save').click();
   const rf=view(JSON.parse(await readFile(await (await rd).path(),'utf8')));
@@ -982,7 +984,8 @@ try{
   await rhythmPage.mouse.move(px(.43),py);await rhythmPage.mouse.down();await rhythmPage.mouse.move(px(.8),py,{steps:6});await rhythmPage.mouse.up();
   const sd=rhythmPage.waitForEvent('download');await rhythmPage.locator('#save').click();
   const sf=view(JSON.parse(await readFile(await (await sd).path(),'utf8')));
-  assert.equal(sf.music.events.length,2);assert.equal(sf.music.events[1].anchor,'seconds');close(sf.music.events[1].event.start,.5,1e-8);close(sf.music.events[1].event.duration,.25,1e-8);
+  // Cell snapping (owner request after B.07.6): a drag from 0.43 s to 0.8 s fills the 0.25 s cells it covers, 0.25–1 s.
+  assert.equal(sf.music.events.length,2);assert.equal(sf.music.events[1].anchor,'seconds');close(sf.music.events[1].event.start,.25,1e-8);close(sf.music.events[1].event.duration,.75,1e-8);
   assert.deepEqual(sf.music.events[0],rf.music.events[0]);
   await rhythmPage.locator('#rhythm-new-anchor').selectOption('beats');await rhythmPage.locator('#canvas').scrollIntoViewIfNeeded();
   const rb2=await rhythmPage.locator('#canvas').boundingBox(),rp2=await rhythmPage.locator('#plot-clip rect').evaluate(el=>({left:Number(el.getAttribute('x')),width:Number(el.getAttribute('width'))}));
@@ -992,12 +995,13 @@ try{
   const bf=view(JSON.parse(await readFile(await (await bd).path(),'utf8')));assert.equal(bf.music.events.length,3);assert.equal(bf.music.events[2].anchor,'beats');assert.equal(bf.music.events[2].startBeat,'2/1');assert.equal(bf.music.events[2].durationBeats,'1/1');
   // Visible note/curve strokes stop at their actual endpoints, including selected drafts.
   assert.equal(await rhythmPage.locator('[data-event-id]').first().evaluate(el=>getComputedStyle(el).strokeLinecap),'butt');
-  // Draw from both sides of a guide; a raw point before a later snapped
-  // onset must survive, and an earlier snapped onset must not prepend a hold.
+  // Draw from both sides of a guide. With cell snapping the onset is the
+  // guide at or before the pointer, so an earlier snapped onset must not
+  // prepend a hold, and the curve fills the cells it covers.
   await rhythmPage.locator('#rhythm-new-anchor').selectOption('seconds');
   await rhythmPage.locator('[data-tool=curve]').click();
   let expectedEventCount=3;
-  for(const [rawStart,rawEnd,expectedStart] of [[2.08,2.53,2],[2.42,2.95,2.5]]){
+  for(const [rawStart,rawEnd,expectedStart] of [[2.08,2.53,2],[2.42,2.95,2.25]]){
     await rhythmPage.locator('#canvas').scrollIntoViewIfNeeded();
     const cb=await rhythmPage.locator('#canvas').boundingBox(),cp=await rhythmPage.locator('#plot-clip rect').evaluate(el=>({left:Number(el.getAttribute('x')),width:Number(el.getAttribute('width'))}));
     const cx=t=>cb.x+(cp.left+(t-vs)/(ve-vs)*cp.width)*cb.width/1000,cy=f=>cb.y+(28+f*390)*cb.height/440;
@@ -1009,13 +1013,13 @@ try{
     const saved=view(JSON.parse(await readFile(await (await download).path(),'utf8')));
     assert.equal(saved.music.events.length,++expectedEventCount,'Each gesture must create a new event');
     const curve=saved.music.events.at(-1).event;
-    close(curve.start,expectedStart,1e-8);close(curve.duration,.5,1e-8);
+    close(curve.start,expectedStart,1e-8);close(curve.duration,.75,1e-8);
     assert.equal(curve.pitchCurve[0].offsetSeconds,0);
     assert.ok(curve.pitchCurve[1].offsetSeconds<.08,'First drawn motion must be preserved near onset');
     assert.ok(curve.pitchCurve[1].pitch>curve.pitchCurve[0].pitch+100,'First segment must change pitch immediately');
     close(curve.pitchCurve.at(-1).offsetSeconds,curve.duration,1e-10);
   }
-  // A tap just before a guide must produce the minimum snapped span, not fail.
+  // A tap just before a guide fills the cell it is in (owner request: a click right of a cell's middle must not choose the next cell).
   await rhythmPage.locator('#canvas').scrollIntoViewIfNeeded();
   const tapBox=await rhythmPage.locator('#canvas').boundingBox(),tapPlot=await rhythmPage.locator('#plot-clip rect').evaluate(el=>({left:Number(el.getAttribute('x')),width:Number(el.getAttribute('width'))}));
   await rhythmPage.mouse.click(tapBox.x+(tapPlot.left+(3.42-vs)/(ve-vs)*tapPlot.width)*tapBox.width/1000,tapBox.y+(28+.5*390)*tapBox.height/440);
@@ -1023,7 +1027,7 @@ try{
   const tapSaved=view(JSON.parse(await readFile(await (await tapDownload).path(),'utf8')));
   assert.equal(tapSaved.music.events.length,++expectedEventCount);
   const tapEvent=tapSaved.music.events.at(-1).event;
-  close(tapEvent.start,3.5,1e-8);close(tapEvent.duration,.25,1e-8);assert.equal(tapEvent.pitchCurve.length,1);
+  close(tapEvent.start,3.25,1e-8);close(tapEvent.duration,.25,1e-8);assert.equal(tapEvent.pitchCurve.length,1);
   await rhythmPage.locator('#rhythm-click').check();await rhythmPage.locator('#play').click();
   await rhythmPage.locator('#stop').click();
   // Adding a second grid keeps the existing grid and events.
