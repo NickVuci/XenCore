@@ -25,6 +25,10 @@ const workstationUi = new RegExp('^apps/workstation/(?:index\\.html|(?:' + [
   'rhythm-references', 'rhythm-references-model', 'rhythm-editing-model', 'rhythm-tempo', 'canvas-host',
   'native-canvas-edit', 'identity-target',
 ].join('|') + ')\\.mjs|evaluation/(?:ui|catalogue|report|diagnostics)\\.mjs|tests/(?:[^/]+\\.test|[^/]+-browser|rhythm-rail-helpers)\\.mjs)$');
+// Workstation modules that the model-to-audio render imports, directly or through
+// another module (canvas-host.mjs re-exports commands built on native-canvas-edit.mjs).
+// Their changes keep that integration coverage, as selection.mjs does.
+const musicRenderModules = /^apps\/workstation\/(?:selection|canvas-host|native-canvas-edit)\.mjs$/;
 const xensoundLab = /^packages\/xen-audio\/(?:lab\/[^/]+\.(?:html|mjs)|tests\/(?:lab|studio|render-instruments|render-xensound)\.mjs|scripts\/build-lab\.mjs)$/;
 const audioBench = /^packages\/xen-audio\/bench\/[^/]+\.mjs$/;
 const coreTest = /^(?:(?:src|test)\/.*|[^/]+)\.test\.ts$/;
@@ -52,6 +56,7 @@ export function select({ paths, mode = 'routine' }) {
   }
 
   let level = 0;
+  let escalated = false;
   const suites = new Set();
   for (const path of paths) {
     if (documentation.test(path)) continue;
@@ -72,7 +77,7 @@ export function select({ paths, mode = 'routine' }) {
       suites.add('core');
       continue;
     }
-    if (path === 'apps/workstation/selection.mjs') {
+    if (musicRenderModules.test(path)) {
       suites.add('workstation').add('workstation-browser').add('music-render');
       continue;
     }
@@ -95,9 +100,14 @@ export function select({ paths, mode = 'routine' }) {
       for (const consumer of dependents[name]) suites.add(consumer);
       continue;
     }
+    // Shared, sensitive or unclassified path: escalate, but keep scanning so that suites
+    // required by any other changed path (such as measurements) are not dropped.
+    escalated = true;
+  }
+  if (escalated) {
     return {
       level: 3,
-      suites: regression,
+      suites: [...new Set([...regression, ...suites])].sort(),
       browsers: routineBrowsers,
       reason: 'Shared, sensitive or unclassified paths require regression across all suites',
     };
