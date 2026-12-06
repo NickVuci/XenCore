@@ -67,7 +67,7 @@ No existing test was changed.
 |---|---|
 | Workstation unit tests | **Pass**, 134/134 (129 + 5 new) |
 | `browser.mjs`, Chromium | **All suites pass**, including "Rhythm editing passed: explicit selection state, stored beats in the inspector, reasons and effects, New-notes chip, conversion, quantize, undo, phone", the tempo, references and rail suites, and the B.02.6e and B.02.7 acceptance runs. Run with the Firefox/WebKit loop disabled locally |
-| Firefox / WebKit, audio probe, portable, release | Not installed here; see CI below |
+| Firefox / WebKit, audio probe, portable, release | Not installed here; **pass in CI** (§7) |
 | Latency, standard fixture | Viewport p95 9.3 ms, gesture move p95 7.9 ms: in line with B.07.4 |
 
 CI: see §7.
@@ -81,7 +81,7 @@ Requirements covered: R-029 (anchor and quantize enablement and reasons; B.07.6 
 
 ## 7. CI
 
-Recorded after the push in the follow-up commit.
+Commit `dba5946`: **Xen Workstation verification passed** on Chromium, Firefox and WebKit (the new suite printed its pass line three times), including the native audio probe, release build and portable checks: [run 47680769415](https://github.com/NickVuci/XenCore/actions/runs/47680769415). **Core verification passed**: [run 47680769387](https://github.com/NickVuci/XenCore/actions/runs/47680769387).
 
 ## 8. Next stage
 
