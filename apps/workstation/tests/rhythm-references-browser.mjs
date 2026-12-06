@@ -98,6 +98,13 @@ export async function verifyRhythmReferences(browser,url){
     const loop=(a,b,n)=>{const out=[];for(let k=a;k<b;k++){let i=k%n;if(i<0n)i+=n;out.push(Number(i));}return out;};
     for(let k=0;k<4000;k++){const a=BigInt(k%50-10),n=BigInt(1+k%11),got=loop(a,a+40n,n),x=Number(a),m=Number(n);
      for(let j=0;j<40;j++)if(got[j]!==(((x+j)%m)+m)%m){note('bigintLoop',[x,m,j,got[j]]);break;}}
+    // guideAt's exact shape: BigInt(length) inside, ordinal from first+BigInt(i).
+    const ph=Array.from({length:14},(_,i)=>({phase:String(i)}));
+    const at=(phases,ordinal)=>{const n=BigInt(phases.length);let cycle=ordinal/n,index=ordinal%n;if(index<0n){index+=n;cycle--;}const q=phases[Number(index)];return q?Number(cycle)*1000+Number(q.phase):'undef@'+ordinal+'/'+n+'='+cycle+'r'+index;};
+    for(const first of [0n,-50n,7n,1234n]){for(let i=0;i<6000;i++){const o=first+BigInt(i),x=Number(o),got=at(ph,o),want=Math.floor(x/14)*1000+(((x%14)+14)%14);if(got!==want){note('guideAt',[String(first),i,got,want]);break;}}}
+    const qdiv=(a,b)=>{const q=a/b;return [q,a%b];};
+    for(let k=0;k<50000;k++){const a=BigInt(k)*3n-7000n,b=BigInt(1+k%29),[q,m]=qdiv(a,b);if(q*b+m!==a||(m!==0n&&(m<0n)!==(a<0n)))note('divShape',[String(a),String(b),String(q),String(m)]);}
+    for(let k=0;k<20000;k++){const a=(1n<<70n)+BigInt(k),b=BigInt(3+k%5),[q,m]=qdiv(a,b);if(q*b+m!==a)note('bigDiv',[String(a),String(b)]);}
     const cyc=r.createRhythmCycle(['4']);
     for(let k=0;k<20000;k++){const n=k%2400,b=n+'/3',at=r.locateBeat(cyc,b,'1/3');if(Number(at.cycleIndex)!==Math.floor((n-1)/12))note('locate',[b,at.cycleIndex,at.phase]);}
     // The same grids built in memory by the plan functions, as the app does.
