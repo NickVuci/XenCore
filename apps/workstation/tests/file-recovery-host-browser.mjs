@@ -21,12 +21,14 @@ const ready=p=>q(p,'status').filter({hasText:'Ready.'}).waitFor();
 const state=(p,s)=>p.locator('#recovery-status[data-state="'+s+'"]').waitFor();
 const load=async(p,data)=>{await q(p,'file').setInputFiles({name:'project.json',mimeType:'application/json',buffer:Buffer.from(JSON.stringify(data))});await q(p,'status').filter({hasText:'Project loaded.'}).waitFor();};
 async function download(p,id='save'){const d=p.waitForEvent('download');await q(p,id).click();return JSON.parse(await readFile(await (await d).path(),'utf8'));}
-async function openMenu(p,id){const menu=q(p,id);if(!await menu.evaluate(el=>el.open))await menu.locator('summary').click();}
+async function openMenu(p,id){const menu=q(p,id);if(!await menu.evaluate(el=>el.open))await menu.locator(':scope > summary').click();}
 async function readSlot(p){return p.evaluate(async()=>{const {openRecoveryDatabase,createIndexedRecoveryStore}=await import('/apps/workstation/indexed-recovery-store.mjs');const store=createIndexedRecoveryStore(await openRecoveryDatabase());try{return JSON.parse(await store.read());}finally{store.close();}});}
 async function selectBound(p){
  await p.locator('[data-tool=select]').click();await q(p,'canvas').scrollIntoViewIfNeeded();
  const xy=await p.locator('[data-event-id="bound"]').evaluate(el=>{const t=el.getPointAtLength(el.getTotalLength()/2).matrixTransform(el.getScreenCTM());return {x:t.x,y:t.y};});
- await p.mouse.click(xy.x,xy.y);await q(p,'inspector').waitFor();
+ await p.mouse.click(xy.x,xy.y);
+ // The inspector lives in Properties, collapsed by default since eb6a367.
+ await openMenu(p,'properties');await q(p,'inspector').waitFor();
 }
 export async function verifyFileRecoveryHost(browser,url){
  const context=await browser.newContext({viewport:{width:1100,height:850},acceptDownloads:true}),a=await context.newPage(),errors=[];
