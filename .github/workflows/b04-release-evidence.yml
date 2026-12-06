@@ -99,6 +99,11 @@ jobs:
         with:
           node-version: '22.23.5'
       - run: npm ci
+      - name: Cache Playwright browsers
+        uses: actions/cache@v4
+        with:
+          path: ~/.cache/ms-playwright
+          key: ms-playwright-${{ runner.os }}-${{ matrix.playwright }}-chromium
       - name: Install exact browser test version
         run: |
           npm install --prefix "$RUNNER_TEMP/b04-browser" --no-package-lock playwright@${{ matrix.playwright }}

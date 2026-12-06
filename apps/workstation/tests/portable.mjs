@@ -1,3 +1,4 @@
+import {engines as selectEngines} from './engines.mjs';
 import assert from 'node:assert/strict';
 import {verifyEvaluation} from './evaluation-browser.mjs';
 import {verifySoundUI} from './sound-browser.mjs';
@@ -5,7 +6,7 @@ import {readFile} from 'node:fs/promises';
 import {pathToFileURL,fileURLToPath} from 'node:url';
 const playwright=process.env.PLAYWRIGHT_MODULE?await import(pathToFileURL(process.env.PLAYWRIGHT_MODULE).href):await import('playwright');
 const url=new URL('../../../dist/workstation/index.html',import.meta.url).href;
-const engines=['chromium','firefox','webkit'];
+const engines=selectEngines();
 let failed=0;
 for(const name of engines){
   let browser,page;

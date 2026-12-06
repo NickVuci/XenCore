@@ -36,6 +36,7 @@ jobs:
     outputs:
       level: ${{ steps.plan.outputs.level }}
       suites: ${{ steps.plan.outputs.suites }}
+      browsers: ${{ steps.plan.outputs.browsers }}
     steps:
       - uses: actions/checkout@v4
         if: github.event_name == 'push' || github.event_name == 'pull_request'
@@ -149,6 +150,7 @@ jobs:
     uses: ./.github/workflows/xen-workstation-verification.yml
     with:
       full: ${{ needs.plan.outputs.level == '3' }}
+      browsers: ${{ needs.plan.outputs.browsers }}
 
   audio_render:
     name: Native audio render
@@ -167,6 +169,8 @@ jobs:
     needs: plan
     if: contains(fromJSON(needs.plan.outputs.suites), 'xensound')
     uses: ./.github/workflows/xensound-verification.yml
+    with:
+      browsers: ${{ needs.plan.outputs.browsers }}
 
   reproducibility:
     name: Integrated reproducibility

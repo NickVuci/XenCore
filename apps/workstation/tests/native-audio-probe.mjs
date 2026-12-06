@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import {engines} from './engines.mjs';
 import {mkdtemp,writeFile,rm} from 'node:fs/promises';
 import {tmpdir} from 'node:os';
 import {join} from 'node:path';
@@ -30,7 +31,7 @@ document.querySelector('#start').onclick=()=>{
 </script>`);
 let failures=0;
 try{
-  for(const name of ['chromium','firefox','webkit']){
+  for(const name of engines()){
     let browser;
     try{
       browser=await playwright[name].launch({headless:true});
