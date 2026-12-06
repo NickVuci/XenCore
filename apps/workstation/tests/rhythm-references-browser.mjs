@@ -87,7 +87,7 @@ export async function verifyRhythmReferences(browser,url){
     return M.densityTiers(c,all).map(t=>{let n;try{n=r.projectCollectionGuides(c,map,0,400,{maxGuides:512,selection:t.selection}).length;}catch(e){n=e.message;}return [M.minimumGuides(c,t.selection,r.secondsToBeat(map,400)-r.secondsToBeat(map,0)),t.selection.length,n];});
    },saved).catch(x=>'diagnostic failed: '+x.message);
    const state=await page.evaluate(()=>({density:document.getElementById('rhythm-density').textContent,status:document.getElementById('status').textContent,
-    view:[document.getElementById('view-start').value,document.getElementById('view-end').value],guides:document.querySelectorAll('.rhythm-guide').length,guidesOn:document.getElementById('rhythm-show').checked}));
+    view:[document.getElementById('view-start').value,document.getElementById('view-end').value],range:document.getElementById('rhythm-density').dataset.range,attempts:document.getElementById('rhythm-density').dataset.attempts,show:document.querySelectorAll('[data-rhythm-target="show"]:checked').length,guides:document.querySelectorAll('.rhythm-guide').length,guidesOn:document.getElementById('rhythm-show').checked}));
    throw new Error('Dense view did not report hidden levels: '+JSON.stringify(state)+' tiers '+JSON.stringify(tiers),{cause:e});
   });
   assert.ok(await page.locator('.rhythm-guide').count()>0,'coarser guides remain');
