@@ -15,6 +15,7 @@ import {verifyRhythmTempo} from './rhythm-tempo-browser.mjs';
 import {verifyRhythmEditing} from './rhythm-editing-browser.mjs';
 import {verifyRhythmSnap} from './rhythm-snap-browser.mjs';
 import {verifyGuides} from './guides-browser.mjs';
+import {verifyTracks} from './tracks-browser.mjs';
 import {verifyMidiExport} from './midi-browser.mjs';
 import {verifyIdentityHost} from './identity-host-browser.mjs';
 import {verifyTransformHost} from './transform-host-browser.mjs';
@@ -80,7 +81,7 @@ try{
   await verifyIndexedRecovery(browser,url);
   await verifyNativeCanvas(browser,url);
   await verifyFileRecoveryHost(browser,url);
-  await verifyTonalHost(browser,url);await verifyTuningRail(browser,url);await verifyRhythmRail(browser,url);await verifyRhythmReferences(browser,url);await verifyRhythmTempo(browser,url);await verifyRhythmEditing(browser,url);await verifyRhythmSnap(browser,url);await verifyGuides(browser,url);await verifyMidiExport(browser,url);await verifyIdentityHost(browser,url);await verifyTransformHost(browser,url);await verifyIntegratedWorkflows(browser,url);await measureInteractionLatency(browser,url,'chromium');
+  await verifyTonalHost(browser,url);await verifyTuningRail(browser,url);await verifyRhythmRail(browser,url);await verifyRhythmReferences(browser,url);await verifyRhythmTempo(browser,url);await verifyRhythmEditing(browser,url);await verifyRhythmSnap(browser,url);await verifyGuides(browser,url);await verifyTracks(browser,url);await verifyMidiExport(browser,url);await verifyIdentityHost(browser,url);await verifyTransformHost(browser,url);await verifyIntegratedWorkflows(browser,url);await measureInteractionLatency(browser,url,'chromium');
   await verifyEvaluation(browser,url,{listening:true});
   for(const name of engines().filter(name=>name!=='chromium')){ // Chromium above always runs
     const other=await playwright[name].launch({headless:true});

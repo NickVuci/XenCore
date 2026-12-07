@@ -33,7 +33,7 @@ function reconcile(settings,doc,{load=false}={}){
 export function createPitchWorkstationSession(initial,{initiallyDirty=false,limit=64,onChange=()=>{},onEffectError=()=>{}}={}){
  const session=createPitchDocumentSession(assertPitchDocument(initial),{initiallyDirty,limit});
  if(typeof onChange!=='function'||typeof onEffectError!=='function')fail('TYPE','Expected effect callbacks.');
- let settings=initialSettings(initial),settingsRevision=0,busy=false;
+ let settings=initialSettings(initial),settingsRevision=0,busy=false,newEventHook=null;
  const plans=new WeakMap();
  const snapshot=()=>{const h=session.snapshot();return freeze({...h,settings,settingsRevision,realized:music.realizePitchContourProject(h.value.project)});};
  function guard(fn){if(busy)fail('REENTRANT','Reentrant workstation operation.');busy=true;try{return fn();}finally{busy=false;}}
@@ -84,7 +84,10 @@ export function createPitchWorkstationSession(initial,{initiallyDirty=false,limi
    if(p.dependency){p.dependency.dependency.commit(p.dependency.preview,label);
     if(p.dependency.dependency.snapshot().value!==next.project)fail('INVARIANT','Dependency preview mismatch.');
    }else if(next.project.context!==before.value.project.context)fail('INVARIANT','Context changes require reference transaction.');
-   const changed=session.edit(()=>next,label);plans.delete(plan);
+   // New notes join the active track and take its instrument in the same step.
+   let committed=next;
+   if(newEventHook){const adjusted=newEventHook(before.value,next);if(adjusted){if(adjusted.project!==next.project)fail('INVARIANT','Track defaults cannot change music.');committed=adjusted;}}
+   const changed=session.edit(()=>committed,label);plans.delete(plan);
    if(changed){setSettings(nextSettings);notify('edit',before);}
    return changed;
   });
@@ -117,6 +120,19 @@ export function createPitchWorkstationSession(initial,{initiallyDirty=false,limi
    return changed;
   });
  }
+ /** Track list, names and defaults (the optional `tracks` section); one labelled history entry. */
+ function editTracks(transform,label='Tracks'){
+  return guard(()=>{
+   if(typeof transform!=='function'||typeof label!=='string'||!label.trim())fail('TYPE','Invalid tracks edit.');
+   const before=snapshot(),doc=before.value,next=createPitchDocument({...doc,tracks:transform(doc.tracks)});
+   if(JSON.stringify(next.tracks)===JSON.stringify(doc.tracks))return false;
+   const changed=session.edit(()=>next,label);
+   if(changed)notify('edit',before);
+   return changed;
+  });
+ }
+ /** (before, next) => adjusted document or null; runs on every music commit. */
+ function onNewEvents(hook){if(hook!==null&&typeof hook!=='function')fail('TYPE','Expected a function.');newEventHook=hook;}
  function cancel(plan){return guard(()=>plans.delete(plan));}
  function step(direction){
   return guard(()=>{const before=snapshot();if(!session[direction]())return false;
@@ -137,7 +153,7 @@ export function createPitchWorkstationSession(initial,{initiallyDirty=false,limi
   return freeze({...tonal,guides:freeze(tonal.guides.map(g=>stableGroups(g,c)))});
  }
  function snap(pitch,min,max){if(settings.snapSource==='off')return null;return snapGuide(session.snapshot().value,settings,pitch,min,max);}
- return freeze({snapshot,configure,prepare,prepareReference,commit,cancel,editSound,editGuides,guides,snap,
+ return freeze({snapshot,configure,prepare,prepareReference,commit,cancel,editSound,editGuides,editTracks,onNewEvents,guides,snap,
   undo:()=>step('undo'),redo:()=>step('redo'),
   beginLoad:()=>guard(session.beginLoad),prepareLoad:(...a)=>guard(()=>session.prepareLoad(...a)),
   prepareValidatedLoad:(...a)=>guard(()=>session.prepareValidatedLoad(...a)),commitLoad,cancelLoad:t=>guard(()=>session.cancelLoad(t)),

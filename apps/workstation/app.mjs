@@ -7,7 +7,7 @@ import {createProject,createNote,createEvent,stretchedEvent,
 import {projectCollectionGuides,snapCollectionTime,secondsToBeat} from '../../packages/xen-rhythm/index.mjs';
 import {createPitchContourProject,isPitchAnchoredContour} from '../../packages/xen-music/index.mjs';
 import {formatTempoEditor,parseTempoEditor} from './tempo-editor.mjs';
-import {createPitchDocument,decodePitchDocument,encodePitchDocument} from './pitch-document.mjs';
+import {createPitchDocument,decodePitchDocument,encodePitchDocument,projectEventIds} from './pitch-document.mjs';
 import {createPitchWorkstationSession} from './pitch-workstation-session.mjs';
 import {nativeEventId} from './native-canvas-edit.mjs';
 import {soundPlayback} from './sound-playback.mjs';
@@ -18,6 +18,9 @@ import {createRhythmRail} from './rhythm-rail.mjs';
 import {createRhythmReferences} from './rhythm-references.mjs';
 import {createRhythmTempo} from './rhythm-tempo.mjs';
 import {createGuidesPanel} from './guides-panel.mjs';
+import {createTracksPanel,tuningPairs} from './tracks-panel.mjs';
+import {readTracks,trackOf,withNewEvents} from './tracks-document.mjs';
+import {assignInstrument} from './sound-document.mjs';
 import {guideStyle,densityTiers,minimumGuides,hiddenText} from './rhythm-references-model.mjs';
 import {DEFAULT_VIEW as DEFAULT_RHYTHM_VIEW} from './rhythm-rail-model.mjs';
 import {laneSelections,applyChoice} from './rhythm-lanes-model.mjs';
@@ -73,7 +76,7 @@ let soundControls=null;
 let rhythmRail=null;
 // Session-only rhythm functions and playback options; the rail is their only owner (B07-D14).
 const rhythmView=()=>rhythmRail?.view()??DEFAULT_RHYTHM_VIEW;
-let transformEditor=null,transformGhosts=null,tonalEditor=null,tuningRail=null,guidesPanel=null,identityEditor=null,identityGhosts=null,identityKinds=new Map(),identityKindsProject=null,tonalGhosts=null,tonalProjection=null,tonalSnapCache=null,visibleTonalGuides=[];
+let transformEditor=null,transformGhosts=null,tonalEditor=null,tuningRail=null,guidesPanel=null,tracksPanel=null,identityEditor=null,identityGhosts=null,identityKinds=new Map(),identityKindsProject=null,tonalGhosts=null,tonalProjection=null,tonalSnapCache=null,visibleTonalGuides=[];
 let recovery=null,recoveryStore=null,recoveryTimer=null,recoveryQueued=false,recoveryBusy=false,recoveryInit=0;
 let recoveryChannel=null;
 function cancelRecoveryTimer(){if(recoveryTimer!==null){clearTimeout(recoveryTimer);recoveryTimer=null;}}
@@ -97,7 +100,10 @@ const targetField={show:'rhythmVisible',snap:'rhythmTargets',click:'rhythmClick'
 // (guides section). The session selectors used for drawing, snapping and
 // clicks are derived from the document after every edit, undo, redo and load.
 function syncLaneSelections(){
- const next=laneSelections(host.snapshot().value),now=host.snapshot().settings;
+ const doc=host.snapshot().value,next={...laneSelections(doc)},now=host.snapshot().settings;
+ // The active track's rhythm lane, when it has one, is the only lane snapped to.
+ const lane=tracksPanel?.active().rhythm;
+ if(lane&&(doc.rhythm?.grids??[]).some(g=>g.id===lane))next.rhythmTargets=next.rhythmTargets.filter(p=>p.gridId===lane);
  if(['rhythmVisible','rhythmTargets','rhythmClick'].every(k=>JSON.stringify(now[k])===JSON.stringify(next[k])))return;
  host.configure(next);
 }
@@ -123,7 +129,7 @@ function applyHistory({sync=true,queue=true}={}){
   const existing=new Set(project.events.map(e=>e.id));
   setSelection([...selectedIds].filter(id=>existing.has(id)));
   if(sync)syncPitchLock();
-  syncLaneSelections();syncRhythm();tonalEditor?.sync();tuningRail?.sync();guidesPanel?.sync();identityEditor?.sync(selectedIds);transformEditor?.sync(selectedIds);
+  syncLaneSelections();syncRhythm();tonalEditor?.sync();tuningRail?.sync();guidesPanel?.sync();tracksPanel?.sync();identityEditor?.sync(selectedIds);transformEditor?.sync(selectedIds);
   updateDocumentUI();soundControls?.sync();
   if(queue)queueRecovery();
 }
@@ -141,7 +147,7 @@ function changeHistory(direction){
 function afterReplacement({queue=true}={}){
  tonalEditor?.cancel();tuningRail?.cancel();identityEditor?.cancel();transformEditor?.cancel();const next=canonical();
  abortGesture();stopPlayback(true);soundControls?.stopPreview();audio.stopAll();setSelection([]);overlapIds=[];
- rhythmReferences?.invalidate();tempoEditorKey=null;rhythmRail?.reset();rhythmTempo?.reset();guidesPanel?.reset();
+ rhythmReferences?.invalidate();tempoEditorKey=null;rhythmRail?.reset();rhythmTempo?.reset();guidesPanel?.reset();tracksPanel?.reset();
  applyHistory({queue});viewportDirty.clear();fitView();syncViewportFields(true);
 }
 function allowReplacement(){
@@ -463,6 +469,7 @@ function drawEvents(){
   const nativeProject=canonical().project;if(nativeProject!==identityKindsProject){identityKindsProject=nativeProject;identityKinds=new Map(nativeProject.events.map(e=>[nativeEventId(e),isPitchAnchoredContour(e)?e.pitchAnchor.kind:'absolute']));}
   const visible=new Set();
   let previous=null;
+  const trackList=readTracks(host.snapshot().value.tracks),activeTrackId=tracksPanel?.active().id;
   for(const stored of project.events){
     const e=previews?.get(stored.id)??(preview?.id===stored.id?preview:stored);
     if(!isVisible(e))continue;
@@ -480,6 +487,8 @@ function drawEvents(){
     const identityKind=identityKinds.get(e.id)??'absolute';if(entry.identityKind!==identityKind){entry.path.dataset.pitchIdentity=identityKind;entry.path.classList.toggle('identity-bound',identityKind!=='absolute');entry.identityKind=identityKind;}
     const active=selectedIds.has(e.id);
     if(entry.active!==active){entry.path.classList.toggle('selected',active);entry.active=active;}
+    const other=!!trackList&&trackList.length>1&&trackOf(trackList,e.id).id!==activeTrackId;
+    if(entry.other!==other){entry.path.classList.toggle('other-track',other);entry.group.classList.toggle('other-track',other);entry.other=other;}
     if(entry.tool!==tool){entry.hit.style.display=tool==='select'?'':'none';entry.tool=tool;}
     const next=previous?previous.nextSibling:events.firstChild;
     if(next!==entry.group)events.insertBefore(entry.group,next??handles);
@@ -510,7 +519,7 @@ function drawEvents(){
     draftLayer.append(node('rect',{x:x(r.left),y:y(r.high),width:x(r.right)-x(r.left),
       height:y(r.low)-y(r.high),class:'marquee','pointer-events':'none'}));
   }
-  $('delete').disabled=selectedIds.size===0;
+  $('delete').disabled=selectedIds.size===0;tracksPanel?.sync();
   $('select-all').disabled=!project.events.length;$('fit-selection').disabled=!selectedIds.size;
   $('selection').textContent=selectedIds.size===0?'No selection':selectedIds.size===1?
     '1 event selected':selectedIds.size+' events selected';
@@ -1247,6 +1256,26 @@ guidesPanel=createGuidesPanel({host,
  turnRhythmOn:()=>{if(!$('rhythm-show').checked)$('rhythm-show').click();},
  openLanes:()=>{rhythmRail.open('references');$('rhythm-section-references').focus({preventScroll:false});},
  onError:message=>status(message,true)});
+tracksPanel=createTracksPanel({host,selectedIds:()=>selectedIds,
+ onEdit:label=>{applyHistory({sync:false});render();editNotice(label+'.');},
+ onActive:track=>{
+  // A track's tuning is what is drawn and snapped to while it is active.
+  const pairs=track.tuning?tuningPairs(host.snapshot().value.project.context,track.tuning):null;
+  if(pairs)configureTonal({pitchVisible:pairs,pitchTargets:pairs,snapSource:'tonal'});
+  syncLaneSelections();render();status('Editing on '+track.name+'.');
+ },
+ onError:message=>status(message,true)});
+// Notes drawn while a track is active join it and play its instrument, in the same undo step.
+host.onNewEvents((before,next)=>{
+ const track=tracksPanel?.active();if(!track)return null;
+ const old=new Set(projectEventIds(before.project)),added=projectEventIds(next.project).filter(id=>!old.has(id));
+ if(!added.length)return null;
+ const tracks=withNewEvents(next.tracks,track.id,added);
+ let sound=next.sound;
+ if(track.instrument&&next.sound?.instruments?.[track.instrument])sound=assignInstrument(next.sound,added,track.instrument);
+ if(tracks===next.tracks&&sound===next.sound)return null;
+ return createPitchDocument({...next,tracks,sound});
+});
 // B.07.4: point table, read-outs and the tempo lane. The lane shares the plot's
 // measured time area (B07-D17); its snap targets are the active time-snap levels.
 rhythmTempo=createRhythmTempo({

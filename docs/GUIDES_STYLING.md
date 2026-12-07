@@ -10,13 +10,13 @@
 
 ## 1. What changed for the user
 
-- **Blank by default.** A new or loaded project draws no background grid. **Properties ▸ Guides ▸ Grid lines** turns the seconds and Hz lines on. The time and Hz numbers on the axes are always shown.
-- **Guides panel** (Properties, open by default) has one row per rhythm grid and one per tuning:
+- **Blank by default.** A new or loaded project draws no background grid. **Grid lines** in the Rhythm bar turns the seconds and Hz lines on. The time and Hz numbers on the axes are always shown.
+- **Tunings and colours** (in the Tuning rail, since the Properties menu was retired) has one row per tuning; rhythm lanes are styled from their swatch in the Rhythm rail. Each row has:
   - **show/hide**, **colour**, **opacity** (5–100 %), **line** (Default, Solid, Dashed or Dotted) and **Reset**.
   - Rhythm opacity is applied at the cycle level; finer levels stay proportionally lighter, so the hierarchy is kept. A root line in a tuning is drawn a little stronger than the rest.
-  - If rhythm guides are switched off in the Rhythm bar, the panel says so and offers **Show rhythm guides**.
+  - Added tunings also have **Snap**, on when the tuning is added.
 - **Distinct default colours.** The first grid and the first tuning keep the theme accent. Later ones get colours from a fixed palette; tunings start half-way round it, so a second grid and a second tuning never share a colour. Later grids keep their alternate dash as well (B07-D18), so colour is never the only cue.
-- **Several tunings at once.** **Add tuning** creates another tuning guide, either equal divisions (for example 19) or just ratios, with any period, and draws it with the others.
+- **Several tunings at once.** **Add** (under Tunings and colours) creates another tuning guide, either equal divisions (for example 19) or just ratios, with any period, and draws it with the others.
   - It uses the Tuning panel's root, or the first root, or a new root at C4.
   - It never touches the Tuning panel's own tuning or scale.
   - **Remove** deletes an added tuning. If notes are bound to it, the panel points to Advanced tonal references, which handles their dependencies.
