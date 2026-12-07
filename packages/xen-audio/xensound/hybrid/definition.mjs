@@ -341,3 +341,19 @@ export function hybridCost(v) {
 export function costRating(ove) { return ove <= 8 ? 'light' : ove <= 16 ? 'moderate' : ove <= 28 ? 'heavy' : 'very heavy'; }
 
 export {WAVETABLES, WAVETABLE_IDS};
+
+// ---- Tail (seconds after the musical release until the instrument is silent) --------------------------
+// Amp release plus the effect tails of the instance's rack: a delay decays by its feedback per repeat
+// (time to −60 dB: n = ln 10⁻³ / ln fb repeats; synced delays use the 60 bpm bound of a beat), a
+// reverb by its decay time plus pre-delay. Bounded by the shell's 30 s tail limit downstream.
+export const TAIL_REFERENCE_BPM = 60;
+export function hybridTail(v) {
+  let fx = v['fx.chorus.mix'] > 0 ? 0.05 : 0;
+  if (v['fx.delay.mix'] > 0) {
+    const seconds = v['fx.delay.sync'] === 'off' ? v['fx.delay.time'] : DELAY_BEATS[v['fx.delay.sync']] * 60 / TAIL_REFERENCE_BPM;
+    const fb = v['fx.delay.feedback'], repeats = fb > 0 ? Math.log(1e-3) / Math.log(fb) : 0;
+    fx = Math.max(fx, seconds * (1 + repeats));
+  }
+  if (v['fx.reverb.mix'] > 0) fx = Math.max(fx, v['fx.reverb.size'] + v['fx.reverb.preDelay']);
+  return Math.min(30, v['amp.release'] + fx);
+}

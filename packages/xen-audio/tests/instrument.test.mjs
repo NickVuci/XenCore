@@ -58,6 +58,22 @@ test('batch validation is atomic: invalid instrument, dynamic, expression or cur
   assert.equal(f.audio.getStatus().activeVoices, 0);
 });
 
+test('voice timing (D-037) is optional, validated atomically, and ignored by engines that do not use it', async () => {
+  const f = fixture(); await f.audio.prepare();
+  const before = f.nodes.length;
+  for (const timing of [{age: -1, projectSeconds: 0}, {age: 0}, {age: 0, projectSeconds: 0, bpm: 0},
+    {age: 0, projectSeconds: 0, beats: {t: [0, 0], b: [0, 1]}}, {age: 0, projectSeconds: 0, beats: {t: [0, 1], b: [1, 0]}},
+    {age: 0, projectSeconds: 0, beats: {t: Array.from({length: 1025}, (_, i) => i), b: Array.from({length: 1025}, (_, i) => i)}}])
+    assert.throws(() => f.audio.scheduleInstrumentVoices([ev('ok'), ev('bad', {timing})], group), /timing/);
+  assert.equal(f.nodes.length, before);
+  const plain = fixture(); await plain.audio.prepare();
+  plain.audio.scheduleInstrumentVoices([ev('a')], group);
+  f.audio.scheduleInstrumentVoices([ev('a', {timing: {age: 0.5, projectSeconds: 3, bpm: 90, beats: {t: [3, 4], b: [4.5, 6]}}})], group);
+  const added = f.nodes.slice(before).map(n => n.kind);
+  assert.ok(added.length > 0);
+  assert.deepEqual(added, plain.nodes.slice(-added.length).map(n => n.kind), 'the same graph with and without timing');
+});
+
 test('capacity and OVE budget are preflighted for the whole batch; ended voices free budget', async () => {
   const f = fixture({budget: 11});
   await f.audio.prepare();

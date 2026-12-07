@@ -476,7 +476,8 @@ export function createXenAudioEngine({
         const {hz, points} = remainingCurve(event.curve, at - event.onset);
         const voice = event.definition
           ? createInstrumentVoice({...event, hz, points, at, direct,
-            expressionElapsed: event.expressionElapsed + (at - event.onset)}, groupId, group.revision)
+            expressionElapsed: event.expressionElapsed + (at - event.onset),
+            timing: event.timing && {...event.timing, age: event.timing.age + (at - event.onset)}}, groupId, group.revision)
           : createVoiceHz(hz, event.wave, at, event.gain, LIVE_ATTACK, event.release - at,
             groupId, group.revision, points, true, direct);
         if (voice === SILENT) { tokens.push({voiceId: event.voiceId, silent: true, cancel() {}}); continue; }
@@ -544,8 +545,8 @@ export function createXenAudioEngine({
   const SILENT = Object.freeze({silent: true});
 
   /** Build one instrument voice through the shared shell. `release` null = held voice. */
-  function createInstrumentVoice({hz, points, at, release, definition, values, dynamic, seed, expression, expressionElapsed = 0, busId, direct},
-    group, voiceRevision) {
+  function createInstrumentVoice({hz, points, at, release, definition, values, dynamic, seed, expression, expressionElapsed = 0, busId, direct,
+    timing = null}, group, voiceRevision) {
     if (disposed || !context) throw Error('Audio engine is unavailable.');
     const destination = routeOf(busId, direct);
     if (definition.engine === 'basic-oscillator' && !expression) {
@@ -569,7 +570,7 @@ export function createXenAudioEngine({
     if (modGain) { modGain.gain.value = 1; modGain.connect(gate); }
     const input = modGain ?? gate;
     const spec = {context, destination: input, values, at, release, hz, points,
-      gainScale: dynamic * values['output.level'], seed, resources: resourcesFor(context)};
+      gainScale: dynamic * values['output.level'], dynamic, seed, timing, resources: resourcesFor(context)};
     let built, extra = {nodes: [], sources: []};
     try {
       built = registered ? registered.build(spec) : buildSubtractiveVoice(spec);
@@ -627,7 +628,31 @@ export function createXenAudioEngine({
     const expressionElapsed = event.expressionElapsed ?? 0;
     if (!Number.isFinite(expressionElapsed) || expressionElapsed < 0) throw new RangeError('Invalid expression offset.');
     return {voiceId, onset, release, expressionElapsed, curve: normalizeCurve(event, release - onset), definition, values, expression,
-      busId: event.busId, dynamic: checkDynamic(event.dynamic), seed, cost: costPerVoice(definition, values)};
+      busId: event.busId, dynamic: checkDynamic(event.dynamic), seed, cost: costPerVoice(definition, values),
+      timing: checkTiming(event.timing)};
+  }
+
+  /**
+   * Optional voice timing (XenSound Studio, D-037), passed to engines that restore their state on a
+   * seek: {age: seconds since the musical onset at onsetAudioSeconds, projectSeconds: project time of
+   * the musical onset, bpm?: fallback tempo, beats?: {t: project seconds, b: project beats} piecewise
+   * linear knots (≤ 1024, t strictly increasing, b nondecreasing)}. Engines that ignore it are unchanged.
+   */
+  function checkTiming(timing) {
+    if (timing === undefined || timing === null) return null;
+    const fin = x => typeof x === 'number' && Number.isFinite(x);
+    if (typeof timing !== 'object' || !fin(timing.age) || timing.age < 0 || !fin(timing.projectSeconds))
+      throw new RangeError('Invalid voice timing.');
+    if (timing.bpm !== undefined && !(fin(timing.bpm) && timing.bpm > 0 && timing.bpm <= 2000)) throw new RangeError('Invalid voice timing tempo.');
+    const beats = timing.beats;
+    if (beats !== undefined && beats !== null) {
+      const {t, b} = beats;
+      if (!Array.isArray(t) || !Array.isArray(b) || t.length !== b.length || t.length > 1024 ||
+          t.some((x, i) => !fin(x) || (i && !(x > t[i - 1]))) || b.some((x, i) => !fin(x) || (i && x < b[i - 1])))
+        throw new RangeError('Invalid voice timing beat clock.');
+    }
+    return Object.freeze({age: timing.age, projectSeconds: timing.projectSeconds, ...(timing.bpm !== undefined ? {bpm: timing.bpm} : {}),
+      ...(beats ? {beats: Object.freeze({t: [...beats.t], b: [...beats.b]})} : {})});
   }
 
   /**
@@ -664,6 +689,7 @@ export function createXenAudioEngine({
     const dynamic = checkDynamic(options.dynamic ?? 0.14);
     const busId = options.busId;
     const seed = options.seed ?? 'live';
+    const timing = checkTiming(options.timing);
     const group = checkGroup(options.groupId ?? 'live');
     const g = groupState(group), groupRevision = g.revision, request = revision;
     const current = () => !cancelled && request === revision && groupRevision === g.revision;
@@ -680,7 +706,7 @@ export function createXenAudioEngine({
       try {
         checkHz(target);
         voice = createInstrumentVoice({hz: target, points: null, at: context.currentTime + lead, release: null,
-          definition, values, dynamic, seed, expression, busId}, group, groupRevision);
+          definition, values, dynamic, seed, expression, busId, timing}, group, groupRevision);
       } catch (error) {
         cancelled = true;
         onError(error);

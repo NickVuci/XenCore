@@ -10,7 +10,52 @@
 // which the shared shell starts and stops like any oscillator. Once that input has been seen and then
 // disappears (source ended or disconnected), the processor returns false and is released.
 
-export const WORKLET_PROCESSORS = Object.freeze(['xs-additive-bank', 'xs-pm-operators', 'xs-sampler', 'xs-store']);
+import {createHybridKernel} from './hybrid/kernel.mjs';
+
+export const WORKLET_PROCESSORS = Object.freeze(['xs-additive-bank', 'xs-pm-operators', 'xs-sampler', 'xs-store', 'xs-hybrid-voice']);
+
+// XenSound Studio hybrid voice (xs.hybrid@1). The kernel is the same function the PCM harness runs
+// (hybrid/render.mjs), embedded by source; tables arrive once per context through the store
+// ('xs-table:' + id) and are shared by every voice. Parameters: `frequency` f0(t) (a-rate, D-009),
+// `detune` acoustic cents, `cutoff` expression cents, `index` expression factor, `gate` (1 held,
+// < 0.5 from the musical release on). processorOptions: {cfg} from hybrid/definition.mjs voiceConfig.
+const HYBRID_WORKLET = String.raw`
+const HK = (${createHybridKernel.toString()})();
+class HybridVoice extends AudioWorkletProcessor {
+  static get parameterDescriptors() {
+    return [{name: 'frequency', defaultValue: 440, minValue: 0, maxValue: 1e6, automationRate: 'a-rate'},
+      {name: 'detune', defaultValue: 0, minValue: -4800, maxValue: 4800, automationRate: 'a-rate'},
+      {name: 'cutoff', defaultValue: 0, minValue: -9600, maxValue: 9600, automationRate: 'k-rate'},
+      {name: 'index', defaultValue: 1, minValue: -1, maxValue: 9, automationRate: 'k-rate'},
+      {name: 'gate', defaultValue: 1, minValue: 0, maxValue: 1, automationRate: 'a-rate'}];
+  }
+  constructor(options) {
+    super();
+    this.cfg = options.processorOptions.cfg;
+    this.ids = options.processorOptions.tables;
+    this.life = new Lifetime();
+    this.voice = null;
+    this.failed = false;
+    this.params = {freq: null, detune: null, cutoff: null, index: null, gate: null};
+  }
+  process(inputs, outputs, parameters) {
+    if (!this.life.alive(inputs)) return false;
+    const out = outputs[0], L = out[0], R = out.length > 1 ? out[1] : null;
+    if (this.failed) { L.fill(0); if (R) R.fill(0); return true; }
+    if (!this.voice) {
+      const tables = new Map();
+      for (const id of this.ids) { const t = store.get('xs-table:' + id); if (!t) { L.fill(0); if (R) R.fill(0); return true; } tables.set(id, t); }
+      try { this.voice = new HK.Voice(this.cfg, tables, sampleRate); }
+      catch (error) { this.failed = true; this.port.postMessage({error: String(error && error.message || error)}); L.fill(0); if (R) R.fill(0); return true; }
+    }
+    const P = this.params;
+    P.freq = parameters.frequency; P.detune = parameters.detune; P.cutoff = parameters.cutoff; P.index = parameters.index; P.gate = parameters.gate;
+    const alive = this.voice.process(L, R, L.length, currentFrame, P);
+    return alive;
+  }
+}
+registerProcessor('xs-hybrid-voice', HybridVoice);
+`;
 
 export const WORKLET_SOURCE = String.raw`
 const TABLE_BITS = 12, TABLE_SIZE = 1 << TABLE_BITS, TWO_PI = 2 * Math.PI;
@@ -229,7 +274,7 @@ class Store extends AudioWorkletProcessor {
   process() { return true; }
 }
 registerProcessor('xs-store', Store);
-`;
+` + HYBRID_WORKLET;
 
 /**
  * Load the processors into a context once (cached per context through the shell's resources).
@@ -273,6 +318,14 @@ export function loadWorklets(resources) {
 
 /** Post sample data to the worklet store once per context; resolves when stored. */
 export function storeBuffer(resources, id, data) {
+  return storeValue(resources, id, Float32Array.from(data));
+}
+
+/**
+ * Post a structured-clonable value to the worklet store under `id`, once per context; resolves with
+ * the stored length (or undefined) when the processor has it. Sample data and hybrid wavetables use it.
+ */
+export function storeValue(resources, id, value) {
   return resources.cache('xs-buffer:' + id, async () => {
     await loadWorklets(resources);
     const node = resources.cache('xs-store-node', () => new AudioWorkletNode(resources.raw, 'xs-store', {numberOfInputs: 0, numberOfOutputs: 1}));
@@ -286,7 +339,7 @@ export function storeBuffer(resources, id, data) {
       };
       node.port.addEventListener('message', listener);
       node.port.start();
-      node.port.postMessage({id, data: Float32Array.from(data)});
+      node.port.postMessage({id, data: value});
     });
   });
 }

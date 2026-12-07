@@ -207,10 +207,11 @@ export function createHybridKernel() {
       const F = cfg.filter;
       this.filter = {mode: F.mode, cutoff: F.cutoff, res: F.res, keyTrack: F.keyTrack, ref: F.ref, envAmount: F.envAmount,
         a1: 0, a2: 0, a3: 0, k: 2, s1L: 0, s2L: 0, s1R: 0, s2R: 0};
-      this.drive = {amount: cfg.drive.amount, over: cfg.drive.oversample === 2, now: 0, prev: 0,
+      this.drive = {amount: cfg.drive.amount, over: cfg.drive.oversample === 2, now: 0, prev: 0, active: false,
         osL: new Oversampler(), osR: new Oversampler()};
       this.busL = new Float64Array(4096); this.busR = new Float64Array(4096);
       this.slotL = new Float64Array(4096); this.slotR = new Float64Array(4096);
+      this.drive.active = cfg.drive.amount > 0 || this.hasRoute(D.drive);
       this.control(true);
     }
 
@@ -658,7 +659,10 @@ export function createHybridKernel() {
         }
       }
       const Dr = this.drive;
-      if (Dr.prev > 0 || Dr.now > 0) {
+      // The oversampled path runs whenever the patch can drive (amount > 0 or routed), so its fixed
+      // 15-sample linear-phase latency never switches on or off mid-note; dry and saturated signals are
+      // mixed at the high rate, so they stay time-aligned (no comb filtering at partial amounts).
+      if (Dr.prev > 0 || Dr.now > 0 || (Dr.over && Dr.active)) {
         const step = (Dr.now - Dr.prev) / CONTROL;
         for (let ch = 0; ch < (stereo ? 2 : 1); ch++) {
           const B = ch ? R : L, os = ch ? Dr.osR : Dr.osL;
@@ -667,7 +671,8 @@ export function createHybridKernel() {
             // Unity at amount 0 is exact through the crossfade: y = (1 − a)·x + a·tanh(g x)/tanh(g).
             if (Dr.over) {
               os.upsample(x);
-              B[i + j] = (1 - amt) * x + amt * os.downsample(Math.tanh(g * os.y0) * norm, Math.tanh(g * os.y1) * norm);
+              const y0 = os.y0, y1 = os.y1;
+              B[i + j] = os.downsample(y0 + amt * (Math.tanh(g * y0) * norm - y0), y1 + amt * (Math.tanh(g * y1) * norm - y1));
             } else B[i + j] = (1 - amt) * x + amt * Math.tanh(g * x) * norm;
           }
         }
