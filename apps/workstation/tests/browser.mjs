@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import {engines} from './engines.mjs';
-import {openRhythmRail} from './rhythm-rail-helpers.mjs';
+import {openRhythmRail,openLaneLevels,openLaneExact} from './rhythm-rail-helpers.mjs';
 import {verifyEvaluation} from './evaluation-browser.mjs';
 import {verifySoundPCM,verifySoundProjectSet,verifySoundUI} from './sound-browser.mjs';
 import {verifyIndexedRecovery} from './indexed-recovery-browser.mjs';
@@ -979,7 +979,8 @@ try{
   await rhythmPage.locator('#status').filter({hasText:'Project loaded.'}).waitFor();
   await openRhythmRail(rhythmPage);
   await rhythmPage.locator('#rhythm-tempo-apply').click();
-  await rhythmPage.locator('#rhythm-grid-apply').click();
+  // B.07.7: "Main grid by counts" was retired; the quick metre builds the identical 4/4 ÷2 grid.
+  await rhythmPage.locator('#rhythm-metre').selectOption('4/4');await rhythmPage.locator('#rhythm-subdivision').selectOption('2');
   await rhythmPage.locator('#rhythm-show').check();
   assert.ok(await rhythmPage.locator('.rhythm-guide').count()>0);
   await rhythmPage.locator('#select-all').click();
@@ -1056,7 +1057,7 @@ try{
   await rhythmPage.locator('#rhythm-click').check();await rhythmPage.locator('#play').click();
   await rhythmPage.locator('#stop').click();
   // Adding a second grid keeps the existing grid and events.
-  await rhythmPage.locator('[data-rhythm-section=references]').click();
+  await rhythmPage.locator('[data-rhythm-section=references]').click();await openLaneExact(rhythmPage);
   await rhythmPage.locator('#rhythm-grid-id').fill('triples');
   await rhythmPage.locator('#rhythm-period').fill('2');
   await rhythmPage.locator('#rhythm-weights').fill('1,1,1');
@@ -1065,8 +1066,8 @@ try{
   assert.ok((await rhythmPage.locator('#rhythm-state').textContent()).includes('2 independent grids'));
   await rhythmPage.locator('#rhythm-show').check();
   assert.ok(await rhythmPage.locator('.rhythm-guide[data-grid-ids~="triples"]').count()>0);
-  const tripleView=rhythmPage.locator('[data-grid-id="triples"][data-rhythm-target="show"]');
-  for(const el of await tripleView.all())await el.uncheck();
+  // B.07.7: the lane's Show toggle hides every level of it as one saved edit.
+  await rhythmPage.locator('[data-lane-toggle=show][data-grid=triples]').click();await openLaneLevels(rhythmPage,'triples');
   assert.equal(await rhythmPage.locator('.rhythm-guide[data-grid-ids~="triples"]').count(),0);
   assert.ok(await rhythmPage.locator('.rhythm-guide[data-grid-ids~="main"]').count()>0);
   // Visibility must not disable snap or click selection.
@@ -1075,6 +1076,8 @@ try{
   const multiDownload=rhythmPage.waitForEvent('download');await rhythmPage.locator('#save').click();
   const mf=view(JSON.parse(await readFile(await (await multiDownload).path(),'utf8')));
   assert.equal(mf.format,PROJECT);assert.deepEqual(mf.rhythm.grids.map(g=>g.id),['main','triples']);assert.deepEqual(mf.music,tapSaved.music);
+  assert.deepEqual(mf.guides,{rhythm:{triples:{levels:{cycle:{show:false},pulse:{show:false}}}}},'lane choices are saved');
+  await rhythmPage.locator('#undo').click();assert.ok(await rhythmPage.locator('.rhythm-guide[data-grid-ids~="triples"]').count()>0,'undo shows the lane again');
   await rhythmPage.locator('#undo').click();assert.ok((await rhythmPage.locator('#rhythm-state').textContent()).includes('· 1 grid'));
   await rhythmPage.locator('#redo').click();assert.ok((await rhythmPage.locator('#rhythm-state').textContent()).includes('2 independent grids'));
   await rhythmPage.locator('#file').setInputFiles({name:'two-grids.json',mimeType:'application/json',buffer:Buffer.from(JSON.stringify(wire(mf)))});
@@ -1084,7 +1087,7 @@ try{
   await rhythmPage.locator('#play').click();await rhythmPage.locator('#stop').click();
   async function selectTripleSnap(){
     await rhythmPage.locator('[data-rhythm-section=references]').click();
-    await rhythmPage.locator('#rhythm-snap').check();
+    await rhythmPage.locator('#rhythm-snap').check();await openLaneLevels(rhythmPage);
     for(const el of await rhythmPage.locator('[data-rhythm-target="snap"]').all())await el.uncheck();
     await rhythmPage.locator('[data-grid-id="triples"][data-level-id="pulse"][data-rhythm-target="snap"]').check();
   }
@@ -1188,14 +1191,14 @@ try{
     }
     const section=name=>p.locator('[data-rhythm-section='+name+']').click();
     async function grid(id,period,origin,weights,groups,sub){
-      await section('references');
+      await section('references');await openLaneExact(p);
       for(const [key,value] of Object.entries({'grid-id':id,period,origin,weights,groups,subweights:sub}))await q('rhythm-'+key).fill(value);
       await q('rhythm-grid-upsert').click();
       assert.equal(await q('status').getAttribute('data-error'),'false');
     }
     const target=(id,level,kind)=>p.locator('[data-grid-id="'+id+'"][data-level-id="'+level+'"][data-rhythm-target="'+kind+'"]');
     async function only(kind,choices){
-      await section('references');
+      await section('references');await openLaneLevels(p);
       for(const el of await p.locator('[data-rhythm-target="'+kind+'"]').all())await el.uncheck();
       for(const [id,level] of choices)await target(id,level,kind).check();
     }
@@ -1224,7 +1227,7 @@ try{
     const nested=config.rhythm.grids[2].grid.levels.find(e=>e.id==='nested');
     assert.equal(nested.parentId,'subdivision');assert.deepEqual(nested.steps,Array.from({length:7},()=>['1/9','1/9','1/9','1/18','1/18','1/18']).flat());log(7,'nested exact refinement');
     // Change only visibility, keeping hidden pulse targets eligible.
-    for(const el of await p.locator('[data-grid-id="triples"][data-rhythm-target="show"]').all())await el.uncheck();
+    await openLaneLevels(p,'triples');for(const el of await p.locator('[data-grid-id="triples"][data-rhythm-target="show"]').all())await el.uncheck();
     assert.equal(await p.locator('.rhythm-guide[data-grid-ids~="triples"]').count(),0);
     assert.ok(await p.locator('.rhythm-guide[data-grid-ids~="duples"]').count()>0);
     assert.equal(await target('triples','pulse','snap').isChecked(),true);assert.equal(await target('triples','pulse','click').isChecked(),true);log(3,'independent visibility');
@@ -1278,14 +1281,16 @@ try{
     const replaced=await save();assert.equal(replaced.rhythm.grids[2].grid.origin,'1/7');assert.deepEqual(replaced.music,resized.music);
     await q('undo').click();assert.deepEqual(await save(),resized);
     await q('redo').click();assert.deepEqual(await save(),replaced);
-    await q('rhythm-grid-remove').click();const removed=await save();assert.equal(removed.rhythm.grids.length,2);assert.deepEqual(removed.music,resized.music);
+    await p.locator('[data-grid-action=remove][data-grid=additive]').click();await q('rhythm-confirm-apply').click();const removed=await save();assert.equal(removed.rhythm.grids.length,2);assert.deepEqual(removed.music,resized.music);
     await q('undo').click();assert.deepEqual(await save(),replaced);
     await q('redo').click();assert.deepEqual(await save(),removed);
     log(16,'replace/remove/undo/redo are atomic and preserve music');
     await load(removed);assert.deepEqual(await save(),removed);log(17,'load and re-export');
     // Observe real oscillator starts made by the normal workstation transport.
     // The existing offline PCM fixture separately verifies their actual waveforms.
-    const audioFixture={...removed,music:{...removed.music,events:[{anchor:'seconds',event:{id:'held',start:0,duration:4,amplitude:.14,pitchCurve:[{offsetSeconds:0,pitch:9000}]}}]}};
+    // B.07.7d: lane choices travel in the file; this fixture starts from the defaults.
+    const {guides:_removedGuides,...removedDefaults}=removed;
+    const audioFixture={...removedDefaults,music:{...removed.music,events:[{anchor:'seconds',event:{id:'held',start:0,duration:4,amplitude:.14,pitchCurve:[{offsetSeconds:0,pitch:9000}]}}]}};
     await load(audioFixture);await only('click',[['duples','pulse'],['triples','pulse']]);await q('rhythm-click').check();
     async function begin(policy){
       await section('metronome');
@@ -1312,7 +1317,8 @@ try{
     assert.equal(await target('triples','pulse','show').isChecked(),true);
     trace=await begin('separate');assert.ok(!trace.some(v=>v.hz===770));
     await q('stop').click();log(12,'click selection independent of visibility; muted stream not allocated');
-    assert.deepEqual(await save(),audioFixture);
+    const {guides:audioGuides,...audioSaved}=await save();assert.deepEqual(audioSaved,audioFixture);
+    assert.deepEqual(audioGuides,{rhythm:{duples:{levels:{cycle:{click:false}}},triples:{levels:{cycle:{click:false},pulse:{click:false}}}}},'only the click choices changed, and they are saved');
     // B.02.7: edit the canonical map through the form; mixed anchors,
     // full trajectories, invalid transaction, history, reload and recovery.
     const mixed={...audioFixture,music:{...audioFixture.music,events:[...audioFixture.music.events,
@@ -1342,6 +1348,8 @@ try{
     console.log('ACCEPTANCE B02.7 PASS mixed anchors, full curves, variable tempo editor, invalid transaction, history and reload');
     // Click-only with empty and nonempty music. Native oscillator instrumentation
     // is observational; all scheduling still uses the real AudioContext.
+    // B.07.7d: only() saves lane Click choices in the file, so these checks compare everything but them.
+    const unchosen=d=>{const {guides:_g,...rest}=d;return rest;};
     const empty={...mapped,music:{...mapped.music,events:[]}};
     await load(empty);await only('click',[['duples','pulse'],['triples','pulse']]);await q('rhythm-click').check();
     await section('metronome');
@@ -1354,7 +1362,7 @@ try{
     close(Number.parseFloat(await q('position').textContent()),1.2,.02);
     const solo=await p.evaluate(()=>window.__rhythmStarts.slice());
     assert.ok(solo.every(v=>[660,770].includes(v.hz)));assert.equal(solo.filter(v=>v.hz===660).length,2);assert.equal(solo.filter(v=>v.hz===770).length,2);
-    assert.deepEqual(await save(),empty);
+    assert.deepEqual(unchosen(await save()),unchosen(empty));
     await load(mapped);await only('click',[['duples','pulse'],['triples','pulse']]);await q('rhythm-click').check();
     await section('metronome');
     await q('rhythm-click-only').check();await q('rhythm-click-end').fill('3');await q('rhythm-click-end').press('Tab');
@@ -1367,11 +1375,11 @@ try{
     await q('play').click();await q('playback-status').filter({hasText:'Playing.'}).waitFor();await q('stop').click();
     assert.equal(await q('position').textContent(),'0.00 s');
     assert.ok((await p.evaluate(()=>window.__rhythmStarts.slice())).every(v=>[660,770].includes(v.hz)));
-    assert.deepEqual(await save(),mapped);
+    assert.deepEqual(unchosen(await save()),unchosen(mapped));
     await q('rhythm-click-only').uncheck();await p.evaluate(()=>{window.__rhythmStarts.length=0;});
     await q('play').click();await q('playback-status').filter({hasText:'Playing.'}).waitFor();
     await p.waitForFunction(()=>window.__rhythmStarts.some(v=>![660,770].includes(v.hz)));await q('stop').click();
-    assert.deepEqual(await save(),mapped);
+    assert.deepEqual(unchosen(await save()),unchosen(mapped));
     console.log('ACCEPTANCE B02.7 PASS empty/nonempty click-only playback, finite finish, pause/seek/stop, normal playback restoration and no phantom events');
     // Representative phase-shifted additive/swing structure against an
     // accelerating polymetric/polyrhythmic reference collection.
@@ -1386,12 +1394,12 @@ try{
     await p.evaluate(()=>{window.__rhythmStarts.length=0;});
     await q('play').click();await q('playback-status').filter({hasText:'Playing.'}).waitFor();
     await p.waitForFunction(()=>window.__rhythmStarts.some(v=>v.hz===880));await q('stop').click();
-    assert.deepEqual(await save(),composed);
+    const chosen=await save();assert.deepEqual(unchosen(chosen),unchosen(composed));assert.ok(chosen.guides.rhythm.additive,'click choices saved');
     await p.locator('#recovery-status[data-state=saved]').waitFor();
     await p.reload();await q('status').filter({hasText:'Ready.'}).waitFor();
     await q('recovery-menu').locator('summary').click();await q('restore-recovery').click();
     await q('status').filter({hasText:'Working copy restored.'}).waitFor();
-    assert.deepEqual(await save(),composed);
+    assert.deepEqual(await save(),chosen,'recovery keeps the lane choices too');
     console.log('ACCEPTANCE B02.7 PASS accelerating phase-shifted additive/swing and concurrent grids with mixed-anchor music and recovery');
     assert.deepEqual(errors,[]);
     await p.close();
