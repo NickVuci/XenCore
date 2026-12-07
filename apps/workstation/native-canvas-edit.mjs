@@ -5,6 +5,7 @@ import * as rhythm from '../../packages/xen-rhythm/index.mjs';
 import {rationalString,record,string,PERSISTENCE_LIMITS} from '../../packages/xen-music/strict-json.mjs';
 import {createPitchDocument,assertPitchDocument,projectEventIds} from './pitch-document.mjs';
 import {carrySound} from './sound-document.mjs';
+import {validateGuides} from './guides-document.mjs';
 import {asReferenceCollection,validateDocumentRhythm} from './rhythm-document.mjs';
 import {MIN_PITCH,MAX_PITCH} from './pitch-range.mjs';
 const freeze=Object.freeze, bound=music.isPitchAnchoredContour;
@@ -266,7 +267,9 @@ const specs={
  'convert-time':[['kind','ids','anchor'],['mode']],tempo:[['kind','tempoMap'],[]],
  // B07-D13: optional tempoMap sets tempo and reference together as one edit
  // (first quick metre in a project without a tempo map). Omitted = unchanged.
- rhythm:[['kind','rhythm'],['tempoMap']]
+ // B.07.7: optional guides carries a lane's style and Show/Snap/Click choices
+ // with a rename or removal, so the lane and its look stay one edit.
+ rhythm:[['kind','rhythm'],['tempoMap','guides']]
 };
 export function prepareNativeEdit(doc,settings,op){
  assertPitchDocument(doc);
@@ -303,7 +306,9 @@ export function prepareNativeEdit(doc,settings,op){
    case 'move-rhythm':({document,details}=rhythmicMove(doc,op.ids,op,settings));if(op.deltaCents!==undefined)document=selectedTransform(document,op.ids,e=>music.translatePitchContour(e,p.context,finite(op.deltaCents)));break;
    case 'convert-time':document=convert(doc,op);break;
    case 'tempo':{const t=boundedTempo(op.tempoMap);document=sameCanonical(t,p.tempoMap)?doc:finish(doc,p.events,{tempoMap:t});break;}
-   case 'rhythm':{const r=boundedRhythm(op.rhythm),given=Object.hasOwn(op,'tempoMap')?boundedTempo(op.tempoMap):p.tempoMap,t=sameCanonical(given,p.tempoMap)?p.tempoMap:given;document=sameCanonical(r,doc.rhythm)&&sameCanonical(t,p.tempoMap)?doc:finish(doc,p.events,{rhythmGrid:r,tempoMap:t});break;}
+   case 'rhythm':{const r=boundedRhythm(op.rhythm),given=Object.hasOwn(op,'tempoMap')?boundedTempo(op.tempoMap):p.tempoMap,t=sameCanonical(given,p.tempoMap)?p.tempoMap:given;document=sameCanonical(r,doc.rhythm)&&sameCanonical(t,p.tempoMap)?doc:finish(doc,p.events,{rhythmGrid:r,tempoMap:t});
+    if(Object.hasOwn(op,'guides')){const g=validateGuides(op.guides);if(JSON.stringify(g)!==JSON.stringify(document.guides))document=createPitchDocument({...document,guides:g});}
+    break;}
   }
   if(['bind','reassign','detach','transpose','convert-degrees'].includes(op.kind))music.validatePitchDependencyProject(document.project);
   if(document.project.context!==p.context)fail('context changes require dependency transaction.');

@@ -7,7 +7,7 @@ const $=id=>document.getElementById(id);
 const el=(tag,text,attrs={})=>{const n=document.createElement(tag);if(text!==undefined)n.textContent=text;for(const [k,v] of Object.entries(attrs))n.setAttribute(k,v);return n;};
 const SECTIONS=['references','tempo','editing','metronome'];
 
-export function createRhythmRail(host,{onCommit,onFunctions=()=>{},onLayout=()=>{},onError=()=>{},onEditMain=()=>{},onToggle=()=>{}}){
+export function createRhythmRail(host,{onCommit,onFunctions=()=>{},onLayout=()=>{},onError=()=>{},onEditMain=()=>{},onToggle=()=>{},onSection=()=>{}}){
  const rail=$('rhythm-panel'),body=$('rhythm-rail-body'),toggle=$('rhythm-rail-toggle'),handle=$('rhythm-rail-resize'),layout=rail.closest('.canvas-layout');
  const bpm=$('rhythm-bpm'),metre=$('rhythm-metre'),sub=$('rhythm-subdivision');
  let view={...R.DEFAULT_VIEW},section='references',height=R.RAIL_HEIGHT.initial,pending=null,lastDoc=null;
@@ -44,6 +44,7 @@ export function createRhythmRail(host,{onCommit,onFunctions=()=>{},onLayout=()=>
    panel.hidden=s!==name;
    panel.dataset.current=String(s===name);
   }
+  onSection(name);
   if(focus)$('rhythm-section-'+name).focus({preventScroll:true});
  }
  for(const b of rail.querySelectorAll('[data-rhythm-section]'))b.addEventListener('click',()=>{if(!expanded())setExpanded(true);showSection(b.dataset.rhythmSection,{focus:true});});

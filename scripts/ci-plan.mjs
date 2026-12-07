@@ -22,7 +22,7 @@ const style = /^(?:apps\/workstation\/|packages\/xen-audio\/lab\/|public\/).*\.c
 const workstationUi = new RegExp('^apps/workstation/(?:index\\.html|(?:' + [
   'navigator', 'viewport', 'tooltips', 'tempo-editor', 'event-identity-editor', 'tonal-editor', 'transform-editor',
   'sound-controls', 'sound-editor', 'tuning-rail', 'tuning-rail-model', 'rhythm-rail', 'rhythm-rail-model',
-  'rhythm-references', 'rhythm-references-model', 'rhythm-editing-model', 'rhythm-tempo', 'canvas-host',
+  'rhythm-references', 'rhythm-references-model', 'rhythm-lanes-model', 'rhythm-editing-model', 'rhythm-tempo', 'canvas-host',
   'native-canvas-edit', 'identity-target', 'midi-export', 'midi-panel',
 ].join('|') + ')\\.mjs|evaluation/(?:ui|catalogue|report|diagnostics)\\.mjs|tests/(?:[^/]+\\.test|[^/]+-browser|rhythm-rail-helpers|midi-reader)\\.mjs)$');
 // Workstation modules that the model-to-audio render imports, directly or through

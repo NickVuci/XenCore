@@ -3,9 +3,12 @@
 // independent session functions, keyboard, confirmation and narrow layouts.
 import assert from 'node:assert/strict';
 import {readFile} from 'node:fs/promises';
-// Every element ID of the former Rhythm and timing panel (B07-D15).
-const RHYTHM_IDS=['anchor-state','beats','bpm','click','click-end','click-only','coincidence','density','divisions','grid-apply','grid-id','grid-remove','grid-upsert','groups','level-add','level-id',
- 'map-apply','map-reset','new-anchor','origin','panel','parent','period','pulses','quantize','refinement','seconds','show','snap','state','subweights','targets','tempo-apply','tempo-origin','tempo-points','weights'];
+import {openLaneExact} from './rhythm-rail-helpers.mjs';
+// Every element ID of the former Rhythm and timing panel (B07-D15), less the
+// four controls the lanes design retired as duplicates (B.07.7, decision D5):
+// divisions, grid-apply and pulses (Main grid by counts) and grid-remove.
+const RHYTHM_IDS=['anchor-state','beats','bpm','click','click-end','click-only','coincidence','density','grid-id','grid-upsert','groups','level-add','level-id',
+ 'map-apply','map-reset','new-anchor','origin','panel','parent','period','quantize','refinement','seconds','show','snap','state','subweights','targets','tempo-apply','tempo-origin','tempo-points','weights'];
 export async function verifyRhythmRail(browser,url){
  const page=await browser.newPage({viewport:{width:1280,height:850},acceptDownloads:true}),errors=[];
  page.on('pageerror',e=>errors.push(e.message));page.on('dialog',d=>d.accept());
@@ -81,7 +84,7 @@ export async function verifyRhythmRail(browser,url){
   assert.equal(await page.evaluate(()=>document.activeElement.id),'rhythm-rail-toggle');
   await q('canvas').focus();await page.keyboard.press('r');assert.equal(await q('rhythm-panel').getAttribute('data-expanded'),'true');
   await page.locator('[data-rhythm-section=references]').click();
-  await q('rhythm-grid-id').focus();await page.keyboard.type('r');assert.equal(await q('rhythm-panel').getAttribute('data-expanded'),'true','R in a field is text');
+  await openLaneExact(page);await q('rhythm-grid-id').focus();await page.keyboard.type('r');assert.equal(await q('rhythm-panel').getAttribute('data-expanded'),'true','R in a field is text');
   await q('canvas').focus();await page.keyboard.press('r');assert.equal(await q('rhythm-panel').getAttribute('data-expanded'),'false');
   // R-014: a layout change during a canvas drag aborts the gesture without a commit.
   const undoBefore=await q('undo').getAttribute('aria-label'),c=await q('canvas').boundingBox();
@@ -100,7 +103,7 @@ export async function verifyRhythmRail(browser,url){
   assert.equal(JSON.parse(await save()).music.tempoMap.points.length,1);assert.equal(await q('undo').getAttribute('aria-label'),'Undo: Set constant tempo');
   // R-018: a named grid survives metre changes; a custom main asks first.
   assert.equal(await q('rhythm-panel').getAttribute('data-expanded'),'true','R during the drag opened the rail');
-  await page.locator('[data-rhythm-section=references]').click();
+  await page.locator('[data-rhythm-section=references]').click();await openLaneExact(page);
   for(const [id,v] of [['grid-id','extra'],['period','2'],['origin','1/3'],['weights','1,1,1'],['groups',''],['subweights','']])await q('rhythm-'+id).fill(v);
   await q('rhythm-grid-upsert').click();const withExtra=JSON.parse(await save());
   await q('rhythm-metre').selectOption('7/8');const seven=JSON.parse(await save());

@@ -433,3 +433,64 @@ input[type=number],input[type=text],select{font:inherit;color:inherit;background
  .editing-strip .evaluation-links{order:2}
 }
 #midi-menu{position:relative;font-size:12px}#midi-menu summary{padding:6px;border:1px solid var(--border);border-radius:4px;color:inherit}.midi-panel{position:absolute;left:0;top:100%;z-index:20;background:var(--panel);border:1px solid var(--border);border-radius:5px;padding:8px;width:300px;max-width:calc(100vw - 24px);box-shadow:0 5px 15px #0002}.midi-panel fieldset{border:0;margin:0 0 4px;padding:0;display:flex;flex-direction:column;gap:3px}.midi-panel legend{font-weight:600;margin-bottom:3px}.midi-panel label{display:flex;gap:5px;align-items:center}.midi-panel p{margin:4px 0;overflow-wrap:anywhere}.midi-panel button{margin:4px 0}#midi-bend-row[hidden]{display:none}#midi-result[data-error=true]{color:var(--cursor)}@media(max-width:600px){.midi-panel{position:fixed;left:8px;right:8px;top:auto;width:auto;max-width:none}.midi-panel select{min-height:40px}}
+/* B.07.7 rhythm lanes: one row per grid with its colour, name, signature and
+   subdivision chips and Show/Snap/Click; a strip aligned with the piano roll;
+   per-level choices under the chevron. */
+.rhythm-lanes-head{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.rhythm-lanes-head #rhythm-state{flex:1;min-width:0}
+.rhythm-lanes{display:grid;gap:4px}
+.rhythm-lane{--lane-color:var(--accent);border:1px solid var(--border);border-radius:6px;padding:2px 4px 3px;background:var(--panel)}
+.rhythm-lane[data-selected=true]{border-color:var(--lane-color);box-shadow:inset 3px 0 0 var(--lane-color)}
+.rhythm-lane-head{display:flex;align-items:center;gap:4px;flex-wrap:wrap;min-height:30px}
+.rhythm-lane-head>button{min-height:26px;font-size:11px}
+.rhythm-lane-chevron{width:22px;padding:0;border:0;background:none;color:var(--muted);cursor:pointer}
+.rhythm-lane-swatch{width:16px;height:16px;min-height:16px!important;padding:0;border-radius:4px;border:1px solid color-mix(in srgb,var(--lane-color) 70%,var(--text));background:var(--lane-color);cursor:pointer}
+.rhythm-lane-swatch[aria-expanded=true]{outline:2px solid var(--lane-color);outline-offset:2px}
+.rhythm-lane .rhythm-lane-head .rhythm-target-heading{flex:0 1 auto;min-width:3em;max-width:14em;margin:0;padding:2px 4px;border:0;background:none;color:var(--text);font:inherit;font-size:12px;font-weight:650;text-align:left;cursor:pointer;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.rhythm-lane[data-selected=true] .rhythm-target-heading{color:var(--lane-color)}
+.rhythm-lane-chip{min-width:3.2em;border-color:var(--border);color:var(--text);border-radius:6px;font-variant-numeric:tabular-nums;cursor:pointer}
+.rhythm-lane-chip:hover,.rhythm-lane-chip[aria-expanded=true]{border-color:var(--lane-color);color:var(--lane-color)}
+.rhythm-lane-chip[data-lane-chip=custom]{font-style:italic}
+.rhythm-lane-toggles{display:inline-flex;gap:3px;margin-left:auto}
+.rhythm-lane-toggle{min-height:24px;padding:1px 9px;font-size:11px;border-radius:12px;border:1px solid var(--border);background:var(--panel);color:var(--muted);cursor:pointer}
+.rhythm-lane-toggle[aria-pressed=true]{border-color:var(--lane-color);color:var(--text);background:color-mix(in srgb,var(--lane-color) 18%,var(--panel))}
+.rhythm-lane-toggle[aria-pressed=mixed]{border-color:var(--lane-color);border-style:dashed;color:var(--text);background:color-mix(in srgb,var(--lane-color) 8%,var(--panel))}
+.rhythm-rail[data-master-guides=false] [data-lane-toggle=show],.rhythm-rail[data-master-snap=false] [data-lane-toggle=snap],.rhythm-rail[data-master-click=false] [data-lane-toggle=click]{opacity:.45}
+.rhythm-lane-head [data-grid-action=duplicate],.rhythm-lane-head [data-grid-action=remove]{min-width:26px;padding:0 4px;border:1px solid transparent;background:none;color:var(--muted);cursor:pointer}
+.rhythm-lane-head [data-grid-action=duplicate]:hover,.rhythm-lane-head [data-grid-action=remove]:hover{border-color:var(--border);color:var(--text)}
+.rhythm-lane-strip{display:block;width:100%;height:22px;cursor:ew-resize;touch-action:none;overflow:hidden}
+.rhythm-strip-bg{fill:color-mix(in srgb,var(--lane-color) 5%,transparent)}
+.rhythm-strip-tick{stroke:var(--lane-color);stroke-width:1;vector-effect:non-scaling-stroke}
+.rhythm-strip-tick.role-cycle{stroke-width:2}
+.rhythm-strip-tick.role-subdivision{stroke-opacity:.6}
+.rhythm-strip-accent{fill:var(--lane-color)}
+.rhythm-strip-silent{fill:none;stroke:var(--lane-color);stroke-width:1}
+.rhythm-lane-levels{margin:2px 0 2px 26px;display:grid;gap:1px}
+.rhythm-lane-levels[hidden]{display:none}
+.rhythm-lane-levels .rhythm-target-row{margin:0}
+.rhythm-lane-pop{display:flex;flex-direction:column;gap:5px;margin:4px 0 2px 26px;padding:6px 8px;border:1px solid var(--lane-color);border-radius:6px;background:color-mix(in srgb,var(--lane-color) 4%,var(--panel))}
+.rhythm-pop-row{display:flex;align-items:center;gap:5px;flex-wrap:wrap;font-size:11px}
+.rhythm-pop-row>span:first-child{min-width:5.5em;color:var(--muted)}
+.rhythm-pop-row input:not([type=color]):not([type=range]){width:6em;padding:2px 4px;font:inherit;color:inherit;background:var(--panel);border:1px solid var(--border);border-radius:4px}
+.rhythm-pop-row input[type=number]{width:4em}
+.rhythm-chip-row button{min-height:24px;padding:1px 8px;font-size:11px;border-radius:12px;border:1px solid var(--border);background:var(--panel);color:var(--text);cursor:pointer}
+.rhythm-chip-row button[aria-checked=true]{border-color:var(--lane-color);background:color-mix(in srgb,var(--lane-color) 18%,var(--panel));font-weight:600}
+.rhythm-pop-row button{min-height:24px;font-size:11px}
+.rhythm-lane-done{align-self:flex-start;min-height:24px;font-size:11px}
+.rhythm-pop-row.guide-row{border:0;padding:0}
+.rhythm-lane-add{display:flex;align-items:center;gap:6px;flex-wrap:wrap;padding:4px 0;font-size:11px}
+.rhythm-lane-add button{min-height:26px;font-size:11px}
+.rhythm-lane-add-pulses{display:inline-flex;align-items:center;gap:4px;flex-wrap:wrap;padding:2px 6px;border:1px dashed var(--border);border-radius:6px}
+.rhythm-lane-add-pulses label{display:inline-flex;align-items:center;gap:3px}
+.rhythm-lane-add-pulses input{width:4.5em;padding:2px 4px;font:inherit;color:inherit;background:var(--panel);border:1px solid var(--border);border-radius:4px}
+.rhythm-lane-add-pulses input[readonly]{color:var(--muted)}
+.rhythm-lane-add-pulses select{font:inherit;font-size:11px;color:inherit;background:var(--panel);border:1px solid var(--border);border-radius:4px}
+#rhythm-exact>summary{font-size:11px}
+@media(pointer:coarse){.rhythm-lane-toggle,.rhythm-lane-chip,.rhythm-chip-row button{min-height:36px}.rhythm-lane-strip{height:30px}}
+.rhythm-toggles label[data-empty=true]::after{content:"";width:6px;height:6px;border-radius:50%;background:var(--cursor);margin-left:2px}
+.rhythm-guide-share{vector-effect:non-scaling-stroke;pointer-events:none;stroke-width:1.5}
+/* Keep the editing strip the same size whatever is selected, so the piano roll
+   below it never shifts: the selection count has room for its longer form and
+   the hint stays on one line (its full text is in the tooltip). */
+.editing-strip #selection{display:inline-block;min-width:9.5em;white-space:nowrap}
+.editing-strip #hint{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}

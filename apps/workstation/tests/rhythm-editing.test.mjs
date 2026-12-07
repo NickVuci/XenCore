@@ -35,8 +35,8 @@ test('reasons name the cause; effects name the consequence',()=>{
  assert.equal(E.editingState([sec,beat],ctx()).quantize.text,'Mixed anchors: anchor the selection to one type before quantizing.');
  assert.equal(E.editingState([sec],ctx({mapped:false})).toBeats.text,'Set a tempo first: beat positions need a tempo map.');
  assert.equal(E.editingState([beat],ctx()).toBeats.text,'Already anchored to beats.');
- assert.equal(E.editingState([sec],ctx({snapLevels:0})).quantize.text,'Quantize needs a Snap level: tick Snap on a level under References.');
- assert.equal(E.editingState([sec],ctx({grids:0,snapLevels:0})).quantize.text,'Quantize needs a grid: choose a metre or add one under References.');
+ assert.equal(E.editingState([sec],ctx({snapLevels:0})).quantize.text,'Quantize needs a Snap level: turn on Snap for a lane under Lanes.');
+ assert.equal(E.editingState([sec],ctx({grids:0,snapLevels:0})).quantize.text,'Quantize needs a grid: choose a metre or add a lane under Lanes.');
  bound.add(sec);
  assert.match(E.editingState([sec,beat],ctx()).toBeats.text,/^1 note is bound to a pitch identity and keeps its time anchor/);
  bound.clear();

@@ -1,5 +1,6 @@
-// Guides panel (Properties): grid lines on or off, and for every rhythm grid
-// and every tuning, show/hide, colour, opacity and line style. Several rhythm
+// Guides panel (Properties): grid lines on or off, and for every tuning,
+// show/hide, colour, opacity and line style. Rhythm lanes are styled in the
+// Rhythm rail (B.07.7d) through the same `styleControls`. Several rhythm
 // grids and several tunings can be drawn together; extra tunings are added
 // here. Styles live in the project's optional `guides` section, so each change
 // is one undoable edit. Hiding a guide only stops drawing it: snapping, clicks
@@ -18,6 +19,32 @@ function hex(color){
 }
 
 /**
+ * Colour, opacity, line style and Reset for one guide. Shared by the Guides
+ * panel (tunings) and the Rhythm rail's lane style panel (B.07.7d), so both
+ * write the same `guides` records with the same labels.
+ * @param {{kind:'rhythm'|'tonal',id:string,style:object|null,index:number,change:(patch:object,label:string)=>void}} o
+ */
+export function styleControls({kind,id,style,index,change}){
+ const eff=G.effectiveStyle(style,index,kind),name=kind==='rhythm'?'grid '+id:'tuning '+id;
+ const swatch=el('input',null,{type:'color','aria-label':'Colour of '+name,'data-guide-field':'color'});swatch.value=hex(eff.color??ACCENT());
+ swatch.addEventListener('change',()=>change({kind,id,style:{color:swatch.value.toLowerCase()}},'Colour of '+name));
+ const opacity=el('input',null,{type:'range',min:'5',max:'100',step:'5','aria-label':'Opacity of '+name,'data-guide-field':'opacity'});
+ opacity.value=String(Math.round((eff.opacity??eff.defaultOpacity)*100));
+ opacity.addEventListener('change',()=>change({kind,id,style:{opacity:Number(opacity.value)/100}},'Opacity of '+name));
+ const line=el('select',null,{'aria-label':'Line style of '+name,'data-guide-field':'line'});
+ for(const [v,t] of [['','Default'],['solid','Solid'],['dashed','Dashed'],['dotted','Dotted']])line.append(el('option',t,{value:v}));
+ line.value=eff.line??'';
+ line.addEventListener('change',()=>change({kind,id,style:{line:line.value||null}},'Line style of '+name));
+ const reset=el('button','Reset',{type:'button','aria-label':'Reset style of '+name,title:'Default colour, opacity and line'});
+ reset.disabled=!style||!(style.color||style.opacity||style.line);
+ reset.addEventListener('click',()=>change({kind,id,style:{color:null,opacity:null,line:null}},'Reset style of '+name));
+ const controls=el('div',null,{class:'guide-controls'});controls.append(swatch,opacity,line,reset);
+ return controls;
+}
+/** The colour a guide is drawn in, as #rrggbb (the theme accent for the first). */
+export function guideColor(style,index,kind){return hex(G.effectiveStyle(style,index,kind).color??ACCENT());}
+
+/**
  * @param {object} o
  * @param {object} o.host workstation session
  * @param {(label:string)=>void} o.onGuides after a guides edit (redraw)
@@ -26,7 +53,7 @@ function hex(color){
  * @param {()=>boolean} o.rhythmOn whether the Rhythm bar's Guides switch is on
  * @param {()=>void} o.turnRhythmOn
  */
-export function createGuidesPanel({host,onGuides,onReference,onSettings,rhythmOn,turnRhythmOn,onError=()=>{}}){
+export function createGuidesPanel({host,onGuides,onReference,onSettings,rhythmOn,turnRhythmOn,openLanes=()=>{},onError=()=>{}}){
  const doc=()=>host.snapshot().value;
  let key=null;
  function message(text,error=false){$('guides-message').textContent=text;$('guides-message').dataset.error=String(error);if(error&&text)onError(text);}
@@ -47,19 +74,7 @@ export function createGuidesPanel({host,onGuides,onReference,onSettings,rhythmOn
   const show=el('input',null,{type:'checkbox','aria-label':'Show '+name});show.checked=!eff.hidden;
   show.addEventListener('change',()=>change({kind,id,style:{hidden:!show.checked}},(show.checked?'Show ':'Hide ')+name));
   const title=el('span',null,{class:'guide-name'});title.append(el('strong',label),el('span',detail?' · '+detail:'',{class:'subtle'}));
-  const swatch=el('input',null,{type:'color','aria-label':'Colour of '+name,'data-guide-field':'color'});swatch.value=hex(eff.color??ACCENT());
-  swatch.addEventListener('change',()=>change({kind,id,style:{color:swatch.value.toLowerCase()}},'Colour of '+name));
-  const opacity=el('input',null,{type:'range',min:'5',max:'100',step:'5','aria-label':'Opacity of '+name,'data-guide-field':'opacity'});
-  opacity.value=String(Math.round((eff.opacity??eff.defaultOpacity)*100));
-  opacity.addEventListener('change',()=>change({kind,id,style:{opacity:Number(opacity.value)/100}},'Opacity of '+name));
-  const line=el('select',null,{'aria-label':'Line style of '+name,'data-guide-field':'line'});
-  for(const [v,t] of [['','Default'],['solid','Solid'],['dashed','Dashed'],['dotted','Dotted']])line.append(el('option',t,{value:v}));
-  line.value=eff.line??'';
-  line.addEventListener('change',()=>change({kind,id,style:{line:line.value||null}},'Line style of '+name));
-  const reset=el('button','Reset',{type:'button','aria-label':'Reset style of '+name,title:'Default colour, opacity and line'});
-  reset.disabled=!style||!(style.color||style.opacity||style.line);
-  reset.addEventListener('click',()=>change({kind,id,style:{color:null,opacity:null,line:null}},'Reset style of '+name));
-  const controls=el('div',null,{class:'guide-controls'});controls.append(swatch,opacity,line,reset);
+  const controls=styleControls({kind,id,style,index,change});
   const head=el('label',null,{class:'guide-head'});head.append(show,title);
   r.append(head,controls);
   if(kind==='tonal'&&id!==RAIL_TUNING){
@@ -73,9 +88,11 @@ export function createGuidesPanel({host,onGuides,onReference,onSettings,rhythmOn
   if(!force&&key&&next.every((v,i)=>v===key[i]))return;
   key=next;
   $('guides-grid').checked=look.grid;
+  // B.07.7d: rhythm lanes are styled in the Rhythm rail, beside their Show, Snap and Click.
   const grids=d.rhythm?.grids??[],rhythm=$('guides-rhythm');rhythm.replaceChildren();
-  grids.forEach((e,i)=>rhythm.append(row('rhythm',e.id,e.id,e.grid.levels.length+1+' levels · '+e.grid.period.replace(/\/1$/,'')+' beats',look.rhythm[e.id],i)));
-  if(!grids.length)rhythm.append(el('p','No rhythm grids yet: choose a metre or add a polyrhythm in the Rhythm bar.',{class:'subtle'}));
+  const pointer=el('p',grids.length?grids.length+(grids.length===1?' rhythm lane':' rhythm lanes')+' · colour, line and visibility are set on each lane in the Rhythm rail. ':'No rhythm lanes yet. ',{class:'subtle'});
+  const open=el('button','Open rhythm lanes',{type:'button',id:'guides-rhythm-open'});open.addEventListener('click',()=>openLanes());
+  pointer.append(open);rhythm.append(pointer);
   $('guides-rhythm-note').hidden=!grids.length||rhythmOn();
   const c=d.project.context,keys=G.tonalStyleKeys(c),tonal=$('guides-tonal');tonal.replaceChildren();
   keys.forEach((k,i)=>{

@@ -1,6 +1,6 @@
 // Guides panel: a blank piano roll by default, grid lines on request, and
-// colour, opacity, line style and visibility for each rhythm grid and each
-// tuning, several drawn together. Styles are saved with the project and
+// colour, opacity, line style and visibility for each rhythm lane (from its
+// swatch in the Rhythm rail, B.07.7d) and each tuning, several drawn together. Styles are saved with the project and
 // undoable; hiding a guide never changes snapping or music.
 import assert from 'node:assert/strict';
 import {readFile} from 'node:fs/promises';
@@ -30,8 +30,9 @@ export async function verifyGuides(browser,url){
   // Several rhythm grids, each in its own colour by default.
   await openRhythmRail(page);await q('rhythm-bpm').fill('60');await q('rhythm-metre').selectOption('4/4');
   await q('rhythm-poly-ratio').fill('3:2');await q('rhythm-poly-add').click();
-  await q('rhythm-rail-toggle').click();
-  assert.equal(await page.locator('.guide-row[data-guide-kind="rhythm"]').count(),3);
+  // B.07.7d: rhythm lanes are styled from their swatch in the Rhythm rail.
+  assert.equal(await page.locator('.rhythm-lane').count(),3);
+  await page.locator('.rhythm-lane[data-grid="main"] .rhythm-lane-swatch').click();
   const [main0]=await strokes('.rhythm-guide[data-grid-ids="main"]'),[poly0]=await strokes('.rhythm-guide[data-grid-ids="poly3"]');
   assert.notEqual(main0.stroke,poly0.stroke,'a second grid gets a distinct default colour');
   // Colour, opacity and line style of one grid.
@@ -49,10 +50,10 @@ export async function verifyGuides(browser,url){
   const box=await q('canvas').boundingBox(),y=box.y+box.height*.5,x1=box.x+box.width*.35,x2=box.x+box.width*.45;
   const drawAt=async()=>{await page.mouse.move(x1,y);await page.mouse.down();await page.mouse.move(x2,y,{steps:3});await page.mouse.up();const e=(await save()).music.events[0];await q('undo').click();return e.time;};
   const shown=await drawAt();
-  await row('rhythm','main').locator('input[type=checkbox]').uncheck();
+  await page.locator('[data-lane-toggle=show][data-grid=main]').click();
   assert.equal(await page.locator('.rhythm-guide[data-grid-ids~="main"]').count(),0);assert.ok(await page.locator('.rhythm-guide[data-grid-ids~="poly3"]').count()>0);
   assert.deepEqual(await drawAt(),shown,'snap targets do not depend on drawing');
-  await row('rhythm','main').locator('input[type=checkbox]').check();
+  await page.locator('[data-lane-toggle=show][data-grid=main]').click();
   assert.ok(await page.locator('.rhythm-guide[data-grid-ids~="main"]').count()>0);
   // Reset clears the style back to the defaults.
   await row('rhythm','main').getByRole('button',{name:'Reset style of grid main'}).click();
