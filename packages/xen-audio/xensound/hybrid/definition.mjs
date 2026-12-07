@@ -252,7 +252,7 @@ export function compileHybrid(v) {
       phaseMode: PHASES[v[X + '.phase']]};
     if (mode === 1) s.wt = {tableId: v[X + '.table'] === 'custom' ? cycleKey(v[X + '.cycle']) : v[X + '.table'], position: v[X + '.position'],
       tilt: v[X + '.tilt'], oddEven: v[X + '.oddEven'], unison: Number(v[X + '.unison']), detune: v[X + '.unisonDetune'], width: v[X + '.unisonWidth']};
-    if (mode === 2) s.add = {...pairSpectra(v[X + '.spectrum'], v[X + '.spectrumB']), morph: v[X + '.morph']};
+    if (mode === 2) s.add = {...pairSpectra(v[X + '.spectrum'], v[X + '.spectrumB']), morph: v[X + '.morph'], tilt: v[X + '.tilt']};
     if (mode === 3) {
       const alg = ALGORITHMS[v[X + '.pm.algorithm']], used = [...new Set([...alg.carriers, ...alg.edges.flat()])].sort((a, b) => a - b);
       const position = new Map(used.map((k, i) => [k, i]));

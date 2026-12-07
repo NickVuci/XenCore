@@ -247,3 +247,55 @@ test('sample and hold: the step sequence is a function of the seed and the step 
   assert.equal(seq(0.51), seq(0.59), 'same step (index 5)');
   assert.notEqual(seq(0.51), seq(0.61));
 });
+
+// ---- Factory bank -------------------------------------------------------------------------------------
+test('bank: Init + 12 reference + 80 originals with the brief\'s family counts, stable unique IDs and complete metadata', async () => {
+  const {HYBRID_BANK, FAMILIES} = await import('../xensound/hybrid/bank.mjs');
+  const {BANK_CALIBRATION} = await import('../xensound/hybrid/bank-calibration.mjs');
+  const count = f => HYBRID_BANK.filter(e => e.family === f).length;
+  assert.deepEqual(FAMILIES.map(count), [12, 10, 10, 10, 12, 10, 8, 8, 12, 1]);
+  assert.equal(HYBRID_BANK.length, 93);
+  assert.equal(new Set(HYBRID_BANK.map(e => e.preset.presetId)).size, 93);
+  assert.deepEqual(HYBRID_BANK.filter(e => e.family === 'Reference').map(e => e.preset.name), ['Pure Interval', 'Satin Sub', 'Copper Pluck', 'Paper Tines',
+    'Chorus Reed', 'Vowel Glass', 'Velvet Choir', 'Chrome Bell', 'Pulse Ribbon', '22edo Lantern', 'Ratio Loom', 'Tritave Glass']);
+  const xen = HYBRID_BANK.filter(e => e.family === 'Xen reference').map(e => e.preset.tags);
+  assert.deepEqual([xen.filter(t => t.includes('22edo') && t.includes('MOS')).length, xen.filter(t => t.includes('JI')).length, xen.filter(t => t.includes('13edt')).length], [4, 4, 4]);
+  for (const e of HYBRID_BANK) {
+    const id = e.preset.presetId, v = e.preset.values;
+    assert.match(id, /^xss\.[a-z0-9-]+$/);
+    assert.ok(e.preset.description.length > 20, id);
+    assert.equal(v.macros.length, 4);
+    if (id !== 'xss.init') for (const m of ['macro1', 'macro2', 'macro3', 'macro4'])
+      assert.ok(v.routes.some(r => r.source === m && r.amount !== 0), id + ' ' + m + ' is routed');
+    assert.ok(e.register.lo < e.register.root && e.register.root < e.register.hi, id + ' register');
+    for (const n of e.phrase) assert.ok(n.ratio > 0 && n.start >= 0 && n.duration > 0, id + ' phrase');
+    assert.ok(e.chord.length >= 1 && e.costOVE > 0 && ['light', 'moderate', 'heavy', 'very heavy'].includes(e.costRating), id);
+    assert.ok(e.costOVE <= 32, id + ' cost ' + e.costOVE);
+    assert.ok(BANK_CALIBRATION[id], id + ' calibrated');
+    assert.doesNotThrow(() => renderHybrid(v, [{hz: e.register.root, onset: 0, release: 0.05}], {seconds: 0.1}), id);
+  }
+});
+
+test('bank: just-intonation partials keep exact provenance; mapped spectra keep their frozen derivation', async () => {
+  const {bankEntry} = await import('../xensound/hybrid/bank.mjs');
+  const loom = bankEntry('xss.ratio-loom').preset.values['a.spectrum'];
+  assert.ok(loom.partials.every(p => p.provenance.kind === 'exact'));
+  assert.deepEqual(loom.partials.map(p => p.provenance.text), ['1/1', '5/2', '3/1', '7/2', '11/2', '13/2']);
+  const lantern = bankEntry('xss.22edo-lantern').preset.values['a.spectrum'];
+  assert.deepEqual(lantern.derivation.source, {kind: 'ed', divisions: 22, period: '2/1'});
+  for (const p of lantern.partials) assert.ok(Math.abs(1200 * Math.log2(p.ratio) / (1200 / 22) - Math.round(1200 * Math.log2(p.ratio) / (1200 / 22))) < 1e-9);
+});
+
+test('additive tilt follows the wavetable shelf law per partial: |1 + G·H(r)|, H one-pole high-pass at r = 2', () => {
+  const spectrum = {format: 'xs-spectrum-1', partials: [{ratio: 1, amplitude: 1}, {ratio: 4, amplitude: 1}]};
+  const level = (tilt, ratio) => {
+    const v = values({...FLAT, 'a.mode': 'additive', 'a.spectrum': spectrum, 'a.tilt': tilt});
+    const r = renderHybrid(v, held(200), {seconds: 1});
+    const p = A.powerSpectrum(r.left, 12000, 32768), bin = 48000 / 32768;
+    let e = 0; for (let k = Math.round(200 * ratio / bin) - 6; k <= Math.round(200 * ratio / bin) + 6; k++) e += p[k];
+    return 10 * Math.log10(e);
+  };
+  const G = 10 ** (18 / 20) - 1, mag = r => { const x = r / 2, re = 1 + G * x * x / (1 + x * x), im = G * x / (1 + x * x); return 20 * Math.log10(Math.hypot(re, im)); };
+  const measured = (level(1, 4) - level(1, 1)) - (level(0, 4) - level(0, 1));
+  assert.ok(Math.abs(measured - (mag(4) - mag(1))) < 0.05, measured + ' vs ' + (mag(4) - mag(1)));
+});

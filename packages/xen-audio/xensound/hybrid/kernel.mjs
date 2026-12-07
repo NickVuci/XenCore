@@ -258,7 +258,7 @@ export function createHybridKernel() {
         slot.tiltG = 1; slot.tiltA = 0; slot.tL = 0; slot.tR = 0;
       } else if (s.mode === 2) {
         const a = s.add, n = a.n;
-        slot.n = n; slot.morph = a.morph;
+        slot.n = n; slot.morph = a.morph; slot.tilt = a.tilt ?? 0;
         slot.ra = Float64Array.from(a.ra); slot.aa = Float64Array.from(a.aa); slot.rb = Float64Array.from(a.rb); slot.ab = Float64Array.from(a.ab);
         slot.phase = Float64Array.from(a.pa, p => (((p / TWO_PI) % 1) + 1) % 1);
         if (s.phaseMode !== 0) for (let i = 0; i < n; i++) slot.phase[i] = (slot.phase[i] + phase0(i)) % 1;
@@ -365,11 +365,16 @@ export function createHybridKernel() {
           s.tiltA = g / (1 + g);
         } else if (s.mode === 2) {
           const morph = clampD(s.morph + acc[s.dMorph], s.dMorph), base = f0 * s.multNow;
+          // Harmonic tilt, the wavetable law evaluated per partial: |1 + G · H(r)| with the one-pole
+          // high-pass H(r) = (j r/2)/(1 + j r/2) (corner at twice the source pitch), G = 10^(18·tilt/20) − 1.
+          const tilt = clampD(s.tilt + acc[s.dTilt], s.dTilt), G = tilt === 0 ? 0 : Math.pow(10, 18 * tilt / 20) - 1;
           for (let i = 0; i < s.n; i++) {
             const ratio = morph === 0 ? s.ra[i] : morph === 1 ? s.rb[i] : s.ra[i] * Math.pow(s.rb[i] / s.ra[i], morph);
             s.ratioNow[i] = ratio;
             s.ampPrev[i] = s.ampNow[i];
-            s.ampNow[i] = (s.aa[i] + (s.ab[i] - s.aa[i]) * morph) * taper(base * ratio, this.taperA, this.taperB);
+            let g = 1;
+            if (G !== 0) { const x = ratio / 2, x2 = x * x, re = 1 + G * x2 / (1 + x2), im = G * x / (1 + x2); g = Math.sqrt(re * re + im * im); }
+            s.ampNow[i] = g * (s.aa[i] + (s.ab[i] - s.aa[i]) * morph) * taper(base * ratio, this.taperA, this.taperB);
             if (initial) s.ampPrev[i] = s.ampNow[i];
           }
         } else if (s.mode === 3) {
