@@ -23,8 +23,8 @@ const workstationUi = new RegExp('^apps/workstation/(?:index\\.html|(?:' + [
   'navigator', 'viewport', 'tooltips', 'tempo-editor', 'event-identity-editor', 'tonal-editor', 'transform-editor',
   'sound-controls', 'sound-editor', 'instrument-panel', 'instrument-library', 'tuning-rail', 'tuning-rail-model', 'rhythm-rail', 'rhythm-rail-model',
   'rhythm-references', 'rhythm-references-model', 'rhythm-lanes-model', 'rhythm-editing-model', 'rhythm-tempo', 'canvas-host',
-  'native-canvas-edit', 'identity-target',
-].join('|') + ')\\.mjs|evaluation/(?:ui|catalogue|report|diagnostics)\\.mjs|tests/(?:[^/]+\\.test|[^/]+-browser|rhythm-rail-helpers)\\.mjs)$');
+  'native-canvas-edit', 'identity-target', 'midi-export', 'midi-panel',
+].join('|') + ')\\.mjs|evaluation/(?:ui|catalogue|report|diagnostics)\\.mjs|tests/(?:[^/]+\\.test|[^/]+-browser|rhythm-rail-helpers|midi-reader)\\.mjs)$');
 // Workstation modules that the model-to-audio render imports, directly or through
 // another module (canvas-host.mjs re-exports commands built on native-canvas-edit.mjs).
 // Their changes keep that integration coverage, as selection.mjs does.

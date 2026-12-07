@@ -430,6 +430,7 @@ input[type=number],input[type=text],select{font:inherit;color:inherit;background
  .editing-strip #hint{order:6;flex-basis:100%}
  .editing-strip .evaluation-links{order:2}
 }
+#midi-menu{position:relative;font-size:12px}#midi-menu summary{padding:6px;border:1px solid var(--border);border-radius:4px;color:inherit}.midi-panel{position:absolute;left:0;top:100%;z-index:20;background:var(--panel);border:1px solid var(--border);border-radius:5px;padding:8px;width:300px;max-width:calc(100vw - 24px);box-shadow:0 5px 15px #0002}.midi-panel fieldset{border:0;margin:0 0 4px;padding:0;display:flex;flex-direction:column;gap:3px}.midi-panel legend{font-weight:600;margin-bottom:3px}.midi-panel label{display:flex;gap:5px;align-items:center}.midi-panel p{margin:4px 0;overflow-wrap:anywhere}.midi-panel button{margin:4px 0}#midi-bend-row[hidden]{display:none}#midi-result[data-error=true]{color:var(--cursor)}@media(max-width:600px){.midi-panel{position:fixed;left:8px;right:8px;top:auto;width:auto;max-width:none}.midi-panel select{min-height:40px}}
 /* B.07.7 rhythm lanes: one row per grid with its colour, name, signature and
    subdivision chips and Show/Snap/Click; a strip aligned with the piano roll;
    per-level choices under the chevron. */

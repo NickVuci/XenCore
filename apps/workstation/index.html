@@ -17,6 +17,19 @@
         <div class="buttons document-buttons">
           <button id="save" type="button">Save</button><button id="load" type="button">Load</button>
           <input id="file" type="file" accept=".json,application/json" hidden>
+          <details id="midi-menu"><summary>MIDI</summary>
+            <div class="midi-panel" role="group" aria-label="Export MIDI">
+              <fieldset><legend>Export MIDI for a DAW</legend>
+                <label><input type="radio" name="midi-mode" value="mpe" checked> MPE</label>
+                <label><input type="radio" name="midi-mode" value="split"> Split tracks</label>
+                <label><input type="radio" name="midi-mode" value="tuning"> Notes + tuning files</label>
+              </fieldset>
+              <p id="midi-mode-help" class="subtle"></p>
+              <label id="midi-bend-row">Pitch-bend range <select id="midi-bend"></select></label>
+              <button id="midi-export" type="button">Export MIDI</button>
+              <p id="midi-result" role="status"></p>
+            </div>
+          </details>
           <button id="undo" type="button" disabled title="Ctrl/Command+Z">Undo</button><button id="redo" type="button" disabled title="Ctrl/Command+Shift+Z">Redo</button>
           <span class="document-state-box"><span id="document-state" class="subtle">No changes since export/load</span><span class="document-state-sizer subtle" aria-hidden="true">No changes since export/load</span></span>
           <details id="recovery-menu"><summary>Recovery <span id="recovery-indicator"></span></summary>
