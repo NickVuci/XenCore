@@ -544,3 +544,9 @@ figure{margin:0}figcaption{font-size:11px}
   .instrument-resize{display:none}
 }
 @media (prefers-reduced-motion:reduce){.ip-results{scroll-behavior:auto}}
+.rhythm-guide-share{vector-effect:non-scaling-stroke;pointer-events:none;stroke-width:1.5}
+/* Keep the editing strip the same size whatever is selected, so the piano roll
+   below it never shifts: the selection count has room for its longer form and
+   the hint stays on one line (its full text is in the tooltip). */
+.editing-strip #selection{display:inline-block;min-width:9.5em;white-space:nowrap}
+.editing-strip #hint{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}

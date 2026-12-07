@@ -307,6 +307,20 @@ async function verifyLaneReview(browser,url){
   await page.goto(url);await q('status').filter({hasText:'Ready.'}).waitFor();
   await openRhythmRail(page);await q('rhythm-metre').selectOption('4/4');
   await q('rhythm-poly-ratio').fill('3:2');await q('rhythm-poly-add').click();
+  // A copied signature shares every boundary with main: its colour is still drawn, as interleaved dashes.
+  await q('rhythm-add-signature').click();await pop.getByRole('button',{name:'Done'}).click();
+  assert.ok(await page.locator('.rhythm-guide-share[data-grid-id="lane-4"]').count()>0,'the second lane is visible where it coincides');
+  const shareColour=await page.locator('.rhythm-guide-share[data-grid-id="lane-4"]').first().evaluate(e=>getComputedStyle(e).stroke);
+  const mainColour=await page.locator('.rhythm-guide[data-grid-ids~="lane-4"]').first().evaluate(e=>getComputedStyle(e).stroke);
+  assert.notEqual(shareColour,mainColour);
+  await q('undo').click();assert.equal(await page.locator('.rhythm-guide-share[data-grid-id="lane-4"]').count(),0);
+  // Selecting a note opens nothing under the piano roll, so the roll never shifts.
+  const canvasBefore=await q('canvas').boundingBox(),box0=canvasBefore;
+  await page.locator('[data-tool=note]').click();
+  await page.mouse.move(box0.x+box0.width*.3,box0.y+box0.height*.5);await page.mouse.down();await page.mouse.move(box0.x+box0.width*.4,box0.y+box0.height*.5,{steps:3});await page.mouse.up();
+  assert.deepEqual(await q('canvas').boundingBox(),canvasBefore,'drawing and selecting a note does not move the piano roll');
+  assert.equal(await page.locator('#properties #sound-expression').count(),1,'the expression editor lives in Properties');
+  await q('undo').click();
   await openLaneExact(page);await page.locator('[data-grid-action=edit][data-grid=main]').click();
   assert.equal(await q('rhythm-period').inputValue(),'4');
   // A chip edit reloads the selected lane's exact fields, so Replace cannot restore the old grid.
