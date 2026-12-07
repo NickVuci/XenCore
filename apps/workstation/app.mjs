@@ -846,7 +846,7 @@ function syncAddSelection(){
 }
 touchSelection.addEventListener('change',()=>{syncAddSelection();updateToolHint();});
 function updateToolHint(){
- $('hint').textContent=tool==='note'?'Drag to draw a note.':tool==='curve'?'Draw a curve from left to right.':tool==='pan'?'Drag to pan; pinch to zoom.':touchSelection.matches?'Drag to select; Add selection extends or toggles.':'Drag to select; Shift extends or toggles.';
+ $('hint').textContent=tool==='note'?'Drag to draw a note.':tool==='curve'?'Draw a curve from left to right.':tool==='pan'?'Drag to pan; pinch to zoom.':touchSelection.matches?'Drag to select; Add selection extends or toggles.':'Drag to select; Shift extends or toggles.';$('hint').title=$('hint').textContent;
 }
 function setTool(next){
   hideSnapCell();
