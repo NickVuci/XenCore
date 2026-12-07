@@ -19,5 +19,5 @@ export {XENSOUND_PRESETS, getXensoundPreset} from './presets.mjs';
 export {HYBRID, HYBRID_SOURCES, HYBRID_DESTINATIONS, HYBRID_LIMITS, SOURCE_LABELS, DESTINATION_LABELS, DESTINATION_UNITS, LFO_SHAPES as HYBRID_LFO_SHAPES,
   SYNC_BEATS, DELAY_BEATS, POLARITIES, hybridCost, costRating, hybridTail, checkHybrid, validateRoutes} from './hybrid/definition.mjs';
 export {HYBRID_BANK, HYBRID_PRESETS, HYBRID_INIT_ID, FAMILIES as HYBRID_FAMILIES, bankEntry, jiSpectrum} from './hybrid/bank.mjs';
-export {WAVETABLES, WAVETABLE_IDS, CYCLE_LIMITS, framePreview, cycleFromTable, cycleFromSamples, decodeWav, validateCycle} from './hybrid/tables.mjs';
+export {WAVETABLES, WAVETABLE_IDS, CYCLE_LIMITS, framePreview, cycleFromTable, cycleFromSamples, decodeWav, validateCycle, CYCLE_FORMAT} from './hybrid/tables.mjs';
 export {fxCost, FX_COST} from './hybrid/fx.mjs';

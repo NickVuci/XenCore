@@ -54,12 +54,26 @@
       <div class="buttons tool-options" role="group" aria-label="Tool options"><label id="add-option" hidden title="Touch selection: tap to toggle or drag to extend"><input id="add-selection" type="checkbox" disabled> Add selection</label><label><input id="audition" type="checkbox" checked> Audition</label></div>
       <details id="sound-picker" class="sound-picker">
         <summary>Instrument</summary>
-        <div class="sound-picker-body">
-          <p id="sound-assignment" class="subtle"></p>
-          <label>Choose instrument <select id="sound-choice"></select></label>
-          <p id="sound-preset-description" class="subtle"></p>
-          <div class="buttons"><button id="sound-apply" type="button">Set instrument</button><button id="sound-preview" type="button">Preview</button></div>
-          <form id="sound-level-form"><label>Level (dB) <input id="sound-level" type="number" min="-12" max="12" step="any"></label> <button type="submit">Set level</button></form>
+        <div class="sound-picker-body" role="region" aria-label="Instrument panel">
+          <div id="instrument-resize" class="instrument-resize" role="separator" aria-orientation="vertical" aria-label="Resize instrument panel" tabindex="0"></div>
+          <div class="instrument-head">
+            <p id="sound-assignment" class="subtle"></p>
+            <form id="sound-level-form"><label>Assigned level (dB) <input id="sound-level" type="number" min="-12" max="12" step="any"></label> <button type="submit">Set level</button></form>
+            <label class="instrument-choice">Choose instrument <select id="sound-choice"></select></label>
+            <p id="sound-preset-description" class="subtle"></p>
+          </div>
+          <div class="instrument-tabs" role="tablist" aria-label="Instrument views">
+            <button type="button" role="tab" id="instrument-tab-browse" aria-controls="instrument-browse" aria-selected="true">Browse</button><button type="button" role="tab" id="instrument-tab-play" aria-controls="instrument-play" aria-selected="false" tabindex="-1">Play</button><button type="button" role="tab" id="instrument-tab-edit" aria-controls="instrument-edit" aria-selected="false" tabindex="-1">Edit</button><button type="button" role="tab" id="instrument-tab-library" aria-controls="instrument-library" aria-selected="false" tabindex="-1">Library</button>
+          </div>
+          <section id="instrument-browse" class="instrument-pane" role="tabpanel" aria-labelledby="instrument-tab-browse"></section>
+          <section id="instrument-play" class="instrument-pane" role="tabpanel" aria-labelledby="instrument-tab-play" hidden></section>
+          <section id="instrument-edit" class="instrument-pane" role="tabpanel" aria-labelledby="instrument-tab-edit" hidden></section>
+          <section id="instrument-library" class="instrument-pane" role="tabpanel" aria-labelledby="instrument-tab-library" hidden></section>
+          <div class="instrument-bar">
+            <fieldset id="instrument-shared" class="instrument-shared" hidden></fieldset>
+            <div class="buttons"><select id="instrument-preview-mode" aria-label="Preview material"></select><button id="sound-preview" type="button">Preview</button><button id="instrument-stop" type="button" aria-label="Stop preview">Stop</button><span id="instrument-dirty" class="subtle" aria-live="polite"></span></div>
+            <div class="buttons"><button id="sound-apply" type="button" class="instrument-primary">Set instrument</button><button id="instrument-apply-default" type="button" hidden>Set project default</button></div>
+          </div>
         </div>
       </details>
       <label class="quick-pitch-lock" title="Lock pitch to tonal targets"><input id="pitch-lock" type="checkbox"> Snap pitch</label>
