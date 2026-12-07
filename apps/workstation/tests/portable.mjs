@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import {engines as selectEngines} from './engines.mjs';
 import {verifyEvaluation} from './evaluation-browser.mjs';
 import {verifySoundUI} from './sound-browser.mjs';
+import {verifyInstrumentPanel,verifyStudioProjects} from './instrument-browser.mjs';
 import {readFile} from 'node:fs/promises';
 import {pathToFileURL,fileURLToPath} from 'node:url';
 const playwright=process.env.PLAYWRIGHT_MODULE?await import(pathToFileURL(process.env.PLAYWRIGHT_MODULE).href):await import('playwright');
@@ -13,6 +14,8 @@ for(const name of engines){
   try{
     browser=await playwright[name].launch({headless:true});
     await verifySoundUI(browser,url);
+    await verifyInstrumentPanel(browser,url);
+    await verifyStudioProjects(browser,url);
     await verifyEvaluation(browser,url,{portable:true});
     page=await browser.newPage({viewport:{width:1100,height:850},acceptDownloads:true});
     // Block external HTTP requests rather than offline-emulating file navigation
