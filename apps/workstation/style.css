@@ -487,3 +487,9 @@ input[type=number],input[type=text],select{font:inherit;color:inherit;background
 #rhythm-exact>summary{font-size:11px}
 @media(pointer:coarse){.rhythm-lane-toggle,.rhythm-lane-chip,.rhythm-chip-row button{min-height:36px}.rhythm-lane-strip{height:30px}}
 .rhythm-toggles label[data-empty=true]::after{content:"";width:6px;height:6px;border-radius:50%;background:var(--cursor);margin-left:2px}
+.rhythm-guide-share{vector-effect:non-scaling-stroke;pointer-events:none;stroke-width:1.5}
+/* Keep the editing strip the same size whatever is selected, so the piano roll
+   below it never shifts: the selection count has room for its longer form and
+   the hint stays on one line (its full text is in the tooltip). */
+.editing-strip #selection{display:inline-block;min-width:9.5em;white-space:nowrap}
+.editing-strip #hint{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
