@@ -43,6 +43,22 @@ export async function verifyTracks(browser,url){
   assert.equal(await q('tracks-active').textContent(),'Track 1');
   assert.equal(await page.locator('.event.other-track').count(),1);
   assert.ok(await page.locator('.tonal-guide[data-tonal-key=tuning]').count()>0);
+  // Undo and redo of the active track's tuning also restore what is drawn and snapped to.
+  await page.locator('.track-row[data-track-id=t1]').getByLabel('Tuning of Track 1').selectOption('edo22');
+  assert.equal(await page.locator('.tonal-guide[data-tonal-key=tuning]').count(),0);
+  await menu(false);await q('undo').click();
+  await page.locator('.tonal-guide[data-tonal-key=tuning]').first().waitFor({state:'attached'});
+  assert.equal(await page.locator('.tonal-guide[data-tonal-key=edo22]').count(),0,'undo restores the active track\'s tuning');
+  await q('redo').click();await page.locator('.tonal-guide[data-tonal-key=edo22]').first().waitFor({state:'attached'});
+  assert.equal(await page.locator('.tonal-guide[data-tonal-key=tuning]').count(),0,'redo reapplies it');
+  await q('undo').click();await page.locator('.tonal-guide[data-tonal-key=tuning]').first().waitFor({state:'attached'});
+  // Clicking or dragging Bass's faded note from Track 1 neither selects nor moves it.
+  await page.locator('[data-tool=select]').click();
+  const before=(await save()).music.events[0];
+  await page.mouse.move(box.x+box.width*.35,y);await page.mouse.down();await page.mouse.move(box.x+box.width*.45,y+20,{steps:3});await page.mouse.up();
+  assert.equal(await page.locator('.event.selected').count(),0,'another track\'s note cannot be picked');
+  assert.deepEqual((await save()).music.events[0],before,'another track\'s note cannot be dragged');
+  await menu(true);
   // Moving the note to Track 1, then save and reload.
   await menu(false);await q('select-all').click();
   await menu(true);await q('tracks-move').click();

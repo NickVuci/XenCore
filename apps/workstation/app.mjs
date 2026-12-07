@@ -534,6 +534,7 @@ function hitCandidates(p){
   const rect=svg.getBoundingClientRect(),sx=rect.width/1000,sy=rect.height/440;
   const px=p.x*sx,py=p.y*sy,candidates=[];
   for(const [id,entry] of rendered){
+    if(entry.other)continue; // faded notes on other tracks are not editable here
     const e=entry.event, points=e.pitchCurve;
     let ax=x(e.start)*sx,ay=y(points[0].pitch)*sy,dist=Infinity;
     for(let i=1;i<=points.length;i++){

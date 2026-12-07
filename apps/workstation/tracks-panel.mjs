@@ -17,10 +17,13 @@ export function tuningPairs(context,key){
 }
 
 export function createTracksPanel({host,selectedIds,onEdit,onActive,onError=()=>{}}){
- let activeId=T.readTracks(host.snapshot().value.tracks)[0].id,key=null;
+ let activeId=T.readTracks(host.snapshot().value.tracks)[0].id,key=null,applied=null;
  const doc=()=>host.snapshot().value;
  const message=(text,error=false)=>{$('tracks-message').textContent=text;$('tracks-message').dataset.error=String(error);if(error&&text)onError(text);};
  function active(){const list=T.readTracks(doc().tracks);return list.find(t=>t.id===activeId)??list[0];}
+ // What the active track last applied to drawing and snapping; undo and redo can change it underneath.
+ const settings=t=>(t.tuning??'')+'\u0000'+(t.rhythm??'');
+ function apply(){const t=active();applied=settings(t);onActive(t);}
  function change(c,label){
   message('');
   try{
@@ -31,7 +34,7 @@ export function createTracksPanel({host,selectedIds,onEdit,onActive,onError=()=>
  }
  function activate(id){
   if(id===activeId)return;
-  activeId=id;render(true);onActive(active());
+  activeId=id;render(true);apply();
  }
  function select(label,value,options,onPick){
   const s=el('select',null,{'aria-label':label});
@@ -44,7 +47,8 @@ export function createTracksPanel({host,selectedIds,onEdit,onActive,onError=()=>
   moveButton();
   const d=doc(),list=T.readTracks(d.tracks),next=[d.tracks,d.project,d.project.context,d.rhythm,d.sound,activeId];
   if(!force&&key&&next.every((v,i)=>v===key[i]))return;key=next;
-  if(!list.some(t=>t.id===activeId)){activeId=list[0].id;queueMicrotask(()=>onActive(active()));}
+  if(!list.some(t=>t.id===activeId)){activeId=list[0].id;queueMicrotask(()=>apply());}
+  else if(applied!==null&&settings(active())!==applied)queueMicrotask(()=>{if(settings(active())!==applied)apply();});
   const c=d.project.context,ids=projectEventIds(d.project);
   const tunings=[['','Any tuning'],...tonalStyleKeys(c).map(k=>[k,(describeTuning(c.collection.references.find(r=>r.id===k))?.label??k)+(k===RAIL_TUNING?' (main)':'')])];
   const lanes=[['','Any lane'],...(d.rhythm?.grids??[]).map(g=>[g.id,'Lane '+g.id])];
@@ -60,8 +64,8 @@ export function createTracksPanel({host,selectedIds,onEdit,onActive,onError=()=>
    const head=el('div',null,{class:'track-head'});head.append(pick,name,count);
    const defaults=el('div',null,{class:'track-defaults'});
    defaults.append(
-    select('Tuning of '+t.name,t.tuning??'',tunings,v=>{change({kind:'set',id:t.id,field:'tuning',value:v},'Tuning of '+t.name);if(t.id===activeId)onActive(active());}),
-    select('Rhythm lane of '+t.name,t.rhythm??'',lanes,v=>{change({kind:'set',id:t.id,field:'rhythm',value:v},'Rhythm lane of '+t.name);if(t.id===activeId)onActive(active());}),
+    select('Tuning of '+t.name,t.tuning??'',tunings,v=>{change({kind:'set',id:t.id,field:'tuning',value:v},'Tuning of '+t.name);if(t.id===activeId)apply();}),
+    select('Rhythm lane of '+t.name,t.rhythm??'',lanes,v=>{change({kind:'set',id:t.id,field:'rhythm',value:v},'Rhythm lane of '+t.name);if(t.id===activeId)apply();}),
     select('Instrument of '+t.name,t.instrument??'',instruments,v=>change({kind:'set',id:t.id,field:'instrument',value:v},'Instrument of '+t.name)));
    const tools=el('div',null,{class:'track-tools'});
    const up=el('button','↑',{type:'button','aria-label':'Move '+t.name+' up'});up.disabled=i===0;up.addEventListener('click',()=>change({kind:'order',id:t.id,delta:-1},'Move track '+t.name+' up'));
@@ -86,5 +90,5 @@ export function createTracksPanel({host,selectedIds,onEdit,onActive,onError=()=>
  });
  render(true);
  return Object.freeze({sync:()=>render(),render:()=>render(true),active,
-  reset:()=>{activeId=T.readTracks(doc().tracks)[0].id;render(true);onActive(active());}});
+  reset:()=>{activeId=T.readTracks(doc().tracks)[0].id;render(true);apply();}});
 }
