@@ -73,7 +73,7 @@ test('visibility and snap targets select the scale and leave other references al
  const s=R.railSelection(c,{pitchVisible:[{referenceId:'other',memberId:'x'},{referenceId:'tuning',memberId:'step-1'}],pitchTargets:[]});
  assert.deepEqual(s.pitchVisible.map(p=>p.referenceId+'/'+p.memberId),['other/x','scale/step-0','scale/step-2','scale/step-4','scale/step-7','scale/step-9']);
  assert.equal(s.pitchTargets.length,5);
- assert.deepEqual(R.guideLabelFor(c,{referenceId:'scale',memberId:'step-7'}),{text:'7',index:7,root:false,family:'equal'});
+ assert.deepEqual(R.guideLabelFor(c,{referenceId:'scale',memberId:'step-7'}),{text:'7\\12',index:7,root:false,family:'equal',referenceId:'tuning'});
 });
 
 test('notes bound to the rail tuning are reported as dependencies before a change',()=>{
@@ -147,4 +147,13 @@ test('generator description is cached by immutable reference identity for repeat
  assert.notStrictEqual(ref2,ref);
  assert.notStrictEqual(R.describeTuning(ref2),description);
  assert.equal(R.describeTuning(ref2).generator,'3/2');
+});
+
+test('guide labels name equal steps as i\\N and just members by ratio, for extra tunings too',()=>{
+ const c=plan(null,{tuning:{family:'just',ratios:'1/1 9/8 5/4 3/2'}});
+ assert.equal(R.guideLabelFor(c,{referenceId:'tuning',memberId:c.collection.references.find(r=>r.id==='tuning').members[2].id}).text,'5/4');
+ const x=R.planExtraTuning(c,{family:'equal',value:'22',period:'2/1'});
+ assert.equal(R.guideLabelFor(x.context,{referenceId:x.referenceId,memberId:'step-4'}).text,'4\\22');
+ const t=R.planExtraTuning(c,{family:'equal',value:'13',period:'3/1'});
+ assert.equal(R.guideLabelFor(t.context,{referenceId:t.referenceId,memberId:'step-1'}).text,'1\\13<3/1>');
 });

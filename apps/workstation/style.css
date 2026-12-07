@@ -167,6 +167,7 @@ input[type=number],input[type=text],select{font:inherit;color:inherit;background
 
 .evaluation-links,.evaluation-row{display:flex;align-items:center;flex-wrap:wrap;gap:.5rem .75rem}
 .evaluation-links{margin-block:.5rem}
+.evaluation-links[hidden]{display:none}
 .evaluation-links a{color:inherit;text-underline-offset:.2em}
 .evaluation-panel{padding:.65rem .8rem;margin-block:.65rem;border:1px solid #738092;border-radius:.5rem}
 .evaluation-panel h2,.evaluation-panel h3,.evaluation-dialog h2{margin:.15rem 0;font-size:1rem}
@@ -551,3 +552,7 @@ figure{margin:0}figcaption{font-size:11px}
    the hint stays on one line (its full text is in the tooltip). */
 .editing-strip #selection{display:inline-block;min-width:9.5em;white-space:nowrap}
 .editing-strip #hint{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.rail-extras{display:grid;gap:4px}.rail-extra{display:flex;align-items:center;gap:6px;flex-wrap:wrap}
+.rail-extra-name{flex:1 1 5rem;font-weight:600;min-width:0;overflow:hidden;text-overflow:ellipsis}
+.rail-extra label{display:inline-flex;align-items:center;gap:3px;min-height:32px}
+.rail-extra-add input{flex:1 1 4rem;min-width:0}

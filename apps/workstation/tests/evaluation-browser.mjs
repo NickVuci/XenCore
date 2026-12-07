@@ -24,9 +24,10 @@ export async function verifyEvaluation(browser, url, {portable = false, listenin
       await q('rhythm-tempo-apply').click();
       await page.locator('#recovery-status[data-state=saved]').waitFor();
     }
-    const opened = page.waitForEvent('popup');
-    await q('open-test-mode').click();
-    const lab = await opened;
+    // Test Mode and Report feedback are not in the normal menu; Test Mode opens by URL.
+    assert.equal(await q('evaluation-links').isHidden(), true);
+    const lab = await page.context().newPage();
+    await lab.goto(await q('open-test-mode').getAttribute('href'));
     observeErrors(lab);
     const l = id => lab.locator('#' + id);
     const menu = async id => {
@@ -186,8 +187,7 @@ export async function verifyEvaluation(browser, url, {portable = false, listenin
       await q('recovery-menu').locator('summary').click();await q('restore-recovery').press('Enter');
       await q("status").filter({hasText:"Working copy restored."}).waitFor();
       assert.match(await q("rhythm-tempo-points").inputValue(), /93/);
-      await q('report-feedback').click();
-      assert.equal(JSON.parse(await q('feedback-preview').inputValue()).evidence.testing,false);
+      assert.equal(await q('report-feedback').isHidden(),true,'feedback is not offered outside Test Mode');
     }
     assert.deepEqual(network,[]);
     assert.deepEqual(errors,[]);

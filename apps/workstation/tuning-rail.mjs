@@ -4,6 +4,7 @@
 // moved without an explicit choice.
 import {affectedDependencies,dependencyOptions} from './event-identity.mjs';
 import * as R from './tuning-rail-model.mjs';
+import {proposeTonalContext} from './tonal-reference.mjs';
 const $=id=>document.getElementById(id);
 const el=(tag,text,attrs={})=>{const n=document.createElement(tag);if(text!==undefined)n.textContent=text;for(const [k,v] of Object.entries(attrs))n.setAttribute(k,v);return n;};
 const FAMILIES=[['off','Off'],['equal','Equal'],['just','Just'],['temperament','Temperament']];
@@ -168,6 +169,57 @@ export function createTuningRail(host,{onBegin,onCommit,onSettings,onError,onTog
  });
  $('rail-mode').addEventListener('change',()=>{if(draft.scale?.kind!=='mos')return;draft.scale={...draft.scale,rotation:Number($('rail-mode').value)};apply('Mode '+R.scaleLabel(draft.scale));});
  $('rail-snap').addEventListener('change',()=>onSettings({snapSource:$('rail-snap').checked?'tonal':'off'}));
+ // ---- More tunings: extra tunings drawn and snapped alongside the main one --
+ const pairsOf=ref=>ref.members.map(x=>({referenceId:ref.id,memberId:x.id}));
+ function extraRefs(c){return (c?.collection.references??[]).filter(ref=>ref.id!==R.RAIL_TUNING&&ref.id!==R.RAIL_SCALE&&R.describeTuning(ref));}
+ function toggleExtra(ref,key,on){
+  const s=host.snapshot(),rest=s.settings[key].filter(p=>p.referenceId!==ref.id);
+  const patch={[key]:on?[...rest,...pairsOf(ref)]:rest};
+  if(key==='pitchTargets'&&on)patch.snapSource='tonal';
+  onSettings(patch);sync(true);
+ }
+ function removeExtra(ref){
+  message('');
+  const before=host.snapshot();
+  try{
+   onBegin();
+   const p=proposeTonalContext(before.value.project.context,{kind:'remove-reference',referenceId:ref.id});
+   const proposal={context:p.context,options:p.options,added:p.added,commands:[{kind:'remove-reference',referenceId:ref.id}]};
+   if(affectedDependencies(before.value.project,proposal).length){message('Notes are bound to '+ref.id+'. Remove it under Advanced references, which shows how those notes are kept.',true);return;}
+   onCommit(host.prepareReference(p.context,p.options),'Remove tuning '+R.describeTuning(ref).label);
+   sync(true);
+  }catch(e){message(e.message,true);}
+ }
+ $('rail-extra-kind').addEventListener('change',()=>{
+  const equal=$('rail-extra-kind').value==='equal';
+  $('rail-extra-value').value=equal?'22':'1/1 9/8 5/4 4/3 3/2 5/3 15/8';
+  $('rail-extra-value').setAttribute('aria-label',equal?'Number of equal divisions':'Just ratios');
+ });
+ $('rail-extra-add').addEventListener('submit',e=>{
+  e.preventDefault();message('');
+  const before=host.snapshot();
+  try{
+   const plan=R.planExtraTuning(before.value.project.context,{family:$('rail-extra-kind').value,value:$('rail-extra-value').value,period:draft.period});
+   onBegin();
+   onCommit(host.prepareReference(plan.context,plan.options),'Add tuning '+plan.referenceId);
+   const now=host.snapshot();
+   onSettings({pitchVisible:[...now.settings.pitchVisible,...plan.pairs],pitchTargets:[...now.settings.pitchTargets,...plan.pairs],snapSource:'tonal'});
+   sync(true);
+  }catch(err){message(err.message,true);}
+ });
+ function renderExtras(s){
+  const refs=extraRefs(s.value.project.context);
+  const has=(key,ref)=>s.settings[key].some(p=>p.referenceId===ref.id);
+  $('rail-extras').replaceChildren(...refs.map(ref=>{
+   const info=R.describeTuning(ref),row=el('div',undefined,{class:'rail-extra','data-extra-id':ref.id});
+   const check=(key,text)=>{const label=el('label'),box=el('input',undefined,{type:'checkbox','aria-label':text+' '+info.label});box.checked=has(key,ref);
+    box.addEventListener('change',()=>toggleExtra(ref,key,box.checked));label.append(box,' '+text);return label;};
+   const remove=el('button','×',{type:'button','aria-label':'Remove '+info.label,title:'Remove'});remove.addEventListener('click',()=>removeExtra(ref));
+   row.append(el('span',info.label,{class:'rail-extra-name',title:ref.id}),check('pitchVisible','Show'),check('pitchTargets','Snap'),remove);
+   return row;
+  }));
+  return refs.length;
+ }
  $('tuning-rail-close').addEventListener('click',()=>setExpanded(false,{focus:true}));
  toggle.addEventListener('click',()=>setExpanded(true,{focus:true}));
  $('rail-advanced').addEventListener('click',onAdvanced);
@@ -251,7 +303,8 @@ export function createTuningRail(host,{onBegin,onCommit,onSettings,onError,onTog
   if(r.tuning){scaleOptions(r);degreeChips(r);}
   $('rail-scale-size').textContent=r.tuning?(r.scaleIndices?.length??r.tuning.size)+' of '+r.tuning.size+' notes':'';
   // Snap and notes
-  $('rail-snap').checked=s.settings.snapSource==='tonal';$('rail-snap').disabled=!r.tuning;
+  const extras=renderExtras(s);
+  $('rail-snap').checked=s.settings.snapSource==='tonal';$('rail-snap').disabled=!r.tuning&&!extras;
   $('rail-snap-target').textContent=r.scaleRef?'scale':'tuning';
   $('rail-others').textContent=r.others?r.others+' other reference'+(r.others===1?'':'s')+' in this project':'';
   if(r.foreignTuning)message('This project has its own “tuning” reference; edit it under Advanced references.');

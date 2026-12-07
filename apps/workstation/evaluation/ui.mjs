@@ -44,6 +44,8 @@ export function installEvaluation({testing, recoveryOnly, readState, stateSummar
   testURL.searchParams.set('xen-tests', '1');
   $('open-test-mode').href = testURL.href;
   $('open-test-mode').hidden = testing;
+  // Test Mode and feedback stay out of the normal menu; open the page with ?xen-tests=1 for them.
+  $('evaluation-links').hidden = !testing;
   $('sandbox-label').hidden = !recoveryOnly;
 
   function latest(records, limit) {

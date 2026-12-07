@@ -90,7 +90,7 @@
         </div>
       </details>
       <label class="quick-pitch-lock" title="Lock pitch to tonal targets"><input id="pitch-lock" type="checkbox"> Snap pitch</label>
-    <div class="evaluation-links" aria-label="Evaluation tools">
+    <div id="evaluation-links" class="evaluation-links" aria-label="Evaluation tools" hidden>
       <a id="open-test-mode" target="_blank" rel="noopener">Test Mode</a>
       <button id="report-feedback" type="button">Report feedback</button>
     </div>
@@ -375,6 +375,15 @@ fifth 3/2</textarea></label>
                 <select id="rail-scale" aria-label="Scale"></select>
                 <label id="rail-mode-label" hidden>Mode <select id="rail-mode"></select></label>
                 <div id="rail-degrees" class="rail-degrees" role="group" aria-label="Scale degrees: click to add or remove"></div>
+              </section>
+              <section id="rail-extra-section" class="rail-section" aria-labelledby="rail-extra-title">
+                <h3 id="rail-extra-title">More tunings <span class="rail-hint">drawn together; tick Snap to snap to them</span></h3>
+                <div id="rail-extras" class="rail-extras"></div>
+                <form id="rail-extra-add" class="rail-row rail-extra-add" aria-label="Add another tuning">
+                  <select id="rail-extra-kind" aria-label="Kind of tuning to add"><option value="equal">EDO</option><option value="just">Just</option></select>
+                  <input id="rail-extra-value" value="22" autocomplete="off" spellcheck="false" aria-label="Number of equal divisions">
+                  <button type="submit">Add</button>
+                </form>
               </section>
               <label class="rail-snap"><input id="rail-snap" type="checkbox"> Snap notes to <span id="rail-snap-target">tuning</span></label>
               <p id="rail-message" class="rail-message" role="status"></p>

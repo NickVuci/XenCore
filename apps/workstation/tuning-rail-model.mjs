@@ -387,14 +387,17 @@ export function railSelection(context,settings){
  return {pitchVisible:[...keep(settings.pitchVisible),...pairs],pitchTargets,
   ...(!active&&!pitchTargets.length&&settings.snapSource==='tonal'?{snapSource:'off'}:{})};
 }
-// Gutter label for a guide member owned by the rail, or null.
+// Gutter label for a guide member of any tuning: the step as i\N for equal
+// divisions (with the period when it is not 2/1), the ratio for just
+// intonation, otherwise the degree number. Null for non-tuning references.
 export function guideLabelFor(context,member){
- if(member.referenceId!==RAIL_TUNING&&member.referenceId!==RAIL_SCALE)return null;
- const ref=context?.collection.references.find(r=>r.id===RAIL_TUNING);if(!ref)return null;
+ const own=member.referenceId===RAIL_TUNING||member.referenceId===RAIL_SCALE;
+ const ref=context?.collection.references.find(r=>r.id===(own?RAIL_TUNING:member.referenceId));if(!ref)return null;
+ const info=describeTuning(ref);if(!info)return null;
  const index=ref.members.findIndex(x=>x.id===member.memberId);if(index<0)return null;
- const info=describeTuning(ref);
- const text=info?.family==='just'?(ref.members[index].label??String(index)):String(index);
- return {text,index,root:index===0,family:info?.family??''};
+ const text=info.family==='equal'?index+'\\'+info.divisions+(info.period&&info.period!=='2/1'?'<'+info.period+'>':''):
+  info.family==='just'?(ref.members[index].label??String(index)):String(index);
+ return {text,index,root:index===0,family:info.family,referenceId:ref.id};
 }
 
 // ---- Extra tuning guides (Guides panel) -----------------------------------
