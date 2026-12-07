@@ -93,3 +93,27 @@ Every lane edit is one undoable edit with a plain label ("Time signature of lane
 | Screenshots | `docs/b07/b077/` (desktop 1440 lanes and signature popover; phone 390, no horizontal overflow) |
 
 **Not run locally:** ESLint and TypeScript (not installed; no network for `npm ci`), Firefox and WebKit, XenSound browsers and renders. CI's Level 3 gate runs them. Physical-device and listening acceptance are not inferred.
+
+## 8. Review fixes (PR #34)
+
+Commit `153c005` on this branch addressed the Codex and Copilot review points. A second commit adds an extra review pass to the browser test and two small cancellation hooks.
+
+| Review point | Fix |
+|---|---|
+| After a chip edit, Exact settings still held the old grid, so Replace could restore it | The rail tracks which lane and grid object the fields hold. It reloads them, with accents and the loss note, when that grid changes: chips, strip, undo, redo or load. Typed drafts survive edits to other lanes. A signature or subdivision popover closes when its lane becomes custom. |
+| Renaming through the swatch kept the previous lane's fields | Rename selects the renamed lane through `select()`, which loads its fields. |
+| Accent clicks enumerated the whole timeline and could hit the 4,096-guide limit | The clicked boundary is resolved with `nearestReferenceGuide` at its exact beat and checked against the accent level. Errors go to the normal message line. |
+| An older `hidden: true` read as Show on | A whole-grid hide means Show off for every level in both the lane state and the derived selectors. Editing Show turns it into per-level choices first, so showing one level keeps the others hidden. |
+| Popover edits rebuilt the controls and lost keyboard focus | Focus returns to the matching rebuilt control. Escape still closes the popover. |
+| Escape did not reliably cancel a strip drag | A drag registers a capturing Escape listener. It cancels without committing and stops the rail from collapsing. Pointer capture is released, and lost capture also cancels. Rail and tempo-lane layout changes and project replacement cancel an active drag too. |
+| Strips stayed empty after an edit made from another tab | The Lanes list and strips are not rebuilt while the section is hidden. The rail reports section changes, and Lanes re-renders and redraws whenever it shows. |
+
+**Tests.** `rhythm-lanes.test.mjs` covers the legacy hide. `rhythm-references-browser.mjs` checks each fix inline and adds a separate review pass with these cases:
+- chip edits, undo and swatch rename reload the fields, and drafts survive
+- Escape cancels a drag without collapsing the rail
+- the strip spacing follows a tempo change made from the Tempo tab
+- keyboard focus is kept
+- accent clicks work on a 256-pulse lane in a 64-second view at ♩ = 60 (the old lookup threw here)
+- a legacy-hide file opens with Show off and clears the flag when turned on
+
+Local results: 157/157 unit tests and the full workstation browser suite pass (Chromium).

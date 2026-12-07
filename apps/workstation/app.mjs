@@ -1231,7 +1231,7 @@ rhythmTempo=createRhythmTempo({
  position:()=>position,
  snapBeat:(t,map)=>{const d=history.snapshot().value;if(!timeSnapEnabled())return null;return snapCollectionTime(d.rhythm,map,t,{selection:rhythmSelection('snap')})?.beat??null;},
  expanded:()=>rhythmRail.expanded(),
- onLayout:()=>{abortGesture();clearPan();},
+ onLayout:()=>{abortGesture();clearPan();rhythmReferences?.cancelGesture();},
  // Make room for the lane instead of squeezing the sections (view state only).
  onLane:on=>{if(on)rhythmRail.ensureHeight(300);},
  onError:message=>status(message,true)

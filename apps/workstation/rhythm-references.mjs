@@ -442,7 +442,7 @@ export function createRhythmReferences({snapshot,edit,run,choose,geometry=()=>nu
   $('rhythm-lanes-tempo').setAttribute('aria-pressed',String($('rhythm-tempo-lane-toggle').checked));
  }
  /** Whole-project replacement: forget the list cache and open panels. */
- function reset(){listKey=null;pop=null;open.clear();loadedLaneId=null;loadedGrid=null;message('');sync();}
+ function reset(){cancelGesture();listKey=null;pop=null;open.clear();loadedLaneId=null;loadedGrid=null;message('');sync();}
  /** Open the levels of a lane (per-level Show/Snap/Click). */
  function openLevels(id){open.add(id);listKey=null;renderList();}
  function activate(){listKey=null;renderList();draw();}
