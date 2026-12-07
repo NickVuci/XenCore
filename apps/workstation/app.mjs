@@ -339,6 +339,18 @@ function drawGrid(){
         const owner=st.gridIds.find(id=>!look.rhythm[id]?.hidden)??st.gridIds[0];
         styleGuide(line,effectiveStyle(look.rhythm[owner],order.indexOf(owner),'rhythm'),RHYTHM_ROLE_WEIGHT[st.role]??.5);
         grid.append(line);
+        // Lanes that share this boundary (a copied signature, a common bar line) would be
+        // hidden under the first one: overlay each in its own colour as interleaved dashes.
+        const sharing=st.gridIds.filter(id=>!look.rhythm[id]?.hidden),n=sharing.length;
+        for(let k=0;k<n;k++){
+          const id=sharing[k];if(id===owner)continue;
+          const style=effectiveStyle(look.rhythm[id],order.indexOf(id),'rhythm');
+          const share=node('line',{x1:x(g.seconds),x2:x(g.seconds),y1:plot.top,y2:plot.bottom,class:'rhythm-guide-share role-'+st.role,'data-beat':g.beat,'data-grid-id':id});
+          share.style.stroke=style.color??'var(--accent)';
+          share.style.strokeOpacity=String(Math.min(1,(style.opacity??style.defaultOpacity)*(RHYTHM_ROLE_WEIGHT[st.role]??.5)));
+          share.style.strokeDasharray='6 '+(6*(n-1));share.style.strokeDashoffset=String(-6*k);
+          grid.append(share);
+        }
       }
       $('rhythm-density').textContent=hiddenText(hidden);
     }else if(error)$('rhythm-density').textContent='Guides hidden: '+error.message;

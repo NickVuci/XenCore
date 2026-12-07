@@ -76,6 +76,11 @@
             <div id="sound-mixer"></div>
             <p id="sound-cost" class="subtle"></p>
           </details>
+          <!-- Inside Properties so selecting a note never adds a row under the piano roll and shifts it. -->
+          <details id="sound-expression" class="property-section" hidden>
+            <summary>Expression for selected event</summary>
+            <div id="sound-expression-editor"></div>
+          </details>
           <span id="guide-info" class="subtle" aria-live="polite"></span>
           <details id="guides-panel" class="property-section guides-panel" open>
             <summary>Guides</summary>
@@ -503,10 +508,6 @@ fifth 3/2</textarea></label>
             </div>
           </section>
         </div>
-          <details id="sound-expression" class="property-section" hidden>
-            <summary>Expression for selected event</summary>
-            <div id="sound-expression-editor"></div>
-          </details>
       </section>
     </div>
     <footer class="status-bar" aria-label="Workstation status">
