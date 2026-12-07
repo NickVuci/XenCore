@@ -24,7 +24,18 @@ export function playableInstrument(sound, eventId) {
   return fallback && definitionAvailable(fallback.definition) ? fallback : null;
 }
 
-function instrumentEvent(event, sound, {start, fromSeconds, tempoMap}) {
+/**
+ * Project beat clock for a voice (D-037): piecewise-linear {t: project seconds, b: beats} knots over
+ * [from, to], sampled every 0.1 s at most 1024 knots (a constant tempo is exact with any spacing).
+ */
+export function beatClock(tempoMap, from, to) {
+  const span = Math.max(0.1, to - from), n = Math.min(1023, Math.ceil(span / 0.1));
+  const t = Array.from({length: n + 1}, (_, i) => from + span * i / n);
+  return {t, b: t.map(seconds => secondsToBeat(tempoMap, Math.max(0, seconds)))};
+}
+const TIMING_HORIZON = 30;   // beat-clock coverage after the release (the longest tail)
+
+function instrumentEvent(event, sound, {start, duration, fromSeconds, tempoMap}) {
   const instrument = playableInstrument(sound, event.voiceId);
   if (!instrument) return event;
   const engine = getDefinition(instrument.definition.id, instrument.definition.version).engine;
@@ -39,7 +50,11 @@ function instrumentEvent(event, sound, {start, fromSeconds, tempoMap}) {
         eventOnsetBeat: secondsToBeat(tempoMap, start), beatToSeconds: beat => beatToSeconds(tempoMap, beat)})]));
     if (modulators?.length) expression.modulators = modulators;
   }
-  return {...event, instrument, dynamic: event.gain, seed: event.voiceId,
+  // Engines that restore state on a seek receive the voice's age, project onset and beat clock.
+  const timing = engine === 'xs-hybrid' && Number.isFinite(start)
+    ? {timing: {age: Math.max(0, fromSeconds - start), projectSeconds: start, beats: beatClock(tempoMap, start, start + (duration ?? 0) + TIMING_HORIZON)}}
+    : {};
+  return {...event, instrument, dynamic: event.gain, seed: event.voiceId, ...timing,
     busId: sound.routing[instrument.instanceId],
     ...(Object.keys(expression).length ? {expression, expressionElapsed: Math.max(0, fromSeconds - start)} : {})};
 }
@@ -47,10 +62,10 @@ function instrumentEvent(event, sound, {start, fromSeconds, tempoMap}) {
 /** Decorate audio events without editing the musical project or touching the audio context. */
 export function resolveSound(audioEvents, sound, {project, fromSeconds = 0, tempoMap = defaultTempoMap} = {}) {
   if (!sound) return {events: audioEvents, report: projectSoundReport(null, [])};
-  const starts = new Map(project.events.map(event => [event.id, event.start]));
+  const musical = new Map(project.events.map(event => [event.id, event]));
   const report = projectSoundReport(sound, audioEvents.map(event => event.voiceId));
-  const events = audioEvents.map(event => instrumentEvent(event, sound, {start: starts.get(event.voiceId),
-    fromSeconds, tempoMap}));
+  const events = audioEvents.map(event => instrumentEvent(event, sound, {start: musical.get(event.voiceId)?.start,
+    duration: musical.get(event.voiceId)?.duration, fromSeconds, tempoMap}));
   return {events, report};
 }
 

@@ -98,6 +98,30 @@ async function run(engine) {
         check('expression: filter.cutoff opens the filter (+4 octaves raises the level)', open > quiet * 1.2, H.db(open / quiet));
       }
 
+      // ---- Effects rack: tempo-synced echo, reverb tail, rack lifetime and budget release --------------
+      {
+        const click = {...flat, 'amp.attack': 0.001, 'amp.decay': 0.02, 'amp.sustain': 0, 'amp.release': 0.01, 'a.position': 0};
+        const echo = make({...click, 'fx.delay.mix': 0.5, 'fx.delay.sync': '1/2', 'fx.delay.feedback': 0.5, 'fx.delay.pingPong': 0}, 'fx1');
+        const f = await H.offline(createXenAudioEngine, 3.5);   // the echo tail (fb 0.5 to −60 dB) is 2.74 s
+        await f.engine.prepareInstruments([echo]);
+        f.engine.scheduleInstrumentVoices([{voiceId: 'x', frequencyHz: 440, onsetAudioSeconds: 0.1, releaseAudioSeconds: 0.13, dynamic: 0.3, instrument: echo,
+          timing: {age: 0, projectSeconds: 0, beats: {t: [0, 10], b: [0, 20]}}}], {groupId: 'g'});
+        const used = f.engine.getStatus().budgetUsed;
+        const pcm = await f.render();
+        const first = H.rms(pcm, 0.1, 0.13), echo1 = H.rms(pcm, 0.35, 0.38), gap = H.rms(pcm, 0.2, 0.33);
+        check('fx delay: 1/2 beat at 120 bpm echoes 0.25 s later (mix 0.5: echo level = dry level ± 1 dB, silent gap)', Math.abs(H.db(echo1 / first)) < 1 && gap < 0.01 * first, {echoDb: H.db(echo1 / first), gapDb: H.db(gap / first)});
+        check('fx rack: reserved cost while live, released when its tail has ended', used > f.engine.getInstrumentInfo(echo).costPerVoice && f.engine.getStatus().budgetUsed === 0,
+          {used, after: f.engine.getStatus().budgetUsed});
+        const verb = make({...click, 'fx.reverb.mix': 0.4, 'fx.reverb.size': 1.2}, 'fx2');
+        const r = await render(1.6, [{voiceId: 'y', frequencyHz: 440, onsetAudioSeconds: 0.1, releaseAudioSeconds: 0.13, dynamic: 0.3, instrument: verb}]);
+        const t1 = H.rms(r, 0.5, 0.6), t2 = H.rms(r, 1.1, 1.2);
+        check('fx reverb: decays about 60 dB per size seconds (tail at +0.6 s about −30 dB re +0 s)', H.db(t2 / t1) < -20 && H.db(t2 / t1) > -40, H.db(t2 / t1));
+        const plain = make(flat, 'fx3'), trimmed = make({...flat, 'fx.trim': 0.5}, 'fx4');
+        const a = await render(0.5, [{voiceId: 'z', frequencyHz: 300, onsetAudioSeconds: 0.05, releaseAudioSeconds: 0.45, dynamic: 0.2, instrument: plain}]);
+        const b = await render(0.5, [{voiceId: 'z', frequencyHz: 300, onsetAudioSeconds: 0.05, releaseAudioSeconds: 0.45, dynamic: 0.2, instrument: trimmed}]);
+        check('fx trim: 0.5 is exactly −6.02 dB', Math.abs(H.db(H.rms(b, 0.1, 0.4) / H.rms(a, 0.1, 0.4)) - 20 * Math.log10(0.5)) < 0.01, H.db(H.rms(b, 0.1, 0.4) / H.rms(a, 0.1, 0.4)));
+      }
+
       // ---- Cost: 24 voices of the default patch and of a heavy patch, offline render speed -----------
       const speed = {};
       for (const [name, over] of [['default', {}], ['heavy', {'a.unison': '4', 'b.mode': 'pm', 'filter.mode': 'lowpass', 'drive.amount': 0.4,

@@ -12,6 +12,7 @@
 import {loadWorklets, requireWorklets, storeValue} from '../worklets.mjs';
 import {scheduleTrajectory} from '../trajectory.mjs';
 import {hybridCost, hybridTables, hybridTableIds, hybridTail, voiceConfig} from './definition.mjs';
+import {insertFx, pendingFxCost} from './fx.mjs';
 
 export const HYBRID_STOP_MARGIN = 0.01;
 export const HYBRID_RETUNE_TIME_CONSTANT = 0.008;
@@ -96,4 +97,6 @@ export const HYBRID_ENGINE = Object.freeze({engineId: 'xs-hybrid', engineVersion
   costPerVoice: values => hybridCost(values),
   tailSeconds: values => hybridTail(values),
   prepare: prepareHybrid,
-  build: buildHybrid});
+  build: buildHybrid,
+  insert: insertFx,
+  insertCost: pendingFxCost});
