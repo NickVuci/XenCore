@@ -44,6 +44,14 @@ Validation (`apps/workstation/guides-document.mjs`):
 
 **Compatibility.** Older builds reject a file that has a `guides` key, as they already do for any unknown key. Files without styles open everywhere.
 
+**B.07.7d extension (owner approved 2026-12-06, rhythm lanes decision D1).** A rhythm entry may also hold `levels`, the lane's Show/Snap/Click choices per level, recorded only where they differ from the defaults (every level drawn and snapped; cycle and pulse levels clicked):
+
+```json
+"rhythm": {"poly2": {"line": "dotted", "levels": {"cycle": {"snap": false}, "pulse": {"snap": false}}}}
+```
+
+Each choice is `true` or `false`; unknown keys are rejected and empty records canonicalise away, so a project that keeps the defaults writes nothing new. `levels` is valid for rhythm entries only. A file with `levels` does not open in builds before B.07.7d. The session's drawing, snapping and click selectors are derived from these choices after every edit, undo, redo, load and recovery. Rhythm lanes are now styled from their swatch in the Rhythm rail; the Guides panel lists tunings and points to the lanes. See [B.07.7](B07_7_RHYTHM_LANES.md).
+
 Display only: guides never change music, rhythm, tuning or sound. Every document edit carries the section through: canvas edits, tempo and rhythm commands, tonal commits, undo and redo, recovery, save and load.
 
 ## 3. Files

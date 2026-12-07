@@ -48,8 +48,8 @@ export function editingState(chosen,{mapped,grids,snapLevels,timeSnap=true,isBou
   {effect:plural(seconds,'note')+' will follow tempo changes. Their current timing is kept (numerical conversion).'};
  const toSeconds=!n?{reason:'Select notes to anchor them.'}:!beats?{reason:'Already anchored to seconds.'}:boundBeats?{reason:bound(boundBeats)}:
   {effect:plural(beats,'note')+' will stay put when the tempo changes. Their current timing is kept.'};
- const quantize=!n?{reason:'Select notes to quantize them.'}:!grids?{reason:'Quantize needs a grid: choose a metre or add one under References.'}:
-  mixed?{reason:'Mixed anchors: anchor the selection to one type before quantizing.'}:!timeSnap?{reason:'Quantize follows Snap time: turn on Snap time in the Rhythm bar.'}:!snapLevels?{reason:'Quantize needs a Snap level: tick Snap on a level under References.'}:
+ const quantize=!n?{reason:'Select notes to quantize them.'}:!grids?{reason:'Quantize needs a grid: choose a metre or add a lane under Lanes.'}:
+  mixed?{reason:'Mixed anchors: anchor the selection to one type before quantizing.'}:!timeSnap?{reason:'Quantize follows Snap time: turn on Snap time in the Rhythm bar.'}:!snapLevels?{reason:'Quantize needs a Snap level: turn on Snap for a lane under Lanes.'}:
   {effect:'Moves the selection as one group so its earliest onset lands on the nearest snap guide. Spacing and curve shapes are kept; no note or point is rounded on its own.'};
  const pack=o=>freeze({enabled:!o.reason,text:o.reason??o.effect});
  return freeze({count:n,seconds,beats,mixed,state,toBeats:pack(toBeats),toSeconds:pack(toSeconds),quantize:pack(quantize)});

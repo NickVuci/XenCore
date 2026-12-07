@@ -5,23 +5,43 @@
 //
 // {
 //   "grid": true,                                  // seconds/Hz lines (default off)
-//   "rhythm": {"<grid id>": {color, opacity, line, hidden}},
+//   "rhythm": {"<grid id>": {color, opacity, line, hidden, levels}},
 //   "tonal":  {"<reference id>": {color, opacity, line, hidden}}
 // }
 // Every style field is optional; `hidden` is only ever `true`.
+// `levels` (rhythm lanes only, B.07.7d, owner-approved schema extension):
+// {"<level id>": {"show": false, "snap": false, "click": true|false}} records
+// only the choices that differ from the defaults (every level drawn and
+// snapped; cycle and pulse levels clicked), so a project that keeps the
+// defaults writes nothing new. These choices are what the lane's Show, Snap
+// and Click toggles save; they never change music or rhythm.
 import {record,reject} from '../../packages/xen-music/strict-json.mjs';
 
 export const GUIDE_LINES=Object.freeze(['solid','dashed','dotted']);
 export const GUIDE_LIMITS=Object.freeze({entries:256,idLength:128});
 export const OPACITY_RANGE=Object.freeze({min:.05,max:1});
-const STYLE_KEYS=['color','opacity','line','hidden'];
+const STYLE_KEYS=['color','opacity','line','hidden'],RHYTHM_KEYS=[...STYLE_KEYS,'levels'],CHOICE_KEYS=['show','snap','click'];
 const COLOR=/^#[0-9a-f]{6}$/;
 const dangerous=new Set(['__proto__','constructor','prototype']);
 const freeze=Object.freeze;
 const validated=new WeakSet();
 
-function checkStyle(raw,path){
- record(raw,[],STYLE_KEYS,path);
+function checkLevels(raw,path){
+ if(!raw||typeof raw!=='object'||Array.isArray(raw)||![Object.prototype,null].includes(Object.getPrototypeOf(raw)))reject('FIELDS',path,'expected an object map.');
+ const keys=Object.keys(raw);
+ if(keys.length>GUIDE_LIMITS.entries)reject('LIMIT',path,'too many entries (at most '+GUIDE_LIMITS.entries+').');
+ const out={};
+ for(const k of keys.sort()){
+  if(dangerous.has(k)||!k||k.length>GUIDE_LIMITS.idLength||/[\u0000-\u001f]/.test(k))reject('ID',path,'invalid level id.');
+  const v=raw[k],p=path+'['+JSON.stringify(k)+']';record(v,[],CHOICE_KEYS,p);
+  const choice={};
+  for(const c of CHOICE_KEYS)if(Object.hasOwn(v,c)){if(typeof v[c]!=='boolean')reject('TYPE',p+'.'+c,'expected true or false.');choice[c]=v[c];}
+  if(Object.keys(choice).length)out[k]=freeze(choice);
+ }
+ return Object.keys(out).length?freeze(out):null;
+}
+function checkStyle(raw,path,kind){
+ record(raw,[],kind==='rhythm'?RHYTHM_KEYS:STYLE_KEYS,path);
  const out={};
  if(Object.hasOwn(raw,'color')){if(typeof raw.color!=='string'||!COLOR.test(raw.color))reject('STRING',path+'.color','expected a colour like #1a2b3c.');out.color=raw.color;}
  if(Object.hasOwn(raw,'opacity')){
@@ -30,16 +50,17 @@ function checkStyle(raw,path){
  }
  if(Object.hasOwn(raw,'line')){if(!GUIDE_LINES.includes(raw.line))reject('ENUM',path+'.line','expected solid, dashed or dotted.');out.line=raw.line;}
  if(Object.hasOwn(raw,'hidden')){if(raw.hidden!==true)reject('TYPE',path+'.hidden','only true is stored; omit the field to show the guide.');out.hidden=true;}
+ if(Object.hasOwn(raw,'levels')){const levels=checkLevels(raw.levels,path+'.levels');if(levels)out.levels=levels;}
  return Object.keys(out).length?freeze(out):null;
 }
-function checkMap(raw,path){
+function checkMap(raw,path,kind){
  if(!raw||typeof raw!=='object'||Array.isArray(raw)||![Object.prototype,null].includes(Object.getPrototypeOf(raw)))reject('FIELDS',path,'expected an object map.');
  const keys=Object.keys(raw);
  if(keys.length>GUIDE_LIMITS.entries)reject('LIMIT',path,'too many entries (at most '+GUIDE_LIMITS.entries+').');
  const out={};
  for(const k of keys.sort()){
   if(dangerous.has(k)||!k||k.length>GUIDE_LIMITS.idLength||/[\u0000-\u001f]/.test(k))reject('ID',path,'invalid guide id.');
-  const s=checkStyle(raw[k],path+'['+JSON.stringify(k)+']');if(s)out[k]=s;
+  const s=checkStyle(raw[k],path+'['+JSON.stringify(k)+']',kind);if(s)out[k]=s;
  }
  return freeze(out);
 }
@@ -54,8 +75,8 @@ export function validateGuides(raw){
  if(validated.has(raw))return raw;
  record(raw,[],['grid','rhythm','tonal'],'$.guides');
  if(Object.hasOwn(raw,'grid')&&typeof raw.grid!=='boolean')reject('TYPE','$.guides.grid','expected true or false.');
- const rhythm=Object.hasOwn(raw,'rhythm')?checkMap(raw.rhythm,'$.guides.rhythm'):freeze({});
- const tonal=Object.hasOwn(raw,'tonal')?checkMap(raw.tonal,'$.guides.tonal'):freeze({});
+ const rhythm=Object.hasOwn(raw,'rhythm')?checkMap(raw.rhythm,'$.guides.rhythm','rhythm'):freeze({});
+ const tonal=Object.hasOwn(raw,'tonal')?checkMap(raw.tonal,'$.guides.tonal','tonal'):freeze({});
  const out={};
  if(raw.grid===true)out.grid=true;
  if(Object.keys(rhythm).length)out.rhythm=rhythm;

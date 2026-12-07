@@ -6,7 +6,6 @@ import {createProject,createNote,createEvent,stretchedEvent,
 
 import {projectCollectionGuides,snapCollectionTime,secondsToBeat} from '../../packages/xen-rhythm/index.mjs';
 import {createPitchContourProject,isPitchAnchoredContour} from '../../packages/xen-music/index.mjs';
-import {asReferenceCollection} from './rhythm-document.mjs';
 import {formatTempoEditor,parseTempoEditor} from './tempo-editor.mjs';
 import {createPitchDocument,decodePitchDocument,encodePitchDocument} from './pitch-document.mjs';
 import {createPitchWorkstationSession} from './pitch-workstation-session.mjs';
@@ -21,6 +20,7 @@ import {createRhythmTempo} from './rhythm-tempo.mjs';
 import {createGuidesPanel} from './guides-panel.mjs';
 import {guideStyle,densityTiers,minimumGuides,hiddenText} from './rhythm-references-model.mjs';
 import {DEFAULT_VIEW as DEFAULT_RHYTHM_VIEW} from './rhythm-rail-model.mjs';
+import {laneSelections,applyChoice} from './rhythm-lanes-model.mjs';
 import {readGuides,effectiveStyle,dashFor,tonalStyleKey,tonalStyleKeys} from './guides-document.mjs';
 import {editingState,storedTimeText,anchorSummary,newAnchorText,snapState} from './rhythm-editing-model.mjs';
 import {createTransformEditor} from './transform-editor.mjs';
@@ -91,16 +91,14 @@ async function flushRecovery(){
  try{const done=await active.flush();if(active===recovery){if(done)recoveryChannel?.postMessage('changed');recoveryControls();}return done;}
  catch{return false;}
 }
-const rhythmKey=x=>x.gridId+':'+x.levelId;
 const targetField={show:'rhythmVisible',snap:'rhythmTargets',click:'rhythmClick'};
-function availableRhythmPairs(doc){return asReferenceCollection(doc.rhythm).grids.flatMap(e=>[{id:'cycle',role:'cycle'},...e.grid.levels].map(l=>({gridId:e.id,levelId:l.id,role:l.role})));}
-function initializeRhythmTargets(previous,{reset=false}={}){
- const h=host.snapshot(),all=availableRhythmPairs(h.value),old=new Set(reset?[]:availableRhythmPairs(previous).map(rhythmKey)),patch={};
- for(const kind of ['show','snap','click']){
-  const field=targetField[kind],keep=reset?[]:h.settings[field],keys=new Set(keep.map(rhythmKey));
-  patch[field]=[...keep,...all.filter(p=>!old.has(rhythmKey(p))&&!keys.has(rhythmKey(p))&&(kind!=='click'||['cycle','pulse'].includes(p.role))).map(({gridId,levelId})=>({gridId,levelId}))];
- }
- host.configure(patch);
+// B.07.7d: the lanes' Show, Snap and Click choices are saved in the project
+// (guides section). The session selectors used for drawing, snapping and
+// clicks are derived from the document after every edit, undo, redo and load.
+function syncLaneSelections(){
+ const next=laneSelections(host.snapshot().value),now=host.snapshot().settings;
+ if(['rhythmVisible','rhythmTargets','rhythmClick'].every(k=>JSON.stringify(now[k])===JSON.stringify(next[k])))return;
+ host.configure(next);
 }
 let tempoEditorKey=null,rhythmReferences=null,rhythmTempo=null;
 function protectUnload(e){e.preventDefault();e.returnValue='';}
@@ -124,7 +122,7 @@ function applyHistory({sync=true,queue=true}={}){
   const existing=new Set(project.events.map(e=>e.id));
   setSelection([...selectedIds].filter(id=>existing.has(id)));
   if(sync)syncPitchLock();
-  syncRhythm();tonalEditor?.sync();tuningRail?.sync();guidesPanel?.sync();identityEditor?.sync(selectedIds);transformEditor?.sync(selectedIds);
+  syncLaneSelections();syncRhythm();tonalEditor?.sync();tuningRail?.sync();guidesPanel?.sync();identityEditor?.sync(selectedIds);transformEditor?.sync(selectedIds);
   updateDocumentUI();soundControls?.sync();
   if(queue)queueRecovery();
 }
@@ -132,7 +130,6 @@ function assignPrepared(plan,label){
  const started=testing?performance.now():0;
  const previous=canonical();if(!host.commit(plan,label)){evaluation?.observe('ineffective');return false;}
  evaluation?.command(plan.kind);
- if(plan.kind==='rhythm')initializeRhythmTargets(previous);
  applyHistory({sync:false});if(testing)evaluation?.timing('edit',performance.now()-started);return true;
 }
 function applyCommand(command,label){return assignPrepared(host.prepare(command),label);}
@@ -144,7 +141,6 @@ function afterReplacement({queue=true}={}){
  tonalEditor?.cancel();tuningRail?.cancel();identityEditor?.cancel();transformEditor?.cancel();const next=canonical();
  abortGesture();stopPlayback(true);soundControls?.stopPreview();audio.stopAll();setSelection([]);overlapIds=[];
  rhythmReferences?.invalidate();tempoEditorKey=null;rhythmRail?.reset();rhythmTempo?.reset();guidesPanel?.reset();
- initializeRhythmTargets(next,{reset:true});
  applyHistory({queue});viewportDirty.clear();fitView();syncViewportFields(true);
 }
 function allowReplacement(){
@@ -242,7 +238,7 @@ function syncTempoEditor(map,force=false){
  if(!force&&map===tempoEditorKey)return;
  tempoEditorKey=map;
  const fields=map?formatTempoEditor(map):{startSeconds:'0',points:'0 120 step'};
- $('rhythm-tempo-origin').value=fields.startSeconds;$('rhythm-tempo-points').value=fields.points;
+ $('rhythm-tempo-origin').value=fields.startSeconds.replace(/\/1$/,'');$('rhythm-tempo-points').value=fields.points;
 }
 function syncRhythm(){
  const d=history.snapshot().value,m=d.anchored?.tempoMap;
@@ -253,6 +249,7 @@ function syncRhythm(){
 // reconciliation after an edit (e.g. the last grid was removed); the edit has
 // already paused playback and redraws, as before.
 function rhythmFunctionChanged(kind,{silent=false}={}){
+ rhythmReferences?.sync();
  if(silent)return;
  if(kind==='guides'){drawGrid();guidesPanel?.sync();}
  else if(kind==='snap'||kind==='newAnchor'){abortGesture();hideSnapCell();drawEvents();syncRhythmSelection();}
@@ -396,7 +393,7 @@ function drawGrid(){
     const a=Number(label.getAttribute('x')),b=Number(label.getAttribute('y'));
     label.style.fontSize='12px';label.setAttribute('transform','translate('+a+' '+b+') scale('+1/sx+' '+1/sy+') translate('+(-a)+' '+(-b)+')');
   }
-  syncViewportFields();drawNavigators();rhythmTempo?.draw();
+  syncViewportFields();drawNavigators();rhythmTempo?.draw();rhythmReferences?.draw();
 }
 function eventPath(e){
   const points=e.pitchCurve;
@@ -1195,13 +1192,24 @@ rhythmRail=createRhythmRail(host,{
  onLayout:()=>{abortGesture();clearPan();},
  onError:message=>status(message,true),
  onEditMain:()=>rhythmReferences.select('main'),
- onToggle:()=>{rhythmTempo?.cancel();rhythmTempo?.sync();rhythmTempo?.draw();}
+ onToggle:()=>{rhythmTempo?.cancel();rhythmTempo?.sync();rhythmTempo?.draw();rhythmReferences?.sync();rhythmReferences?.draw();}
 });
+const plotGeometry=()=>{const r=svg.getBoundingClientRect();if(!r.width)return null;return {start:view.start,span:view.span,left:r.left+plot.left/1000*r.width,right:r.left+plot.right/1000*r.width};};
 rhythmReferences=createRhythmReferences({
  snapshot:()=>host.snapshot(),
  edit:rhythmicEdit,
  run:(plan,after)=>rhythmRail.run(plan,after),
- onTarget:(kind,field,next)=>{abortGesture();host.configure({[field]:next});if(kind==='click')stopPlayback();drawGrid();drawEvents();},
+ // One undoable guides edit: a lane's Show/Snap/Click choice or its style.
+ choose:(change,label)=>{
+  abortGesture();const d=host.snapshot().value;
+  try{if(!host.editGuides(g=>applyChoice(g,change,d),label))return;}catch(e){status(e.message,true);return;}
+  if(change.style&&Object.hasOwn(change.style,'levels'))stopPlayback();
+  applyHistory({sync:false});render();editNotice(label+'.');
+ },
+ geometry:plotGeometry,
+ expanded:()=>rhythmRail.expanded(),
+ functions:()=>rhythmView(),
+ onTempoLane:()=>{if(!rhythmRail.expanded())rhythmRail.open('references');$('rhythm-tempo-lane-toggle').click();rhythmReferences.sync();},
  onError:message=>status(message,true)
 });
 rhythmReferences.sync();
@@ -1211,13 +1219,14 @@ guidesPanel=createGuidesPanel({host,
  onSettings:configureTonal,
  rhythmOn:()=>rhythmView().guides,
  turnRhythmOn:()=>{if(!$('rhythm-show').checked)$('rhythm-show').click();},
+ openLanes:()=>{rhythmRail.open('references');$('rhythm-section-references').focus({preventScroll:false});},
  onError:message=>status(message,true)});
 // B.07.4: point table, read-outs and the tempo lane. The lane shares the plot's
 // measured time area (B07-D17); its snap targets are the active time-snap levels.
 rhythmTempo=createRhythmTempo({
  snapshot:()=>host.snapshot(),
  run:plan=>rhythmRail.run(plan),
- geometry:()=>{const r=svg.getBoundingClientRect();if(!r.width)return null;return {start:view.start,span:view.span,left:r.left+plot.left/1000*r.width,right:r.left+plot.right/1000*r.width};},
+ geometry:plotGeometry,
  position:()=>position,
  snapBeat:(t,map)=>{const d=history.snapshot().value;if(!timeSnapEnabled())return null;return snapCollectionTime(d.rhythm,map,t,{selection:rhythmSelection('snap')})?.beat??null;},
  expanded:()=>rhythmRail.expanded(),

@@ -4,7 +4,7 @@
 // conversion and quantize semantics.
 import assert from 'node:assert/strict';
 import {readFile} from 'node:fs/promises';
-import {openRhythmRail} from './rhythm-rail-helpers.mjs';
+import {openRhythmRail,openLaneLevels} from './rhythm-rail-helpers.mjs';
 const fixture={format:'xen-workstation-project-v1',pitchContext:null,rhythm:null,music:{format:'xen-music-contour-v1',
  tempoMap:{format:'xen-tempo-map-v1',startSeconds:'0/1',points:[{beat:'0/1',bpm:'60/1',interpolation:'step'}]},events:[
  {id:'secs',time:{kind:'seconds',start:.5,duration:1},amplitude:.1,pitch:{kind:'absolute',knots:[{offsetSeconds:0,pitch:6000}]}},
@@ -62,14 +62,17 @@ export async function verifyRhythmEditing(browser,url){
   assert.equal(await q('rhythm-quantize').isDisabled(),true);assert.equal(await text('rhythm-quantize-note'),'Quantize follows Snap time: turn on Snap time in the Rhythm bar.');
   await q('rhythm-snap').check();assert.equal(await q('rhythm-quantize').isDisabled(),false);
   await page.locator('[data-rhythm-section="references"]').click();
-  for(const level of ['cycle','pulse'])await page.locator('[data-grid-id="main"][data-level-id="'+level+'"][data-rhythm-target="snap"]').uncheck();
-  assert.equal(await q('rhythm-quantize').isDisabled(),true);assert.equal(await text('rhythm-quantize-note'),'Quantize needs a Snap level: tick Snap on a level under References.');
+  await openLaneLevels(page,'main');for(const level of ['cycle','pulse'])await page.locator('[data-grid-id="main"][data-level-id="'+level+'"][data-rhythm-target="snap"]').uncheck();
+  assert.equal(await q('rhythm-quantize').isDisabled(),true);assert.equal(await text('rhythm-quantize-note'),'Quantize needs a Snap level: turn on Snap for a lane under Lanes.');
   await page.locator('[data-grid-id="main"][data-level-id="pulse"][data-rhythm-target="snap"]').check();
   await page.locator('[data-rhythm-section=editing]').click();
   await q('rhythm-quantize').click();assert.equal(await q('undo').getAttribute('aria-label'),'Undo: Quantize group onset');
   const quantized=await save();// Oracle: only the picked note is selected; its onset beat 1/2 ties between pulses 0 and 1, and ties go earlier.
   assert.deepEqual(quantized.music.events.map(e=>e.time.startBeat),['0/1','7/2']);
-  await q('undo').click();assert.deepEqual(await save(),converted);
+  await q('undo').click();const unquantized=await save();assert.deepEqual(unquantized.music,converted.music);
+  // B.07.7d: lane Snap choices are saved edits too; undo walks back through them.
+  assert.deepEqual(unquantized.guides,{rhythm:{main:{levels:{cycle:{snap:false}}}}});
+  for(let i=0;i<3;i++)await q('undo').click();assert.deepEqual(await save(),converted);
   await q('undo').click();assert.deepEqual(await save(),{...base,rhythm:converted.rhythm});
   // Phone: the actions stack without page overflow.
   await page.setViewportSize({width:390,height:844});
