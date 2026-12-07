@@ -11,6 +11,7 @@ import {resolve} from 'node:path';
 import {fileURLToPath, pathToFileURL} from 'node:url';
 import {createPitchDocument, encodePitchDocument} from '../pitch-document.mjs';
 import {createPitchContourProject, createSecondsEvent} from '../../../packages/xen-music/index.mjs';
+import {studioProjects} from './generate-studio-projects.mjs';
 
 const events = ['a', 'b', 'c'].map((id, i) => createSecondsEvent({id, start: i * .4, duration: .35, amplitude: .14,
   pitchCurve: [{offsetSeconds: 0, pitch: 9400 + 200 * i}]}));
@@ -171,6 +172,35 @@ export async function verifyInstrumentPanel(browser, url) {
   }
 }
 
+/** The four composition projects load, keep their sound bytes on save and play from a seek point without errors. */
+export async function verifyStudioProjects(browser, url) {
+  const page = await browser.newPage({viewport: {width: 1100, height: 800}, acceptDownloads: true});
+  const errors = [];
+  page.on('pageerror', error => errors.push(error.message));
+  try {
+    await page.goto(url);
+    await page.locator('#status').filter({hasText: 'Ready.'}).waitFor();
+    for (const project of studioProjects()) {
+      await page.locator('#file').setInputFiles({name: project.name + '.json', mimeType: 'application/json', buffer: Buffer.from(project.wire)});
+      await page.locator('#status').filter({hasText: 'Project loaded.'}).waitFor();
+      const download = page.waitForEvent('download');
+      await page.locator('#save').click();
+      const saved = JSON.parse(await readFile(await (await download).path(), 'utf8'));
+      assert.deepEqual(saved.sound, JSON.parse(project.wire).sound, project.name + ' sound round trip');
+      await page.locator('#seek').fill('2.5');
+      await page.locator('#seek').press('Enter');
+      await page.locator('#play').click();
+      await page.locator('#playback-status').filter({hasText: 'Playing.'}).waitFor();
+      await page.waitForTimeout(1500);
+      const status = await page.locator('#playback-status').textContent();
+      assert.notEqual(await page.locator('#playback-status').getAttribute('data-error'), 'true', project.name + ': ' + status);
+      await page.locator('#stop').click();
+      assert.deepEqual(errors, [], project.name);
+      console.log('Studio project played from 2.5 s: ' + project.name);
+    }
+  } finally { await page.close(); }
+}
+
 if (import.meta.url === pathToFileURL(process.argv[1]).href) {
   const root = fileURLToPath(new URL('../../../', import.meta.url));
   const playwright = process.env.PLAYWRIGHT_MODULE ? await import(pathToFileURL(process.env.PLAYWRIGHT_MODULE).href) : await import('playwright');
@@ -181,7 +211,7 @@ if (import.meta.url === pathToFileURL(process.argv[1]).href) {
     const url = await new Promise((done, fail) => { let data = ''; server.stdout.on('data', c => { data += c; if (data.includes('\n')) done(data.trim()); }); server.once('exit', code => fail(Error('server exited ' + code))); });
     for (const name of (process.env.XEN_BROWSERS ? engines() : ['chromium'])) {
       const browser = await playwright[name].launch({headless: true, args: name === 'chromium' ? ['--autoplay-policy=no-user-gesture-required'] : []});
-      try { await verifySoundUI(browser, url); await verifyInstrumentPanel(browser, url); console.log('PASS instrument panel and sound UI: ' + name); }
+      try { await verifySoundUI(browser, url); await verifyInstrumentPanel(browser, url); await verifyStudioProjects(browser, url); console.log('PASS instrument panel and sound UI: ' + name); }
       finally { await browser.close(); }
     }
   } finally { const exited = once(server, 'exit'); server.kill(); await exited; }

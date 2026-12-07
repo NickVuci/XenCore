@@ -101,6 +101,29 @@ export const catalogue = [
     ]
   },
   {
+    id: 'STUDIO-APPLY', requirements: ['SYNTH', 'STUDIO', 'A04'], domain: 'XenSound', quick: true, fixture: 'answer-v1',
+    title: 'Choose a XenSound Studio patch, shape it and apply it',
+    task: 'Open Instrument, find a Studio patch in Browse (for example Satin Sub), turn one of its macros in Play, then set it as the project default. Play and stop.',
+    objective: 'Audition, tweak and apply a factory patch in one step while the music stays unchanged.',
+    hints: ['Search or filter in Browse; press Play highlighted or Space to hear a patch before choosing it.', 'Macros are in Play. Set project default applies the edited patch as one undoable step.'],
+    manual: 'Describe how the macro changed the sound and whether the preview matched playback.',
+    precondition: s => s.realized.events.length === 2 && s.doc.sound === null,
+    steps: [
+      check('apply', 'A Studio (xs.hybrid) instance with an edited macro is the default; music unchanged', ({state, signal, baseline}) => {
+        if (signal !== 'edit') return;
+        const sound = state.doc.sound, instance = sound?.instruments[sound.defaultInstrument];
+        const preset = instance?.presetOrigin?.presetId ?? null, unchanged = same(state.realized.events, baseline.realized.events);
+        const macros = instance ? [1, 2, 3, 4].map(i => instance.values['macro' + i]) : [];
+        return value(instance?.definition.id === 'xs.hybrid' && !!preset?.startsWith('xss.') && macros.some(x => x > 0) && unchanged,
+          {definition: instance?.definition.id ?? null, preset, macros, musicUnchanged: unchanged});
+      }),
+      check('playing', 'Production transport plays the applied patch', ({state, signal, checkpoints}) =>
+        signal === 'playing' && value(state.transport.state === 'playing' && state.doc.sound === checkpoints[0].state.doc.sound, {transport: state.transport.state})),
+      check('stop', 'Stop returns to idle at zero', ({state, signal}) => signal === 'stopped' &&
+        value(state.transport.state === 'idle' && state.transport.position === 0, {transport: state.transport.state, position: state.transport.position}))
+    ]
+  },
+  {
     id: 'UX-FIT', requirements: ['VIEW', 'ACCESS', 'U01'], domain: 'Discoverability', quick: true, fixture: 'far-apart-v1',
     title: 'Find the rest of the phrase',
     task: 'Bring both events into view together.',
@@ -243,6 +266,27 @@ catalogue.push(
     'Build a 13edt phrase with overlapping voices, tritave repetitions, a contour and an exact transposition. Add beat-based material, change tempo and export.',
     'Hear 3:1 as the period and leave exact pitch identity intact during rhythmic changes.',
     'Record the musical result and any behaviour that suggested an octave assumption.'),
+  manualCase('STUDIO-EDIT', ['SYNTH','STUDIO','SPECTRUM'], 'XenSound', 'harmony-22-v1', 'Design a patch for the 22edo chord',
+    'In Instrument › Edit, start from Init or a Studio patch. Try a wavetable position and the cycle editor, an additive spectrum with exact ratios (measure it against the target), and a PM algorithm. Add two modulation routes with the route picker and check the depth shown at each destination. Compare A and B, Save As, export the patch file and import it again.',
+    'Shape a timbre that suits the 22edo chord and keep it in your own library.',
+    'Record which sources and routes you used, whether the measured spectrum matched the target, any confusing control and whether the patch file round-tripped.',
+    ['Edit opens on Sources; the flow buttons switch to Filter, Effects and Modulation.']),
+  manualCase('STUDIO-SHARED', ['SYNTH','STUDIO','P01'], 'XenSound', 'answer-v1', 'Edit a shared instrument for part of the music',
+    'Assign one Studio patch to both voices. Select only the reply, edit the patch and apply it. Try "Apply to selection as new instance", undo, then "Update shared instrument". Save, reopen and check both voices.',
+    'Change one voice without surprising the other, and know when a shared instrument changes everywhere.',
+    'Record what each choice changed, how the mixed assignment was shown and whether one Undo reverted each apply.',
+    ['The choice appears above Apply after you edit a project instrument.']),
+  manualCase('STUDIO-MOBILE', ['STUDIO','ACCESS','U01','U02'], 'Discoverability', 'answer-v1', 'Use the Instrument sheet on a phone',
+    'On a phone in portrait, open Instrument, browse with touch, audition, turn a macro, edit one route and apply. Rotate to landscape. Repeat a few steps with a keyboard or screen reader if available.',
+    'Keep audition and apply reachable while editing on a small screen.',
+    'Record device, browser, any control below 44 px or hidden behind the bar, focus problems and audible clicks or overloads.'),
+  {
+    ...manualCase('LISTEN-STUDIO', ['SYNTH','STUDIO','MUSIC','A04'], 'Listening', 'answer-v1', 'Listen to the Studio factory bank',
+      'At a fixed output volume, audition each family in Browse (single note, chord and phrase previews) and open the four composition projects (22edo MOS, JI comparison, 13edt glides, variable tempo). Note any patch that is much louder or quieter, clicks, aliasing, stuck tails or tempo-sync drift.',
+      'Owner listening acceptance of loudness consistency, tuning fit and absence of artefacts.',
+      'Record the device and output, family-by-family observations, the worst patches and anything that should block release.'),
+    listening: true
+  },
   {
     ...manualCase('LISTEN-TIMBRE', ['SPECTRUM','SYNTH','MUSIC','A04'], 'Listening', 'answer-v1', 'Compare two matched timbres',
       'Choose a musical excerpt, then audition A and B at a fixed output volume. Use a blind trial or show their labels before listening.',
