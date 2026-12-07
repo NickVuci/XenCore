@@ -119,8 +119,9 @@ export function createGuidesPanel({host,onGuides,onReference,onSettings,rhythmOn
    const prepared=host.prepareReference(plan.context,plan.options);
    adding=true;try{onReference(prepared,'Add tuning guide '+plan.referenceId);}finally{adding=false;}
    const s=host.snapshot();lastContext=s.value.project.context;
-   onSettings({pitchVisible:[...s.settings.pitchVisible,...plan.pairs]});
-   message('Added '+plan.referenceId+'. It is drawn with the other guides; tick its notes as snap targets in Advanced tonal references if you want to snap to it.');
+   // A tuning added here is drawn and snapped to, like the Tuning panel's own.
+   onSettings({pitchVisible:[...s.settings.pitchVisible,...plan.pairs],pitchTargets:[...s.settings.pitchTargets,...plan.pairs],snapSource:'tonal'});
+   message('Added '+plan.referenceId+'. Notes snap to it; turn its Snap off under More tunings in the Tuning panel (T).');
   }catch(err){message(err.message,true);}
   render(true);
  });

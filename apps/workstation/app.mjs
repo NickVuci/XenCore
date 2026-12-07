@@ -365,7 +365,12 @@ function drawGrid(){
   // without them the gutter shows numeric Hz. Labels never overlap.
   const canvasRect=svg.getBoundingClientRect(),unitsPerPx=440/Math.max(1,canvasRect.height);
   const degreeLabels=[];
-  for(const g of tonal.guides){const label=g.members.map(member=>tuningRail?.labelFor(member)).find(Boolean);if(label)degreeLabels.push({...label,py:y(g.pitch),pitch:g.pitch});}
+  for(const g of tonal.guides){
+    // Coinciding tunings share one line: label it with each tuning's step, e.g. 4\\22 · 5/4.
+    const labels=g.members.map(member=>tuningRail?.labelFor(member)).filter(Boolean);if(!labels.length)continue;
+    const texts=[...new Set(labels.map(l=>l.text))];
+    degreeLabels.push({...labels[0],text:texts.join(' · '),root:labels.some(l=>l.root),py:y(g.pitch),pitch:g.pitch});
+  }
   const labelled=degreeLabels.length>=2;
   // Numeric Hz axis labels are independent of optional guides.
   const pitchTicks=Math.max(3,Math.min(12,Math.floor(canvasRect.height/65)));
@@ -397,7 +402,7 @@ function drawGrid(){
   if(settings.snapSource==='tonal')info.push(settings.pitchTargets.length?'Tonal lock · '+settings.pitchTargets.length+' nominal targets.':'Tonal lock · no target selected; drawing cannot snap.');
   $('guide-info').textContent=info.join(' ');
   grid.append(node('path',{d:'M'+plot.left+' '+plot.top+'V'+plot.bottom+'H'+plot.right,fill:'none',class:'axis'}),
-    node('text',{x:8,y:18,class:'tick-label','data-axis-title':'pitch'},labelled?(degreeLabels[0].family==='just'?'Ratio':'Step'):'Hz'));
+    node('text',{x:8,y:18,class:'tick-label','data-axis-title':'pitch'},labelled?(new Set(degreeLabels.map(l=>l.family)).size>1?'Tuning':degreeLabels[0].family==='just'?'Ratio':'Step'):'Hz'));
   grid.append(node('rect',{x:plot.left,y:0,width:plot.width,height:plot.top,class:'ruler-surface','aria-hidden':'true'}),node('rect',{x:0,y:plot.top,width:plot.left,height:plot.height,class:'pitch-surface','aria-hidden':'true'}));
   $('view').textContent=fmt(view.start)+'–'+fmt(view.start+view.span)+' s · '+fmt(hz(view.low))+'–'+fmt(hz(view.low+view.range))+' Hz';
   $('time-range').textContent=fmt(view.start)+'–'+fmt(view.start+view.span)+' s';
