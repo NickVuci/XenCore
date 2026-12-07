@@ -104,6 +104,7 @@ export function createXenAudioEngine({
     if (voice.ended) return;
     voice.ended = true;
     voices.delete(voice);
+    voice.insert?.release();
     for (const s of voiceSources(voice)) s.onended = null;
     for (const s of voiceSources(voice)) { try { s.stop(at); } catch {} }
     for (const n of voiceNodes(voice)) {
@@ -466,7 +467,14 @@ export function createXenAudioEngine({
     if (live.length + voices.size > maxVoices)
       throw new RangeError('Audio voice capacity exceeded (' + maxVoices + ').');
     if (instrumentEvents.length || reservedOVE || direct) {
-      const required = live.reduce((sum, event) => sum + (event.cost ?? 1), usedBudget());
+      let required = live.reduce((sum, event) => sum + (event.cost ?? 1), usedBudget());
+      // Shared per-instance inserts not built yet (effect racks) are charged once per instance.
+      const pending = new Map();
+      for (const event of live) {
+        const engine = event.definition && event.definition.engine !== 'subtractive' ? findEngine(event.definition.engine) : null;
+        if (engine?.insertCost && !pending.has(event.instanceId)) pending.set(event.instanceId, engine.insertCost(resourcesFor(context), event.values, event.instanceId));
+      }
+      for (const cost of pending.values()) required += cost;
       if (required > budget) throw new RangeError('Audio cost budget exceeded: needs ' + required + ' OVE, budget is ' + budget + ' OVE.');
     }
     const tokens = [], created = [];
@@ -476,7 +484,8 @@ export function createXenAudioEngine({
         const {hz, points} = remainingCurve(event.curve, at - event.onset);
         const voice = event.definition
           ? createInstrumentVoice({...event, hz, points, at, direct,
-            expressionElapsed: event.expressionElapsed + (at - event.onset)}, groupId, group.revision)
+            expressionElapsed: event.expressionElapsed + (at - event.onset),
+            timing: event.timing && {...event.timing, age: event.timing.age + (at - event.onset)}}, groupId, group.revision)
           : createVoiceHz(hz, event.wave, at, event.gain, LIVE_ATTACK, event.release - at,
             groupId, group.revision, points, true, direct);
         if (voice === SILENT) { tokens.push({voiceId: event.voiceId, silent: true, cancel() {}}); continue; }
@@ -502,6 +511,8 @@ export function createXenAudioEngine({
       r = {
         // The context that real node constructors (AudioWorkletNode, AudioBufferSourceNode options) need.
         raw: ctx.raw ?? ctx,
+        /** Run fn on Stop and on context invalidation (engine-level shared graphs such as effect racks). */
+        onStop(fn) { stopListeners.add(fn); return () => stopListeners.delete(fn); },
         /** Per-context cache for engine resources (worklet modules, decoded buffers, tables). */
         cache(key, make) {
           if (!cached.has(key)) cached.set(key, make());
@@ -544,10 +555,10 @@ export function createXenAudioEngine({
   const SILENT = Object.freeze({silent: true});
 
   /** Build one instrument voice through the shared shell. `release` null = held voice. */
-  function createInstrumentVoice({hz, points, at, release, definition, values, dynamic, seed, expression, expressionElapsed = 0, busId, direct},
-    group, voiceRevision) {
+  function createInstrumentVoice({hz, points, at, release, definition, values, dynamic, seed, expression, expressionElapsed = 0, busId, direct,
+    timing = null, instanceId = null}, group, voiceRevision) {
     if (disposed || !context) throw Error('Audio engine is unavailable.');
-    const destination = routeOf(busId, direct);
+    let destination = routeOf(busId, direct);
     if (definition.engine === 'basic-oscillator' && !expression) {
       // The OVE budget applies to every instrument voice, held ones included (one basic oscillator voice = 1 OVE).
       if (usedBudget() + costPerVoice(definition, values) > budget) throw new RangeError('Audio cost budget exceeded (' + budget + ' OVE).');
@@ -561,6 +572,11 @@ export function createXenAudioEngine({
     const cost = costPerVoice(definition, values);
     if (voices.size >= maxVoices) throw new RangeError('Audio voice capacity exceeded (' + maxVoices + ').');
     if (usedBudget() + cost > budget) throw new RangeError('Audio cost budget exceeded (' + budget + ' OVE).');
+    // An engine with an `insert` hook (per-instance effects, XenSound Studio) places a shared node
+    // between the voice gate and its route; release() counts the voice out when it has ended.
+    const insert = registered?.insert ? registered.insert({context, resources: resourcesFor(context), values, instanceId, destination, timing,
+      reserve: reserveAudioCost}) : null;
+    if (insert) destination = insert.node;
     const gate = context.createGain();
     gate.gain.value = 1;
     // Expression (B.05.6) inserts one modulation gain between the engine and the gate; without
@@ -569,7 +585,7 @@ export function createXenAudioEngine({
     if (modGain) { modGain.gain.value = 1; modGain.connect(gate); }
     const input = modGain ?? gate;
     const spec = {context, destination: input, values, at, release, hz, points,
-      gainScale: dynamic * values['output.level'], seed, resources: resourcesFor(context)};
+      gainScale: dynamic * values['output.level'], dynamic, seed, timing, resources: resourcesFor(context)};
     let built, extra = {nodes: [], sources: []};
     try {
       built = registered ? registered.build(spec) : buildSubtractiveVoice(spec);
@@ -578,6 +594,7 @@ export function createXenAudioEngine({
     } catch (error) {
       for (const s of [...(built?.sources ?? []), ...extra.sources]) { try { s.stop(); } catch {} }
       for (const n of [...(built?.nodes ?? []), ...extra.nodes, gate, modGain]) { try { n?.disconnect(); } catch {} }
+      insert?.release();
       throw error;
     }
     const lifetime = built.sources;
@@ -585,6 +602,7 @@ export function createXenAudioEngine({
       // Every component lies above the Nyquist exclusion limit: nothing to play.
       for (const n of [...built.nodes, ...extra.nodes, gate, modGain]) { try { n?.disconnect(); } catch {} }
       for (const s of extra.sources) { try { s.stop(); } catch {} }
+      insert?.release();
       return SILENT;
     }
     gate.connect(destination);
@@ -592,7 +610,7 @@ export function createXenAudioEngine({
     if (built.stopAt != null) for (const s of extra.sources) s.stop(built.stopAt);
     const voice = {sources, nodes: [...built.nodes, ...extra.nodes, ...(modGain ? [modGain] : []), gate], gate, startedAt: at,
       releaseAt: null, ended: false, group, revision: voiceRevision, cost, handle: built, musicalReleaseAt: release,
-      extraSources: extra.sources};
+      extraSources: extra.sources, insert};
     voices.add(voice);
     let remaining = lifetime.length;
     for (const source of lifetime) source.onended = () => {
@@ -601,6 +619,7 @@ export function createXenAudioEngine({
       voices.delete(voice);
       for (const s of extra.sources) { try { s.stop(); } catch {} }
       for (const n of voice.nodes) { try { n.disconnect(); } catch {} }
+      insert?.release();
     };
     return voice;
   }
@@ -627,7 +646,31 @@ export function createXenAudioEngine({
     const expressionElapsed = event.expressionElapsed ?? 0;
     if (!Number.isFinite(expressionElapsed) || expressionElapsed < 0) throw new RangeError('Invalid expression offset.');
     return {voiceId, onset, release, expressionElapsed, curve: normalizeCurve(event, release - onset), definition, values, expression,
-      busId: event.busId, dynamic: checkDynamic(event.dynamic), seed, cost: costPerVoice(definition, values)};
+      busId: event.busId, dynamic: checkDynamic(event.dynamic), seed, cost: costPerVoice(definition, values),
+      timing: checkTiming(event.timing), instanceId: instance.instanceId};
+  }
+
+  /**
+   * Optional voice timing (XenSound Studio, D-037), passed to engines that restore their state on a
+   * seek: {age: seconds since the musical onset at onsetAudioSeconds, projectSeconds: project time of
+   * the musical onset, bpm?: fallback tempo, beats?: {t: project seconds, b: project beats} piecewise
+   * linear knots (≤ 1024, t strictly increasing, b nondecreasing)}. Engines that ignore it are unchanged.
+   */
+  function checkTiming(timing) {
+    if (timing === undefined || timing === null) return null;
+    const fin = x => typeof x === 'number' && Number.isFinite(x);
+    if (typeof timing !== 'object' || !fin(timing.age) || timing.age < 0 || !fin(timing.projectSeconds))
+      throw new RangeError('Invalid voice timing.');
+    if (timing.bpm !== undefined && !(fin(timing.bpm) && timing.bpm > 0 && timing.bpm <= 2000)) throw new RangeError('Invalid voice timing tempo.');
+    const beats = timing.beats;
+    if (beats !== undefined && beats !== null) {
+      const {t, b} = beats;
+      if (!Array.isArray(t) || !Array.isArray(b) || t.length !== b.length || t.length > 1024 ||
+          t.some((x, i) => !fin(x) || (i && !(x > t[i - 1]))) || b.some((x, i) => !fin(x) || (i && x < b[i - 1])))
+        throw new RangeError('Invalid voice timing beat clock.');
+    }
+    return Object.freeze({age: timing.age, projectSeconds: timing.projectSeconds, ...(timing.bpm !== undefined ? {bpm: timing.bpm} : {}),
+      ...(beats ? {beats: Object.freeze({t: [...beats.t], b: [...beats.b]})} : {})});
   }
 
   /**
@@ -660,10 +703,13 @@ export function createXenAudioEngine({
   function startInstrumentVoice(hz, instrument, options = {}) {
     if (disposed) throw Error('Audio engine is disposed.');
     let target = checkHz(hz), voice, cancelled = false, released = false;
-    const {definition, values, expression} = resolveVoiceParameters(instrumentOf(instrument), options.expression);
+    const instance = instrumentOf(instrument);
+    const {definition, values, expression} = resolveVoiceParameters(instance, options.expression);
+    const instanceId = instance.instanceId;
     const dynamic = checkDynamic(options.dynamic ?? 0.14);
     const busId = options.busId;
     const seed = options.seed ?? 'live';
+    const timing = checkTiming(options.timing);
     const group = checkGroup(options.groupId ?? 'live');
     const g = groupState(group), groupRevision = g.revision, request = revision;
     const current = () => !cancelled && request === revision && groupRevision === g.revision;
@@ -680,7 +726,7 @@ export function createXenAudioEngine({
       try {
         checkHz(target);
         voice = createInstrumentVoice({hz: target, points: null, at: context.currentTime + lead, release: null,
-          definition, values, dynamic, seed, expression, busId}, group, groupRevision);
+          definition, values, dynamic, seed, expression, busId, timing, instanceId}, group, groupRevision);
       } catch (error) {
         cancelled = true;
         onError(error);

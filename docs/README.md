@@ -18,6 +18,7 @@ Start here. Documents are grouped by authority. When records conflict, a **curre
 | Release audit, known limitations, dependency advisories | [B04_1_RELEASE_CANDIDATE_AUDIT.md](B04_1_RELEASE_CANDIDATE_AUDIT.md) (closure section), with updates in B.04.3 §6 |
 | Guide styling and the `guides` project section | [GUIDES_STYLING.md](GUIDES_STYLING.md) |
 | MIDI export (MPE, split tracks, tuning files) | [B08_1_MIDI_EXPORT.md](B08_1_MIDI_EXPORT.md) |
+| XenSound Studio synthesizer and Instrument panel (release candidate; decisions D-037–D-042) | [xensound/XENSOUND_STUDIO_ACCEPTANCE.md](xensound/XENSOUND_STUDIO_ACCEPTANCE.md), [xensound/DECISIONS.md](xensound/DECISIONS.md) |
 | Deferred usability ideas | [WORKSTATION_UX_BACKLOG.md](WORKSTATION_UX_BACKLOG.md) |
 
 ## Accepted milestone records (historical evidence)

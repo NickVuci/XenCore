@@ -21,7 +21,7 @@ const style = /^(?:apps\/workstation\/|packages\/xen-audio\/lab\/|public\/).*\.c
 // timing models, fixtures and the browser runner stay comprehensive.
 const workstationUi = new RegExp('^apps/workstation/(?:index\\.html|(?:' + [
   'navigator', 'viewport', 'tooltips', 'tempo-editor', 'event-identity-editor', 'tonal-editor', 'transform-editor',
-  'sound-controls', 'sound-editor', 'tuning-rail', 'tuning-rail-model', 'rhythm-rail', 'rhythm-rail-model',
+  'sound-controls', 'sound-editor', 'instrument-panel', 'instrument-library', 'tuning-rail', 'tuning-rail-model', 'rhythm-rail', 'rhythm-rail-model',
   'rhythm-references', 'rhythm-references-model', 'rhythm-lanes-model', 'rhythm-editing-model', 'rhythm-tempo', 'canvas-host',
   'native-canvas-edit', 'identity-target', 'midi-export', 'midi-panel',
 ].join('|') + ')\\.mjs|evaluation/(?:ui|catalogue|report|diagnostics)\\.mjs|tests/(?:[^/]+\\.test|[^/]+-browser|rhythm-rail-helpers|midi-reader)\\.mjs)$');
@@ -29,7 +29,7 @@ const workstationUi = new RegExp('^apps/workstation/(?:index\\.html|(?:' + [
 // another module (canvas-host.mjs re-exports commands built on native-canvas-edit.mjs).
 // Their changes keep that integration coverage, as selection.mjs does.
 const musicRenderModules = /^apps\/workstation\/(?:selection|canvas-host|native-canvas-edit)\.mjs$/;
-const xensoundLab = /^packages\/xen-audio\/(?:lab\/[^/]+\.(?:html|mjs)|tests\/(?:lab|studio|render-instruments|render-xensound)\.mjs|scripts\/build-lab\.mjs)$/;
+const xensoundLab = /^packages\/xen-audio\/(?:lab\/[^/]+\.(?:html|mjs)|tests\/(?:lab|studio|render-instruments|render-xensound|render-hybrid|calibrate-hybrid)\.mjs|scripts\/build-lab\.mjs)$/;
 const audioBench = /^packages\/xen-audio\/bench\/[^/]+\.mjs$/;
 const routineEvidenceSuites = new Map([
   ['.github/workflows/xensound-baseline.yml', 'measurements'],

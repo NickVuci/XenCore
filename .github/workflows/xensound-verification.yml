@@ -57,6 +57,16 @@ jobs:
           PLAYWRIGHT_MODULE: ${{ runner.temp }}/xensound/node_modules/playwright/index.mjs
           XEN_BROWSERS: ${{ matrix.browser }}
         run: node packages/xen-audio/tests/render-xensound.mjs
+      - name: XenSound Studio hybrid engine PCM verification (worklet vs harness, glide, seek, effects, cost)
+        env:
+          PLAYWRIGHT_MODULE: ${{ runner.temp }}/xensound/node_modules/playwright/index.mjs
+          XEN_BROWSERS: ${{ matrix.browser }}
+        run: node packages/xen-audio/tests/render-hybrid.mjs
+      - name: XenSound Studio factory bank calibration check (−23 LUFS preview, −1 dBTP ceiling)
+        env:
+          PLAYWRIGHT_MODULE: ${{ runner.temp }}/xensound/node_modules/playwright/index.mjs
+          XEN_BROWSERS: ${{ matrix.browser }}
+        run: node packages/xen-audio/tests/calibrate-hybrid.mjs
       - name: Spectral studio, served and portable (worklets from a file origin)
         env:
           PLAYWRIGHT_MODULE: ${{ runner.temp }}/xensound/node_modules/playwright/index.mjs

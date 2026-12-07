@@ -31,10 +31,10 @@ export const LAWS = freeze(['linear', 'db', 'log', 'step']);
 
 /** Targets each engine exposes, their unit, the law lanes use, and validity ranges for lane values. */
 export const TARGETS = freeze({
-  'amp.level': freeze({unit: 'db', law: 'db', range: [-120, 24], engines: ['subtractive', 'xs-additive', 'xs-fm', 'xs-pm', 'xs-sample']}),
-  'pitch.offset': freeze({unit: 'cents', law: 'linear', range: [-1200, 1200], engines: ['subtractive', 'xs-additive', 'xs-fm', 'xs-pm', 'xs-sample']}),
-  'filter.cutoff': freeze({unit: 'cents', law: 'linear', range: [-9600, 9600], engines: ['subtractive']}),
-  'fm.index': freeze({unit: 'factor', law: 'linear', range: [-1, 8], engines: ['xs-fm', 'xs-pm']})
+  'amp.level': freeze({unit: 'db', law: 'db', range: [-120, 24], engines: ['subtractive', 'xs-additive', 'xs-fm', 'xs-pm', 'xs-sample', 'xs-hybrid']}),
+  'pitch.offset': freeze({unit: 'cents', law: 'linear', range: [-1200, 1200], engines: ['subtractive', 'xs-additive', 'xs-fm', 'xs-pm', 'xs-sample', 'xs-hybrid']}),
+  'filter.cutoff': freeze({unit: 'cents', law: 'linear', range: [-9600, 9600], engines: ['subtractive', 'xs-hybrid']}),
+  'fm.index': freeze({unit: 'factor', law: 'linear', range: [-1, 8], engines: ['xs-fm', 'xs-pm', 'xs-hybrid']})
 });
 
 function fail(message) { throw new RangeError('Expression: ' + message); }

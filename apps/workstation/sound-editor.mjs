@@ -7,7 +7,7 @@ import {spectrum as powerSpectrum, SR} from '../../packages/xen-audio/tests/pcm-
 import * as D from './sound-document.mjs';
 
 const $ = id => document.getElementById(id);
-const presets = new Map([...S.BUILTIN_PRESETS, ...X.XENSOUND_PRESETS].map(preset => [preset.presetId, preset]));
+const presets = new Map([...S.BUILTIN_PRESETS, ...X.XENSOUND_PRESETS, ...X.HYBRID_PRESETS].map(preset => [preset.presetId, preset]));
 const effectDefaults = {
   eq: {bands: [{kind: 'peaking', hz: 1000, gainDb: 3}]}, delay: {time: .25},
   chorus: {}, reverb: {}, compressor: {}
@@ -229,7 +229,10 @@ export function createSoundEditor({audio, document: getDocument, selection, comm
     const def = S.getDefinition(instance.definition.id, instance.definition.version);
     const preset = presets.get(instance.presetOrigin?.presetId);
     const name = input('text', instance.name, {required: true, maxLength: 200});
-    const fields = def.parameters.filter(parameter => parameter.path !== 'spectrum').map(parameter => {
+    // XenSound Studio data (cycles, spectra, macros, routes) is edited in the Instrument panel, not as JSON here.
+    const hybrid = def.engine === 'xs-hybrid';
+    if (hybrid) root.append(element('p', 'Sources, spectra, cycles, macros and modulation routes: Instrument › Edit.'));
+    const fields = def.parameters.filter(parameter => parameter.path !== 'spectrum' && !(hybrid && !parameter.range && !parameter.enumValues)).map(parameter => {
       const value = instance.values[parameter.path];
       const field = parameter.enumValues ? select(options(parameter.enumValues), value)
         : parameter.range ? number(value, ...parameter.range) : multiline(JSON.stringify(value));

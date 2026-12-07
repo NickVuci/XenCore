@@ -153,7 +153,6 @@ input[type=number],input[type=text],select{font:inherit;color:inherit;background
 
 /* XenSound controls share the workstation's native form styles. */
 .sound-picker { position: relative; }
-.sound-picker-body { position: absolute; padding: .75rem; z-index: 6; width: min(20rem, 75vw); background: Canvas; color: CanvasText; border: 1px solid currentColor; border-radius: .4rem; right: 0; }
 .sound-picker-body select, #sound-advanced select, #sound-loss select, #sound-expression select { max-width: 100%; }
 .sound-picker-body p, .sound-loss p { margin: .35rem 0; }
 #sound-level-form { margin-top: .5rem; }
@@ -165,7 +164,6 @@ input[type=number],input[type=text],select{font:inherit;color:inherit;background
 .sound-table { overflow-x: auto; }
 .sound-table input[type=number] { width: 5rem; }
 .sound-chart { width: 100%; height: 6rem; display: block; }
-@media (max-width: 600px) { .sound-picker-body { position: static; width: min(20rem, 80vw); } }
 
 .evaluation-links,.evaluation-row{display:flex;align-items:center;flex-wrap:wrap;gap:.5rem .75rem}
 .evaluation-links{margin-block:.5rem}
@@ -488,6 +486,65 @@ input[type=number],input[type=text],select{font:inherit;color:inherit;background
 #rhythm-exact>summary{font-size:11px}
 @media(pointer:coarse){.rhythm-lane-toggle,.rhythm-lane-chip,.rhythm-chip-row button{min-height:36px}.rhythm-lane-strip{height:30px}}
 .rhythm-toggles label[data-empty=true]::after{content:"";width:6px;height:6px;border-radius:50%;background:var(--cursor);margin-left:2px}
+
+/* XenSound Studio: the Instrument panel. Desktop: a resizable side panel (the page makes room for it).
+   Narrow screens: a full-height sheet. Either way the summary becomes the panel header (tap to close)
+   and the audition/apply bar stays at the bottom. */
+:root{--instrument-width:400px}
+.sound-picker[open]>summary{position:fixed;top:0;right:0;width:var(--instrument-width);z-index:31;display:flex;align-items:center;justify-content:space-between;min-height:44px;padding:0 12px;background:var(--panel);color:var(--text);font-weight:650;border-left:1px solid var(--border);border-bottom:1px solid var(--border)}
+.sound-picker[open]>summary::after{content:"Close";font-weight:400;color:var(--accent);border:1px solid var(--border);border-radius:5px;padding:4px 10px;min-height:36px;display:inline-flex;align-items:center}
+.sound-picker-body{position:fixed;top:44px;right:0;bottom:0;width:var(--instrument-width);z-index:30;overflow:auto;overscroll-behavior:contain;background:var(--panel);color:var(--text);border-left:1px solid var(--border);padding:0 12px;display:flex;flex-direction:column;gap:8px;box-shadow:-6px 0 18px #0002}
+body:has(.sound-picker[open]){padding-right:var(--instrument-width)}
+.instrument-resize{position:fixed;top:0;bottom:0;right:calc(var(--instrument-width) - 4px);width:8px;cursor:ew-resize;z-index:32;touch-action:none}
+.instrument-resize:hover,.instrument-resize:focus-visible{background:color-mix(in srgb,var(--accent) 35%,transparent);outline:none}
+.instrument-head{padding-top:6px}.instrument-head p{margin:.3rem 0}.instrument-choice{display:grid!important;gap:3px}.instrument-choice select{width:100%;min-height:44px}
+.instrument-tabs{display:flex;gap:4px;border-bottom:1px solid var(--border);position:sticky;top:0;background:var(--panel);z-index:2;padding-top:4px}
+.instrument-tabs [role=tab]{flex:1;border-radius:5px 5px 0 0;border-bottom:none;min-height:44px}
+.instrument-tabs [role=tab][aria-selected=true]{color:var(--accent);box-shadow:inset 0 -3px 0 var(--accent);font-weight:650}
+.instrument-pane{display:grid;gap:8px;align-content:start;min-width:0;flex:1}
+.instrument-bar{position:sticky;bottom:0;background:var(--panel);border-top:1px solid var(--border);padding:8px 0 10px;display:grid;gap:6px;z-index:2}
+.instrument-bar button,.instrument-pane button,.instrument-tabs button,.instrument-bar select{min-height:44px}
+.instrument-primary{border-color:var(--accent);color:var(--accent);font-weight:650}
+.instrument-shared{border:1px solid var(--border);border-radius:5px;padding:4px 8px;margin:0}.instrument-shared legend{font-size:12px}
+.ip-radio{display:flex;align-items:center;gap:6px;min-height:44px}.ip-radio input{width:22px;height:22px}
+.ip-row{display:grid;grid-template-columns:5.5rem minmax(0,1fr);align-items:center;gap:6px}.ip-row input,.ip-row select{min-height:44px;width:100%}
+.ip-scopes,.ip-subtabs,.ip-chips{display:flex;flex-wrap:wrap;gap:4px}.ip-chips button{min-height:44px}
+.ip-results{list-style:none;margin:0;padding:0;border:1px solid var(--border);border-radius:5px;max-height:min(46vh,420px);overflow:auto}
+.ip-results:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+.ip-results li{display:grid;gap:1px;padding:6px 10px;min-height:44px;cursor:pointer;border-bottom:1px solid var(--grid)}
+.ip-results li.ip-active{background:color-mix(in srgb,var(--accent) 16%,var(--panel))}
+.ip-results li[aria-selected=true] .ip-name{font-weight:650;color:var(--accent)}.ip-meta{font-size:11px}
+.ip-check{display:inline-flex;align-items:center;gap:6px;min-height:44px}.ip-check input{width:22px;height:22px}
+.ip-control{display:grid;grid-template-columns:minmax(0,1fr) 6rem;gap:2px 8px;align-items:center;min-width:0}
+.ip-control .ip-label{grid-column:1/-1;font-size:12px;display:block}
+.ip-control input[type=range]{width:100%;min-height:44px;accent-color:var(--accent)}
+.ip-control select,.ip-control input[type=text]{grid-column:1/-1;min-height:44px;width:100%}
+.ip-num{width:100%;min-height:44px;font-variant-numeric:tabular-nums}
+.ip-badge{grid-column:1/-1;font-size:11px;color:var(--selected)}.ip-badge:empty{display:none}
+.ip-group{border:1px solid var(--border);border-radius:6px;padding:6px 8px 8px;margin:0;display:grid;gap:6px;min-width:0}.ip-group legend{font-weight:650;font-size:12px}
+.ip-flow{display:flex;flex-wrap:wrap;align-items:center;gap:4px}.ip-flow-gap{flex-basis:100%;height:0}
+.ip-stage{display:grid;text-align:left;gap:1px;flex:1 1 7rem;min-height:52px}.ip-stage span{font-size:11px}
+.ip-canvas{width:100%;height:auto;display:block;color:var(--accent);background:var(--bg);border-radius:4px;touch-action:none}
+.ip-canvas:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+.ip-period{display:flex;flex-wrap:wrap;align-items:center;gap:4px}.ip-period .subtle{flex-basis:100%;font-size:11px}.ip-period input{width:6rem}
+.ip-partials,.ip-routes{width:100%;border-collapse:collapse;font-size:12px;display:block;overflow-x:auto}
+.ip-partials td,.ip-routes td,.ip-partials th,.ip-routes th{padding:2px 3px;text-align:left}.ip-partials input{min-width:4.5rem}
+.ip-routes select{max-width:9rem;min-height:44px}.ip-routes input{width:5.5rem}
+.ip-pm{width:100%;max-height:220px}.ip-pm-op{fill:var(--panel);stroke:var(--accent)}.ip-pm-edge{stroke:var(--accent);fill:none;stroke-width:1.5}.ip-pm-label{fill:var(--text);font:12px system-ui,sans-serif}
+.ip-title{margin:0;font-size:16px}.ip-play-head{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap}
+.ip-cycle summary{min-height:44px;display:flex;align-items:center}.ip-op summary{min-height:44px;display:flex;align-items:center}
+figure{margin:0}figcaption{font-size:11px}
+#sound-picker .sound-picker-body label{min-height:0}
+.instrument-bar .buttons{flex-wrap:nowrap}.instrument-bar select{flex:1 1 auto;min-width:0}.instrument-bar label{flex:1 1 auto;min-width:0}
+.instrument-bar .buttons:last-child{flex-wrap:wrap}
+@media (max-width:900px){
+  .ip-flow{display:grid;grid-template-columns:1fr 1fr}.ip-flow>span{display:none}
+  .sound-picker[open]>summary{left:0;width:auto;border-left:none}
+  .sound-picker-body{left:0;width:auto;border-left:none;box-shadow:none}
+  body:has(.sound-picker[open]){padding-right:0;overflow:hidden}
+  .instrument-resize{display:none}
+}
+@media (prefers-reduced-motion:reduce){.ip-results{scroll-behavior:auto}}
 .rhythm-guide-share{vector-effect:non-scaling-stroke;pointer-events:none;stroke-width:1.5}
 /* Keep the editing strip the same size whatever is selected, so the piano roll
    below it never shifts: the selection count has room for its longer form and

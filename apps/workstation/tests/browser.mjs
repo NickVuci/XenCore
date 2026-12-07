@@ -3,6 +3,7 @@ import {engines} from './engines.mjs';
 import {openRhythmRail,openLaneLevels,openLaneExact} from './rhythm-rail-helpers.mjs';
 import {verifyEvaluation} from './evaluation-browser.mjs';
 import {verifySoundPCM,verifySoundProjectSet,verifySoundUI} from './sound-browser.mjs';
+import {verifyInstrumentPanel,verifyStudioProjects} from './instrument-browser.mjs';
 import {verifyIndexedRecovery} from './indexed-recovery-browser.mjs';
 import {verifyNativeCanvas} from './native-canvas-browser.mjs';
 import {verifyFileRecoveryHost} from './file-recovery-host-browser.mjs';
@@ -75,7 +76,7 @@ let browser;
 const close=(actual,expected,tol)=>assert.ok(Math.abs(actual-expected)<tol,actual+' != '+expected);
 try{
   browser=await playwright.chromium.launch({headless:true,args:['--autoplay-policy=no-user-gesture-required']});
-  await verifySoundPCM(browser,url);await verifySoundProjectSet(browser,url);await verifySoundUI(browser,url);
+  await verifySoundPCM(browser,url);await verifySoundProjectSet(browser,url);await verifySoundUI(browser,url);await verifyInstrumentPanel(browser,url);await verifyStudioProjects(browser,url);
   await verifyIndexedRecovery(browser,url);
   await verifyNativeCanvas(browser,url);
   await verifyFileRecoveryHost(browser,url);
@@ -87,6 +88,7 @@ try{
       await verifySoundPCM(other,url);
       await verifySoundProjectSet(other,url);
       await verifySoundUI(other,url);
+      await verifyInstrumentPanel(other,url);
       await verifyIndexedRecovery(other,url);
       console.log('IndexedDB engine verified: '+name);
       await verifyNativeCanvas(other,url);

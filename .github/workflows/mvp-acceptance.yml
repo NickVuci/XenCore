@@ -23,6 +23,7 @@ jobs:
           node apps/workstation/tests/generate-mvp-projects.mjs
           node apps/workstation/tests/verify-mvp-projects.mjs
           node apps/workstation/tests/generate-xensound-projects.mjs
+          node apps/workstation/tests/generate-studio-projects.mjs
           node apps/workstation/tests/build-mobile-listener.mjs
           node packages/xen-audio/scripts/build-lab.mjs
       - name: Verify GitHub Pages layout
@@ -34,7 +35,7 @@ jobs:
           stage="$RUNNER_TEMP/xencore-candidate"
           mkdir -p "$stage/public" "$stage/dist/mvp-release-evidence"
           cp public/xen-tune-core.browser.js "$stage/public/"
-          cp -R dist/workstation dist/mvp-test-projects dist/xensound-test-projects dist/mobile-listener dist/xensound-lab "$stage/dist/"
+          cp -R dist/workstation dist/mvp-test-projects dist/xensound-test-projects dist/xensound-studio-projects dist/mobile-listener dist/xensound-lab "$stage/dist/"
           git rev-parse HEAD > "$stage/dist/mvp-release-evidence/COMMIT"
           (
             cd "$stage"

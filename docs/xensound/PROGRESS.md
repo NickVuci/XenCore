@@ -96,3 +96,9 @@ The owner's condition (D-020) was that XenCore's MVP be ready first; it merged t
 ## B.06 guided evaluation
 
 B.05.8–9 are integrated on master via [PR #13](https://github.com/NickVuci/XenCore/pull/13). [B.06](../B06_INTEGRATED_EVALUATION.md) carries the acceptance tasks into workstation Test Mode. It adds controlled, level-matched listening comparisons with recorded A/B assignment and distinct subjective ratings. The existing B.05.9 native PCM and cost checks remain objective evidence. Owner listening and physical-device runs remain open.
+
+## XenSound Studio (release candidate)
+
+| Date | Stage | Result |
+|---|---|---|
+| 2026-12-07 | M1–M5 | `xs.hybrid@1` engine, factory bank (Init + 12 reference + 80 originals, calibrated), Instrument panel, four composition projects, Testing Centre cases. Chromium gates pass; Firefox/WebKit in CI; listening and physical devices **not performed**. Record: [XENSOUND_STUDIO_ACCEPTANCE.md](XENSOUND_STUDIO_ACCEPTANCE.md); decisions D-037–D-042 |

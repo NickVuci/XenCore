@@ -24,10 +24,22 @@ export async function verifySoundUI(browser, url) {
       await page.locator('#file').setInputFiles({name: 'sound.json', mimeType: 'application/json', buffer: Buffer.from(wire)});
       await page.locator('#status').filter({hasText: 'Project loaded.'}).waitFor();
     };
+    // On narrow screens the open Instrument panel is a full-height sheet over the toolbar: close it to
+    // reach Save, then restore it.
     const save = async () => {
+      const open = await page.locator('#sound-picker').evaluate(node => node.open);
+      if (open) await page.locator('#sound-picker').evaluate(node => { node.open = false; });
       const download = page.waitForEvent('download');
       await page.locator('#save').click();
-      return JSON.parse(await readFile(await (await download).path(), 'utf8'));
+      const saved = JSON.parse(await readFile(await (await download).path(), 'utf8'));
+      if (open) await page.locator('#sound-picker').evaluate(node => { node.open = true; });
+      return saved;
+    };
+    const outside = async locator => {
+      const open = await page.locator('#sound-picker').evaluate(node => node.open);
+      if (open) await page.locator('#sound-picker').evaluate(node => { node.open = false; });
+      await locator.click();
+      if (open) await page.locator('#sound-picker').evaluate(node => { node.open = true; });
     };
     await load(bare);
     await page.locator('#select-all').click();
@@ -38,9 +50,9 @@ export async function verifySoundUI(browser, url) {
     const assigned = await save();
     assert.deepEqual(assigned.music, JSON.parse(bare).music);
     assert.equal(assigned.sound.events.note.instrument, 'i1');
-    await page.locator('#undo').click();
+    await outside(page.locator('#undo'));
     assert.ok(!(await save()).sound);
-    await page.locator('#redo').click();
+    await outside(page.locator('#redo'));
     assert.deepEqual((await save()).sound, assigned.sound);
 
     await page.locator('#sound-level').fill('-3');
