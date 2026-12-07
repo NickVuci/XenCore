@@ -268,11 +268,6 @@ export async function verifyRhythmReferences(browser,url){
   const denseUndo=await undo(),denseMessage=await q('rhythm-ref-message').textContent();
   assert.equal(denseUndo,'Undo: Accent beat 1 of poly256','dense tick click commits its accent: '+denseMessage);
   assert.equal(grid(await save(),'poly256').levels[0].accents[0],'2/1','the clicked bar resolves directly to its dense pulse boundary');
-  // The Guides panel points to the lanes for rhythm styling.
-  await q('properties').locator(':scope > summary').click();
-  assert.match(await q('guides-rhythm').textContent(),/set on each lane in the Rhythm rail/);
-  await q('guides-rhythm-open').click();assert.equal(await page.locator('[data-rhythm-section=references]').getAttribute('aria-current'),'true');
-  await q('properties').locator(':scope > summary').click();
   // At 1024 px, the selected panel fits the available width.
   await page.setViewportSize({width:1024,height:768});
   const columns=await page.locator('.rhythm-section-grid').evaluate(e=>getComputedStyle(e).gridTemplateColumns.split(' ').length);
@@ -319,7 +314,7 @@ async function verifyLaneReview(browser,url){
   await page.locator('[data-tool=note]').click();
   await page.mouse.move(box0.x+box0.width*.3,box0.y+box0.height*.5);await page.mouse.down();await page.mouse.move(box0.x+box0.width*.4,box0.y+box0.height*.5,{steps:3});await page.mouse.up();
   assert.deepEqual(await q('canvas').boundingBox(),canvasBefore,'drawing and selecting a note does not move the piano roll');
-  assert.equal(await page.locator('#properties #sound-expression').count(),1,'the expression editor lives in Properties');
+  assert.equal(await page.locator('#instrument-mix #sound-expression').count(),1,'the expression editor lives in the Instrument panel');
   await q('undo').click();
   await openLaneExact(page);await page.locator('[data-grid-action=edit][data-grid=main]').click();
   assert.equal(await q('rhythm-period').inputValue(),'4');

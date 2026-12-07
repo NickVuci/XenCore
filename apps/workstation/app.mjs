@@ -73,7 +73,7 @@ let soundControls=null;
 let rhythmRail=null;
 // Session-only rhythm functions and playback options; the rail is their only owner (B07-D14).
 const rhythmView=()=>rhythmRail?.view()??DEFAULT_RHYTHM_VIEW;
-let transformEditor=null,transformGhosts=null,tonalEditor=null,tuningRail=null,identityEditor=null,identityGhosts=null,identityKinds=new Map(),identityKindsProject=null,tonalGhosts=null,tonalProjection=null,tonalSnapCache=null,visibleTonalGuides=[];
+let transformEditor=null,transformGhosts=null,tonalEditor=null,tuningRail=null,guidesPanel=null,identityEditor=null,identityGhosts=null,identityKinds=new Map(),identityKindsProject=null,tonalGhosts=null,tonalProjection=null,tonalSnapCache=null,visibleTonalGuides=[];
 let recovery=null,recoveryStore=null,recoveryTimer=null,recoveryQueued=false,recoveryBusy=false,recoveryInit=0;
 let recoveryChannel=null;
 function cancelRecoveryTimer(){if(recoveryTimer!==null){clearTimeout(recoveryTimer);recoveryTimer=null;}}
@@ -881,8 +881,8 @@ $('stop').addEventListener('click',stopAndReset);
 $('center-playhead').addEventListener('click',()=>setView({...view,start:Math.max(0,position-view.span/2)}));
 let priorPropertiesOpen=true;
 function toggleCanvasFocus(){const button=$('focus-canvas'),active=button.getAttribute('aria-pressed')==='true';
- if(active){document.querySelector('main').classList.remove('canvas-focus');$('properties').open=priorPropertiesOpen;}
- else{priorPropertiesOpen=$('properties').open;$('properties').open=false;document.querySelector('main').classList.add('canvas-focus');}
+ if(active){document.querySelector('main').classList.remove('canvas-focus');$('selection-menu').open=priorPropertiesOpen;}
+ else{priorPropertiesOpen=$('selection-menu').open;$('selection-menu').open=false;document.querySelector('main').classList.add('canvas-focus');}
  button.setAttribute('aria-pressed',String(!active));button.textContent=active?'Focus canvas':'Exit focus';
  svg.focus({preventScroll:true});
 }
@@ -1107,7 +1107,7 @@ $('master-volume').addEventListener('input',()=>{
   const value=$('master-volume').valueAsNumber;audio.setMasterVolume(value);$('volume-value').textContent=Math.round(value*100)+'%';
 });
 function configureTonal(patch){
- abortGesture();host.configure(patch);syncPitchLock();tonalEditor?.sync();tuningRail?.sync();identityEditor?.sync(selectedIds);transformEditor?.sync(selectedIds);drawGrid();drawEvents();refreshGridTooltip();
+ abortGesture();host.configure(patch);syncPitchLock();tonalEditor?.sync();tuningRail?.sync();guidesPanel?.sync();identityEditor?.sync(selectedIds);transformEditor?.sync(selectedIds);drawGrid();drawEvents();refreshGridTooltip();
 }
 $('pitch-lock').addEventListener('change',()=>configureTonal({snapSource:$('pitch-lock').checked?'tonal':'off'}));
 function downloadText(text,name){
@@ -1209,9 +1209,8 @@ tuningRail=createTuningRail(host,{
  onCommit:(plan,label)=>{abortGesture();const changed=assignPrepared(plan,label);if(changed){stopPlayback();render();editNotice(label+'.');}},
  onSettings:configureTonal,
  onError:message=>status(message,true),
- onAdvanced:()=>{if(document.querySelector('main').classList.contains('canvas-focus'))toggleCanvasFocus();$('properties').open=true;$('tonal-panel').open=true;$('tonal-panel').scrollIntoView({block:'nearest'});$('tonal-panel').querySelector('summary').focus({preventScroll:true});}
+ onAdvanced:()=>{if(document.querySelector('main').classList.contains('canvas-focus'))toggleCanvasFocus();$('tonal-panel').open=true;$('tonal-panel').scrollIntoView({block:'nearest'});$('tonal-panel').querySelector('summary').focus({preventScroll:true});}
 });
-let guidesPanel=null;
 rhythmRail=createRhythmRail(host,{
  onCommit:(command,label)=>rhythmicEdit(label,()=>command),
  onFunctions:rhythmFunctionChanged,

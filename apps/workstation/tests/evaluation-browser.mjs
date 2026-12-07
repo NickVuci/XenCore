@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import {openRhythmRail} from './rhythm-rail-helpers.mjs';
 import {parseReport} from '../evaluation/report.mjs';
 import {readFile} from 'node:fs/promises';
+import {reveal} from './reveal-helper.mjs';
 
 export async function verifyEvaluation(browser, url, {portable = false, listening = false} = {}) {
   const context = await browser.newContext({viewport:{width:1100,height:850},acceptDownloads:true});
@@ -31,13 +32,14 @@ export async function verifyEvaluation(browser, url, {portable = false, listenin
     observeErrors(lab);
     const l = id => lab.locator('#' + id);
     const menu = async id => {
-      if (id !== 'properties' && await l(id).evaluate(node => !!node.closest('#properties')) && !await l('properties').evaluate(node => node.open)) await menu('properties');
+      await reveal(lab, id);
+      if (id !== 'selection-menu' && await l(id).evaluate(node => !!node.closest('#selection-menu')) && !await l('selection-menu').evaluate(node => node.open)) await menu('selection-menu');
       if (!await l(id).evaluate(node => node.open)) await l(id).locator(':scope > summary').click();
     };
     const start = async test => {
       await l('test-case').selectOption(test);
       // Properties is an overlay since eb6a367; a previous case may have left it open over the test controls.
-      if (await l('properties').evaluate(node => node.open)) await l('properties').locator(':scope > summary').click();
+      if (await l('selection-menu').evaluate(node => node.open)) await l('selection-menu').locator(':scope > summary').click();
       // So is the Instrument panel (XenSound Studio): a side panel or sheet that a previous case may have left open.
       if (await l('sound-picker').evaluate(node => node.open)) await l('sound-picker').locator(':scope > summary').click();
       await l('test-start').click();

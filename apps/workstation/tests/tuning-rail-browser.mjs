@@ -28,12 +28,13 @@ export async function verifyTuningRail(browser,url){
  assert.ok((await page.locator('[data-axis-tick=degree]').allTextContents()).some(t=>/^\d+\\12$/.test(t)),'equal steps read as i\\N');
  // More tunings: add 22-EDO beside 12-EDO; it is drawn, snapped to and labelled, and Snap can be turned off.
  await q('rail-extra-value').fill('22');await page.locator('#rail-extra-add button[type=submit]').click();
- const extra=page.locator('.rail-extra[data-extra-id=edo22]');
- assert.equal(await extra.getByLabel('Snap 22-EDO').isChecked(),true);assert.equal(await extra.getByLabel('Show 22-EDO').isChecked(),true);
+ const extra=page.locator('#tuning-rail-panel .guide-row[data-guide-id=edo22]');
+ assert.equal(await extra.getByLabel('Snap to tuning edo22').isChecked(),true);assert.equal(await extra.getByLabel('Show tuning edo22').isChecked(),true);
+ assert.equal(await extra.getByLabel('Colour of tuning edo22').count(),1,'colours sit with the tuning in the rail');
  assert.ok(await page.locator('.tonal-guide').count()>12);
  assert.ok((await page.locator('[data-axis-tick=degree]').allTextContents()).some(t=>/\\22/.test(t)),'22-EDO steps are labelled');
- await extra.getByLabel('Snap 22-EDO').uncheck();assert.equal(await extra.getByLabel('Snap 22-EDO').isChecked(),false);
- await extra.getByRole('button',{name:'Remove 22-EDO'}).click();assert.equal(await extra.count(),0);
+ await extra.getByLabel('Snap to tuning edo22').uncheck();assert.equal(await extra.getByLabel('Snap to tuning edo22').isChecked(),false);
+ await extra.getByRole('button',{name:'Remove tuning edo22'}).click();assert.equal(await extra.count(),0);
  // Scale: a named scale, then a mode change, then a degree toggle.
  await q('rail-scale').selectOption({label:'Major'});
  assert.equal(await page.locator('#rail-degrees [aria-pressed=true]').count(),7);

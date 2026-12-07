@@ -80,7 +80,7 @@ for(const name of engines){
     await page.locator('#file').setInputFiles({name:'project.json',mimeType:'application/json',buffer:Buffer.from(raw)});
     await page.locator('#status').filter({hasText:'Project loaded.'}).waitFor();
     // The portable bundle includes the actual tonal authoring controls.
-    await page.locator('#properties > summary').click();
+    await page.locator('#selection-menu > summary').click();
     await page.locator('#tonal-panel > summary').click();await page.locator('#tonal-create > summary').click();
     await page.locator('#tonal-ed-preset').selectOption('13');await page.locator('#tonal-reference-id').fill('tritave');
     await page.locator('#tonal-preview-create').click();await page.locator('#tonal-preview').waitFor();await page.locator('#tonal-commit').click();

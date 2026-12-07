@@ -65,7 +65,7 @@ input[type=number],input[type=text],select{font:inherit;color:inherit;background
 /* Direct manipulation takes precedence over redundant desktop panning buttons. */
 @media(pointer:fine){.axis-pan-button{display:none}}
 #status.edit-notice{position:absolute;width:1px;height:1px;padding:0;overflow:hidden;clip-path:inset(50%);white-space:nowrap;pointer-events:none}
-.shortcuts{position:relative;font-size:11px}.shortcuts summary{padding:5px}.shortcut-panel{position:absolute;right:0;top:100%;z-index:25;width:290px;max-width:calc(100vw - 20px);background:var(--panel);border:1px solid var(--border);border-radius:5px;padding:8px;box-shadow:0 5px 15px #0002}.shortcut-panel dl{margin:0;display:grid;grid-template-columns:1fr 1fr;gap:5px}.shortcut-panel dd{margin:0;color:var(--muted)}.reference #apply-reference,.reference #reset-reference{font-size:11px;white-space:normal}.canvas-focus .workspace{grid-template-columns:minmax(0,1fr)!important}.canvas-focus #properties{display:none}.canvas-focus #canvas{height:clamp(300px,73vh,1000px)}.canvas-focus #hint{display:none}.canvas-focus header span{display:none}@media(max-width:600px){.shortcut-panel{position:fixed;left:8px;right:8px;top:auto;width:auto;max-width:none}.canvas-focus #canvas{height:clamp(300px,64vh,700px)}}
+.shortcuts{position:relative;font-size:11px}.shortcuts summary{padding:5px}.shortcut-panel{position:absolute;right:0;top:100%;z-index:25;width:290px;max-width:calc(100vw - 20px);background:var(--panel);border:1px solid var(--border);border-radius:5px;padding:8px;box-shadow:0 5px 15px #0002}.shortcut-panel dl{margin:0;display:grid;grid-template-columns:1fr 1fr;gap:5px}.shortcut-panel dd{margin:0;color:var(--muted)}.reference #apply-reference,.reference #reset-reference{font-size:11px;white-space:normal}.canvas-focus .workspace{grid-template-columns:minmax(0,1fr)!important}.canvas-focus #selection-menu{display:none}.canvas-focus #canvas{height:clamp(300px,73vh,1000px)}.canvas-focus #hint{display:none}.canvas-focus header span{display:none}@media(max-width:600px){.shortcut-panel{position:fixed;left:8px;right:8px;top:auto;width:auto;max-width:none}.canvas-focus #canvas{height:clamp(300px,64vh,700px)}}
 
 /* Pointer and control help never participate in editor layout or hit-testing. */
 .workstation-tooltip{position:fixed;z-index:100;pointer-events:none;user-select:none;background:var(--panel);color:var(--text);border:1px solid var(--border);border-radius:5px;box-shadow:0 2px 8px #0003;padding:6px 8px;font:12px/1.35 system-ui,sans-serif;max-width:min(280px,calc(100vw - 16px));overflow-wrap:anywhere}
@@ -410,13 +410,13 @@ input[type=number],input[type=text],select{font:inherit;color:inherit;background
 .editing-strip #hint{order:1;flex:1 1 100px;min-width:0}
 .editing-strip #shortcuts{order:5;flex:none}
 .editing-strip .quick-pitch-lock{white-space:nowrap;min-height:30px;border-left:1px solid var(--border);padding-left:6px}
-.editing-strip #properties{order:4;flex:none;min-width:0;position:static}
-.editing-strip #properties>summary{padding:5px 7px;cursor:pointer;white-space:nowrap;font-size:12px}
-.editing-strip #properties>summary:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
-.editing-strip #properties[open]>summary{color:var(--accent)}
-.editing-strip #properties>.property-body{position:absolute;top:calc(100% + 4px);right:0;z-index:32;width:min(380px,100%);max-height:min(68vh,680px);overflow:auto;overscroll-behavior:contain;display:block;padding:0 10px 10px;background:var(--panel);border:1px solid var(--border);border-radius:6px;box-shadow:0 5px 16px #0004}
-.editing-strip #properties #guide-info{display:block;margin:5px 0;font-size:11px;color:var(--muted)}
-.editing-strip #properties #guide-info:empty{display:none}
+.editing-strip #selection-menu{order:4;flex:none;min-width:0;position:static}
+.editing-strip #selection-menu>summary{padding:5px 7px;cursor:pointer;white-space:nowrap;font-size:12px}
+.editing-strip #selection-menu>summary:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+.editing-strip #selection-menu[open]>summary{color:var(--accent)}
+.editing-strip #selection-menu>.property-body{position:absolute;top:calc(100% + 4px);right:0;z-index:32;width:min(380px,100%);max-height:min(68vh,680px);overflow:auto;overscroll-behavior:contain;display:block;padding:0 10px 10px;background:var(--panel);border:1px solid var(--border);border-radius:6px;box-shadow:0 5px 16px #0004}
+.editing-strip #selection-menu #guide-info{display:block;margin:5px 0;font-size:11px;color:var(--muted)}
+.editing-strip #selection-menu #guide-info:empty{display:none}
 @media(min-width:601px) and (max-width:1500px){
  .primary-strip>header .subtle{position:absolute;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
  .primary-strip .volume-label input{width:68px}
@@ -426,8 +426,8 @@ input[type=number],input[type=text],select{font:inherit;color:inherit;background
 @media(max-width:600px){
  .primary-strip>header{flex-basis:100%}
  .editing-strip .quick-pitch-lock{min-height:40px}
- .editing-strip #properties>summary{min-height:40px;align-content:center}
- .editing-strip #properties>.property-body{width:100%;max-height:48vh}
+ .editing-strip #selection-menu>summary{min-height:40px;align-content:center}
+ .editing-strip #selection-menu>.property-body{width:100%;max-height:48vh}
  .editing-strip #hint{order:6;flex-basis:100%}
  .editing-strip .evaluation-links{order:2}
 }
@@ -556,3 +556,5 @@ figure{margin:0}figcaption{font-size:11px}
 .rail-extra-name{flex:1 1 5rem;font-weight:600;min-width:0;overflow:hidden;text-overflow:ellipsis}
 .rail-extra label{display:inline-flex;align-items:center;gap:3px;min-height:32px}
 .rail-extra-add input{flex:1 1 4rem;min-width:0}
+.visually-hidden{position:absolute!important;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
+.rail-advanced{border-top:1px solid var(--border);padding-top:6px}.rail-advanced>summary{font-weight:600;cursor:pointer}

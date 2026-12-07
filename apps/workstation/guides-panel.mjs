@@ -1,12 +1,11 @@
-// Guides panel (Properties): grid lines on or off, and for every tuning,
-// show/hide, colour, opacity and line style. Rhythm lanes are styled in the
-// Rhythm rail (B.07.7d) through the same `styleControls`. Several rhythm
-// grids and several tunings can be drawn together; extra tunings are added
-// here. Styles live in the project's optional `guides` section, so each change
-// is one undoable edit. Hiding a guide only stops drawing it: snapping, clicks
-// and pitch targets are unchanged.
+// Tuning guides, listed in the Tuning rail: for every tuning, show/hide,
+// colour, opacity and line style, and for extra tunings Snap and Remove. The
+// grid-lines switch sits in the Rhythm bar. Rhythm lanes are styled in the
+// Rhythm rail (B.07.7d) through the same `styleControls`. Styles live in the
+// project's optional `guides` section, so each change is one undoable edit.
+// Hiding a guide only stops drawing it: snapping and pitch targets are unchanged.
 import * as G from './guides-document.mjs';
-import {planExtraTuning,RAIL_TUNING,RAIL_SCALE} from './tuning-rail-model.mjs';
+import {RAIL_TUNING,RAIL_SCALE,describeTuning} from './tuning-rail-model.mjs';
 import {proposeTonalContext} from './tonal-reference.mjs';
 import {affectedDependencies} from './event-identity.mjs';
 const $=id=>document.getElementById(id);
@@ -66,7 +65,6 @@ export function createGuidesPanel({host,onGuides,onReference,onSettings,rhythmOn
   render(true);
  }
  $('guides-grid').addEventListener('change',()=>change({grid:$('guides-grid').checked},$('guides-grid').checked?'Show grid lines':'Hide grid lines'));
- $('guides-rhythm-on').addEventListener('click',()=>{turnRhythmOn();render(true);});
 
  function row(kind,id,label,detail,style,index){
   const eff=G.effectiveStyle(style,index,kind),name=kind==='rhythm'?'grid '+id:'tuning '+id;
@@ -78,53 +76,35 @@ export function createGuidesPanel({host,onGuides,onReference,onSettings,rhythmOn
   const head=el('label',null,{class:'guide-head'});head.append(show,title);
   r.append(head,controls);
   if(kind==='tonal'&&id!==RAIL_TUNING){
+   const s=host.snapshot(),ref=s.value.project.context?.collection.references.find(x=>x.id===id);
+   const snapLabel=el('label',null,{class:'guide-snap'}),snap=el('input',null,{type:'checkbox','aria-label':'Snap to '+name});
+   snap.checked=s.settings.pitchTargets.some(p=>p.referenceId===id);
+   snap.addEventListener('change',()=>{
+    const now=host.snapshot(),rest=now.settings.pitchTargets.filter(p=>p.referenceId!==id);
+    onSettings(snap.checked&&ref?{pitchTargets:[...rest,...ref.members.map(x=>({referenceId:id,memberId:x.id}))],snapSource:'tonal'}:{pitchTargets:rest});
+    render(true);
+   });
+   snapLabel.append(snap,' Snap');head.after(snapLabel);
    const remove=el('button','Remove',{type:'button','aria-label':'Remove tuning '+id});
    remove.addEventListener('click',()=>removeTuning(id));controls.append(remove);
   }
   return r;
  }
  function render(force=false){
-  const s=host.snapshot(),d=s.value,look=G.readGuides(d.guides),next=[d.guides,d.rhythm,d.project.context,rhythmOn()];
+  const s=host.snapshot(),d=s.value,look=G.readGuides(d.guides),next=[d.guides,d.project.context,s.settingsRevision];
   if(!force&&key&&next.every((v,i)=>v===key[i]))return;
   key=next;
   $('guides-grid').checked=look.grid;
-  // B.07.7d: rhythm lanes are styled in the Rhythm rail, beside their Show, Snap and Click.
-  const grids=d.rhythm?.grids??[],rhythm=$('guides-rhythm');rhythm.replaceChildren();
-  const pointer=el('p',grids.length?grids.length+(grids.length===1?' rhythm lane':' rhythm lanes')+' · colour, line and visibility are set on each lane in the Rhythm rail. ':'No rhythm lanes yet. ',{class:'subtle'});
-  const open=el('button','Open rhythm lanes',{type:'button',id:'guides-rhythm-open'});open.addEventListener('click',()=>openLanes());
-  pointer.append(open);rhythm.append(pointer);
-  $('guides-rhythm-note').hidden=!grids.length||rhythmOn();
   const c=d.project.context,keys=G.tonalStyleKeys(c),tonal=$('guides-tonal');tonal.replaceChildren();
   keys.forEach((k,i)=>{
    const ref=c.collection.references.find(r=>r.id===k);
-   const detail=(ref?.members.length??0)+' notes'+(k===RAIL_TUNING&&c.collection.references.some(r=>r.id===RAIL_SCALE)?' · with its scale':'')+(k===RAIL_TUNING?' · Tuning panel':'');
-   tonal.append(row('tonal',k,k,detail,look.tonal[k],i));
+   const detail=(ref?.members.length??0)+' notes'+(k===RAIL_TUNING&&c.collection.references.some(r=>r.id===RAIL_SCALE)?' · with its scale':'')+(k===RAIL_TUNING?' · main tuning':'');
+   tonal.append(row('tonal',k,describeTuning(ref)?.label??k,detail,look.tonal[k],i));
   });
-  if(!keys.length)tonal.append(el('p','No tunings yet: choose one in the Tuning panel (T) or add one below.',{class:'subtle'}));
+  if(!keys.length)tonal.append(el('p','No tunings yet: choose one above or add one below.',{class:'subtle'}));
  }
 
  // ---- Add and remove extra tunings -------------------------------------------
- $('guides-add-kind').addEventListener('change',()=>{
-  const equal=$('guides-add-kind').value==='equal';
-  $('guides-add-value').value=equal?'19':'1/1 9/8 5/4 4/3 3/2 5/3 15/8';
-  $('guides-add-value').setAttribute('aria-label',equal?'Number of equal divisions':'Just ratios');
- });
- $('guides-add').addEventListener('submit',e=>{
-  e.preventDefault();message('');
-  const before=host.snapshot();
-  let plan;
-  try{plan=planExtraTuning(before.value.project.context,{family:$('guides-add-kind').value,value:$('guides-add-value').value,period:$('guides-add-period').value});}
-  catch(err){message(err.message,true);return;}
-  try{
-   const prepared=host.prepareReference(plan.context,plan.options);
-   adding=true;try{onReference(prepared,'Add tuning guide '+plan.referenceId);}finally{adding=false;}
-   const s=host.snapshot();lastContext=s.value.project.context;
-   // A tuning added here is drawn and snapped to, like the Tuning panel's own.
-   onSettings({pitchVisible:[...s.settings.pitchVisible,...plan.pairs],pitchTargets:[...s.settings.pitchTargets,...plan.pairs],snapSource:'tonal'});
-   message('Added '+plan.referenceId+'. Notes snap to it; turn its Snap off under More tunings in the Tuning panel (T).');
-  }catch(err){message(err.message,true);}
-  render(true);
- });
  function removeTuning(id){
   message('');
   const before=host.snapshot(),context=before.value.project.context;
@@ -141,10 +121,10 @@ export function createGuidesPanel({host,onGuides,onReference,onSettings,rhythmOn
  // notes are visible, as the Tuning panel does for its own (PR #24 review).
  // Only references that were absent before are re-shown, so a tuning hidden
  // member by member in Advanced tonal references stays as chosen.
- let lastContext=host.snapshot().value.project.context,adding=false;
+ let lastContext=host.snapshot().value.project.context;
  function reshow(){
   const s=host.snapshot(),c=s.value.project.context;
-  if(c===lastContext||adding)return;
+  if(c===lastContext)return;
   const before=new Set(lastContext?.collection.references.map(r=>r.id)??[]);lastContext=c;
   const back=(c?.collection.references??[]).filter(r=>r.id!==RAIL_TUNING&&r.id!==RAIL_SCALE&&!before.has(r.id)&&!s.settings.pitchVisible.some(p=>p.referenceId===r.id));
   if(!back.length)return;

@@ -206,7 +206,7 @@ function storage() { try { return globalThis.localStorage ?? null; } catch { ret
 
 export function createInstrumentPanel({audio, document: getDocument, selection, commit, notice, uniqueId, generatedSample}) {
   const picker = $('sound-picker'), body = picker.querySelector('.sound-picker-body'), choice = $('sound-choice');
-  const panes = {browse: $('instrument-browse'), play: $('instrument-play'), edit: $('instrument-edit'), library: $('instrument-library')};
+  const panes = {browse: $('instrument-browse'), play: $('instrument-play'), edit: $('instrument-edit'), library: $('instrument-library'), mix: $('instrument-mix')};
   const previewMode = $('instrument-preview-mode'), sharedBox = $('instrument-shared');
   let {library, problems} = L.readLibrary(storage());
   if (problems.length) queueMicrotask(() => notice('Instrument library: ' + problems.join(' '), true));
@@ -420,7 +420,7 @@ export function createInstrumentPanel({audio, document: getDocument, selection, 
   function render() { renderPane(); refreshBar(); }
   function renderPane() {
     if (!picker.open) return;
-    ({browse: renderBrowse, play: renderPlay, edit: renderEdit, library: renderLibrary})[tab]();
+    ({browse: renderBrowse, play: renderPlay, edit: renderEdit, library: renderLibrary, mix: () => {}})[tab]();
   }
   /** Updates that do not rebuild controls (cost, badges, previews, bar). */
   function refreshLive() {
@@ -941,7 +941,7 @@ export function createInstrumentPanel({audio, document: getDocument, selection, 
     button.addEventListener('click', () => selectTab(name));
     button.addEventListener('keydown', event => {
       const order = Object.keys(panes), i = order.indexOf(tab);
-      const next = {ArrowRight: order[(i + 1) % 4], ArrowLeft: order[(i + 3) % 4], Home: order[0], End: order[3]}[event.key];
+      const n = order.length, next = {ArrowRight: order[(i + 1) % n], ArrowLeft: order[(i + n - 1) % n], Home: order[0], End: order[n - 1]}[event.key];
       if (next) { event.preventDefault(); selectTab(next, true); }
     });
   }
