@@ -14,7 +14,7 @@ import * as L from './rhythm-lanes-model.mjs';
 import {formatExact} from './rhythm-rail-model.mjs';
 import {readGuides} from './guides-document.mjs';
 import {styleControls,guideColor} from './guides-panel.mjs';
-import {withReferenceCollectionGrid,projectCollectionGuides,createReferenceCollection,secondsToBeat,canonicalBeat} from '../../packages/xen-rhythm/index.mjs';
+import {withReferenceCollectionGrid,projectCollectionGuides,createReferenceCollection,secondsToBeat,canonicalBeat,nearestReferenceGuide} from '../../packages/xen-rhythm/index.mjs';
 import {asReferenceCollection} from './rhythm-document.mjs';
 const $=id=>document.getElementById(id);
 const el=(tag,text,attrs={})=>{const n=document.createElement(tag);if(text!==undefined&&text!==null)n.textContent=text;for(const [k,v] of Object.entries(attrs))n.setAttribute(k,v);return n;};
@@ -38,7 +38,7 @@ const STRIP_GUIDES=320,DRAG_PX=4;
 export function createRhythmReferences({snapshot,edit,run,choose,geometry=()=>null,expanded=()=>true,functions=()=>({guides:true,snap:true,click:true}),onTempoLane=()=>{},onError=()=>{}}){
  const doc=()=>snapshot().value;
  const selected=()=>$('rhythm-grid-id').value.trim();
- let listKey=null,open=new Set(),pop=null,drag=null;
+ let listKey=null,open=new Set(),pop=null,drag=null,loadedLaneId=null,loadedGrid=null;
 
  function message(text,error=false){$('rhythm-ref-message').textContent=text;$('rhythm-ref-message').dataset.error=String(error);if(error&&text)onError(text);}
  function attempt(make,after){
@@ -46,6 +46,28 @@ export function createRhythmReferences({snapshot,edit,run,choose,geometry=()=>nu
   let plan;try{plan=make(doc());}catch(e){message(e.message,true);return;}
   if(!plan){message('No change.');return;}
   run(plan,after);
+ }
+ function popFocusTarget(){
+   const active=document.activeElement,box=active?.closest('.rhythm-lane-pop');
+  if(!box)return null;
+  const sub=active.getAttribute('data-sub');
+  if(sub!==null)return ()=>[...document.querySelectorAll('.rhythm-lane-pop [data-sub]')].find(n=>n.getAttribute('data-sub')===sub);
+  const field=active.getAttribute('data-guide-field');
+  if(field)return ()=>[...document.querySelectorAll('.rhythm-lane-pop [data-guide-field]')].find(n=>n.getAttribute('data-guide-field')===field);
+  const label=active.getAttribute('aria-label');
+  if(label)return ()=>[...document.querySelectorAll('.rhythm-lane-pop [aria-label]')].find(n=>n.getAttribute('aria-label')===label);
+  const group=active.closest('[role="radiogroup"]');
+  if(group&&active.getAttribute('role')==='radio'){
+   const groupLabel=group.getAttribute('aria-label'),index=[...group.querySelectorAll('[role="radio"]')].indexOf(active);
+   return ()=>[...document.querySelectorAll('.rhythm-lane-pop [role="radiogroup"]')].find(n=>n.getAttribute('aria-label')===groupLabel)?.querySelectorAll('[role="radio"]')[index];
+  }
+  if(active.classList.contains('rhythm-lane-done'))return ()=>document.querySelector('.rhythm-lane-pop .rhythm-lane-done');
+  const controls=[...box.querySelectorAll('button,input,select,textarea')],index=controls.indexOf(active);
+  return index<0?null:()=>document.querySelectorAll('.rhythm-lane-pop button,.rhythm-lane-pop input,.rhythm-lane-pop select,.rhythm-lane-pop textarea')[index];
+ }
+ function restorePopFocus(target){target?.()?.focus({preventScroll:true});}
+ function chooseFromPop(change,label){
+  const target=popFocusTarget();choose(change,label);restorePopFocus(target);
  }
 
  // ---- Lanes ------------------------------------------------------------------
@@ -64,6 +86,7 @@ export function createRhythmReferences({snapshot,edit,run,choose,geometry=()=>nu
   return b;
  }
  function renderList(){
+  if($('rhythm-section-references').hidden){listKey=null;return;}
   const s=snapshot(),d=s.value,c=d.rhythm,f=functions(),key=[c,d.guides,s.settingsRevision,selected(),[...open].join(),pop&&pop.id+':'+pop.kind,f.guides,f.snap,f.click];
   if(listKey&&key.every((v,i)=>v===listKey[i]))return;
   listKey=key;
@@ -129,7 +152,10 @@ export function createRhythmReferences({snapshot,edit,run,choose,geometry=()=>nu
  function focusPop(){queueMicrotask(()=>document.querySelector('.rhythm-lane-pop [data-autofocus]')?.focus({preventScroll:true}));}
 
  // ---- Popovers: signature, subdivision, name and style ------------------------------
- function apply(make){attempt(make,()=>{listKey=null;});}
+ function apply(make){
+  const target=popFocusTarget();
+  attempt(make,()=>{listKey=null;renderList();restorePopFocus(target);});
+ }
  function renderPop(d,e,lane,index){
   const box=el('div',null,{class:'rhythm-lane-pop','data-pop':pop.kind,role:'group','aria-label':(pop.kind==='style'?'Name and style':pop.kind==='signature'?'Time signature':'Subdivision')+' of lane '+e.id});
   const close=el('button','Done',{type:'button',class:'rhythm-lane-done'});close.addEventListener('click',()=>{const id=pop.id,kind=pop.kind;pop=null;listKey=null;renderList();document.querySelector('.rhythm-lane[data-grid="'+CSS.escape(id)+'"] [data-lane-chip="'+kind+'"]')?.focus();});
@@ -137,11 +163,11 @@ export function createRhythmReferences({snapshot,edit,run,choose,geometry=()=>nu
   if(pop.kind==='style'){
    const nameRow=el('label',null,{class:'rhythm-pop-row'});nameRow.append(el('span','Name'));
    const name=el('input',null,{value:e.id,maxlength:'64',spellcheck:'false',autocomplete:'off','aria-label':'Name of lane '+e.id,'data-autofocus':''});name.value=e.id;
-   const rename=()=>{if(name.value.trim()===e.id)return;let plan;attempt(x=>(plan=L.planRename(x,e.id,name.value)),()=>{if(plan){pop={id:plan.gridId,kind:'style'};$('rhythm-grid-id').value=plan.gridId;if(open.delete(e.id))open.add(plan.gridId);listKey=null;renderList();renderEditor();focusPop();}});};
+   const rename=()=>{if(name.value.trim()===e.id)return;let plan;attempt(x=>(plan=L.planRename(x,e.id,name.value)),()=>{if(plan){pop={id:plan.gridId,kind:'style'};if(open.delete(e.id))open.add(plan.gridId);select(plan.gridId,{focus:false,keepPop:true});focusPop();}});};
    name.addEventListener('keydown',ev=>{if(ev.key==='Enter'&&!ev.isComposing){ev.preventDefault();rename();}});name.addEventListener('change',rename);
    nameRow.append(name);
    const style=el('div',null,{class:'guide-row rhythm-pop-row','data-guide-kind':'rhythm','data-guide-id':e.id});
-   style.append(el('span','Look'),styleControls({kind:'rhythm',id:e.id,style:readGuides(d.guides).rhythm[e.id]??null,index,change:(change,label)=>choose(change,label)}));
+   style.append(el('span','Look'),styleControls({kind:'rhythm',id:e.id,style:readGuides(d.guides).rhythm[e.id]??null,index,change:chooseFromPop}));
    box.append(nameRow,style,close);return box;
   }
   if(pop.kind==='subdivision'){
@@ -227,7 +253,7 @@ export function createRhythmReferences({snapshot,edit,run,choose,geometry=()=>nu
   return {...g,width:r.width,height:r.height,x:t=>left+(t-g.start)/g.span*(right-left),t:px=>g.start+(px-left)/(right-left)*g.span,left,right};
  }
  function draw(){
-  if(!expanded())return;
+  if(!expanded()||$('rhythm-section-references').hidden)return;
   const d=doc(),map=d.project.tempoMap;
   for(const svg of document.querySelectorAll('.rhythm-lane-strip')){
    const id=svg.dataset.grid,e=d.rhythm?.grids.find(x=>x.id===id);svg.replaceChildren();
@@ -259,8 +285,9 @@ export function createRhythmReferences({snapshot,edit,run,choose,geometry=()=>nu
    if(ev.button!==0)return;
    const g=stripGeometry(svg);if(!g)return;
    const r=svg.getBoundingClientRect();
-   drag={id,pointer:ev.pointerId,x:ev.clientX-r.left,dx:0,moved:false,start:g.t(ev.clientX-r.left),geometry:g,revision:snapshot().revision};
+   drag={id,pointer:ev.pointerId,svg,x:ev.clientX-r.left,dx:0,moved:false,start:g.t(ev.clientX-r.left),geometry:g,revision:snapshot().revision};
    svg.setPointerCapture(ev.pointerId);
+   addEventListener('keydown',escape,true);
   });
   svg.addEventListener('pointermove',ev=>{
    if(drag?.pointer!==ev.pointerId)return;
@@ -270,7 +297,8 @@ export function createRhythmReferences({snapshot,edit,run,choose,geometry=()=>nu
   });
   const end=(ev,commit)=>{
    if(drag?.pointer!==ev.pointerId)return;
-   const d0=drag;drag=null;
+   const d0=drag;drag=null;removeEventListener('keydown',escape,true);
+   if(d0.svg.hasPointerCapture(d0.pointer))d0.svg.releasePointerCapture(d0.pointer);
    if(!commit){draw();return;}
    const d=doc(),e=d.rhythm?.grids.find(x=>x.id===id),map=d.project.tempoMap;if(!e||!map){draw();return;}
    if(d0.moved){
@@ -283,15 +311,28 @@ export function createRhythmReferences({snapshot,edit,run,choose,geometry=()=>nu
    const tick=nearestTick(svg,d0.x);
    if(!tick){draw();return;}
    const level=L.accentLevel(e.grid);if(!level){draw();return;}
-   const guides=projectCollectionGuides(createReferenceCollection([{id,grid:e.grid}]),map,d0.geometry.t(d0.x)-d0.geometry.span,d0.geometry.t(d0.x)+d0.geometry.span,{maxGuides:4096,selection:[{gridId:id,levelId:level.id}]}).filter(x=>x.beat===tick);
-   const member=guides[0]?.members.find(m=>m.levelId===level.id);
+   let member;
+   try{
+    const guide=nearestReferenceGuide(e.grid,tick,{levelIds:[level.id]});
+    if(canonicalBeat(guide.beat)!==canonicalBeat(tick)){draw();return;}
+    member=guide.members.find(m=>m.levelId===level.id);
+   }catch(error){message(error.message,true);draw();return;}
    if(!member){draw();return;}
    select(id,{focus:false,keepPop:true});
    attempt(x=>L.planAccentCycle(x,id,level.id,member.stepIndex));
   };
   svg.addEventListener('pointerup',ev=>end(ev,true));
-  svg.addEventListener('pointercancel',ev=>end(ev,false));
-  svg.addEventListener('keydown',ev=>{if(ev.key==='Escape'&&drag){drag=null;draw();}});
+  for(const type of ['pointercancel','lostpointercapture'])svg.addEventListener(type,ev=>end(ev,false));
+ }
+ function escape(ev){
+  if(ev.key!=='Escape'||ev.isComposing||!drag)return;
+  ev.preventDefault();ev.stopPropagation();cancelGesture(true);
+ }
+ function cancelGesture(announce=false){
+  const current=drag;if(!current)return;
+  drag=null;removeEventListener('keydown',escape,true);
+  if(current.svg.hasPointerCapture(current.pointer))current.svg.releasePointerCapture(current.pointer);
+  draw();if(announce)message('Lane drag cancelled.');
  }
  function nearestTick(svg,x){
   let best=null,dist=6;
@@ -322,7 +363,9 @@ export function createRhythmReferences({snapshot,edit,run,choose,geometry=()=>nu
  // Selecting a lane always loads its fields (audit F3), so Replace never
  // rebuilds it from another lane's leftover values.
  function loadFields(){
-  const e=doc().rhythm?.grids.find(g=>g.id===selected());if(!e)return;
+  const id=selected(),e=doc().rhythm?.grids.find(g=>g.id===id);
+  if(!e){loadedLaneId=id;loadedGrid=null;return;}
+  loadedLaneId=id;loadedGrid=e.grid;
   const {fields,dropped,unsupported,unaccented}=M.formFromGrid(e);
   for(const [k,id] of Object.entries({period:'rhythm-period',origin:'rhythm-origin',weights:'rhythm-weights',groups:'rhythm-groups',subweights:'rhythm-subweights'}))$(id).value=fields[k];
   const lost=[dropped.length?'levels '+dropped.join(', ')+' would be dropped':'',unaccented.length?'accents on '+unaccented.join(', ')+' would be cleared':'',unsupported.length?'level roles or parent relationships on '+unsupported.join(', ')+' would change':''].filter(Boolean);
@@ -385,14 +428,23 @@ export function createRhythmReferences({snapshot,edit,run,choose,geometry=()=>nu
  function sync(){
   const d=doc();
   if(pop&&!d.rhythm?.grids.some(e=>e.id===pop.id))pop=null;
+  if(pop&&pop.kind!=='style'){
+   const e=d.rhythm?.grids.find(x=>x.id===pop.id);
+   if(!e||!L.readLane(e.grid))pop=null;
+  }
   for(const id of [...open])if(!d.rhythm?.grids.some(e=>e.id===id))open.delete(id);
+  const id=selected(),e=d.rhythm?.grids.find(g=>g.id===id);
+  const gridChanged=loadedLaneId!==id||loadedGrid!==e?.grid;
+  if(gridChanged)loadFields();
   renderList();renderEditor();
+  if(gridChanged)loadAccents();
   $('rhythm-alignment').textContent=M.alignment(d.rhythm).text;
   $('rhythm-lanes-tempo').setAttribute('aria-pressed',String($('rhythm-tempo-lane-toggle').checked));
  }
  /** Whole-project replacement: forget the list cache and open panels. */
- function reset(){listKey=null;pop=null;open.clear();message('');sync();}
+ function reset(){listKey=null;pop=null;open.clear();loadedLaneId=null;loadedGrid=null;message('');sync();}
  /** Open the levels of a lane (per-level Show/Snap/Click). */
  function openLevels(id){open.add(id);listKey=null;renderList();}
- return Object.freeze({sync,reset,select,draw,openLevels,invalidate:()=>{listKey=null;}});
+ function activate(){listKey=null;renderList();draw();}
+ return Object.freeze({sync,reset,select,draw,openLevels,activate,cancelGesture,invalidate:()=>{listKey=null;}});
 }

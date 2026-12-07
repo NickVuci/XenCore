@@ -130,8 +130,14 @@ test('lane choices: defaults derived, saved only when different, one undoable ed
  assert.equal(L.planRename(d4,'threes','threes'),null);
  const rm=L.planRemoveLane(d4,'threes');assert.match(rm.confirm,/^Remove lane threes \(levels cycle, pulse\)/);
  const d5=commit(d4,rm);assert.deepEqual(JSON.parse(JSON.stringify(d5.guides.rhythm)),{main:{levels:{subdivision:{click:true}}}});
- // Turning Show on clears an older whole-grid hide from the Guides panel.
+ // A legacy whole-grid hide is off at every level; enabling one level keeps the others hidden.
  const hidden=createPitchDocument({...d0,guides:{rhythm:{main:{hidden:true}}}});
+ assert.equal(L.laneState(hidden,'main','show'),'off');
+ assert.equal(L.laneSelections(hidden).rhythmVisible.some(p=>p.gridId==='main'),false);
+ const one=L.choiceChange(hidden,'main','show',true,['pulse']);
+ assert.deepEqual({...one.style},{levels:{cycle:{show:false},subdivision:{show:false}},hidden:null});
+ const shown=createPitchDocument({...hidden,guides:L.applyChoice(hidden.guides,one,hidden)});
+ assert.deepEqual(L.laneSelections(shown).rhythmVisible,[{gridId:'main',levelId:'pulse'},...L.laneSelections(shown).rhythmVisible.filter(p=>p.gridId!=='main')]);
  assert.deepEqual({...L.choiceChange(hidden,'main','show',true).style},{levels:null,hidden:null});
 });
 

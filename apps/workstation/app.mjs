@@ -1189,10 +1189,11 @@ let guidesPanel=null;
 rhythmRail=createRhythmRail(host,{
  onCommit:(command,label)=>rhythmicEdit(label,()=>command),
  onFunctions:rhythmFunctionChanged,
- onLayout:()=>{abortGesture();clearPan();},
+ onLayout:()=>{abortGesture();clearPan();rhythmReferences?.cancelGesture();},
  onError:message=>status(message,true),
  onEditMain:()=>rhythmReferences.select('main'),
- onToggle:()=>{rhythmTempo?.cancel();rhythmTempo?.sync();rhythmTempo?.draw();rhythmReferences?.sync();rhythmReferences?.draw();}
+ onToggle:()=>{rhythmTempo?.cancel();rhythmTempo?.sync();rhythmTempo?.draw();rhythmReferences?.sync();rhythmReferences?.draw();},
+ onSection:name=>{if(name==='references')rhythmReferences?.activate();}
 });
 const plotGeometry=()=>{const r=svg.getBoundingClientRect();if(!r.width)return null;return {start:view.start,span:view.span,left:r.left+plot.left/1000*r.width,right:r.left+plot.right/1000*r.width};};
 rhythmReferences=createRhythmReferences({

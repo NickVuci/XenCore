@@ -289,9 +289,9 @@ export function laneSelections(doc){
  const look=readGuides(doc.guides),out={rhythmVisible:[],rhythmTargets:[],rhythmClick:[]};
  const field={show:'rhythmVisible',snap:'rhythmTargets',click:'rhythmClick'};
  for(const e of collection(doc).grids){
-  const saved=look.rhythm[e.id]?.levels??{};
+  const style=look.rhythm[e.id],saved=style?.levels??{};
   for(const l of levelsOf(e.grid))for(const kind of KINDS){
-   const on=Object.hasOwn(saved[l.id]??{},kind)?saved[l.id][kind]:choiceDefault(kind,l.role);
+   const on=kind==='show'&&style?.hidden?false:Object.hasOwn(saved[l.id]??{},kind)?saved[l.id][kind]:choiceDefault(kind,l.role);
    if(on)out[field[kind]].push({gridId:e.id,levelId:l.id});
   }
  }
@@ -299,7 +299,8 @@ export function laneSelections(doc){
 }
 export function laneChoice(doc,gridId,levelId,kind){
  const e=entry(doc,gridId),l=levelsOf(e.grid).find(x=>x.id===levelId);if(!l)return false;
- const saved=readGuides(doc.guides).rhythm[gridId]?.levels?.[levelId];
+ const style=readGuides(doc.guides).rhythm[gridId],saved=style?.levels?.[levelId];
+ if(kind==='show'&&style?.hidden)return false;
  return saved&&Object.hasOwn(saved,kind)?saved[kind]:choiceDefault(kind,l.role);
 }
 /** 'on', 'off' or 'mixed' over a lane's levels. */
@@ -316,6 +317,7 @@ export function choiceChange(doc,gridId,kind,on,levelIds=null){
  const e=entry(doc,gridId),all=levelsOf(e.grid),chosen=levelIds?all.filter(l=>levelIds.includes(l.id)):all;
  const style=readGuides(doc.guides).rhythm[gridId]??{},levels={};
  for(const [k,v] of Object.entries(style.levels??{}))if(all.some(l=>l.id===k))levels[k]={...v};
+ if(kind==='show'&&style.hidden)for(const l of all)levels[l.id]={...(levels[l.id]??{}),show:false};
  for(const l of chosen){
   const rec={...(levels[l.id]??{})};
   if(on===choiceDefault(kind,l.role))delete rec[kind];else rec[kind]=on;

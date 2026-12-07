@@ -75,6 +75,7 @@ export async function verifyRhythmReferences(browser,url){
   await radio('8').click();assert.equal(await chip(lane,'signature').textContent(),'4/8');
   await pop.getByLabel('Beats in the bar (top number) of lane '+lane).fill('7');await pop.getByLabel('Beats in the bar (top number) of lane '+lane).press('Tab');
   assert.equal(await chip(lane,'signature').textContent(),'7/8');assert.equal(await undo(),'Undo: Time signature of '+lane+' 7/8');
+  assert.equal(await q('rhythm-period').inputValue(),'7/2','chip edits refresh the selected lane exact fields');
   doc=await save();assert.equal(grid(doc,lane).period,'7/2');assert.deepEqual(grid(doc,lane).levels.find(l=>l.id==='group').steps,['1/1','1/1','3/2'],'7/8 defaults to 2+2+3');
   assert.deepEqual(await pop.locator('[aria-label="Grouping of the beats"] [role=radio]').allTextContents(),['none','2+2+3','2+3+2','3+2+2']);
   await radio('3+2+2').click();doc=await save();assert.deepEqual(grid(doc,lane).levels.find(l=>l.id==='group').steps,['3/2','1/1','1/1']);
@@ -87,6 +88,7 @@ export async function verifyRhythmReferences(browser,url){
   await pop.getByLabel('Other grouping of lane '+lane).fill('2+2');await pop.getByLabel('Other grouping of lane '+lane).press('Enter');
   assert.match(await q('rhythm-ref-message').textContent(),/must add up to 9/);assert.equal(await q('rhythm-ref-message').getAttribute('data-error'),'true');
   await pop.getByLabel('Offset in beats of lane '+lane).fill('1/2');await pop.getByLabel('Offset in beats of lane '+lane).press('Enter');
+  assert.equal(await page.evaluate(()=>document.activeElement?.getAttribute('aria-label')),'Offset in beats of lane '+lane,'committed popover edits preserve focus');
   doc=await save();assert.equal(grid(doc,lane).origin,'1/2');assert.equal(await undo(),'Undo: Offset lane '+lane);
   await pop.getByLabel('Offset in beats of lane '+lane).press('Escape');assert.equal(await pop.count(),0,'Escape closes the popover');
   // Subdivision chip: ÷3 and swing on any lane, not only main.
@@ -94,6 +96,7 @@ export async function verifyRhythmReferences(browser,url){
   doc=await save();assert.deepEqual(grid(doc,'poly3').levels.find(l=>l.id==='subdivision').steps.slice(0,2),['8/9','4/9']);
   assert.equal(await chip('poly3','subdivision').textContent(),'Swing 2:1');
   await radio('÷3').click();assert.equal(await chip('poly3','subdivision').textContent(),'÷3');
+  assert.equal(await page.locator('.rhythm-lane-pop [data-sub="3"]').evaluate(e=>e===document.activeElement),true,'radio edits retain focus on the rebuilt control');
   await radio('None').click();assert.equal(await chip('poly3','subdivision').textContent(),'None');
   await pop.getByRole('button',{name:'Done'}).click();
   // Lane toggles: one undoable edit each, saved in the project, restored on reopen.
@@ -146,12 +149,22 @@ export async function verifyRhythmReferences(browser,url){
   doc=await save();assert.deepEqual(grid(doc,'main').levels.find(l=>l.id==='pulse').accents,['2/1','1/1','1/1','1/1']);
   assert.equal(await card('main').locator('.rhythm-grid-chain').textContent(),'pulse 4 (accented) › subdivision 8');
   assert.equal(await chip('main','signature').textContent(),'4/4','accents keep the lane readable as 4/4');
+  assert.match(await q('rhythm-exact-note').textContent(),/accents on pulse would be cleared/,'accent edits refresh the exact-settings loss warning');
   // Equal-count refinement through the level form makes the lane custom.
+  await chip('main','signature').click();assert.equal(await pop.getAttribute('data-pop'),'signature');
   await q('rhythm-parent').fill('pulse');await q('rhythm-level-id').fill('tri');await q('rhythm-refinement-mode').selectOption('count');await q('rhythm-refinement').fill('3');
   await q('rhythm-level-add').click();
   doc=await save();assert.deepEqual(grid(doc,'main').levels.find(l=>l.id==='tri').steps.slice(0,3),['1/3','1/3','1/3']);
   assert.equal(await target('main','tri','show').count(),1,'new level has selectors');
   assert.equal(await chip('main','custom').textContent(),'Custom');
+  assert.equal(await pop.count(),0,'signature popover closes when its lane becomes a custom grid');
+  assert.match(await q('rhythm-exact-note').textContent(),/levels tri would be dropped/,'new levels refresh the loss warning');
+  await q('undo').click();
+  assert.equal(await chip('main','signature').textContent(),'4/4','undo refreshes the lane representation');
+  assert.doesNotMatch(await q('rhythm-exact-note').textContent(),/levels tri would be dropped/);
+  await q('redo').click();
+  assert.equal(await chip('main','custom').textContent(),'Custom','redo refreshes the lane representation');
+  assert.match(await q('rhythm-exact-note').textContent(),/levels tri would be dropped/);
   // Loaded fields say what they cannot express.
   await action('poly2','edit').click();await action('main','edit').click();
   assert.equal(await q('rhythm-weights').inputValue(),'1,1,1,1');assert.equal(await q('rhythm-subweights').inputValue(),'1/2,1/2');
@@ -161,12 +174,21 @@ export async function verifyRhythmReferences(browser,url){
   await load(differentRole);await openLaneExact(page);await action('main','edit').click();
   assert.match(await q('rhythm-exact-note').textContent(),/level roles or parent relationships on pulse would change/);
   await load(source);
+  assert.match(await q('rhythm-exact-note').textContent(),/levels tri would be dropped/,'loading refreshes selected-lane loss warnings');
+  await q('rhythm-period').fill('99');
+  await toggle('poly2','snap').click();
+  assert.equal(await q('rhythm-period').inputValue(),'99','unrelated settings edits preserve an exact-settings draft');
+  await q('undo').click();assert.equal(await q('rhythm-period').inputValue(),'99','undoing unrelated settings preserves the draft');
+  await action('main','edit').click();assert.equal(await q('rhythm-period').inputValue(),'4','selecting the lane reloads its exact fields');
   // Rename keeps the lane's place, style and choices, as one edit.
   await page.locator('.rhythm-lane[data-grid="poly2"] .rhythm-lane-swatch').click();
   await page.locator('.guide-row[data-guide-kind=rhythm][data-guide-id=poly2] [data-guide-field=line]').selectOption('dotted');
   assert.equal(await undo(),'Undo: Line style of grid poly2');
   await pop.getByLabel('Name of lane poly2').fill('halves');await pop.getByLabel('Name of lane poly2').press('Enter');
   assert.equal(await undo(),'Undo: Rename lane poly2 to halves');
+  assert.equal(await q('rhythm-grid-id').inputValue(),'halves');
+  assert.equal(await q('rhythm-weights').inputValue(),'2,2','renaming selects and loads the renamed lane');
+  assert.equal(await q('rhythm-subweights').inputValue(),'');
   doc=await save();assert.deepEqual(doc.rhythm.grids.map(e=>e.id),['main','poly3','halves',lane]);
   assert.deepEqual(doc.guides.rhythm.halves,{line:'dotted',levels:{cycle:{snap:false},pulse:{snap:false}}});assert.equal(doc.guides.rhythm.poly2,undefined);
   await pop.getByLabel('Name of lane halves').fill('main');await pop.getByLabel('Name of lane halves').press('Enter');
@@ -209,6 +231,43 @@ export async function verifyRhythmReferences(browser,url){
   await q('rhythm-lanes-tempo').click();
   assert.equal(await q('rhythm-lanes-tempo').getAttribute('aria-pressed'),'true');assert.equal(await q('rhythm-tempo-lane').isVisible(),true);
   await q('rhythm-lanes-tempo').click();assert.equal(await q('rhythm-tempo-lane').isVisible(),false);
+  // Strips are redrawn when Lanes is activated after document changes in another section.
+  await page.locator('[data-rhythm-section="tempo"]').click();
+  await q('rhythm-bpm').fill('121');await q('rhythm-bpm').press('Enter');
+  await q('rhythm-bpm').fill('120');await q('rhythm-bpm').press('Enter');
+  await page.locator('[data-rhythm-section="references"]').click();
+  await page.waitForFunction(()=>document.querySelector('.rhythm-lane[data-grid="main"] .rhythm-strip-ticks .rhythm-strip-tick'));
+  // Escape cancels an active drag even though the strip itself is not focused.
+  const dragStrip=card('main').locator('.rhythm-lane-strip'),dragBox=await dragStrip.boundingBox(),beforeEscape=grid(await save(),'main').origin;
+  await q('rhythm-rail-toggle').focus();
+  await page.mouse.move(dragBox.x+30,dragBox.y+dragBox.height/2);await page.mouse.down();
+  await page.mouse.move(dragBox.x+50,dragBox.y+dragBox.height/2);await page.keyboard.press('Escape');await page.mouse.up();
+  assert.equal(grid(await save(),'main').origin,beforeEscape,'Escape cancels a lane drag without committing');
+  // A rail layout change also releases capture and cancels the gesture.
+  await page.mouse.move(dragBox.x+30,dragBox.y+dragBox.height/2);await page.mouse.down();
+  await page.mouse.move(dragBox.x+50,dragBox.y+dragBox.height/2);
+  await q('rhythm-rail-toggle').press('Enter');await page.mouse.up();
+  assert.equal(grid(await save(),'main').origin,beforeEscape,'collapsing the rail cancels a lane drag');
+  await openRhythmRail(page);
+  // Legacy whole-lane hiding becomes explicit per-level choices when one level is shown.
+  const legacy=await save();legacy.guides??={};legacy.guides.rhythm??={};legacy.guides.rhythm.main={hidden:true};
+  await load(legacy);await openLaneLevels(page,'main');
+  assert.equal(await toggle('main','show').getAttribute('aria-pressed'),'false');
+  for(const level of ['cycle','pulse','subdivision','tri'])assert.equal(await target('main',level,'show').isChecked(),false);
+  await target('main','pulse','show').check();
+  const legacyShown=await save(),legacyStyle=legacyShown.guides.rhythm.main;
+  assert.equal(legacyStyle.hidden,undefined);assert.deepEqual(legacyStyle.levels,{cycle:{show:false},subdivision:{show:false},tri:{show:false}});
+  assert.equal(await target('main','pulse','show').isChecked(),true);
+  // Dense pulse levels still accent a visible bar tick without enumerating the timeline.
+  await q('rhythm-poly-against').selectOption('');await q('rhythm-poly-ratio').fill('256');await q('rhythm-poly-span').fill('4');await q('rhythm-poly-add').click();
+  await q('view-start').fill('0');await q('view-end').fill('16');await q('apply-view').click();
+  const denseStrip=card('poly256').locator('.rhythm-lane-strip'),bar=denseStrip.locator('.rhythm-strip-tick.role-cycle[data-beat="4/1"]');
+  assert.equal(await bar.count(),1,'the simplified strip still renders the bar tick');
+  await bar.scrollIntoViewIfNeeded();
+  const barBox=await bar.boundingBox();await page.mouse.click(barBox.x+barBox.width/2,barBox.y+barBox.height/2);
+  const denseUndo=await undo(),denseMessage=await q('rhythm-ref-message').textContent();
+  assert.equal(denseUndo,'Undo: Accent beat 1 of poly256','dense tick click commits its accent: '+denseMessage);
+  assert.equal(grid(await save(),'poly256').levels[0].accents[0],'2/1','the clicked bar resolves directly to its dense pulse boundary');
   // The Guides panel points to the lanes for rhythm styling.
   await q('properties').locator(':scope > summary').click();
   assert.match(await q('guides-rhythm').textContent(),/set on each lane in the Rhythm rail/);
