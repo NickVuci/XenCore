@@ -5,11 +5,12 @@ import * as music from '../../../packages/xen-music/index.mjs';
 import * as rhythm from '../../../packages/xen-rhythm/index.mjs';
 import {createPitchDocument,encodePitchDocument} from '../pitch-document.mjs';
 import {proposeTonalContext} from '../tonal-reference.mjs';
+import {reveal} from './reveal-helper.mjs';
 const cents=f=>1200*Math.log2(f),near=(a,b,tol=1e-8)=>assert.ok(Math.abs(a-b)<=tol,a+' != '+b);
 export async function verifyTransformHost(browser,url){
  const page=await browser.newPage({viewport:{width:1100,height:850},acceptDownloads:true}),errors=[];
  page.on('pageerror',e=>errors.push(e.message));page.on('dialog',d=>d.accept());
- const q=id=>page.locator('#'+id),menu=async id=>{if(id!=='properties'&&await q(id).evaluate(el=>!!el.closest('#properties'))&&!await q('properties').evaluate(el=>el.open))await menu('properties');if(!await q(id).evaluate(e=>e.open))await q(id).locator(':scope > summary').click();};
+ const q=id=>page.locator('#'+id),menu=async id=>{await reveal(page,id);if(id!=='selection-menu'&&await q(id).evaluate(el=>!!el.closest('#selection-menu'))&&!await q('selection-menu').evaluate(el=>el.open))await menu('selection-menu');if(!await q(id).evaluate(e=>e.open))await q(id).locator(':scope > summary').click();};
  const choice=(id,v)=>q('transform-'+id).selectOption(v),fill=(id,v)=>q('transform-'+id).fill(v);
  async function save(){const p=page.waitForEvent('download');await q('save').click();return JSON.parse(await readFile(await (await p).path(),'utf8'));}
  async function preview(){await q('transform-prepare').click();const error=await q('transform-error').textContent();assert.ok(await q('transform-preview').isVisible(),`Preview failed: ${error}; operation=${await q('transform-kind').inputValue()}; source=${await q('transform-source-state').textContent()}; event=${await q('transform-event').inputValue()}; knot=${await q('transform-knot').inputValue()}`);}

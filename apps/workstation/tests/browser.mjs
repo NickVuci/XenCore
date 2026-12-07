@@ -15,6 +15,7 @@ import {verifyRhythmTempo} from './rhythm-tempo-browser.mjs';
 import {verifyRhythmEditing} from './rhythm-editing-browser.mjs';
 import {verifyRhythmSnap} from './rhythm-snap-browser.mjs';
 import {verifyGuides} from './guides-browser.mjs';
+import {verifyTracks} from './tracks-browser.mjs';
 import {verifyMidiExport} from './midi-browser.mjs';
 import {verifyIdentityHost} from './identity-host-browser.mjs';
 import {verifyTransformHost} from './transform-host-browser.mjs';
@@ -80,7 +81,7 @@ try{
   await verifyIndexedRecovery(browser,url);
   await verifyNativeCanvas(browser,url);
   await verifyFileRecoveryHost(browser,url);
-  await verifyTonalHost(browser,url);await verifyTuningRail(browser,url);await verifyRhythmRail(browser,url);await verifyRhythmReferences(browser,url);await verifyRhythmTempo(browser,url);await verifyRhythmEditing(browser,url);await verifyRhythmSnap(browser,url);await verifyGuides(browser,url);await verifyMidiExport(browser,url);await verifyIdentityHost(browser,url);await verifyTransformHost(browser,url);await verifyIntegratedWorkflows(browser,url);await measureInteractionLatency(browser,url,'chromium');
+  await verifyTonalHost(browser,url);await verifyTuningRail(browser,url);await verifyRhythmRail(browser,url);await verifyRhythmReferences(browser,url);await verifyRhythmTempo(browser,url);await verifyRhythmEditing(browser,url);await verifyRhythmSnap(browser,url);await verifyGuides(browser,url);await verifyTracks(browser,url);await verifyMidiExport(browser,url);await verifyIdentityHost(browser,url);await verifyTransformHost(browser,url);await verifyIntegratedWorkflows(browser,url);await measureInteractionLatency(browser,url,'chromium');
   await verifyEvaluation(browser,url,{listening:true});
   for(const name of engines().filter(name=>name!=='chromium')){ // Chromium above always runs
     const other=await playwright[name].launch({headless:true});
@@ -441,11 +442,11 @@ try{
   await page.locator('#cycle-selection').click();
   const second=await page.locator('.event.selected').getAttribute('data-event-id');
   assert.notEqual(first,second);
-  await page.locator('#properties > summary').click();
+  await page.locator('#selection-menu > summary').click();
   await page.locator('#event-hz').fill('317.25');await page.locator('#event-start').fill('1.125');
   await page.locator('#event-duration').fill('2.25');await page.locator('#event-gain').fill('.2');
   await page.locator('#apply-event').click();await page.locator('#status').filter({hasText:'Event updated.'}).waitFor();
-  await page.locator('#properties > summary').click();
+  await page.locator('#selection-menu > summary').click();
   const changed=(await save()).events.find(e=>e.id===second);
   close(2**(changed.pitchCurve[0].pitch/1200),317.25,1e-7);
   assert.equal(changed.start,1.125);assert.equal(changed.duration,2.25);assert.equal(changed.amplitude,.2);
@@ -654,8 +655,8 @@ try{
     const geometry=await page.evaluate(()=>{
       const c=document.querySelector('#canvas').getBoundingClientRect(),clip=document.querySelector('#plot-clip rect');
       return {gutter:Number(clip.getAttribute('x'))*c.width/1000,canvasWidth:c.width,canvasHeight:c.height,overflow:document.documentElement.scrollWidth>innerWidth,
-        panel:document.querySelector('#properties').open,
-        reference:!!document.querySelector('#properties #tonal-panel'),
+        panel:document.querySelector('#selection-menu').open,
+        reference:!!document.querySelector('#tuning-rail-panel #tonal-panel'),
         recovery:!document.querySelector('#recovery-menu').open};
     });
     assert.ok(!geometry.overflow&&!geometry.panel&&geometry.reference&&geometry.recovery);
@@ -669,7 +670,7 @@ try{
       return {primaryHeight:rect(a).height,editingHeight:rect(b).height,
         fullWidth:Math.abs(rect(main).width-rect(editor).width)<2,
         overflow:document.documentElement.scrollWidth>innerWidth,
-        propertiesInToolbar:!!b.querySelector('#properties')};
+        propertiesInToolbar:!!b.querySelector('#selection-menu')};
     });
     assert.ok(compact.primaryHeight<=48&&compact.editingHeight<=48,JSON.stringify(compact));
     assert.ok(compact.fullWidth&&!compact.overflow&&compact.propertiesInToolbar,JSON.stringify(compact));
@@ -702,10 +703,10 @@ try{
     await page.locator('#select-all').click();assert.match(await page.locator('#selection-summary').textContent(),/2 events/);
     assert.equal(await page.locator('#add-option').isHidden(),true,'desktop must use Shift without a redundant checkbox');
     assert.equal(await page.locator('#inspector').isHidden(),true);
-    const prior=await box();await page.locator('#properties > summary').click();
-    assert.equal(await page.locator('#properties .property-body').isVisible(),true);
+    const prior=await box();await page.locator('#selection-menu > summary').click();
+    assert.equal(await page.locator('#selection-menu .property-body').isVisible(),true);
     close((await box()).width,prior.width,1);
-    await page.locator('#properties > summary').click();
+    await page.locator('#selection-menu > summary').click();
     await page.locator('#canvas').focus();await page.keyboard.press('Escape');
     assert.deepEqual(await saveDocument(),before);
     assert.equal(await page.locator('#undo').isDisabled(),true);
@@ -721,8 +722,8 @@ try{
     const before=await saveDocument(),height=(await box()).height;
     await page.locator('#focus-canvas').click();
     await page.waitForFunction(h=>document.querySelector('#canvas').getBoundingClientRect().height>h,height);
-    assert.equal(await page.locator('#properties').isHidden(),true);
-    await page.keyboard.press('Shift+f');assert.equal(await page.locator('#properties').isVisible(),true);
+    assert.equal(await page.locator('#selection-menu').isHidden(),true);
+    await page.keyboard.press('Shift+f');assert.equal(await page.locator('#selection-menu').isVisible(),true);
     await page.locator('#seek').fill('5');await page.locator('#seek').press('Enter');
     assert.equal(await page.locator('#position').textContent(),'5.00 s');
     await page.locator('#seek').fill('9');await page.locator('#seek').press('Escape');
@@ -746,10 +747,10 @@ try{
     await page.mouse.click(r.x+(ax+bx)/2*r.width/1000,r.y+(ay+by)/2*r.height/440);
     assert.equal(await page.locator('#pause').isEnabled(),true,'selection alone must not pause playback');
     await page.locator('#stop').click();
-    await page.locator('#properties > summary').click();
+    await page.locator('#selection-menu > summary').click();
     await page.locator('#event-duration').fill('9');await page.locator('#event-duration').press('Escape');
     close(Number(await page.locator('#event-duration').inputValue()),2,1e-8);
-    await page.locator('#properties > summary').click();
+    await page.locator('#selection-menu > summary').click();
     assert.deepEqual(await saveDocument(),before);
     assert.equal(await page.locator('#undo').isDisabled(),true);
     console.log('PASS focus canvas, shortcut reference, input cancel, preserved selection and non-disruptive selection during playback.');
@@ -856,13 +857,13 @@ try{
   assert.equal(await touch.locator('#delete').isEnabled(),true);
   assert.deepEqual(await touch.locator('#events .event:not(.draft)').evaluateAll(es=>es.map(e=>[e.dataset.eventId,e.getAttribute('d')])),geometryBefore);
   console.log('PASS touch single-event selection with current canvas geometry and unchanged event paths.');
-  await touch.locator('#properties > summary').tap();
+  await touch.locator('#selection-menu > summary').tap();
   await touch.locator('#transform-controls > summary').tap();await touch.locator('#transform-kind').selectOption('cents');await touch.locator('#transform-cents').fill('37.125');
   await touch.locator('#transform-prepare').tap();await touch.locator('#transform-preview').waitFor();
   assert.ok(await touch.locator('[data-transform-ghost]').count()>0);await touch.locator('#transform-cancel').tap();assert.equal(await touch.locator('[data-transform-ghost]').count(),0);
   await touch.locator('#transform-prepare').tap();await touch.locator('#transform-apply').tap();assert.notDeepEqual(await touch.locator('#events .event:not(.draft)').evaluateAll(es=>es.map(e=>[e.dataset.eventId,e.getAttribute('d')])),geometryBefore);
   await touch.locator('#undo').tap();assert.deepEqual(await touch.locator('#events .event:not(.draft)').evaluateAll(es=>es.map(e=>[e.dataset.eventId,e.getAttribute('d')])),geometryBefore);
-  await touch.locator('#transform-controls > summary').tap();await touch.locator('#properties > summary').tap();console.log('PASS touch transformation preview, cancel, apply and undo.');
+  await touch.locator('#transform-controls > summary').tap();await touch.locator('#selection-menu > summary').tap();console.log('PASS touch transformation preview, cancel, apply and undo.');
   await touch.locator('#delete').tap();
   assert.equal(await touch.locator('#events .event:not(.draft)').count(),1);
   await touch.locator('#play').tap();

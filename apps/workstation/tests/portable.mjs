@@ -5,6 +5,7 @@ import {verifySoundUI} from './sound-browser.mjs';
 import {verifyInstrumentPanel,verifyStudioProjects} from './instrument-browser.mjs';
 import {readFile} from 'node:fs/promises';
 import {pathToFileURL,fileURLToPath} from 'node:url';
+import {reveal} from './reveal-helper.mjs';
 const playwright=process.env.PLAYWRIGHT_MODULE?await import(pathToFileURL(process.env.PLAYWRIGHT_MODULE).href):await import('playwright');
 const url=new URL('../../../dist/workstation/index.html',import.meta.url).href;
 const engines=selectEngines();
@@ -80,7 +81,7 @@ for(const name of engines){
     await page.locator('#file').setInputFiles({name:'project.json',mimeType:'application/json',buffer:Buffer.from(raw)});
     await page.locator('#status').filter({hasText:'Project loaded.'}).waitFor();
     // The portable bundle includes the actual tonal authoring controls.
-    await page.locator('#properties > summary').click();
+    await reveal(page,'tonal-panel');
     await page.locator('#tonal-panel > summary').click();await page.locator('#tonal-create > summary').click();
     await page.locator('#tonal-ed-preset').selectOption('13');await page.locator('#tonal-reference-id').fill('tritave');
     await page.locator('#tonal-preview-create').click();await page.locator('#tonal-preview').waitFor();await page.locator('#tonal-commit').click();
@@ -92,6 +93,7 @@ for(const name of engines){
     console.log('PASS portable offline tonal reference authoring: '+name);
     await page.locator('[data-tool=select]').click();
     await page.locator('#select-all').click();
+    if(!await page.locator('#selection-menu').evaluate(el=>el.open))await page.locator('#selection-menu > summary').click();
     await page.locator('#identity-controls > summary').click();
     await page.locator('#identity-target-kind').selectOption('degree');
     await page.locator('#identity-target-reference').selectOption('tritave');

@@ -11,6 +11,7 @@ import * as music from '../../../packages/xen-music/index.mjs';
 import * as rhythm from '../../../packages/xen-rhythm/index.mjs';
 import {createPitchDocument,encodePitchDocument} from '../pitch-document.mjs';
 import {proposeTonalContext} from '../tonal-reference.mjs';
+import {reveal} from './reveal-helper.mjs';
 const cents=f=>1200*Math.log2(f);
 function fixture(){
  const c=proposeTonalContext(null,{kind:'create',spec:{kind:'ratios',referenceId:'ji',rootId:'R',newRoot:true,rootHz:240,period:'2/1',members:'a 1/1\nb 9/8\nc 5/4\nd 3/2\ne 5/3'}}).context;
@@ -30,7 +31,7 @@ export async function measureInteractionLatency(browser,url,engine){
  const page=await browser.newPage({viewport:{width:1280,height:900},acceptDownloads:true}),errors=[];
  page.on('pageerror',e=>errors.push(e.message));page.on('dialog',d=>d.accept());
  // Properties is collapsed by default (eb6a367); open it before a disclosure inside it.
- const q=id=>page.locator('#'+id),menu=async id=>{if(id!=='properties'&&await q(id).evaluate(el=>!!el.closest('#properties'))&&!await q('properties').evaluate(el=>el.open))await menu('properties');if(!await q(id).evaluate(e=>e.open))await q(id).locator(':scope > summary').click();};
+ const q=id=>page.locator('#'+id),menu=async id=>{await reveal(page,id);if(id!=='selection-menu'&&await q(id).evaluate(el=>!!el.closest('#selection-menu'))&&!await q('selection-menu').evaluate(el=>el.open))await menu('selection-menu');if(!await q(id).evaluate(e=>e.open))await q(id).locator(':scope > summary').click();};
  const phase=p=>page.evaluate(p=>{window.__phase=p;},p);
  try{
   const doc=fixture();

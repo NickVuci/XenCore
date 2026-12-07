@@ -53,7 +53,7 @@ function finish(doc,events,{tempoMap=doc.project.tempoMap,rhythmGrid=doc.rhythm,
  for(const e of events)if(!original.has(e))checkNativeTimes(e);
  const project=events.length===p.events.length&&events.every((e,i)=>e===p.events[i])&&tempoMap===p.tempoMap?p:music.createPitchContourProject({context:p.context,tempoMap,events});
  // Sound follows its events in the same transaction (B.05.8b, proposal §3.2).
- return createPitchDocument({project,rhythm:rhythmGrid,sound:carrySound(doc.sound,projectEventIds(project),{resized}),guides:doc.guides});
+ return createPitchDocument({project,rhythm:rhythmGrid,sound:carrySound(doc.sound,projectEventIds(project),{resized}),guides:doc.guides,tracks:doc.tracks});
 }
 function selectedTransform(doc,ids,fn,options){const {set}=select(doc.project,ids);return finish(doc,doc.project.events.map(e=>set.has(nativeEventId(e))?fn(e):e),options);}
 function transformTime(e,c,start,duration){

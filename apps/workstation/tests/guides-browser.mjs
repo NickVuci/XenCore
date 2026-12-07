@@ -17,7 +17,8 @@ export async function verifyGuides(browser,url){
  const strokes=sel=>page.locator(sel).evaluateAll(l=>l.map(x=>({stroke:getComputedStyle(x).stroke,opacity:getComputedStyle(x).strokeOpacity,dash:getComputedStyle(x).strokeDasharray})));
  try{
   await page.goto(url);await q('status').filter({hasText:'Ready.'}).waitFor();
-  await q('properties').locator(':scope > summary').click();
+  // The grid-lines switch sits in the Rhythm bar.
+  await openRhythmRail(page);
   // Blank by default: no background lines, axis numbers kept.
   assert.equal(await page.locator('.grid-line').count(),0);assert.ok(await page.locator('[data-axis-tick="time"]').count()>0);
   assert.equal(await q('guides-grid').isChecked(),false);
@@ -62,10 +63,10 @@ export async function verifyGuides(browser,url){
   await q('canvas').focus();await page.keyboard.press('t');
   await q('rail-root-note').selectOption({label:'C'});await q('rail-root-octave').fill('4');await q('rail-root-octave').dispatchEvent('change');
   await page.locator('#rail-family [data-value=equal]').click();await page.locator('#rail-edo-chips [data-divisions="12"]').click();
-  await q('canvas').focus();await page.keyboard.press('t');
+  // Tunings and their colours are in the Tuning rail, which stays open.
   const beforeTuning=await save();
-  await q('guides-add-value').fill('19');await page.locator('#guides-add button[type=submit]').click();
-  assert.equal(await q('undo').getAttribute('aria-label'),'Undo: Add tuning guide edo19');
+  await q('rail-extra-value').fill('19');await page.locator('#rail-extra-add button[type=submit]').click();
+  assert.equal(await q('undo').getAttribute('aria-label'),'Undo: Add tuning edo19');
   assert.ok(await page.locator('.tonal-guide[data-tonal-key="edo19"]').count()>0);assert.ok(await page.locator('.tonal-guide[data-tonal-key="tuning"]').count()>0);
   const [t12]=await strokes('.tonal-guide[data-tonal-key="tuning"]:not(.root-guide)'),[t19]=await strokes('.tonal-guide[data-tonal-key="edo19"]:not(.root-guide)');
   assert.notEqual(t12.stroke,t19.stroke,'a second tuning gets a distinct default colour');
@@ -87,11 +88,11 @@ export async function verifyGuides(browser,url){
   await q('undo').click();assert.equal(await row('tonal','edo19').count(),1);
   // PR #24 review: undoing a Remove, and undo then redo of an Add, draw the tuning again.
   assert.ok(await page.locator('.tonal-guide[data-tonal-key="edo19"]').count()>0,'undone Remove is drawn');
-  await q('guides-add-value').fill('5');await page.locator('#guides-add button[type=submit]').click();
+  await q('rail-extra-value').fill('5');await page.locator('#rail-extra-add button[type=submit]').click();
   assert.ok(await page.locator('.tonal-guide[data-tonal-key="edo5"]').count()>0);
   await q('undo').click();assert.equal(await page.locator('.tonal-guide[data-tonal-key="edo5"]').count(),0);
   await q('redo').click();assert.ok(await page.locator('.tonal-guide[data-tonal-key="edo5"]').count()>0,'redone Add is drawn');
-  assert.equal(await row('tonal','edo5').locator('input[type=checkbox]').isChecked(),true);
+  assert.equal(await row('tonal','edo5').getByLabel('Show tuning edo5').isChecked(),true);
   assert.deepEqual(errors,[]);
   console.log('Guides passed: blank by default, grid lines, several grids and tunings with distinct colours, colour/opacity/line, hide without changing snap, reset, add/remove tuning, save/reload, undo');
  }finally{await page.close();}

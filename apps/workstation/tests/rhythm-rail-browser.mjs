@@ -26,7 +26,7 @@ export async function verifyRhythmRail(browser,url){
   for(const id of RHYTHM_IDS)assert.equal(await page.locator('[id="rhythm-'+id+'"]').count(),1,'rhythm-'+id);
   // R-011: collapsed below the plot, spanning the editor; the old Properties disclosure is gone.
   assert.equal(await q('rhythm-panel').getAttribute('data-expanded'),'false');assert.equal(await q('rhythm-rail-body').isHidden(),true);
-  assert.equal(await page.locator('#properties #rhythm-panel').count(),0);
+  assert.equal(await page.locator('#selection-menu #rhythm-panel').count(),0);
   async function assertSection(active){
    for(const name of ['references','tempo','editing','metronome']){
     assert.equal(await q('rhythm-section-'+name).isVisible(),name===active,name+' visibility');

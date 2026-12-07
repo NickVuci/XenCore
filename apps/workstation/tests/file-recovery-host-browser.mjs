@@ -28,7 +28,7 @@ async function selectBound(p){
  const xy=await p.locator('[data-event-id="bound"]').evaluate(el=>{const t=el.getPointAtLength(el.getTotalLength()/2).matrixTransform(el.getScreenCTM());return {x:t.x,y:t.y};});
  await p.mouse.click(xy.x,xy.y);
  // The inspector lives in Properties, collapsed by default since eb6a367.
- await openMenu(p,'properties');await q(p,'inspector').waitFor();
+ await openMenu(p,'selection-menu');await q(p,'inspector').waitFor();
 }
 export async function verifyFileRecoveryHost(browser,url){
  const context=await browser.newContext({viewport:{width:1100,height:850},acceptDownloads:true}),a=await context.newPage(),errors=[];

@@ -58,9 +58,8 @@ export async function verifySoundUI(browser, url) {
     await page.locator('#sound-level').fill('-3');
     await page.locator('#sound-level-form button').click();
     assert.ok((await save()).sound.instruments.i1.values['output.level'] < assigned.sound.instruments.i1.values['output.level']);
-    await page.locator('#sound-picker > summary').click();
-    await page.locator('#properties > summary').click();
-    await page.locator('#sound-advanced > summary').click();
+    // Buses, mixer and expression live in the Instrument panel's Mix tab (open by default there).
+    await page.locator('#instrument-tab-mix').click();
     await page.getByText('Spectrum and partials', {exact: true}).click();
     await page.getByText('Theory · partials', {exact: false}).waitFor();
     await page.getByRole('button', {name: 'Plot dissonance'}).click();
@@ -84,7 +83,7 @@ export async function verifySoundUI(browser, url) {
     assert.deepEqual((await save()).sound.events, missing.events);
     await page.locator('#sound-asset-file').setInputFiles({name: 'tone.f32', mimeType: 'application/octet-stream', buffer: Buffer.from(pcmBytes(tone.data))});
     await page.locator('#sound-loss').waitFor({state: 'hidden'});
-    await page.locator('#play').click();
+    await outside(page.locator('#play'));
     await page.locator('#playback-status').filter({hasText: 'Playback finished.'}).waitFor();
     assert.deepEqual(errors, []);
   } finally { await page.close(); }

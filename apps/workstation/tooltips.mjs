@@ -35,7 +35,7 @@ const help={
  fit:'Fit every event in both time and pitch · F',
  'fit-selection':'Fit the complete selected events in time and pitch.',
  'reset-camera':'Restore the default time and pitch view without changing the composition.',
- 'focus-canvas':'Expand the canvas or restore the properties panel · Shift+F',
+ 'focus-canvas':'Expand the canvas or restore the panels · Shift+F',
  'view-start':'Visible time start in seconds. '+field,
  'view-end':'Visible time end in seconds. '+field,
  'view-high':'Highest visible frequency in Hz. '+field,
@@ -78,7 +78,7 @@ export function installControlHelp(overlay,{delay=400}={}){
  for(const [selector,description] of [
   ['#recovery-menu summary','Inspect local recovery status, or restore/discard a previous working copy.'],
   ['#audio-sync summary','Inspect reported audio buffering and calibrate additional device delay.'],
-  ['#properties > summary','Expand or collapse the reference and selected-event properties.'],
+  ['#selection-menu > summary','Selected-event details, pitch identity and transformations.'],
   ['#shortcuts summary','Show the workstation keyboard shortcut reference.'],
   ['#time-navigator','Time viewport: click outside the window to center it.'],
   ['#pitch-navigator','Pitch viewport: click outside the window to center it.'],
