@@ -1,3 +1,4 @@
+import {takeEnd,playTakes} from './take-audio.mjs';
 import {createXenAudioEngine} from '../../packages/xen-audio/index.mjs';
 import {offlineAdapter} from '../../packages/xen-audio/offline-context.mjs';
 import {toAudioEvents,projectDuration} from '../../packages/xen-music/index.mjs';
@@ -21,8 +22,8 @@ export function stereoWav(buffer,start,end){
  return bytes;
 }
 
-export async function renderSong(project,doc,volume){
- const end=projectDuration(project),rate=48000;
+export async function renderSong(project,doc,volume,takes=[]){
+ const end=Math.max(projectDuration(project),takeEnd(takes)),rate=48000;
  if(!end)throw Error('Draw a note or curve before exporting.');
  if(end>300||project.events.length>4096)throw Error('WAV export supports up to 5 minutes and 4096 notes per render.');
  const ctx=new OfflineAudioContext(2,Math.ceil((end+(doc.sound?32:1))*rate),rate);
@@ -37,6 +38,7 @@ export async function renderSong(project,doc,volume){
   const groupId='export',options={groupId,revision:audio.groupRevision(groupId)};
   const tokens=run?run.schedule(run.events,options):audio.scheduleFrequencyVoices(events,options);
   if(tokens.length!==events.length)throw Error('The mix exceeded the offline voice budget.');
+  if(takes.length)playTakes(audio.getMixInput(),takes,run?.latencySeconds??0,0);
   const pcm=await ctx.startRendering();
   if(errors.length)throw errors[0];
   const start=Math.round((run?.latencySeconds??0)*rate),stop=start+Math.ceil((end+(run?.tailSeconds??0.06))*rate);
