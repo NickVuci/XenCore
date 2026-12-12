@@ -823,3 +823,29 @@ main.canvas-focus #plot-shell .viewport-apply{display:none}
  .roll-controls{gap:3px}
  .roll-controls .tool-modes button{padding:0 2px;font-size:11px}
 }
+
+/* The microphone lives in the same transport in both views. */
+#mic{position:relative}
+#mic.has-take::after{content:"";width:6px;height:6px;background:var(--accent);position:absolute;right:2px;top:2px;border-radius:50%}
+#mic.listening,#mic-listen[aria-pressed=true]{color:var(--panel);background:var(--accent)}
+#mic.recording,#mic-record{color:white;background:#b32442;border-color:#b32442}
+#mic.recording::after{background:#fff}
+#mic-panel{color:var(--text);background:var(--panel);border:1px solid var(--border);box-shadow:0 6px 28px #13294729;border-radius:12px;padding:12px;position:fixed;inset:auto 0 calc(56px + env(safe-area-inset-bottom)) 0;margin:auto;width:min(368px,96vw);max-height:calc(95dvh - 58px);overflow:auto;font-size:13px}
+#mic-panel:popover-open{display:grid;gap:10px}
+#mic-panel [hidden]{display:none}
+.mic-row{display:flex;align-items:center;gap:8px;min-width:0}
+.mic-row :is(input,select),#mic-track,#mic-record,#mic-listen,#mic-files button{flex:1;min-width:0}
+#mic-track{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.mic-row :is(button,select){font-size:12px;border-radius:6px;min-height:34px;padding:5px 8px}
+.mic-row select{color:var(--text);background:var(--bg);border:1px solid var(--border)}
+#mic-note,#mic-panel small{color:var(--muted);margin:0;line-height:1.4;font-size:12px}
+#mic-note[data-error=true],#mic-remove{color:var(--cursor)}
+#mic-hz,#mic-percent{font-variant-numeric:tabular-nums;font-weight:600;color:var(--accent)}
+#mic-panel input{accent-color:var(--accent)}
+#take-curves path,#mic-marker line{vector-effect:non-scaling-stroke}
+#mic-marker text{font:600 12px system-ui,sans-serif;paint-order:stroke;stroke:var(--panel);stroke-width:3px}
+@media(max-width:390px){
+ .roll-controls .transport-button,.roll-controls .history-buttons button{width:clamp(26px,8vw,31px)}
+ .roll-controls .tool-modes button{padding:0 1px;font-size:11px}
+ .roll-controls{gap:3px}
+}

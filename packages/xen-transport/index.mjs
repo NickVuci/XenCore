@@ -9,7 +9,7 @@ const finite=(n,label,min=0)=>{if(!Number.isFinite(n)||n<min)throw new RangeErro
 export function createXenTransport({
   audio, getMetronome=()=>null, groupId='transport-'+(++sequence), lookaheadSeconds=.25, pumpMilliseconds=25,
   leadSeconds=.05, maxBatch=256, setTimer=(fn,ms)=>setTimeout(fn,ms),
-  clearTimer=id=>clearTimeout(id), prepareRun=null, onChange=()=>{}, onNotice=()=>{}
+  clearTimer=id=>clearTimeout(id), prepareRun=null, getMediaEnd=()=>0, startMedia=null, onChange=()=>{}, onNotice=()=>{}
 }={}){
   if(!audio)throw new TypeError('An audio engine is required.');
   finite(lookaheadSeconds,'Invalid lookahead',.001);
@@ -20,7 +20,7 @@ export function createXenTransport({
     throw new RangeError('Invalid scheduling configuration.');
   let state='idle', position=0, anchor=0, from=0, end=0, revision=0, timer=null;
   let events=[], next=0, groupRevision=0, clockRevision=0, disposed=false;
-  let run=null;
+  let run=null, stopMedia=null;
   let stats={scheduled:0,late:0,missed:0,peakBatch:0};
   function currentPosition(){
     if(state==='playing'){
@@ -35,6 +35,7 @@ export function createXenTransport({
   function notify(reason,error){onChange({...snapshot(),reason,error});}
   function clear(){if(timer!==null){clearTimer(timer);timer=null;}}
   function releaseRun(fade){
+    const stop=stopMedia;stopMedia=null;stop?.();
     const previous=run;run=null;previous?.dispose?.({fade});
   }
   function cancel(){
@@ -109,7 +110,8 @@ export function createXenTransport({
       if(request!==revision)return false;
       const metro=getMetronome(),standalone=standaloneEnd(metro);
       const all=standalone===null?toAudioEvents(project):[];
-      end=standalone??all.reduce((max,e)=>Math.max(max,e.releaseAudioSeconds),0);
+      end=standalone??all.reduce((max,e)=>Math.max(max,e.releaseAudioSeconds),
+        finite(getMediaEnd(),'Invalid media duration'));
       if(!end){state='idle';notify('empty');return false;}
       if(position>=end)position=0;
       from=position;
@@ -139,6 +141,8 @@ export function createXenTransport({
       clockRevision=info.clockRevision;
       groupRevision=audio.groupRevision(groupId);
       anchor=audio.currentTime()+leadSeconds;
+      // External audio uses the same start, seek offset and mixer latency as notes.
+      if(standalone===null&&startMedia)stopMedia=startMedia(anchor+(run?.latencySeconds??0),from);
       state='playing';notify('playing');pump(request);
       return state==='playing'||state==='finished';
     }catch(error){
@@ -155,7 +159,7 @@ export function createXenTransport({
     if(disposed)throw Error('Transport is disposed.');
     finite(seconds,'Invalid seek position');
     const resume=state==='playing'||state==='starting';
-    const oldEnd=state==='starting'?(standaloneEnd(getMetronome())??projectDuration(project)):end;
+    const oldEnd=state==='starting'?(standaloneEnd(getMetronome())??Math.max(projectDuration(project),getMediaEnd())):end;
     cancel();position=seconds;state='paused';notify('seek');
     // While preparing, the duration is not yet known: play will validate it.
     if(resume&&seconds<oldEnd)return play(project);

@@ -1,3 +1,4 @@
+import {createMicrophone} from './microphone.mjs';
 import {hzToPitch,pitchToHz} from '../../packages/xen-math/index.mjs';
 import {createXenAudioEngine,MIN_FREQUENCY,MAX_FREQUENCY} from '../../packages/xen-audio/index.mjs';
 import {createXenTransport,MAX_STANDALONE_METRONOME_SECONDS} from '../../packages/xen-transport/index.mjs';
@@ -51,7 +52,7 @@ let selectedIds=new Set();
 function setSelection(ids){selectedIds=new Set(ids);selected=selectedIds.size===1?selectedIds.values().next().value:null;}
 function eventCount(n){return n===1?'event':n+' events';}
 let view={start:0,span:8,low:hzToPitch(110),range:3600};
-let position=0,frame=0;
+let position=0,frame=0,mic=null;
 const viewportDirty=new Set();let viewportKey='',navGesture=null,seekDraft=false;
 let timeExtent=8;const touchSelection=window.matchMedia('(pointer: coarse)');
 const rendered=new Map(), pitchBounds=new WeakMap(), panPointers=new Map();
@@ -164,12 +165,14 @@ function restoreGuideDisplay(){
  if(added.length)configureTonal({pitchVisible:[...s.pitchVisible,...added.flatMap(r=>r.members.map(m=>({referenceId:r.id,memberId:m.id})))]});
 }
 function afterReplacement({queue=true}={}){
+ mic?.reset();
  tonalEditor?.cancel();tuningRail?.cancel();identityEditor?.cancel();transformEditor?.cancel();const next=canonical();
  abortGesture();stopPlayback(true);soundControls?.stopPreview();audio.stopAll();setSelection([]);overlapIds=[];
  rhythmReferences?.invalidate();tempoEditorKey=null;rhythmRail?.reset();rhythmTempo?.reset();guidesPanel?.reset();tracksPanel?.reset();
  applyHistory({queue});viewportDirty.clear();fitView();syncViewportFields(true);
 }
 function allowReplacement(){
+  if(mic?.hasTakes())return window.confirm('Replace this project and discard its audio takes? Save their WAV files first to keep them.');
   return !history.snapshot().dirty||window.confirm('Replace the current unsaved project? Export it first if you want to keep it.');
 }
 const audio=createXenAudioEngine({onError:e=>status('Audio: '+e.message,true)});
@@ -179,7 +182,7 @@ function clickEnd(){
  if(!Number.isFinite(end)||end<=0||end>MAX_STANDALONE_METRONOME_SECONDS)throw new RangeError('Click-only end time must be greater than zero and at most 3600 seconds.');
  return end;
 }
-function playbackEnd(){return clickOnlyEnabled()?clickEnd():durationCache;}
+function playbackEnd(){return clickOnlyEnabled()?clickEnd():Math.max(durationCache,mic?.end()??0);}
 function metronomeConfig(){
  const d=history.snapshot().value;
  if(!rhythmView().click||!d.rhythm)return null;
@@ -187,7 +190,8 @@ function metronomeConfig(){
  const selection=rhythmSelection('click');
  return {collection:d.rhythm,tempoMap:d.anchored.tempoMap,...standalone,options:{coincidence:rhythmView().coincidence,streams:d.rhythm.grids.map((e,i)=>({id:e.id,selection:selection.filter(s=>s.gridId===e.id),frequencyHz:Math.min(3000,660+i*110),accentHz:Math.min(4500,990+i*165)}))}};
 }
-const transport=createXenTransport({audio,prepareRun:soundPlayback(audio,canonical,()=>soundControls?.sync()),groupId:'transport',getMetronome:metronomeConfig,onChange:transportChanged,
+const transport=createXenTransport({audio,getMediaEnd:()=>mic?.end()??0,startMedia:(at,from)=>mic?.start(at,from),
+  prepareRun:soundPlayback(audio,canonical,()=>soundControls?.sync()),groupId:'transport',getMetronome:metronomeConfig,onChange:transportChanged,
   onNotice:()=>status('Playback timing warning: late note resumed at its current pitch.',true)});
 const clamp=(x,a,b)=>Math.max(a,Math.min(b,x));
 const ns='http://www.w3.org/2000/svg';
@@ -624,9 +628,9 @@ function drawCursor(){
   }
   $('position').textContent=position.toFixed(2)+' s';
   if(!seekDraft)$('seek').value=String(Number(position.toFixed(4)));
-  updateNavigatorMarker();rhythmTempo?.playhead(position);
+  updateNavigatorMarker();rhythmTempo?.playhead(position);mic?.drawMarker();
 }
-function render(){drawGrid();drawEvents();drawCursor();refreshGridTooltip();}
+function render(){drawGrid();drawEvents();drawCursor();mic?.draw();refreshGridTooltip();}
 function transportActive(){return ['playing','starting'].includes(transport.snapshot().state);}
 function syncTransportControls(active=transportActive()){
   $('play').disabled=active;$('pause').disabled=!active;
@@ -652,6 +656,7 @@ $('sync-delay').addEventListener('keydown',e=>{
 function transportChanged(info){
   position=info.position;
   const active=info.state==='playing'||info.state==='starting';
+  if(!active)mic?.stopped();
   syncTransportControls(active);
   cancelAnimationFrame(frame);drawCursor();
   if(info.reason==='starting')playbackStatus('Preparing audio…');
@@ -672,7 +677,7 @@ function stopPlayback(reset=false){
 function frameTick(){
   if(transport.snapshot().state!=='playing')return;
   position=transport.currentPosition();soundControls?.updateCost();
-  if(!navGesture&&!panPointers.size&&!gesture&&$('follow-playhead').checked&&(position<view.start||position>view.start+view.span*.9)){
+  if(!navGesture&&!panPointers.size&&!gesture&&($('follow-playhead').checked||mic?.recording())&&(position<view.start||position>view.start+view.span*.9)){
     setView({...view,start:Math.max(0,position-view.span*.15)});
   }else drawCursor();
   frame=requestAnimationFrame(frameTick);
@@ -1028,7 +1033,7 @@ document.addEventListener('keydown',e=>{
 function setView(next,{navigation=false,explicit=false}={}){
   const started=testing?performance.now():0;
   if(!navigation){endNavigator(false);abortGesture();clearPan();}
-  const maxSpan=Math.max(120,Math.min(Number.MAX_VALUE,durationCache*1.1),view.span,explicit?next.span:0);
+  const maxSpan=Math.max(120,Math.min(Number.MAX_VALUE,Math.max(durationCache,mic?.end()??0)*1.1),view.span,explicit?next.span:0);
   const span=clamp(next.span,.25,maxSpan);
   const range=clamp(next.range,120,maxPitch-minPitch);
   const start=clamp(next.start,0,Number.MAX_VALUE-span);
@@ -1042,7 +1047,7 @@ function setView(next,{navigation=false,explicit=false}={}){
 }
 function timePan(f){setView({...view,start:view.start+view.span*f});}
 function pitchPan(f){setView({...view,low:view.low+view.range*f});}
-function timeZoom(f,at=.5){const span=clamp(view.span*f,.25,Math.max(120,Math.min(Number.MAX_VALUE,durationCache*1.1),view.span));setView(anchoredView(view,{span,timeFraction:at}));}
+function timeZoom(f,at=.5){const span=clamp(view.span*f,.25,Math.max(120,Math.min(Number.MAX_VALUE,Math.max(durationCache,mic?.end()??0)*1.1),view.span));setView(anchoredView(view,{span,timeFraction:at}));}
 function pitchZoom(f,at=.5){const range=clamp(view.range*f,120,maxPitch-minPitch);setView(anchoredView(view,{range,pitchFraction:at}));}
 function fraction(p){return {t:clamp((p.x-plot.left)/plot.width,0,1),p:clamp((plot.bottom-p.y)/plot.height,0,1)};}
 function panMetrics(){
@@ -1062,7 +1067,7 @@ function movePan(e){
   if(!panBase||(tool!=='pan'&&panPointers.size<2))return;
   const m=panMetrics(),a=fraction(panBase),b=fraction(m),v=panBase.view;
   const scale=panPointers.size===2&&panBase.distance>0?panBase.distance/Math.max(1,m.distance):1;
-  const span=clamp(v.span*scale,.25,Math.max(120,Math.min(Number.MAX_VALUE,durationCache*1.1),v.span));
+  const span=clamp(v.span*scale,.25,Math.max(120,Math.min(Number.MAX_VALUE,Math.max(durationCache,mic?.end()??0)*1.1),v.span));
   const range=clamp(v.range*scale,120,maxPitch-minPitch);
   setView(anchoredView(v,{timeFraction:a.t,pitchFraction:a.p,span,range,nextTimeFraction:b.t,nextPitchFraction:b.p}),{navigation:true});
 }
@@ -1080,12 +1085,13 @@ svg.addEventListener('wheel',e=>{
   else if(e.shiftKey||Math.abs(e.deltaX)>Math.abs(e.deltaY))timePan((e.deltaX||e.deltaY)>0?.15:-.15);
   else pitchPan(e.deltaY>0?-.12:.12);
 },{passive:false});
-function fitView(){timeExtent=0;setView(fitEvents(project.events,{all:true}));}
+function fitAllMedia(){return fitEvents([...project.events,...(mic?.extents()??[])],{all:true});}
+function fitView(){timeExtent=0;setView(fitAllMedia());}
 function fitSelection(){abortGesture();const selectedEvents=project.events.filter(e=>selectedIds.has(e.id));if(selectedEvents.length)setView(fitEvents(selectedEvents));}
 $('fit').addEventListener('click',fitView);
 $('fit-selection').addEventListener('click',fitSelection);
-$('fit-time').addEventListener('click',()=>{timeExtent=0;const v=fitEvents(project.events,{all:true});setView({...view,start:v.start,span:v.span});});
-$('fit-pitch').addEventListener('click',()=>{const v=fitEvents(project.events,{all:true});setView({...view,low:v.low,range:v.range});});
+$('fit-time').addEventListener('click',()=>{timeExtent=0;const v=fitAllMedia();setView({...view,start:v.start,span:v.span});});
+$('fit-pitch').addEventListener('click',()=>{const v=fitAllMedia();setView({...view,low:v.low,range:v.range});});
 $('reset-camera').addEventListener('click',()=>{timeExtent=0;setView(fitEvents([],{all:true}));syncViewportFields(true);});
 const rangeFields=[['view-start','start'],['view-end','end'],['view-low','lowHz'],['view-high','highHz']];
 function syncViewportFields(force=false){
@@ -1234,7 +1240,7 @@ function exportWorkingCopy(){
   token=host.beginSave();
   downloadText(token.text,'xen-workstation.json');
   if(!host.completeSave(token,{success:true}))throw Error('Export requested, but working document changed; baseline unchanged.');
-  updateDocumentUI();queueRecovery();void flushRecovery();status('Project export requested.');
+  updateDocumentUI();queueRecovery();void flushRecovery();status(mic?.hasTakes()?'Project saved without audio takes. Save WAV from the microphone menu.':'Project export requested.');
  }catch(error){if(token)host.completeSave(token,{success:false});status('Export failed: '+error.message,true);}
 }
 // A trusted touch pointerup is itself a user activation. Some mobile taps
@@ -1277,12 +1283,13 @@ $('file').addEventListener('change',async()=>{
 });
 window.addEventListener('blur',()=>{endNavigator(true);abortGesture();clearPan();});
 window.addEventListener('pagehide',e=>{
+  mic?.hide();
   void flushRecovery();endNavigator(true);abortGesture();clearPan();stopPlayback();soundControls?.stopPreview();audio.stopAll();
   if(!e.persisted){transport.dispose();void audio.dispose().catch(()=>{});}
 });
 document.addEventListener('visibilitychange',()=>{
   if(document.hidden){
-    void flushRecovery();
+    mic?.hide();void flushRecovery();
     const active=['playing','starting'].includes(transport.snapshot().state);
     endNavigator(true);abortGesture();clearPan();if(active)stopPlayback();soundControls?.stopPreview();audio.stopAll();
     if(active)playbackStatus('Playback paused while hidden.');
@@ -1389,6 +1396,8 @@ transformEditor=createTransformEditor(host,{
  onCommit:(plan,label)=>{abortGesture();const changed=assignPrepared(plan,label);if(changed){stopPlayback();render();editNotice(label+'.');}},
  onPreview:ghosts=>{if(transformGhosts===ghosts)return;transformGhosts=ghosts;drawEvents();},onError:message=>status(message,true)
 });
+mic=createMicrophone({audio,host,track:()=>tracksPanel.active(),transport,position:()=>position,
+ play,pause:()=>stopPlayback(),clickOnly:clickOnlyEnabled,render,download:downloadBytes,status,plot,x,y,node});
 applyHistory({queue:false});render();updateDocumentUI();syncTransportControls();updateToolHint();
 installControlHelp($('control-tooltip'));
 function recoveryStatus(info){
@@ -1520,7 +1529,7 @@ if (!testing && typeof __XENCORE_BUILD__ !== 'undefined') {
   watchDeployment(__XENCORE_BUILD__, () => {
     // Keep the live session intact when a reload would discard work or history.
     const h = host.snapshot();
-    if (!$('reference-editor').hidden || $('export-audio').disabled || h.dirty || h.canUndo || h.canRedo || h.generation || loadingRevision ||
+    if (mic?.busy() || !$('reference-editor').hidden || $('export-audio').disabled || h.dirty || h.canUndo || h.canRedo || h.generation || loadingRevision ||
         project.events.length || gesture || navGesture || seekDraft || panPointers.size ||
         viewportDirty.size || transformGhosts || tonalGhosts || identityGhosts ||
         recoveryBusy || recoveryQueued || recoveryTimer || !recovery ||
@@ -1560,7 +1569,7 @@ $('export-audio').onclick=async()=>{
  const button=$('export-audio');
  button.disabled=true;button.textContent='Rendering…';
  try{
-  const wav=await renderSong(project,canonical(),$('master-volume').valueAsNumber);
+  const wav=await renderSong(project,canonical(),$('master-volume').valueAsNumber,mic.active());
   downloadBytes(wav,'XenCore.wav','audio/wav');status('Exported stereo WAV · 48 kHz');
  }catch(e){status('Export: '+e.message,true);}
  finally{button.disabled=false;button.textContent='Export audio';}

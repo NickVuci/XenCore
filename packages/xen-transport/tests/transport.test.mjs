@@ -169,3 +169,22 @@ test('click-only ignores existing notes, seeks and cancels preparation; bad exte
  end=3601;assert.equal(await f.transport.play(p),false);assert.match(f.changes.at(-1).error.message,/3600/);
  end=2;options={streams:[]};assert.equal(await f.transport.play(p),false);assert.match(f.changes.at(-1).error.message,/eligible clicks/);
 });
+
+test('external recordings share the clock and can play without synthesized notes',async()=>{
+  const starts=[],stops=[];
+  const f=fixture({getMediaEnd:()=>4,startMedia:(at,from)=>{
+    starts.push([at,from]);return ()=>stops.push(true);
+  }}),p=createProject();
+  await f.transport.play(p);
+  assert.equal(f.transport.snapshot().duration,4);
+  assert.deepEqual(starts,[[10.05,0]]);
+  f.advance(.55);
+  close(f.transport.currentPosition(),.5);
+  await f.transport.seek(3,p);
+  assert.equal(stops.length,1);
+  close(starts[1][0],10.6);close(starts[1][1],3);
+  f.advance(1.1);
+  assert.equal(f.transport.snapshot().state,'finished');
+  assert.equal(stops.length,2);
+  f.transport.stop();assert.equal(stops.length,2);
+});
