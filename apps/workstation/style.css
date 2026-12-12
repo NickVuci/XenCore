@@ -994,3 +994,16 @@ main.canvas-focus #plot-shell .viewport-apply{display:none}
 .track-channel button:nth-child(2)[aria-pressed=true]{background:#b52d39;border-color:#b52d39;color:white}
 .track-channel input{width:clamp(64px,10vw,130px);height:36px;margin:0;accent-color:var(--accent);touch-action:pan-y}
 @media(pointer:coarse){.track-channel button,.track-channel input{min-height:40px}}
+
+/* Keep site navigation outside the scrolling workstation commands. */
+.nv-home,.app-link{flex:none;display:inline-flex;align-items:center;justify-content:center;min-height:36px;border-radius:6px}
+.nv-home{width:36px;--brand-blue:#1640c8;--gold:#b8892b}
+.nv-home .mark{width:30px;height:auto}
+.app-link{gap:4px;padding-inline:6px;color:var(--accent);font-size:12px;font-weight:600;text-decoration:none}
+.nv-home:hover,.app-link:hover{background:var(--bg)}
+@media(prefers-color-scheme:dark){.nv-home{--brand-blue:#7393ff;--gold:#d1a246}}
+@media(max-width:520px){
+ .command-line #focus-canvas{font-size:0;width:34px;padding:0}
+ .command-line #focus-canvas::after{content:'⛶';font-size:19px}
+ .app-link{padding-inline:2px}
+}
