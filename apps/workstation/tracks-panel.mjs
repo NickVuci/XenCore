@@ -7,6 +7,10 @@ import {projectEventIds} from './pitch-document.mjs';
 import {tonalStyleKeys} from './guides-document.mjs';
 import {describeSystem} from './guide-editor.mjs';
 import {readLane,signatureLabel} from './rhythm-lanes-model.mjs';
+import {addInstrument,assignInstrument} from './sound-document.mjs';
+import {instantiate,BUILTIN_PRESETS} from '../../packages/xen-audio/sound/index.mjs';
+import {XENSOUND_PRESETS} from '../../packages/xen-audio/xensound/index.mjs';
+const presets=[...BUILTIN_PRESETS,...XENSOUND_PRESETS].filter(p=>p.definition.id!=='xs.sample');
 import {RAIL_TUNING,RAIL_SCALE} from './tuning-rail-model.mjs';
 const $=id=>document.getElementById(id);
 const el=(tag,text,attrs={})=>{const n=document.createElement(tag);if(text!==undefined&&text!==null)n.textContent=text;for(const [k,v] of Object.entries(attrs))n.setAttribute(k,v);return n;};
@@ -18,7 +22,7 @@ export function tuningPairs(context,key){
  return ref?ref.members.map(m=>({referenceId:ref.id,memberId:m.id})):null;
 }
 
-export function createTracksPanel({host,trackMix,selectedIds,onEdit,onActive,openSound,recording=()=>null,onError=()=>{}}){
+export function createTracksPanel({host,trackMix,selectedIds,onEdit,onActive,recording=()=>null,onError=()=>{}}){
  let activeId=T.readTracks(host.snapshot().value.tracks)[0].id,key=null,applied=null;
  const doc=()=>host.snapshot().value;
  const message=(text,error=false)=>{$('tracks-message').textContent=text;$('tracks-message').dataset.error=String(error);if(error&&text)onError(text);};
@@ -97,6 +101,7 @@ export function createTracksPanel({host,trackMix,selectedIds,onEdit,onActive,ope
   const c=d.project.context,ids=projectEventIds(d.project);
   const tunings=[['','All tunings'],...tonalStyleKeys(c).map(k=>[k,(describeSystem(c.collection.references.find(r=>r.id===k))?.label??k)+(k===RAIL_TUNING?' (main)':'')])];
   const lanes=[['','All rhythms'],...(d.rhythm?.grids??[]).map(g=>[g.id,(readLane(g.grid)?signatureLabel(readLane(g.grid)):'Lane')+' · '+g.id])];
+  const instruments=[['','Project default'],...Object.values(d.sound?.instruments??{}).map(i=>[i.instanceId,i.name??i.instanceId]),...presets.map((p,i)=>['+preset:'+i,'+ '+p.name])];
   syncStrip(list);
   $('tracks-active').textContent=active().name;
   $('tracks-list').replaceChildren(...list.map((t,i)=>{
@@ -122,36 +127,22 @@ export function createTracksPanel({host,trackMix,selectedIds,onEdit,onActive,ope
    root.onkeydown=e=>{if(e.key==='Enter'){e.preventDefault();root.blur();}};
    field('Root Hz',root);
    field('Rhythm',select('Rhythm lane of '+t.name,t.rhythm??'',lanes,v=>set('rhythm',v)));
-   const sound=el('button',(d.sound?.instruments[t.instrument]?.name??'Project default')+' ›',{type:'button','aria-label':'Choose sound for '+t.name});
-   sound.onclick=()=>{activate(t.id);$('track-settings').hidePopover();openSound();};
-   field('Sound',sound);
+   field('Instrument',select('Instrument of '+t.name,t.instrument??'',instruments,v=>{
+    const preset=v?.startsWith('+preset:')?presets[Number(v.slice(8))]:null;
+    if(preset){
+     let n=1;while(Object.hasOwn(d.sound?.instruments??{},'i'+n))n++;
+     v='i'+n;
+    }
+    set('instrument',v,sound=>{
+     if(preset)sound=addInstrument(sound,instantiate(preset,{instanceId:v,name:preset.name}));
+     return notes.length?assignInstrument(sound,notes,v):sound;
+    });
+   }));
    const tools=el('div',null,{class:'track-tools'});
    const up=el('button','↑',{type:'button','aria-label':'Move '+t.name+' up'});up.disabled=i===0;up.addEventListener('click',()=>change({kind:'order',id:t.id,delta:-1},'Move track '+t.name+' up'));
    const down=el('button','↓',{type:'button','aria-label':'Move '+t.name+' down'});down.disabled=i===list.length-1;down.addEventListener('click',()=>change({kind:'order',id:t.id,delta:1},'Move track '+t.name+' down'));
-   const remove=el('button','Remove',{type:'button','aria-label':'Remove '+t.name,title:'Review where the notes will move before removing this track'});remove.disabled=list.length===1;
-   remove.addEventListener('click',()=>{
-    const others=list.filter(other=>other!==t);
-    if(!others.length)return;
-    if(!notes.length&&!take){change({kind:'remove',id:t.id},'Remove track '+t.name);return;}
-    const destination=select('Move notes to',others[0].id,others.map(other=>[other.id,other.name]),()=>{});
-    const prompt=el('div',null,{class:'remove-track'});
-    const confirm=el('button','Remove '+t.name,{type:'button'}),cancel=el('button','Cancel',{type:'button'});
-    prompt.append(el('span',take?'Remove this recording track?':'Move '+notes.length+' notes to'));
-    if(notes.length)prompt.append(destination);
-    prompt.append(cancel,confirm);row.append(prompt);remove.disabled=true;cancel.focus();
-    cancel.onclick=()=>{prompt.remove();remove.disabled=false;remove.focus();};
-    confirm.onclick=()=>{
-     if(doc()!==d){render(true);return;}
-     const label='Remove track '+t.name;
-     try{
-      if(host.editTracks(tracks=>{
-       const next=T.withTrackChange(tracks,{kind:'remove',id:t.id,eventIds:ids});
-       return notes.length?T.withTrackChange(next,{kind:'move',id:destination.value,events:notes,eventIds:ids}):next;
-      },label))onEdit(label);
-     }catch(e){message(e.message,true);}
-     render(true);
-    };
-   });
+   const remove=el('button','Remove',{type:'button','aria-label':'Remove '+t.name,title:'Its notes move to the first track'});remove.disabled=list.length===1;
+   remove.addEventListener('click',()=>change({kind:'remove',id:t.id},'Remove track '+t.name));
    if(take){
     const mute=el('button',take.muted?'Unmute take':'Mute take',{type:'button'});
     mute.onclick=()=>{take.toggle();render(true);};
@@ -177,11 +168,7 @@ export function createTracksPanel({host,trackMix,selectedIds,onEdit,onActive,ope
  });
  $('quick-track').onclick=()=>add(active().id);
  $('tracks-add').onclick=()=>add(active().id);
- $('tracks-copy').onclick=()=>{
-  const names=T.readTracks(doc().tracks).filter(t=>t.id!==active().id).map(t=>t.name);
-  if(names.length&&window.confirm('Copy tuning, root, rhythm and sound from '+active().name+' to '+names.join(', ')+'?'))
-   change({kind:'copy',id:active().id},'Copy track defaults to all tracks');
- };
+ $('tracks-copy').onclick=()=>change({kind:'copy',id:active().id},'Copy track defaults to all tracks');
  $('tracks-move').addEventListener('click',()=>{
   const ids=[...selectedIds()];if(!ids.length)return;
   change({kind:'move',id:active().id,events:ids},'Move '+ids.length+(ids.length===1?' note':' notes')+' to '+active().name);

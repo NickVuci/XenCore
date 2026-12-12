@@ -1,4 +1,3 @@
-import {saveProject} from './reveal-helper.mjs';
 // Actual host browser regression: v5 fixture through existing visible controls.
 import assert from 'node:assert/strict';
 import {openRhythmRail} from './rhythm-rail-helpers.mjs';
@@ -19,7 +18,7 @@ export async function verifyNativeCanvas(browser,url){
   const grid=r.createReferenceGrid({period:2,levels:[{id:'pulse',role:'pulse',steps:['1/3','2/3','1/3','2/3']}]});
   const initial=JSON.parse(encodePitchDocument(createPitchDocument({project:music.createPitchContourProject({context,tempoMap,events:[event]}),rhythm:r.createReferenceCollection([{id:'main',grid}])})));
   const q=id=>page.locator('#'+id),path=()=>page.locator('[data-event-id="bound"]');
-  async function save(){const p=page.waitForEvent('download');await saveProject(page);return JSON.parse(await readFile(await (await p).path(),'utf8'));}
+  async function save(){const p=page.waitForEvent('download');await q('save').click();return JSON.parse(await readFile(await (await p).path(),'utf8'));}
   await page.goto(url);await q('status').filter({hasText:'Ready.'}).waitFor();
   await q('file').setInputFiles({name:'native-v5.json',mimeType:'application/json',buffer:Buffer.from(JSON.stringify(initial))});
   await q('status').filter({hasText:'Project loaded.'}).waitFor();

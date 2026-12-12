@@ -105,7 +105,7 @@ export async function verifyEvaluation(browser, url, {portable = false, listenin
     await l('test-pass').click();
 
     await start('AUDIO-PLAY');await menu('sound-picker');
-    await l('sound-target').selectOption('project');await lab.locator('[data-preset="xs.additive-harmonic"]').click();await l('sound-apply').click();
+    await l('sound-choice').selectOption('preset:xs.additive-harmonic');await l('sound-apply').click();
     await l('test-objective-result').filter({hasText:'1 / 3'}).waitFor();
     await l('play').click();
     await l('test-objective-result').filter({hasText:'2 / 3'}).waitFor({timeout:10000}).catch(async error => { throw Error('Playback checkpoint (' + url + '): ' + await l('playback-status').textContent(), {cause:error}); });
@@ -186,7 +186,7 @@ export async function verifyEvaluation(browser, url, {portable = false, listenin
       assert.equal(await q('rhythm-bpm').inputValue(),'93');
       await page.reload();await q('status').filter({hasText:'Ready.'}).waitFor();
       await page.locator('#recovery-status[data-state=restore]').waitFor();
-      await openCommands(page,'file-menu');await q('recovery-menu').locator('summary').click();await q('restore-recovery').press('Enter');
+      await openCommands(page);await q('recovery-menu').locator('summary').click();await q('restore-recovery').press('Enter');
       await q("status").filter({hasText:"Working copy restored."}).waitFor();
       assert.match(await q("rhythm-tempo-points").inputValue(), /93/);
       assert.equal(await q('report-feedback').isHidden(),true,'feedback is not offered outside Test Mode');

@@ -1,4 +1,4 @@
-import {editCommand,saveProject} from './reveal-helper.mjs';
+import {editCommand} from './reveal-helper.mjs';
 // Tracks: several tracks, each with its own tuning, rhythm lane and
 // instrument default; drawing on the active track, undo, fading and save/load.
 import assert from 'node:assert/strict';
@@ -7,7 +7,7 @@ export async function verifyTracks(browser,url){
  const page=await browser.newPage({viewport:{width:1400,height:950},acceptDownloads:true}),errors=[];
  page.on('pageerror',e=>errors.push(e.message));page.on('dialog',d=>d.accept());
  const q=id=>page.locator('#'+id);
- async function save(){const d=page.waitForEvent('download');await saveProject(page);return JSON.parse(await readFile(await (await d).path(),'utf8'));}
+ async function save(){const d=page.waitForEvent('download');await q('save').click();return JSON.parse(await readFile(await (await d).path(),'utf8'));}
  async function load(doc){await q('file').setInputFiles({name:'t.json',mimeType:'application/json',buffer:Buffer.from(JSON.stringify(doc))});await q('status').filter({hasText:'Project loaded.'}).waitFor();}
  const menu=async open=>{
   if(await q('track-settings').isVisible()===open)return;
@@ -105,75 +105,6 @@ export async function verifyTracks(browser,url){
   await q('undo').click();
   assert.equal((await save()).music.events.length,1);
   assert.deepEqual(errors,[]);
-  await verifyTrackScope(browser,url);
   console.log('Tracks passed: add, rename, per-track tuning, drawing on the active track in one undo step, fading, move, save/load, remove');
  }finally{await page.close();}
-}
-
-// A phone-sized import puts five bass notes underneath fifteen chord tones.
-async function verifyTrackScope(browser,url){
- const p=await browser.newPage({viewport:{width:390,height:844},acceptDownloads:true});
- const click=selector=>p.locator(selector).click();
- async function save(){
-  const d=p.waitForEvent('download');
-  await saveProject(p);
-  return JSON.parse(await readFile(await (await d).path(),'utf8'));
- }
- async function box(){
-  const {x,y,width:w,height:h}=await p.locator('#canvas').boundingBox();
-  await p.mouse.move(x+w*.17,y+h*.08);
-  await p.mouse.down();
-  await p.mouse.move(x+w*.98,y+h*.945,{steps:6});
-  await p.mouse.up();
- }
- try{
-  const song=[2,22,'2/1',261.63,100,[[4,0,0,13,7],[4,1,0,13,6],[4,0,9,0,16],[4,0,13,4,20],[8,0,0,13,7]]];
-  await p.goto(url+'#tonnetz='+encodeURIComponent(JSON.stringify(song)));
-  await p.locator('.event').first().waitFor({state:'attached'});
-  await click('#draw-tool');await click('[data-tool=select]');await box();
-  assert.equal(await p.locator('.event.selected').count(),5);
-  await click('#quick-delete');
-  assert.equal(await p.locator('.event.other-track').count(),15);
-  assert.equal(await p.locator('.event').count(),15);
-  await click('#undo');
-  await click('#quick-count');await click('#scope-switch');await p.keyboard.press('Escape');
-  await box();
-  assert.equal(await p.locator('.event.selected').count(),20);
-  await click('#deselect');
-  const original=await save();
-  await click('#sound-picker>summary');
-  await p.locator('#instrument-search').fill('Lantern');await click('#instrument-results li');
-  await click('#sound-apply');
-  const changed=await save(),voice=changed.tracks[0].instrument;
-  assert.equal(changed.sound.instruments[voice].name,'22edo Lantern');
-  assert.equal(Object.values(changed.sound.events).filter(e=>e.instrument===voice).length,5);
-  await click('#undo');
-  const restored=await save();
-  assert.deepEqual(restored.tracks,original.tracks);
-  assert.deepEqual(restored.sound,original.sound);
-  await click('.track-channel:nth-child(2) .track-title');
-  await click('[aria-label="Choose sound for Chords"]');
-  await p.locator('#sound-target').selectOption('future');
-  await p.locator('#instrument-search').fill('Pure Interval');await click('#instrument-results li');
-  await click('#sound-apply');
-  const future=await save();
-  assert.equal(future.sound.instruments[future.tracks[1].instrument].name,'Pure Interval');
-  assert.deepEqual(future.sound.events,original.sound.events);
-  // A pinned inspector must stay outside the drawing area. An orientation
-  // change must preserve the draft, including the decimal point.
-  await p.setViewportSize({width:1280,height:800});
-  await click('#selection-menu>summary');
-  await p.locator('#pin-edit').check();
-  const panel=await p.locator('.property-body').boundingBox();
-  const canvas=await p.locator('#canvas').boundingBox();
-  assert.ok(canvas.x+canvas.width<=panel.x);
-  const point=await p.locator('.event:not(.other-track)').first().evaluate(el=>{
-   const {x,y}=el.getPointAtLength(el.getTotalLength()/2).matrixTransform(el.getScreenCTM());
-   return {x,y};
-  });
-  await p.mouse.click(point.x,point.y);
-  await p.locator('#event-hz').fill('198.25');
-  await p.setViewportSize({width:390,height:844});
-  assert.equal(await p.locator('#event-hz').inputValue(),'198.25');
- }finally{await p.close();}
 }

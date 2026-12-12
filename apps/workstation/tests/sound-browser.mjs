@@ -1,4 +1,4 @@
-import {editCommand,saveProject} from './reveal-helper.mjs';
+import {editCommand} from './reveal-helper.mjs';
 import assert from 'node:assert/strict';
 import {readFile} from 'node:fs/promises';
 import {resolve} from 'node:path';
@@ -31,7 +31,7 @@ export async function verifySoundUI(browser, url) {
       const open = await page.locator('#sound-picker').evaluate(node => node.open);
       if (open) await page.locator('#sound-picker').evaluate(node => { node.open = false; });
       const download = page.waitForEvent('download');
-      await saveProject(page);
+      await page.locator('#save').click();
       const saved = JSON.parse(await readFile(await (await download).path(), 'utf8'));
       if (open) await page.locator('#sound-picker').evaluate(node => { node.open = true; });
       return saved;
@@ -45,9 +45,8 @@ export async function verifySoundUI(browser, url) {
     await load(bare);
     await editCommand(page,'select-all');
     await page.locator('#sound-picker > summary').click();
-    await page.locator('[data-preset="xs.additive-harmonic"]').click();
+    await page.locator('#sound-choice').selectOption('preset:xs.additive-harmonic');
     await page.locator('#sound-apply').click();
-    await page.locator('#sound-picker>summary').click();
     await page.locator('#sound-assignment').filter({hasText: 'Harmonic partials'}).waitFor();
     const assigned = await save();
     assert.deepEqual(assigned.music, JSON.parse(bare).music);
@@ -57,7 +56,6 @@ export async function verifySoundUI(browser, url) {
     await outside(page.locator('#redo'));
     assert.deepEqual((await save()).sound, assigned.sound);
 
-    await page.locator('#instrument-tab-mix').click();
     await page.locator('#sound-level').fill('-3');
     await page.locator('#sound-level-form button').click();
     assert.ok((await save()).sound.instruments.i1.values['output.level'] < assigned.sound.instruments.i1.values['output.level']);

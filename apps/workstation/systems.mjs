@@ -39,13 +39,14 @@ export function installSystems({host,choice,commit,pitch,rhythm,lanes,focus,stat
  function control(kind,id,label,action,pressed){
   const b=document.createElement('button');
   b.type='button';b.dataset.action=action;
-  b.title=(action==='show'?(pressed?'Hide ':'Show '):(pressed?'Stop snapping to ':'Snap notes to '))+label;
-  b.setAttribute('aria-label',(action==='show'?'Show ':'Snap to ')+label+' · '+id);
+  b.title=(action==='show'?(pressed?'Hide ':'Show '):(pressed?'Unlock ':'Lock notes to '))+label;
+  b.setAttribute('aria-label',(action==='show'?'Show ':'Lock to ')+label+' · '+id);
   b.setAttribute('aria-pressed',String(pressed));
-  b.textContent=action==='show'?'Show':'Snap';
-  b.onclick=()=>{try{choice(kind,id,action,!pressed);refresh();
-    const current=[...$(kind+'-list').querySelectorAll('.guide-card')].find(c=>c.dataset.id===id);
-    if(current)$('editing-announcement').textContent=label+' · '+b.textContent+(current.querySelector('[data-action='+action+']').getAttribute('aria-pressed')==='true'?' on':' off');}catch(err){status(err.message,true);}};
+  const path=action==='show'
+    ?'<path d="M2 12Q12 -3 22 12Q12 27 2 12Z"/><circle cx="12" cy="12" r="3"/>'+(pressed?'':'<path d="M4 3L20 21"/>')
+    :'<rect x="5" y="10" width="14" height="11" rx="2"/><path d="M8 10V7a4 4 0 0 1 8 0'+(pressed?'v3':'')+'"/>';
+  b.innerHTML='<svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round">'+path+'</svg>';
+  b.onclick=()=>{try{choice(kind,id,action,!pressed);refresh();}catch(err){status(err.message,true);}};
   return b;
  }
  function list(kind,entries,active,open,rail){
@@ -69,7 +70,8 @@ export function installSystems({host,choice,commit,pitch,rhythm,lanes,focus,stat
    box.append(card);
    if(prior===id)(action?card.querySelector('[data-action='+action+']'):b).focus({preventScroll:true});
    if(id===active||(!active&&index===entries.length-1&&!prior)){
-    box.scrollLeft=card.offsetLeft;
+    if(kind==='pitch')box.scrollTop=card.offsetTop;
+    else box.scrollLeft=card.offsetLeft;
    }
   }
  }
@@ -146,27 +148,30 @@ export function installSystems({host,choice,commit,pitch,rhythm,lanes,focus,stat
  };
  $('pitch-settings').onclick=()=>{$('new-pitch').hidePopover();openPitch(null);};
  $('more-beat').onclick=()=>{$('new-beat').hidePopover();openBeat(null);};
- $('tempo-shortcut').onclick=()=>{
-  if(pitch.expanded())pitch.toggle();
-  quick.close();rhythm.open('references');
-  $('rhythm-bpm').focus();$('rhythm-bpm').select();
- };
  const primary=$('commands');
- for(const id of ['sound-picker','selection-menu','file-menu','more-menu']){
-  const menu=$(id);
-  menu.addEventListener('toggle',()=>{
-   if(!menu.open&&menu.contains(document.activeElement))menu.querySelector('summary').focus({preventScroll:true});
-  });
+ function updateScroll(){
+  const spare=$('scroll-back').hidden?0:$('scroll-back').offsetWidth+$('scroll-forward').offsetWidth+8;
+  const overflow=primary.scrollWidth>primary.clientWidth+spare+1;
+  $('scroll-back').hidden=$('scroll-forward').hidden=!overflow;
+  $('scroll-back').disabled=primary.scrollLeft<1;
+  $('scroll-forward').disabled=primary.scrollLeft+primary.clientWidth>=primary.scrollWidth-1;
  }
- const menus=[...primary.querySelectorAll('.editing-strip>details')];
- const pinned=menu=>menu.id==='selection-menu'&&$('pin-edit').checked&&matchMedia('(min-width:1100px)').matches;
+ for(const [id,sign] of [['scroll-back',-1],['scroll-forward',1]]){
+  $(id).onclick=()=>primary.scrollBy({left:sign*primary.clientWidth*.72,behavior:'smooth'});
+ }
+ primary.addEventListener('wheel',e=>{
+  if(e.ctrlKey||e.deltaX||e.target.closest('input,select,details[open]>div')||primary.scrollWidth<=primary.clientWidth)return;
+  e.preventDefault();primary.scrollLeft+=e.deltaY*(e.deltaMode?25:1);
+ },{passive:false});
+ primary.addEventListener('scroll',updateScroll);
+ const menus=[...primary.querySelectorAll('.document-buttons>details,.file-actions>details,.editing-strip>details')];
  $('view-tools').addEventListener('beforetoggle',e=>{
   if(e.newState!=='open')return;
   for(const other of menus)other.open=false;
   const view=$('view-tools'),width=parseFloat(getComputedStyle(view).width);
   view.style.right=Math.max(8,Math.min(innerWidth-width-8,innerWidth-$('view-menu').getBoundingClientRect().right))+'px';
  });
- for(const id of ['select-all','delete'])$(id).addEventListener('click',()=>{if(!pinned($('selection-menu')))$('selection-menu').open=false;});
+ for(const id of ['select-all','delete'])$(id).addEventListener('click',()=>{$('selection-menu').open=false;});
  function align(menu){
   if(menu.id==='sound-picker')return;
   const x=menu.querySelector('summary').getBoundingClientRect().left;
@@ -174,13 +179,12 @@ export function installSystems({host,choice,commit,pitch,rhythm,lanes,focus,stat
  }
  for(const menu of menus)menu.addEventListener('toggle',()=>{
   if(!menu.open)return;
-  if($('status').dataset.error!=='true')$('status').classList.add('quiet');
   if($('view-tools').matches(':popover-open'))$('view-tools').hidePopover();
   for(const other of menus)if(other!==menu)other.open=false;
   align(menu);
  });
  document.addEventListener('pointerdown',e=>{
-  for(const menu of menus)if(menu.open&&!pinned(menu)&&(menu.id!=='sound-picker'||primary.contains(e.target))&&!menu.contains(e.target)&&!e.target.closest('dialog,[popover]'))menu.open=false;
+  for(const menu of menus)if(menu.open&&(menu.id!=='sound-picker'||primary.contains(e.target))&&!menu.contains(e.target)&&!e.target.closest('dialog,[popover]'))menu.open=false;
  });
  document.addEventListener('keydown',e=>{
   if(e.key!=='Escape'||e.defaultPrevented||e.target.closest('input,select,textarea')||document.querySelector('dialog[open],[popover]:popover-open'))return;
@@ -191,7 +195,7 @@ export function installSystems({host,choice,commit,pitch,rhythm,lanes,focus,stat
  // Use the actual toolbar and footer heights across font sizes and wraps.
  const layout=document.querySelector('.canvas-layout'),footer=document.querySelector('.roll-controls');
  function fit(){
-
+  updateScroll();
   for(const menu of menus)if(menu.open)align(menu);
   if(document.querySelector('main').classList.contains('canvas-focus'))return;
   const height=window.innerHeight-layout.getBoundingClientRect().top-window.scrollY-footer.offsetHeight-12;
@@ -201,11 +205,11 @@ export function installSystems({host,choice,commit,pitch,rhythm,lanes,focus,stat
  for(const part of [primary,document.querySelector('.primary-strip'),document.querySelector('.editing-strip'),document.querySelector('.mixer-row'),footer])observer.observe(part);
  addEventListener('resize',fit);fit();
  $('view-tools').addEventListener('click',e=>{
-  if(e.target.closest('.fit-controls button,#center-playhead'))$('view-tools').hidePopover();
+  if(e.target.closest('button'))$('view-tools').hidePopover();
  });
  const focused=()=>document.querySelector('main').classList.contains('canvas-focus');
  document.addEventListener('keydown',e=>{
-  if(!focused()||e.key!=='Escape'||document.querySelector(':popover-open'))return;
+  if(!focused()||e.key!=='Escape')return;
   e.preventDefault();e.stopImmediatePropagation();focus();
  },true);
  let tap=0;

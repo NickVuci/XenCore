@@ -2,7 +2,7 @@
 // (tuning colours, Advanced references) and the Instrument panel's Mix tab
 // (buses, mixer, expression). Open whichever holds the element.
 export async function reveal(page,id){
- if(id==='recovery-menu')await openCommands(page,'file-menu');
+ if(id==='recovery-menu')await openCommands(page);
  const where=await page.locator('#'+id).evaluate(el=>({rail:!!el.closest('#tuning-rail-panel'),railOpen:document.getElementById('tuning-rail').dataset.expanded==='true',
   picker:!!el.closest('#sound-picker'),pickerOpen:document.getElementById('sound-picker').open,
   mix:!!el.closest('#instrument-mix'),mixHidden:document.getElementById('instrument-mix').hidden}));
@@ -25,20 +25,4 @@ export async function muteDrawing(page){
  await openCommands(page);
  await page.locator('#audition').uncheck();
  await page.locator('#more-menu > summary').click();
-}
-
-export async function saveProject(page){
- await openCommands(page,'file-menu');
- await page.locator('#save').click();
- if(await page.locator('#save').isVisible())await page.locator('#file-menu>summary').click();
-}
-export async function exactRange(page){
- if(!await page.locator('#view-tools').isVisible())await page.locator('#view-menu').click();
- await openCommands(page,'exact-view');
-}
-export async function pinNavigators(page){
- await page.locator('#view-menu').click();
- await page.locator('#overview').selectOption('on');
- await page.locator('#pin-pitch').check();
- await page.locator('#view-menu').click();
 }

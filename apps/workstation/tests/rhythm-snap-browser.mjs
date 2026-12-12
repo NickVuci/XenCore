@@ -1,4 +1,3 @@
-import {saveProject,exactRange} from './reveal-helper.mjs';
 // B.07.6 snap audit through the real canvas (R-031): draw and move with
 // time snap and pitch snap in all four combinations. The axis that is not
 // snapped keeps exactly the both-off value; the snapped axis lands on a
@@ -11,7 +10,7 @@ export async function verifyRhythmSnap(browser,url){
  const page=await browser.newPage({viewport:{width:1280,height:900},acceptDownloads:true}),errors=[];
  page.on('pageerror',e=>errors.push(e.message));page.on('dialog',d=>d.accept());
  const q=id=>page.locator('#'+id);
- async function save(){const d=page.waitForEvent('download');await saveProject(page);return JSON.parse(await readFile(await (await d).path(),'utf8'));}
+ async function save(){const d=page.waitForEvent('download');await q('save').click();return JSON.parse(await readFile(await (await d).path(),'utf8'));}
  async function set(time,pitch){
   await q('rhythm-snap').setChecked(time);
   const lock=page.locator('#pitch-list [data-action=snap]').first();
@@ -27,7 +26,6 @@ export async function verifyRhythmSnap(browser,url){
   await q('rail-root-note').selectOption({label:'C'});await q('rail-root-octave').fill('4');await q('rail-root-octave').dispatchEvent('change');
   await page.locator('#rail-family [data-value=equal]').click();await page.locator('#rail-edo-chips [data-divisions="12"]').click();
   await q('canvas').focus();await page.keyboard.press('t');
-  await exactRange(page);
   await q('view-start').fill('0');await q('view-end').fill('8');await q('view-end').press('Enter');
   await page.locator('[data-rhythm-section="editing"]').click();
   assert.match(await q('rhythm-snap-state').textContent(),/^Time snaps to main .* · pitch snaps to \d+ tonal targets\.$/);

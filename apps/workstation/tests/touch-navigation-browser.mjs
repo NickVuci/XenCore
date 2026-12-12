@@ -1,4 +1,3 @@
-import {exactRange,pinNavigators} from './reveal-helper.mjs';
 import assert from 'node:assert/strict';
 
 // Chromium's multi-contact API exercises real pointer capture and cancellation.
@@ -37,15 +36,9 @@ export async function verifyTouchNavigation(browser,url){
   await page.goto(url);
   await q('#status').filter({hasText:'Ready.'}).waitFor();
   assert.equal(await q('#sync-delay').inputValue(),'0');
-  assert.ok(await q('#time-navigator').isHidden());
-  assert.ok(await q('#pitch-navigator').isHidden());
-  await exactRange(page);
-  for(const bound of ['start','end','low','high'])assert.ok(await q('#view-'+bound).isVisible());
-  await q('#view-menu').tap();
-  await pinNavigators(page);
   const bar=await q('#time-navigator').boundingBox();
   assert.ok(bar.width>150);
-  for(const id of ['time-in','time-out']){
+  for(const id of ['view-start','time-in','time-out','view-end']){
    const b=await q('#'+id).boundingBox();
    assert.ok(Math.abs((b.y+b.height/2)-(bar.y+bar.height/2))<3);
   }
@@ -167,24 +160,19 @@ export async function verifyTouchNavigation(browser,url){
   const paths=()=>q('.event').evaluateAll(els=>els.map(el=>el.getAttribute('d')));
   const tap=(x,y)=>page.touchscreen.tap(x,y);
   const drag=async(a,b)=>{await send('touchStart',a);await send('touchMove',b);await send('touchEnd');};
-  // Select reserves a toolbar outside the plot. Use the rendered strokes after that layout change.
-  const [noteY,curveY]=await q('.event').evaluateAll(nodes=>nodes.map(el=>{
-   const m=el.getScreenCTM(),p=el.getPointAtLength(el.getTotalLength()/2).matrixTransform(m);
-   return Math.round(p.y);
-  }).sort((a,b)=>a-b));
-  await tap(185,noteY);await tap(185,curveY);
+  await tap(185,350);await tap(185,450);
   assert.equal(await q('#quick-count').textContent(),'2 selected');
-  await tap(185,curveY);
+  await tap(185,450);
   assert.equal(await q('.event.selected').count(),1);
   await drag(at(95,390),at(260,510));
   assert.equal(await q('.event.selected').count(),2,'box adds to the previous selection');
   const pairBefore=await paths();
-  await drag(at(185,noteY),at(205,noteY+15));
+  await drag(at(185,350),at(205,365));
   assert.equal(await q('.event.selected').count(),2);
   assert.ok((await paths()).every((d,i)=>d!==pairBefore[i]),'both selected events moved');
   await q('#undo').tap();assert.deepEqual(await paths(),pairBefore);
   await tap(280,225);assert.equal(await q('.event.selected').count(),0);
-  await tap(185,noteY);
+  await tap(185,350);
   const grip=await centre('[data-resize-id]');
   await drag(grip,{...grip,x:grip.x+24});
   assert.notDeepEqual(await paths(),pairBefore,'endpoint drag resizes the note');
