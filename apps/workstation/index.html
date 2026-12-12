@@ -332,7 +332,7 @@
               </section>
               <label class="rail-snap"><input id="rail-snap" type="checkbox"> Snap notes to <span id="rail-snap-target">tuning</span></label>
               <p id="rail-message" class="rail-message" role="status"></p>
-              <p class="rail-foot"><button id="rail-advanced" type="button" class="rail-link">Advanced references…</button> <span id="rail-others" class="rail-hint"></span></p>
+              <p class="rail-foot"><button id="rail-advanced" type="button" class="rail-link">Advanced references</button> <span id="rail-others" class="rail-hint"></span></p>
           <details class="rail-advanced tonal-panel" id="tonal-panel">
             <summary>Advanced tonal references</summary>
             <p id="tonal-state" class="subtle"></p>
@@ -434,6 +434,7 @@ fifth 3/2</textarea></label>
             </div>
             <p id="rhythm-message" class="rhythm-message" role="status"></p>
             <div id="rhythm-rail-body" class="rhythm-rail-body" hidden>
+              <form id="simple-rhythm" hidden></form>
               <nav class="rhythm-sections" aria-label="Rhythm sections">
                 <button type="button" data-rhythm-section="references" aria-controls="rhythm-section-references" aria-current="true">Lanes</button><button type="button" data-rhythm-section="tempo" aria-controls="rhythm-section-tempo">Tempo</button><button type="button" data-rhythm-section="editing" aria-controls="rhythm-section-editing">Editing</button><button type="button" data-rhythm-section="metronome" aria-controls="rhythm-section-metronome">Metronome</button>
                 <button id="rhythm-rail-close" type="button" class="rhythm-rail-close" aria-label="Collapse rhythm panel" title="Collapse · R or Escape">▾</button>
@@ -564,8 +565,8 @@ fifth 3/2</textarea></label>
       <small>Quick add</small>
       <div><button data-div="12">12edo</button><button data-div="22">22edo</button><button data-div="31">31edo</button></div>
       <form id="quick-edo"><input type="number" aria-label="Octave divisions" value="19" required min="1" max="512"><button>Add edo</button></form>
-      <button id="pitch-settings" aria-controls="tuning-rail-panel">Tuning &amp; scale…</button>
-      <button id="more-pitch">Advanced references…</button>
+      <button id="pitch-settings" aria-controls="tuning-rail-panel">Scale settings</button>
+      <button id="more-pitch">Advanced references</button>
     </div>
     <div popover id="new-beat" class="new-system">
       <strong>Add rhythm</strong>
@@ -574,7 +575,7 @@ fifth 3/2</textarea></label>
         <select aria-label="Beat unit"><option>1</option><option>2</option><option>4</option><option selected>8</option><option>16</option></select>
         <button>Add</button>
       </form>
-      <button id="more-beat" aria-controls="rhythm-rail-body">Pulses, subdivisions &amp; tempo…</button>
+      <button id="more-beat" aria-controls="rhythm-rail-body">Advanced rhythm</button>
     </div>
     <footer class="roll-controls" aria-label="Playback and editing">
       <div class="transport-buttons" role="group" aria-label="Playback controls">

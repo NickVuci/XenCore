@@ -59,30 +59,31 @@ function propose(c,old,values){
  return {plan,id};
 }
 
-export function createGuideEditor({host,commit,onDone}){
+export function createGuideEditor({host,commit,onDone,onAdvanced}){
  const form=document.getElementById('reference-editor'),panel=document.getElementById('tuning-rail-panel');
  let editing;
  function close(){
-  editing=null;form.hidden=true;form.replaceChildren();panel.classList.remove('creating');
+  editing=null;form.hidden=true;form.replaceChildren();panel.classList.remove('creating','simple-tuning');
  }
  function show(family,old=null){
   close();
   if(!families[family])return;
   const info=describeSystem(old)??{};
   editing=old;
-  form.hidden=false;panel.classList.toggle('creating',!old);
+  form.hidden=false;panel.classList.add('simple-tuning');panel.classList.toggle('creating',!old);
   const title=document.createElement('strong');title.textContent=families[family];form.append(title);
   function field(label,name,value,options={}){
    const wrap=document.createElement('label'),el=document.createElement(options.tag??'input');
    wrap.textContent=label;el.name=name;
    if(el.tagName==='INPUT')el.type=options.type??'text';
-   if(el.type==='number'){el.min=options.min??1;el.max=options.max??512;el.step='1';}
+   if(el.type==='number'){el.min=options.min??1;if(options.max!=null)el.max=options.max;el.step='1';}
    el.required=true;
    if(el.tagName==='SELECT')for(const [id,text] of options.items)el.add(new Option(text,id));
    el.value=String(value);wrap.append(el);form.append(wrap);return el;
   }
   const number=(label,key,v,min=1,max=512)=>field(label,key,v,{type:'number',min,max});
-  const root=field('Root · Hz','rootHz',old?.rootHz??220);
+  const root=field('Root (Hz)','rootHz',old?.rootHz??220,{type:'number',min:0});
+  root.step='any';
   if(old){
    const c=host.snapshot().value.project.context,rootId=c.bindings.find(b=>b.referenceId===old.id).rootId;
    if(c.bindings.filter(b=>b.rootId===rootId).length>1){root.readOnly=true;root.parentElement.prepend('Shared ');}
@@ -116,8 +117,11 @@ export function createGuideEditor({host,commit,onDone}){
    if(old)modes.value=String(info.rotation);
   }
   const submit=document.createElement('button'),error=document.createElement('output');
-  submit.textContent=old?'Apply changes':'Add tuning';submit.className='instrument-primary';
-  error.setAttribute('role','alert');form.append(submit,error);
+  submit.textContent=old?'Apply':'Add tuning';submit.className='instrument-primary';
+  const actions=document.createElement('div'),more=document.createElement('button');
+  more.type='button';more.textContent='Advanced';more.onclick=()=>onAdvanced(old?.id??null);
+  actions.className='lane-actions';actions.append(more,submit);
+  error.setAttribute('role','alert');form.append(actions,error);
   form.onsubmit=e=>{
    e.preventDefault();
    try{

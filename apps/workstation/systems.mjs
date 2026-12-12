@@ -1,3 +1,4 @@
+import {simpleRhythm} from './simple-rhythm.mjs';
 import {readGuides,tonalStyleKeys} from './guides-document.mjs';
 import {guideColor} from './guides-panel.mjs';
 import {createGuideEditor,describeSystem} from './guide-editor.mjs';
@@ -7,25 +8,28 @@ import {readLane,signatureLabel,planAddLane} from './rhythm-lanes-model.mjs';
 export function installSystems({host,choice,commit,pitch,rhythm,lanes,focus,status}) {
  const $=id=>document.getElementById(id);
  let activePitch=null,activeBeat=null;
- const editor=createGuideEditor({host,commit,onDone:openPitch});
- function openPitch(id){
+ const quick=simpleRhythm(host,rhythm,id=>openBeat(id,true));
+ const editor=createGuideEditor({host,commit,onDone:openPitch,onAdvanced:id=>openPitch(id,true)});
+ function openPitch(id,advanced=false){
   editor.close();
   if(rhythm.expanded())rhythm.toggle();
   if(!pitch.expanded())pitch.toggle();
   activePitch=id;
   const ref=host.snapshot().value.project.context?.collection.references.find(r=>r.id===id);
   const info=describeSystem(ref);
-  if(id!=='tuning'&&info&&ref.period)editor.show(info.family,ref);
+  if(!advanced&&info&&ref.period)editor.show(info.family,ref);
   refresh();
   const panel=$('tuning-rail-panel');
   panel.scrollTop=0;
  }
- function openBeat(id){
+ function openBeat(id,advanced=false){
+  quick.close();
   if(pitch.expanded())pitch.toggle();
   rhythm.open('references');
   activeBeat=id;
   if(id){
    lanes.select(id,{focus:false});
+   if(!advanced&&quick.open(id)){refresh();return;}
    lanes.focusLevels(id);
    $('rhythm-targets').querySelector('[data-selected=true]')?.scrollIntoView({block:'nearest'});
   }
@@ -71,6 +75,7 @@ export function installSystems({host,choice,commit,pitch,rhythm,lanes,focus,stat
   }
  }
  function refresh(){
+  quick.sync();
   const {value:d,settings}=host.snapshot(),c=d.project.context,g=readGuides(d.guides);
   const tones=tonalStyleKeys(c).map((id,i)=>{
    const ref=c.collection.references.find(r=>r.id===id),style=g.tonal[id];
@@ -84,7 +89,11 @@ export function installSystems({host,choice,commit,pitch,rhythm,lanes,focus,stat
    const visible=settings.rhythmVisible.some(p=>p.gridId===id);
    return {id,locked:$('rhythm-snap').checked&&settings.rhythmTargets.some(p=>p.gridId===id),label:lane?signatureLabel(lane):id,color:guideColor(style,i,'rhythm'),hidden:!$('rhythm-show').checked||!visible||!!style?.hidden};
   });
-  if(!pitch.expanded()||(editor.editing()&&!c?.collection.references.includes(editor.editing())))editor.close();
+  if(!pitch.expanded())editor.close();
+  else if(editor.editing()&&!c?.collection.references.includes(editor.editing())){
+   const ref=c?.collection.references.find(r=>r.id===activePitch),info=describeSystem(ref);
+   if(info&&ref.period)editor.show(info.family,ref);else editor.close();
+  }
   const a=pitch.expanded()?activePitch:null;
   const selected=tones.find(t=>t.id===a);
   const extra=!!selected&&a!=='tuning';

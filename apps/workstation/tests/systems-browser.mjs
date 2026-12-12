@@ -9,15 +9,16 @@ export async function verifySystems(browser,url){
   await page.goto(url);
   await q('#status').filter({hasText:'Ready.'}).waitFor();
   async function checkLanes(){
+   await page.evaluate(()=>new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(()=>resolve()))));
    const footer=q('.roll-controls');
    assert.equal(await q('[data-tool=pan]').count(),0);
    assert.deepEqual(await footer.locator('button').evaluateAll(bs=>bs.map(b=>b.id||b.dataset.tool)),
-    ['play','pause','stop','note','curve','select','undo','redo']);
+    ['play','pause','stop','mic','note','curve','select','undo','redo']);
    assert.ok(await footer.evaluate(f=>{
     const r=f.getBoundingClientRect(),buttons=[...f.querySelectorAll('button')].map(b=>b.getBoundingClientRect());
     return r.bottom<=innerHeight&&r.top>=document.getElementById('systems').getBoundingClientRect().bottom-1
       &&buttons.every(b=>b.width>0&&b.left>=0&&b.right<=innerWidth&&Math.abs(b.top-buttons[0].top)<1);
-   }),'all eight controls fit below the lanes on one line');
+   }),'all nine controls fit below the lanes on one line');
    for(const [parent,id,label] of [['#pitch-stack','add-tuning','Pitch lane'],['#systems','add-rhythm','Rhythm lane']]){
     assert.equal(await q(parent+' .lane-label').innerText(),label);
     const box=await q('#'+id).boundingBox();
@@ -39,12 +40,22 @@ export async function verifySystems(browser,url){
   assert.ok(await q('.tonal-guide').count()>128);
   assert.ok(await q('.rhythm-guide').count()>0);
   await q('#pitch-list .system-tag').last().click();
-  assert.equal(await q('#extra-headline').textContent(),'31-EDO');
+  async function checkTuning(){
+   assert.ok(await q('#reference-editor').isVisible());
+   assert.deepEqual(await q('#reference-editor [name]').evaluateAll(fields=>fields.slice(0,2).map(f=>f.name)),['rootHz','period']);
+  }
+  await checkTuning();
+  assert.equal(await q('#reference-editor [name=divisions]').inputValue(),'31');
   await q('#beat-list .system-tag').first().click();
   assert.ok(await q('#tuning-rail-panel').isHidden());
-  assert.ok(await q('#rhythm-rail-body').isVisible());
+  assert.ok(await q('#simple-rhythm').isVisible());
+  assert.equal(await q('#simple-rhythm [name=count]').inputValue(),'4');
+  assert.ok(await q('.rhythm-sections').isHidden());
   await q('#beat-list .system-tag').last().click();
   assert.equal(await q('#beat-list .system-tag').last().getAttribute('aria-expanded'),'true');
+  assert.equal(await q('#simple-rhythm [name=count]').inputValue(),'3');
+  await q('#simple-rhythm .lane-actions button').first().click();
+  assert.ok(await q('.rhythm-sections').isVisible());
   await q('#focus-canvas').click();
   const controls=await q('.roll-controls').boundingBox();
   assert.ok(controls&&controls.height>0);
@@ -76,7 +87,9 @@ export async function verifySystems(browser,url){
   for(const type of ['just','mos','temperament']){
    await q('[popovertarget=new-pitch]').click();
    await q('[data-family='+type+']').click();
-   await q('#reference-editor button').click();
+   await checkTuning();
+   await q('#reference-editor .instrument-primary').click();
+   await checkTuning();
    assert.equal(await q('#reference-editor output').textContent(),'');
    await q('#tuning-rail-close').click();
   }
@@ -88,11 +101,15 @@ export async function verifySystems(browser,url){
   await checkLanes();
   const add=await q('#add-rhythm').boundingBox();
   assert.ok(add.y+add.height<=390,'landscape rhythm control stays in view');
+  await q("#beat-list .system-tag").first().click();
+  const apply=await q("#simple-rhythm .instrument-primary").boundingBox();
+  assert.ok(apply.y>0&&apply.y+apply.height<=add.y,"rhythm form fits above the lane");
+  await q("#simple-rhythm .lane-title button").click();
   await page.setViewportSize({width:390,height:844});
   await checkLanes();
   await q('#beat-list .system-tag').first().click();
   await q('#pitch-list .system-tag').first().click();
-  assert.ok(await q('#tuning-rail-panel').isVisible());
+  await checkTuning();
   assert.ok(await q('#rhythm-rail-body').isHidden());
   assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
   assert.deepEqual(errors,[]);

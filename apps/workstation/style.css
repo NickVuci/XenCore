@@ -871,3 +871,48 @@ main.canvas-focus #plot-shell .viewport-apply{display:none}
 #tracks-list .track-tools{margin-left:auto}
 #tracks-list .track-tools button{padding-inline:6px}
 #tracks-move[hidden]{display:none}
+
+/* Lane names open just the selected system. Detailed tools stay in Advanced. */
+#tuning-rail-panel.simple-tuning>:not(.rail-head,#reference-editor),
+#tuning-rail-panel.simple-tuning .rail-head>:not(h2,button),
+#rhythm-panel.simple-lane>:not(#rhythm-rail-body,#rhythm-message,#rhythm-confirm),
+#rhythm-panel.simple-lane #rhythm-rail-body>:not(#simple-rhythm){display:none!important}
+#rhythm-panel.simple-lane #rhythm-rail-body{height:auto;flex:none;overflow:auto}
+#rhythm-panel.simple-lane #rhythm-message:empty{display:none}
+#simple-rhythm:not([hidden]),#reference-editor:not([hidden]){display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;padding:10px}
+#simple-rhythm:not([hidden]){grid-template-columns:repeat(4,minmax(0,1fr));max-width:760px;width:100%;align-items:end}
+#simple-rhythm .lane-title,#simple-rhythm output,.lane-actions{grid-column:1/-1}
+#simple-rhythm .lane-title,.lane-actions{display:flex;align-items:center;justify-content:space-between;gap:8px}
+#reference-editor>strong,.lane-title strong{font-size:13px;color:var(--text)}
+#simple-rhythm label,#reference-editor label{display:grid;min-width:0;gap:5px;color:var(--muted);font:12px system-ui}
+#simple-rhythm :is(input,select),#reference-editor :is(input,select,textarea){min-width:0;width:100%;min-height:35px;color:var(--text);font:13px system-ui;background:var(--panel);border:1px solid var(--border);border-radius:6px;padding:6px 8px}
+#simple-rhythm output,#reference-editor output{font-size:12px;color:var(--cursor)}
+#simple-rhythm output:empty,#reference-editor output:empty{display:none}
+#simple-rhythm button,#reference-editor button{min-height:34px;padding:5px 12px;font:500 12px system-ui;border-radius:6px}
+.lane-actions button.instrument-primary{background:var(--accent);color:var(--panel);border-color:var(--accent)}
+#reference-editor .lane-actions button:first-child,#simple-rhythm .lane-actions button:first-child{background:transparent;border-color:transparent;color:var(--accent);padding-left:0}
+#reference-editor:not([hidden]) label:has([name=divisions]){grid-column:1/-1}
+#new-beat,#new-pitch{width:min(284px,94vw);gap:9px}
+.new-system :is(input,select,button){min-width:0;min-height:34px;font-size:12px;border-radius:6px}
+.new-system :is(input,select){border:1px solid var(--border);background:var(--panel);color:var(--text);padding:4px}
+.new-system form{align-items:center}
+.new-system form input,.new-system div button{flex:1}
+#new-pitch .families button{min-height:36px;padding:4px}
+@media(max-width:600px){#simple-rhythm:not([hidden]){grid-template-columns:repeat(2,minmax(0,1fr))}}
+
+@media(max-width:950px){
+ #tuning-rail[data-expanded=true]:has(.simple-tuning){bottom:auto;max-height:100%;height:fit-content}
+ #tuning-rail-panel.simple-tuning{position:relative;width:100%;max-height:inherit}
+}
+@media(max-height:600px){
+ main:not(.canvas-focus) .canvas-layout[data-rhythm-expanded=true]:has(.simple-lane){
+  position:relative;grid-template-rows:0 auto minmax(0,1fr) auto auto;height:var(--roll-height);min-height:0
+ }
+ .canvas-layout #rhythm-panel.simple-lane[data-expanded=true]{
+  position:absolute;grid-area:auto;left:44px;right:0;bottom:48px;max-height:calc(100% - 48px);overflow:auto;
+  display:flex;flex-direction:column;z-index:40;background:var(--panel);box-shadow:0 -3px 12px #142c451c
+ }
+ #tuning-rail-panel.simple-tuning{max-height:calc(var(--roll-height) - 48px);gap:2px}
+ #reference-editor:not([hidden]){padding:5px;gap:6px}
+ #reference-editor .lane-actions{position:sticky;bottom:-10px;background:var(--panel);padding:4px 0}
+}
