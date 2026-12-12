@@ -1,4 +1,5 @@
 // Native-domain commands. Canvas projections are never edit inputs.
+import {trackOf} from './tracks-document.mjs';
 import {trackCollection} from './tonal-reference.mjs';
 import * as math from '../../packages/xen-math/index.mjs';
 import * as music from '../../packages/xen-music/index.mjs';
@@ -256,7 +257,57 @@ function boundedRhythm(collection){
  }
  return validateDocumentRhythm(collection);
 }
+// Clipboard holds an immutable source document so deletion and undo do not
+// invalidate copied notes. Only clone selected events, never rendered curves.
+function paste(doc,op){
+ const source=op.source;
+ assertPitchDocument(source);
+ const {events,set}=select(source.project,op.ids);
+ if(!Array.isArray(op.newIds)||op.newIds.length!==events.length)fail('missing paste ids.');
+ const times=music.realizePitchContourProject(source.project).events.filter(e=>set.has(e.id));
+ const start=Math.min(...times.map(e=>e.start)),end=Math.max(...times.map(e=>e.start+e.duration));
+ const duplicate=op.kind==='duplicate',target=duplicate?end:finite(op.target);
+ if(target<0)fail('negative paste position.');
+ const beats=events.filter(e=>e.anchor==='beats');
+ let beatDelta;
+ if(beats.length){
+  const map=doc.project.tempoMap;
+  if(!map)fail('restore the tempo map before pasting beat notes.');
+  const first=beats.reduce((a,e)=>rhythm.compareBeats(e.startBeat,a)<0?e.startBeat:a,beats[0].startBeat);
+  const last=beats.map(e=>canonical(rat(e.startBeat).add(rat(e.durationBeats))))
+   .reduce((a,b)=>rhythm.compareBeats(a,b)>0?a:b);
+  const allBeats=beats.length===events.length;
+  const dest=duplicate&&allBeats?last:rhythm.inverseProjectedBeat(map,target);
+  const origin=allBeats?first:rhythm.inverseProjectedBeat(source.project.tempoMap,start);
+  beatDelta=rat(dest).sub(rat(origin));
+ }
+ const soundEntries={...doc.sound?.events},addedByTrack=new Map();
+ const copies=events.map((e,i)=>{
+  const id=op.newIds[i],oldId=nativeEventId(e),n=native(e);
+  const entry=source.sound&&Object.hasOwn(source.sound.events,oldId)?source.sound.events[oldId]:null;
+  if(entry){
+   if(!doc.sound||entry.instrument&&!Object.hasOwn(doc.sound.instruments,entry.instrument))fail('restore the source instrument before pasting.');
+   soundEntries[id]=entry;
+  }
+  if(duplicate&&doc.tracks){
+   const owner=trackOf(doc.tracks,oldId).id;
+   if(!addedByTrack.has(owner))addedByTrack.set(owner,[]);
+   addedByTrack.get(owner).push(id);
+  }
+  const seconds=e.anchor==='seconds';
+  const spec=seconds?{...n,id,start:n.start===start?target:checkedAdd(n.start,target-start)}
+   :{...n,id,startBeat:canonical(rat(n.startBeat).add(beatDelta))};
+  return bound(e)?music.reconstructPitchContour(spec,doc.project.context)
+   :seconds?music.createSecondsEvent(spec):music.createBeatEvent(spec);
+ });
+ const next=finish(doc,[...doc.project.events,...copies]);
+ const tracks=doc.tracks?.map((track,i)=>i&&addedByTrack.has(track.id)
+  ?{...track,events:[...(track.events??[]),...addedByTrack.get(track.id)]}:track)??null;
+ return createPitchDocument({...next,tracks,sound:doc.sound?{...doc.sound,events:soundEntries}:null});
+}
 const specs={
+ paste:[['kind','source','ids','newIds','target'],[]],
+ duplicate:[['kind','source','ids','newIds'],[]],
  draw:[['kind','event'],['snap']],delete:[['kind','ids'],[]],
  move:[['kind','ids'],['time','deltaCents']],resize:[['kind','id','side','edge'],[]],
  'set-event':[['kind','id'],['start','duration','amplitude','firstPitch']],gain:[['kind','ids','amplitude'],[]],bind:[['kind','id','identity'],['knotIndex','mode']],
@@ -279,6 +330,7 @@ export function prepareNativeEdit(doc,settings,op){
  return math.withRationalDocumentBudget(()=>math.withSymbolicDocumentBudget(()=>{
   const p=doc.project;let document,details=null;
   switch(op.kind){
+   case 'paste':case 'duplicate':document=paste(doc,op);break;
    case 'draw':document=draw(doc,settings,op);break;
    case 'delete':{const {set}=select(p,op.ids);document=finish(doc,p.events.filter(e=>!set.has(nativeEventId(e))));break;}
    case 'move':{select(p,op.ids);document=move(doc,op.ids,op.time);if(op.deltaCents!==undefined)document=selectedTransform(document,op.ids,e=>music.translatePitchContour(e,p.context,finite(op.deltaCents)));break;}

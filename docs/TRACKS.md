@@ -32,11 +32,11 @@ The active track is a view choice, not saved. Notes on other tracks are drawn fa
 
 ## Editing
 
-- The **Tracks** menu in the top bar lists the tracks. Tick a track to draw on it; set its tuning, rhythm lane and instrument; rename, reorder or remove it; **+ Track** copies the active track's defaults; **Move selected notes to …** puts the selection on the active track.
+- Tap the number in the mixer row to switch tracks. Tap a track title for its tuning, rhythm lane, instrument, name, ordering and removal controls. **+ Track** copies the active track's defaults. **Move selected notes to …** puts the selection on the active track.
 - Each change is one undoable edit. A note drawn on a track joins it, and takes its instrument, in the same undo step as the drawing.
 - Removing a track moves its notes to the first track.
 
-Code: `apps/workstation/tracks-document.mjs` (validation and changes), `tracks-panel.mjs` (menu), `pitch-workstation-session.mjs` (`editTracks`, `onNewEvents`). Tests: `tests/tracks-document.test.mjs`, `tests/tracks-browser.mjs`.
+Code: `apps/workstation/tracks-document.mjs` (validation and changes), `tracks-panel.mjs` (mixer and settings), `pitch-workstation-session.mjs` (`editTracks`, `onNewEvents`). Tests: `tests/tracks-document.test.mjs`, `tests/tracks-browser.mjs`.
 
 ## Independent track roots and recordings
 

@@ -1,4 +1,4 @@
-// Tracks menu in the editing strip. Each track groups notes and holds their
+// Track strip and advanced settings. Each track groups notes and holds their
 // defaults: the tuning drawn and snapped to while it is active, the rhythm
 // lane snapped to, and the instrument new notes play with. The active track
 // is a view choice (not saved); every other change is one undoable edit.
@@ -50,13 +50,15 @@ export function createTracksPanel({host,trackMix,selectedIds,onEdit,onActive,rec
   if(next!==stripKey){
    stripKey=next;
    trackMix.retain(new Set(list.map(t=>t.id)));
-   strip.replaceChildren(...list.map(t=>{
+   strip.replaceChildren(...list.map((t,index)=>{
     const group=el('div',null,{class:'track-channel',role:'group','aria-label':t.name});
-    const pick=el('button',null,{type:'button',title:'Edit on '+t.name,'aria-label':'Switch to '+t.name});
-    const value=el('small');
-    pick.append(el('span',t.name),value);
+    const pick=el('button',String(index+1),{type:'button',class:'track-number',title:'Switch to '+t.name,'aria-label':'Switch to '+t.name});
     pick.onclick=()=>activate(t.id);
-    const mute=el('button','M',{type:'button','aria-label':'Mute '+t.name});
+    const title=el('button',null,{type:'button',class:'track-title',title:'Track settings · '+t.name,'aria-label':'Settings for '+t.name,popovertarget:'track-settings'});
+    const value=el('small');
+    title.append(el('span',t.name),value);
+    title.onclick=()=>activate(t.id);
+    const mute=el('button','M',{type:'button',class:'track-mute','aria-label':'Mute '+t.name});
     const volume=el('input',null,{type:'range',min:0,max:100,'aria-label':'Volume of '+t.name});
     function refresh(){
      const state=trackMix.read(t.id);
@@ -69,7 +71,7 @@ export function createTracksPanel({host,trackMix,selectedIds,onEdit,onActive,rec
     mute.onclick=()=>{trackMix.set(t.id,{muted:!trackMix.read(t.id).muted});refresh();};
     volume.oninput=()=>{trackMix.set(t.id,{volume:volume.valueAsNumber});refresh();};
     refresh();
-    group.append(pick,mute,volume);
+    group.append(pick,title,mute,volume);
     return group;
    }));
    shown=null;
@@ -110,7 +112,7 @@ export function createTracksPanel({host,trackMix,selectedIds,onEdit,onActive,rec
    name.addEventListener('change',()=>change({kind:'rename',id:t.id,name:name.value},'Rename track '+t.name));
    const take=recording(t.id);
    const notes=T.eventsOf(d.tracks,t.id,ids);
-   const count=el('span',take?(take.raw.length/take.rate).toFixed(1)+' s':notes.length+' notes',{class:'subtle track-count'});
+   const count=el('span',take?(take.raw.length/take.rate).toFixed(1)+' s':notes.length+(notes.length===1?' note':' notes'),{class:'subtle track-count'});
    const head=el('div',null,{class:'track-head'});head.append(pick,name,count);
    const defaults=el('div',null,{class:'track-defaults'});
    const field=(label,control)=>{
@@ -159,11 +161,12 @@ export function createTracksPanel({host,trackMix,selectedIds,onEdit,onActive,rec
   if(added){activate(added.id);$('tracks-list').scrollTop=$('tracks-list').scrollHeight;}
   return added;
  }
- $('tracks-menu').addEventListener('toggle',()=>{
-  if(!$('tracks-menu').open)return;
+ $('track-settings').addEventListener('toggle',()=>{
+  if(!$('track-settings').matches(':popover-open'))return;
   const list=$('tracks-list'),row=list.querySelector('[data-active=true]');
   if(row)list.scrollTop+=row.getBoundingClientRect().top-list.getBoundingClientRect().top;
  });
+ $('quick-track').onclick=()=>add(active().id);
  $('tracks-add').onclick=()=>add(active().id);
  $('tracks-copy').onclick=()=>change({kind:'copy',id:active().id},'Copy track defaults to all tracks');
  $('tracks-move').addEventListener('click',()=>{

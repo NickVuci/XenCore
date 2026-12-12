@@ -1,8 +1,7 @@
-import {verifyIntervals} from './intervals-browser.mjs';
 import assert from 'node:assert/strict';
 
 export async function verifySystems(browser,url){
- await verifyIntervals(browser,url);
+
  const page=await browser.newPage({viewport:{width:1360,height:840}});
  const errors=[];
  page.on('pageerror',error=>errors.push(error.message));
@@ -26,12 +25,12 @@ export async function verifySystems(browser,url){
    const footer=q('.roll-controls');
    assert.equal(await q('[data-tool=pan]').count(),0);
    assert.deepEqual(await footer.locator('button').evaluateAll(bs=>bs.map(b=>b.id||b.dataset.tool)),
-    ['play','pause','stop','mic','note','curve','select','undo','redo']);
+    ['play','pause','stop','loop','mic','note','curve','select','undo','redo']);
    assert.ok(await footer.evaluate(f=>{
     const r=f.getBoundingClientRect(),buttons=[...f.querySelectorAll('button')].map(b=>b.getBoundingClientRect());
     return r.bottom<=innerHeight&&r.top>=document.getElementById('systems').getBoundingClientRect().bottom-1
       &&buttons.every(b=>b.width>0&&b.left>=0&&b.right<=innerWidth&&Math.abs(b.top-buttons[0].top)<1);
-   }),'all nine controls fit below the lanes on one line');
+   }),'all ten controls fit below the lanes on one line');
    for(const [parent,id,label] of [['#pitch-stack','add-tuning','Pitch lane'],['#systems','add-rhythm','Rhythm lane']]){
     assert.equal(await q(parent+' .lane-label').innerText(),label);
     const box=await q('#'+id).boundingBox();

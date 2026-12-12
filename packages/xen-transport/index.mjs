@@ -7,7 +7,7 @@ let sequence=0;
 const finite=(n,label,min=0)=>{if(!Number.isFinite(n)||n<min)throw new RangeError(label);return n;};
 
 export function createXenTransport({
-  audio, getMetronome=()=>null, groupId='transport-'+(++sequence), lookaheadSeconds=.25, pumpMilliseconds=25,
+  audio, getLoop=()=>false, getMetronome=()=>null, groupId='transport-'+(++sequence), lookaheadSeconds=.25, pumpMilliseconds=25,
   leadSeconds=.05, maxBatch=256, setTimer=(fn,ms)=>setTimeout(fn,ms),
   clearTimer=id=>clearTimeout(id), prepareRun=null, getMediaEnd=()=>0, startMedia=null, onChange=()=>{}, onNotice=()=>{}
 }={}){
@@ -20,13 +20,21 @@ export function createXenTransport({
     throw new RangeError('Invalid scheduling configuration.');
   let state='idle', position=0, anchor=0, from=0, end=0, revision=0, timer=null;
   let events=[], next=0, groupRevision=0, clockRevision=0, disposed=false;
-  let run=null, stopMedia=null;
+  let run=null, looping=false, repeat=[], cycle=0, elapsed=0, media=false;
+  const playingMedia=[];
+  function queueMedia(at,offset){
+    if(!media)return;
+    const stop=startMedia(at+(run?.latencySeconds??0),offset);
+    if(stop)playingMedia.push({stop,until:at+(run?.latencySeconds??0)+end-offset});
+  }
   let stats={scheduled:0,late:0,missed:0,peakBatch:0};
   function currentPosition(){
     if(state==='playing'){
       const audible=audio.audibleTime();
-      if(audible!==null&&Number.isFinite(audible))
-        position=Math.max(position,Math.min(end,from+Math.max(0,audible-anchor-(run?.latencySeconds??0))));
+      if(audible!==null&&Number.isFinite(audible)){
+        elapsed=Math.max(elapsed,audible-anchor-(run?.latencySeconds??0));
+        position=looping?(from+elapsed)%end:Math.min(end,from+elapsed);
+      }
     }
     return position;
   }
@@ -35,7 +43,8 @@ export function createXenTransport({
   function notify(reason,error){onChange({...snapshot(),reason,error});}
   function clear(){if(timer!==null){clearTimer(timer);timer=null;}}
   function releaseRun(fade){
-    const stop=stopMedia;stopMedia=null;stop?.();
+    for(const item of playingMedia.splice(0))item.stop();
+    repeat=[];media=false;
     const previous=run;run=null;previous?.dispose?.({fade});
   }
   function cancel(){
@@ -58,21 +67,33 @@ export function createXenTransport({
       const now=audio.currentTime(),limit=now+lookaheadSeconds;
       if(!Number.isFinite(now))throw Error('Audio clock unavailable.');
       const batch=[];
-      let i=next;
-      while(i<events.length&&anchor+events[i].onsetAudioSeconds<=limit){
-        const e=events[i],onset=anchor+e.onsetAudioSeconds,release=anchor+e.releaseAudioSeconds;
+      // Schedule across seams inside the same bounded lookahead window. Derive
+      // every pass from the original audio clock so timer jitter never accumulates.
+      while(playingMedia.length&&playingMedia[0].until<=now)playingMedia.shift().stop();
+      let passes=0;
+      while(true){
+        if(next===events.length){
+          if(!looping||anchor+(cycle+1)*end-from>limit)break;
+          if(++passes>maxBatch){halt('capacity',Error('Loop too short for the scheduling window.'));return;}
+          cycle++;events=repeat;next=0;
+          queueMedia(anchor+cycle*end-from,0);
+          continue;
+        }
+        const base=cycle?anchor+cycle*end-from:anchor;
+        const e=events[next],onset=base+e.onsetAudioSeconds,release=base+e.releaseAudioSeconds;
+        if(onset>limit)break;
         if(release<=now){
           stats.missed++;
           // Replay from the missed note rather than quietly losing short notes.
-          halt('underrun',Error('Playback paused: scheduler missed a note. Press Play to retry.'),from+e.onsetAudioSeconds);
+          halt('underrun',Error('Playback paused: scheduler missed a note. Press Play to retry.'),(cycle?0:from)+e.onsetAudioSeconds);
           return;
         }
         if(batch.length>=maxBatch){
-          halt('capacity',Error('Playback paused: too many notes in the scheduling window.'),from+events[next].onsetAudioSeconds);
+          halt('capacity',Error('Playback paused: too many notes in the scheduling window.'),(cycle?0:from)+e.onsetAudioSeconds);
           return;
         }
         if(onset<now)stats.late++;
-        batch.push({...e,onsetAudioSeconds:onset,releaseAudioSeconds:release});i++;
+        batch.push({...e,onsetAudioSeconds:onset,releaseAudioSeconds:release});next++;
       }
       if(batch.length){
         const options={groupId,revision:groupRevision};
@@ -80,11 +101,10 @@ export function createXenTransport({
         if(tokens.length!==batch.length)throw Error('Audio scheduler could not allocate every requested voice.');
         stats.scheduled+=tokens.length;stats.peakBatch=Math.max(stats.peakBatch,batch.length);
         if(batch.some(e=>e.onsetAudioSeconds<now))onNotice({reason:'late',statistics:{...stats}});
-        next=i;
       }
       const reachedEnd=currentPosition()>=end;
       const tailEnd=run ? audio.audibleTime()>=anchor+end-from+run.latencySeconds+run.tailSeconds : true;
-      if(reachedEnd&&tailEnd&&next===events.length){
+      if(!looping&&reachedEnd&&tailEnd&&next===events.length){
         releaseRun(false);state='finished';events=[];next=0;notify('finished');return;
       }
       timer=setTimer(()=>pump(request),pumpMilliseconds);
@@ -115,25 +135,35 @@ export function createXenTransport({
       if(!end){state='idle';notify('empty');return false;}
       if(position>=end)position=0;
       from=position;
+      looping=!!getLoop();cycle=0;elapsed=0;
+      if(looping&&end<.01)throw new RangeError('Loop duration must be at least 10 ms.');
       // Convert once per run before establishing the audio anchor. No nodes are
       // allocated for distant future events; the adapter clips seeked curves.
       events=from===0||standalone!==null?all:toAudioEvents(project,{fromSeconds:from});
       if(standalone===null&&prepareRun){
         preparingRun=true;
         const prepared=await prepareRun(events,{project,fromSeconds:from,musicalEnd:end,
+          repeatEvents:looping&&from>0?all:null,
           isCurrent:()=>request===revision});
         if(request!==revision){prepared?.dispose?.({fade:false});return false;}
         run=prepared;
         if(run)events=run.events;
         preparingRun=false;
       }
+      repeat=looping?(from===0?events:(run?.repeatEvents??all)):[];
       if(metro){
         let prefix='metronome:';
         while(all.some(e=>e.voiceId.startsWith(prefix)))prefix='_'+prefix;
         if(metro.grid&&metro.collection)throw new RangeError('Choose a single grid or collection metronome.');
-        const clicks=metro.collection?collectionMetronomeAudioEvents(metro.collection,metro.tempoMap,from,end,{...metro.options,voicePrefix:prefix}):metronomeAudioEvents(metro.grid,metro.tempoMap,from,end,{...metro.options,voicePrefix:prefix});
-        if(standalone!==null&&!clicks.length)throw new RangeError('No eligible clicks in the remaining click-only interval.');
-        events=[...events,...clicks].sort((a,b)=>a.onsetAudioSeconds-b.onsetAudioSeconds||(a.voiceId<b.voiceId?-1:a.voiceId>b.voiceId?1:0));
+        const withClicks=(notes,offset)=>{
+          const options={...metro.options,voicePrefix:prefix};
+          const clicks=metro.collection?collectionMetronomeAudioEvents(metro.collection,metro.tempoMap,offset,end,options):metronomeAudioEvents(metro.grid,metro.tempoMap,offset,end,options);
+          if(standalone!==null&&!clicks.length&&!looping)throw new RangeError('No eligible clicks in the remaining click-only interval.');
+          return [...notes,...clicks].sort((a,b)=>a.onsetAudioSeconds-b.onsetAudioSeconds||(a.voiceId<b.voiceId?-1:a.voiceId>b.voiceId?1:0));
+        };
+        events=withClicks(events,from);
+        if(looping)repeat=from===0?events:withClicks(repeat,0);
+        if(standalone!==null&&looping&&!repeat.length)throw new RangeError('No eligible clicks in the loop.');
       }
       next=0;
       const info=audio.getStatus();
@@ -142,7 +172,8 @@ export function createXenTransport({
       groupRevision=audio.groupRevision(groupId);
       anchor=audio.currentTime()+leadSeconds;
       // External audio uses the same start, seek offset and mixer latency as notes.
-      if(standalone===null&&startMedia)stopMedia=startMedia(anchor+(run?.latencySeconds??0),from);
+      media=standalone===null&&!!startMedia;
+      queueMedia(anchor,from);
       state='playing';notify('playing');pump(request);
       return state==='playing'||state==='finished';
     }catch(error){

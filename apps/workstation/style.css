@@ -559,18 +559,19 @@ figure{margin:0}figcaption{font-size:11px}
 .rail-extra-add input{flex:1 1 4rem;min-width:0}
 .visually-hidden{position:absolute!important;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
 .rail-advanced{border-top:1px solid var(--border);padding-top:6px}.rail-advanced>summary{font-weight:600;cursor:pointer}
-/* Tracks menu: a dropdown in the editing strip, so it never shifts the piano roll. */
-.tracks-menu{position:relative;font-size:12px}.tracks-menu>summary{padding:5px 7px;cursor:pointer;white-space:nowrap;border:1px solid var(--border);border-radius:4px}
-.tracks-menu[open]>summary{color:var(--accent)}
-.tracks-panel{position:absolute;left:0;top:100%;z-index:22;width:min(520px,calc(100vw - 24px));background:var(--panel);border:1px solid var(--border);border-radius:6px;padding:8px;box-shadow:0 5px 15px #0002;display:grid;gap:6px}
-.tracks-panel p{margin:0}.tracks-list{display:grid;gap:6px;max-height:min(60vh,520px);overflow:auto}
+#track-settings{width:min(640px,calc(100vw - 16px));max-height:92dvh;overflow:auto;background:var(--panel);color:var(--text);border:1px solid var(--border);border-radius:12px;padding:12px;box-shadow:0 8px 32px #0003;font-size:13px}
+#track-settings:popover-open{display:grid;gap:10px}
+.track-heading{display:flex;align-items:center;justify-content:space-between;gap:6px}
+.track-heading strong{white-space:nowrap;text-overflow:ellipsis;overflow:hidden}
+.track-heading button{font-size:18px;min-width:36px;padding:0}
+#track-settings p{margin:0}.tracks-list{display:grid;gap:6px;max-height:min(60vh,520px);overflow:auto}
 .track-row{display:grid;gap:4px;padding:6px;border:1px solid var(--border);border-radius:5px}.track-row[data-active=true]{border-color:var(--accent);box-shadow:inset 3px 0 0 var(--accent)}
 .track-head{display:flex;align-items:center;gap:6px}.track-head input[type=text]{flex:1;min-width:0;min-height:32px}.track-head input[type=radio]{width:18px;height:18px}
 .track-defaults{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:4px}.track-defaults select{min-width:0;min-height:32px}
 .track-tools{display:flex;gap:4px;justify-content:flex-end}.track-tools button{min-height:30px;padding:3px 8px}
 .event.other-track{opacity:.35}.event-hit.other-track,g.other-track .event-hit{pointer-events:none}
 #tracks-message[data-error=true]{color:var(--cursor)}
-@media(max-width:600px){.tracks-panel{position:fixed;left:8px;right:8px;top:auto;width:auto}.track-defaults{grid-template-columns:1fr}.track-defaults select,.track-head input[type=text]{min-height:40px}}
+@media(max-width:600px){.track-defaults{grid-template-columns:1fr}.track-defaults select,.track-head input[type=text]{min-height:40px}}
 
 /* Composition surface */
 main{padding:5px;gap:4px}
@@ -849,8 +850,6 @@ main.canvas-focus #plot-shell .viewport-apply{display:none}
 }
 
 /* Compact track mixer, with a labelled two-column layout on narrow screens. */
-#commands #tracks-menu .tracks-panel{width:min(640px,calc(100vw - 16px));padding:12px;border-radius:11px;gap:10px}
-#tracks-active{display:inline-block;vertical-align:bottom;max-width:112px;overflow:hidden;text-overflow:ellipsis}
 #tracks-list{display:flex;flex-direction:column;gap:8px;max-height:55dvh}
 #tracks-list .track-row{padding:9px 11px;gap:7px;border-radius:8px}
 #tracks-list .track-row[data-active=true]{background:color-mix(in srgb,var(--accent) 5%,var(--panel))}
@@ -915,28 +914,6 @@ main.canvas-focus #plot-shell .viewport-apply{display:none}
  #reference-editor .lane-actions{position:sticky;bottom:-10px;background:var(--panel);padding:4px 0}
 }
 
-/* A temporary read-only strip, outside the project's canvas and selection. */
-#interval-panel:not([hidden]){display:grid;grid-template-columns:fit-content(50%) minmax(0,1fr);grid-template-rows:auto auto;gap:3px 12px;align-items:center;min-width:0;border:1px solid var(--border);background:var(--panel);border-radius:9px;padding:6px 9px;font-size:12px}
-.interval-bar{display:flex;align-items:center;min-width:0;gap:6px}
-.interval-bar select,.interval-bar button{font:inherit;min-width:0;max-width:158px;height:32px;padding:3px 6px;border-radius:6px;border:1px solid var(--border);background:var(--panel);color:var(--text)}
-.interval-bar button{font-size:18px;width:32px;flex:none;margin-left:auto}
-#interval-info{color:var(--muted);overflow-wrap:anywhere}
-#interval-list{grid-column:2;grid-row:1/3;display:flex;gap:5px;overflow-x:auto;min-width:0;scrollbar-width:thin}
-#interval-list button{display:grid;gap:3px;text-align:left;flex:none;min-width:100px;padding:6px 9px;font-size:12px;border-radius:6px}
-#interval-list strong{color:var(--accent);font-weight:600}
-#interval-list [aria-pressed=true],#intervals[aria-expanded=true]{background:var(--accent);color:var(--panel)}
-#interval-list [aria-pressed=true] strong{color:inherit}
-#events .event.interval-note{stroke:#8051db;stroke-width:8;opacity:1}
-@media(max-width:850px){
- #interval-panel:not([hidden]){grid-template-columns:minmax(0,1fr);gap:4px}
- #interval-list{grid-column:1;grid-row:3}
- #interval-list:empty{display:none}
- .interval-bar select{flex:1}
-}
-@media(max-height:500px){
- main:not(.canvas-focus):has(#interval-panel:not([hidden])) .canvas-layout:not([data-rhythm-expanded=true]){min-height:125px}
-}
-
 /* The command row keeps empty space for the roll. Only open panels show their controls. */
 #commands,#commands .toolbar,#commands .document-buttons{gap:3px}
 #commands .file-actions{border-inline:1px solid var(--border);padding-inline:6px;margin-inline:4px}
@@ -950,9 +927,8 @@ main.canvas-focus #plot-shell .viewport-apply{display:none}
 #commands :is(.document-buttons,.editing-strip,.file-actions)>details>summary::after,#view-menu::after{
  content:"";width:5px;height:5px;border:solid currentColor;border-width:0 1.5px 1.5px 0;transform:translateY(-1px) rotate(45deg);opacity:.7}
 #commands :is(.document-buttons,.editing-strip,.file-actions)>details:is([open],:hover)>summary,
-#commands :is(.document-buttons,.editing-strip,.file-actions)>button:hover,#commands #intervals[aria-expanded=true],
-#commands #tracks-menu>summary{background:color-mix(in srgb,var(--accent) 9%,var(--panel));color:var(--accent)}
-#commands #tracks-active{max-width:125px;overflow:hidden;text-overflow:ellipsis}
+#commands :is(.document-buttons,.editing-strip,.file-actions)>button:hover{background:color-mix(in srgb,var(--accent) 9%,var(--panel));color:var(--accent)}
+
 #commands #recovery-indicator:empty{display:none}
 #commands #recovery-indicator:not(:empty){color:var(--cursor);font-weight:bold}
 #commands .more-panel,#commands .midi-panel,#commands #selection-menu>.property-body{
@@ -986,12 +962,27 @@ main.canvas-focus #plot-shell .viewport-apply{display:none}
 .track-channel{flex:none;display:flex;align-items:center;gap:4px;padding:2px 6px 2px 2px;border:1px solid var(--border);background:var(--panel);border-radius:8px}
 .track-channel:has(button:first-child[aria-pressed=true]){border-color:var(--accent)}
 .track-channel button{font-size:12px;line-height:1.15;min-height:36px;min-width:34px;padding:2px 4px;border-color:transparent}
-.track-channel button:first-child{width:clamp(64px,10vw,132px);text-align:left;padding-inline:7px}
+.track-channel .track-title{width:clamp(60px,9vw,132px);text-align:left;padding-inline:2px}
+.track-channel .track-title:hover span{text-decoration:underline}
+.track-channel .track-number{min-width:30px;color:var(--accent);font-weight:650}
+.mixer-row,#clipboard-tools{display:flex;align-items:center;gap:4px;min-width:0}
+#clipboard-tools[hidden]{display:none}
+#clipboard-tools{flex:none;margin-inline-start:auto}
+#clipboard-tools button,#quick-track{padding:0 8px;min-height:38px;font-size:12px;font-weight:600}
+#quick-track{font-size:19px;color:var(--accent);flex:none}
+#loop[aria-pressed=true]{background:var(--accent);color:var(--panel)}
+@media(max-width:540px){
+ #clipboard-tools button{padding-inline:4px;font-size:11px}
+ .mixer-row:has(#clipboard-tools:not([hidden])){flex-wrap:wrap}
+ #clipboard-tools{flex:1 0 160px}
+ #clipboard-tools button{flex:1;min-height:32px}
+}
+@media(max-width:375px){.roll-controls .tool-modes button{font-size:10px;padding:0}.roll-controls .transport-button,.roll-controls .history-buttons button{width:25px}}
 .track-channel span,.track-channel small{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .track-channel small{font-size:10px;font-weight:500;font-variant-numeric:tabular-nums}
 .track-channel button[aria-pressed=true]{background:var(--accent);color:var(--panel);box-shadow:none}
-.track-channel button:nth-child(2){background:var(--bg);border-color:var(--border);font-weight:650}
-.track-channel button:nth-child(2)[aria-pressed=true]{background:#b52d39;border-color:#b52d39;color:white}
+.track-channel .track-mute{background:var(--bg);border-color:var(--border);font-weight:650}
+.track-channel .track-mute[aria-pressed=true]{background:#b52d39;border-color:#b52d39;color:white}
 .track-channel input{width:clamp(64px,10vw,130px);height:36px;margin:0;accent-color:var(--accent);touch-action:pan-y}
 @media(pointer:coarse){.track-channel button,.track-channel input{min-height:40px}}
 
@@ -1006,4 +997,15 @@ main.canvas-focus #plot-shell .viewport-apply{display:none}
  .command-line #focus-canvas{font-size:0;width:34px;padding:0}
  .command-line #focus-canvas::after{content:'⛶';font-size:19px}
  .app-link{padding-inline:2px}
+}
+
+/* Two full channels alongside the add button on a phone. */
+@media(max-width:540px){
+ .mixer-row #track-strip{max-width:calc(100% - 38px)}
+ .track-channel{display:grid;grid-template-columns:30px minmax(0,1fr) 31px;grid-template-rows:22px 23px;gap:0 3px;width:clamp(129px,calc(50vw - 29px),210px);padding:2px}
+ .track-channel .track-number,.track-channel .track-mute{grid-row:1/3;min-width:0;padding:0}
+ .track-channel .track-mute{grid-column:3}
+ .track-channel .track-title{display:flex;align-items:center;justify-content:space-between;gap:2px;width:100%;min-height:22px;padding:0 2px;font-size:11px}
+ .track-title small{flex:none;font-size:9px;color:var(--muted)}
+ .track-channel input{grid-column:2;width:100%;min-width:0;height:23px;min-height:0}
 }

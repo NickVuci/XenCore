@@ -9,7 +9,11 @@ export async function verifyTracks(browser,url){
  const q=id=>page.locator('#'+id);
  async function save(){const d=page.waitForEvent('download');await q('save').click();return JSON.parse(await readFile(await (await d).path(),'utf8'));}
  async function load(doc){await q('file').setInputFiles({name:'t.json',mimeType:'application/json',buffer:Buffer.from(JSON.stringify(doc))});await q('status').filter({hasText:'Project loaded.'}).waitFor();}
- const menu=async open=>{if(await q('tracks-menu').evaluate(e=>e.open)!==open)await q('tracks-menu').locator(':scope > summary').click();};
+ const menu=async open=>{
+  if(await q('track-settings').isVisible()===open)return;
+  if(open)await page.locator('.track-channel:has([aria-pressed=true].track-number) .track-title').click();
+  else await page.getByLabel('Close track settings').click();
+ };
  try{
   await page.goto(url);await q('status').filter({hasText:'Ready.'}).waitFor();
   assert.equal(await q('tracks-active').textContent(),'Track 1');
@@ -81,6 +85,19 @@ export async function verifyTracks(browser,url){
   await menu(true);
   await page.locator('.track-row[data-track-id=t2]').getByRole('button',{name:'Remove Bass'}).click();
   assert.equal(await page.locator('.track-row').count(),1);
+  await menu(false);
+  await page.keyboard.press('Control+a');
+  await q('copy-notes').click();
+  await q('duplicate-notes').click();
+  assert.equal((await save()).music.events.length,2);
+  await q('undo').click();
+  await q('quick-track').click();
+  await q('paste-notes').click();
+  const pasted=await save();
+  assert.equal(pasted.music.events.length,2);
+  assert.equal(pasted.tracks[1].events.length,1);
+  await q('undo').click();
+  assert.equal((await save()).music.events.length,1);
   assert.deepEqual(errors,[]);
   console.log('Tracks passed: add, rename, per-track tuning, drawing on the active track in one undo step, fading, move, save/load, remove');
  }finally{await page.close();}

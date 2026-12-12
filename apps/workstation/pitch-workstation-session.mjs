@@ -93,7 +93,7 @@ export function createPitchWorkstationSession(initial,{initiallyDirty=false,limi
    }else if(next.project.context!==before.value.project.context)fail('INVARIANT','Context changes require reference transaction.');
    // New notes join the active track and take its instrument in the same step.
    let committed=next;
-   if(newEventHook){const adjusted=newEventHook(before.value,next);if(adjusted){if(adjusted.project!==next.project)fail('INVARIANT','Track defaults cannot change music.');committed=adjusted;}}
+   if(newEventHook&&plan.kind!=='duplicate'){const adjusted=newEventHook(before.value,next);if(adjusted){if(adjusted.project!==next.project)fail('INVARIANT','Track defaults cannot change music.');committed=adjusted;}}
    const changed=session.edit(()=>committed,label);plans.delete(plan);
    if(changed){setSettings(nextSettings);notify('edit',before);}
    return changed;

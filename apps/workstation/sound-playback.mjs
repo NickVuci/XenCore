@@ -70,13 +70,16 @@ export function resolveSound(audioEvents, sound, {project, fromSeconds = 0, temp
 }
 
 export function soundPlayback(audio, getDocument, onReport = () => {}, trackMix) {
-  return async (audioEvents, {project, fromSeconds, musicalEnd, isCurrent}) => {
+  return async (audioEvents, {project, fromSeconds, musicalEnd, isCurrent, repeatEvents}) => {
     const doc = getDocument();
     const sound = doc.sound;
     if (!sound && !trackMix) return null;
-    const {events, report} = resolveSound(audioEvents, sound, {project, fromSeconds, tempoMap: doc.project.tempoMap ?? defaultTempoMap});
+    const tempoMap = doc.project.tempoMap ?? defaultTempoMap;
+    const {events, report} = resolveSound(audioEvents, sound, {project, fromSeconds, tempoMap});
+    // A seek clips only the first pass. Prepare instruments and routing for the full loop.
+    const full = repeatEvents ? resolveSound(repeatEvents, sound, {project, tempoMap}).events : events;
     onReport(report);
-    const instruments = [...new Set(events.flatMap(event => event.instrument ? [event.instrument] : []))];
+    const instruments = [...new Set(full.flatMap(event => event.instrument ? [event.instrument] : []))];
     const requiredAssets = new Set(instruments.flatMap(instrument =>
       getDefinition(instrument.definition.id, instrument.definition.version).engine === 'xs-sample'
         ? instrument.values.zones.map(zone => zone.assetId) : []));
@@ -101,14 +104,14 @@ export function soundPlayback(audio, getDocument, onReport = () => {}, trackMix)
       const owners = new Map();
       if (route) {
         // Click events are appended later by transport and bypass track levels.
-        for (const event of events) owners.set(event.voiceId, doc.tracks?.[0]?.id ?? 't1');
+        for (const event of full) owners.set(event.voiceId, doc.tracks?.[0]?.id ?? 't1');
         for (const track of doc.tracks ?? []) {
           for (const id of track.events ?? []) owners.set(id, track.id);
         }
       }
       const voiceInput = route && ((id, node) => route.input(owners.get(id), node));
       return {
-        events, tailSeconds: Math.min(tailSeconds, MAX_TAIL_SECONDS), latencySeconds: mixer?.latencySeconds() ?? 0,
+        events, repeatEvents: full, tailSeconds: Math.min(tailSeconds, MAX_TAIL_SECONDS), latencySeconds: mixer?.latencySeconds() ?? 0,
         schedule(batch, options) {
           const frequency = [], instrument = [];
           for (const event of batch) (event.instrument ? instrument : frequency).push(event);

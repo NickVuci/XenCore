@@ -20,16 +20,6 @@
       <div class="toolbar primary-strip">
       <section class="document-controls" aria-label="Music tools">
         <div class="buttons document-buttons">
-      <details id="tracks-menu" class="tracks-menu">
-        <summary title="Tracks" aria-label="Tracks"><span id="tracks-active">Track 1</span></summary>
-        <div class="tracks-panel" role="region" aria-label="Tracks">
-
-          <div id="tracks-list" class="tracks-list"></div>
-          <div class="buttons"><button id="tracks-add" type="button" title="Copy the active track’s defaults">+ Track</button><button type="button" id="tracks-copy">Copy defaults to all</button><button id="tracks-move" type="button" disabled>Move selected notes here</button></div>
-          <p id="tracks-message" class="subtle" role="status" aria-live="polite"></p>
-        </div>
-      </details>
-          <button id="intervals" type="button" aria-expanded="false" aria-controls="interval-panel" title="Inspect melodic intervals">Intervals</button>
           <span class="document-state-box"><span id="document-state" class="subtle">No changes since export/load</span><span class="document-state-sizer subtle" aria-hidden="true">No changes since export/load</span></span>
           <span id="recovery-status" class="sr-only" role="status">No recovery copy yet.</span>
         </div>
@@ -165,7 +155,7 @@
               <label id="recovery-source-label" hidden>Recovery copy <select id="recovery-source"></select></label><button id="restore-recovery" type="button" hidden>Restore working copy</button><button id="discard-recovery" type="button" hidden>Discard recovery</button><button id="export-recovery-raw" type="button" hidden>Export captured raw records</button><button id="reopen-recovery" type="button" hidden>Reconnect recovery</button>
             </div>
           </details>
-          <details name="more-options" id="shortcuts" class="shortcuts"><summary>Shortcuts</summary><div class="shortcut-panel"><dl><dt>Play / Pause</dt><dd>Space</dd><dt>Stop / beginning</dt><dd>Home</dd><dt>Note / Curve / Select / Pan</dt><dd>N / C / V / H</dd><dt>Extend selection</dt><dd>Shift + click or drag</dd><dt>Select all / delete</dt><dd>Ctrl or Cmd+A / Delete</dd><dt>Undo / redo</dt><dd>Ctrl or Cmd+Z / Shift+Z</dd><dt>Fit all / focus canvas</dt><dd>F / Shift+F</dd><dt>Tuning panel</dt><dd>T</dd><dt>Rhythm panel</dt><dd>R</dd><dt>Pan / zoom</dt><dd>Arrow keys / Ctrl or Cmd+wheel</dd><dt>Touch navigation</dt><dd>Slide two fingers to pan or pinch to zoom in any tool, including Focus.</dd><dt>Apply / cancel numeric edits</dt><dd>Enter / Escape</dd></dl></div></details>
+          <details name="more-options" id="shortcuts" class="shortcuts"><summary>Shortcuts</summary><div class="shortcut-panel"><dl><dt>Play / Pause</dt><dd>Space</dd><dt>Loop project</dt><dd>L</dd><dt>Copy / Paste at playhead / Duplicate</dt><dd>Ctrl or Cmd+C / V / D</dd><dt>Stop / beginning</dt><dd>Home</dd><dt>Note / Curve / Select / Pan</dt><dd>N / C / V / H</dd><dt>Extend selection</dt><dd>Shift + click or drag</dd><dt>Select all / delete</dt><dd>Ctrl or Cmd+A / Delete</dd><dt>Undo / redo</dt><dd>Ctrl or Cmd+Z / Shift+Z</dd><dt>Fit all / focus canvas</dt><dd>F / Shift+F</dd><dt>Tuning panel</dt><dd>T</dd><dt>Rhythm panel</dt><dd>R</dd><dt>Pan / zoom</dt><dd>Arrow keys / Ctrl or Cmd+wheel</dd><dt>Touch navigation</dt><dd>Slide two fingers to pan or pinch to zoom in any tool, including Focus.</dd><dt>Apply / cancel numeric edits</dt><dd>Enter / Escape</dd></dl></div></details>
           <div id="evaluation-links" class="evaluation-links" aria-label="Evaluation tools" hidden>
       <a id="open-test-mode" target="_blank" rel="noopener">Test Mode</a>
       <button id="report-feedback" type="button">Report feedback</button>
@@ -177,16 +167,20 @@
       <button id="scroll-forward" title="Scroll menu right" aria-label="Scroll menu right">›</button>
       <button id="focus-canvas" type="button" aria-label="Focus piano roll" aria-pressed="false" title="Focus piano roll · Esc or double-tap the top ruler to exit">Focus piano roll</button>
     </div>
-    <div id="track-strip" role="group" aria-label="Track mixer"></div>
-    <section id="interval-panel" hidden aria-label="Melodic intervals">
-      <div class="interval-bar">
-        <strong>Intervals</strong>
-        <select id="interval-scope" aria-label="Melody source"><option value="selection">Selection</option><option value="track">Track</option></select>
-        <select id="interval-grid" aria-label="Measure steps in"></select>
-        <button id="interval-close" type="button" aria-label="Close intervals">×</button>
+    <div class="mixer-row">
+      <div id="track-strip" role="group" aria-label="Track mixer"></div>
+      <button id="quick-track" type="button" aria-label="Add track" title="Add track with current defaults">+</button>
+      <div id="clipboard-tools" role="group" aria-label="Note clipboard" hidden>
+        <button id="copy-notes" type="button" title="Copy selected notes · Ctrl/Cmd+C">Copy</button>
+        <button id="paste-notes" type="button" title="Paste at playhead on this track · Ctrl/Cmd+V">Paste</button>
+        <button id="duplicate-notes" type="button" title="Duplicate after selection · Ctrl/Cmd+D">Duplicate</button>
       </div>
-      <div id="interval-list" aria-label="Note pairs"></div>
-      <span id="interval-info" role="status"></span>
+    </div>
+    <section id="track-settings" popover aria-label="Track settings">
+      <div class="track-heading"><strong id="tracks-active"></strong><button type="button" popovertarget="track-settings" popovertargetaction="hide" aria-label="Close track settings">×</button></div>
+          <div id="tracks-list" class="tracks-list"></div>
+          <div class="buttons"><button id="tracks-add" type="button" title="Copy the active track’s defaults">+ Track</button><button type="button" id="tracks-copy">Copy defaults to all</button><button id="tracks-move" type="button" disabled>Move selected notes here</button></div>
+          <p id="tracks-message" class="subtle" role="status" aria-live="polite"></p>
     </section>
     <button hidden id="exit-focus" title="Return to workstation (Esc)" aria-label="Exit piano roll focus">⤢</button>
     <section id="test-panel" class="evaluation-panel" aria-label="Testing Centre" hidden>
@@ -606,6 +600,7 @@ fifth 3/2</textarea></label>
           <button id="play" type="button" class="transport-button" aria-label="Play" title="Play · Space toggles play/pause"><svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true" focusable="false" fill="currentColor"><path d="M7 4v16l14-8z"/></svg></button>
           <button id="pause" type="button" disabled class="transport-button" aria-label="Pause" title="Pause · Space toggles play/pause"><svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true" focusable="false" fill="currentColor"><path d="M6 4h4v16H6zm8 0h4v16h-4z"/></svg></button>
           <button id="stop" type="button" class="transport-button" aria-label="Stop" title="Stop and return to beginning · Home"><svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true" focusable="false" fill="currentColor"><rect x="5" y="5" width="14" height="14" rx="1"/></svg></button>
+          <button id="loop" type="button" class="transport-button" aria-label="Loop project" aria-pressed="false" title="Loop project · L"><svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m15 3 4 4-4 4M19 7H7a4 4 0 0 0-4 4v2m6 8-4-4 4-4M5 17h12a4 4 0 0 0 4-4v-2"/></svg></button>
           <button id="mic" type="button" class="transport-button" popovertarget="mic-panel" title="Microphone and recordings" aria-label="Microphone and recordings">
             <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><rect x="9" y="2" width="6" height="13" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v4M9 22h6"/></svg>
           </button>

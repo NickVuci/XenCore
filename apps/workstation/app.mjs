@@ -1,6 +1,5 @@
 import {tonnetzDocument} from './tonnetz.mjs';
 import {lessonKey,lessonDocument,lessonNotes} from './lesson.mjs';
-import {installIntervals} from './intervals.mjs';
 import {createMicrophone} from './microphone.mjs';
 import {hzToPitch,pitchToHz} from '../../packages/xen-math/index.mjs';
 import {createXenAudioEngine,MIN_FREQUENCY,MAX_FREQUENCY} from '../../packages/xen-audio/index.mjs';
@@ -56,7 +55,7 @@ let selectedIds=new Set();
 function setSelection(ids){selectedIds=new Set(ids);selected=selectedIds.size===1?selectedIds.values().next().value:null;}
 function eventCount(n){return n===1?'event':n+' events';}
 let view={start:0,span:8,low:hzToPitch(110),range:3600};
-let position=0,frame=0,mic=null;
+let position=0,frame=0,mic=null,clipboard=null;
 const viewportDirty=new Set();let viewportKey='',navGesture=null,seekDraft=false;
 let timeExtent=8;const touchSelection=window.matchMedia('(pointer: coarse)');
 const rendered=new Map(), pitchBounds=new WeakMap(), panPointers=new Map();
@@ -80,7 +79,7 @@ const host=createPitchWorkstationSession(createPitchDocument({project:createPitc
 const history=Object.freeze({snapshot(){const h=host.snapshot();return {...h,version:h.revision,value:Object.freeze({music:h.realized,anchored:h.value.project,rhythm:h.value.rhythm})};},
  undo:host.undo,redo:host.redo});
 const canonical=()=>host.snapshot().value;
-let soundControls=null,intervals;
+let soundControls=null;
 let rhythmRail=null;
 // Session-only rhythm functions and playback options; the rail is their only owner (B07-D14).
 const rhythmView=()=>rhythmRail?.view()??DEFAULT_RHYTHM_VIEW;
@@ -172,9 +171,10 @@ function restoreGuideDisplay(){
  if(added.length)configureTonal({pitchVisible:[...s.pitchVisible,...added.flatMap(r=>r.members.map(m=>({referenceId:r.id,memberId:m.id})))]});
 }
 function afterReplacement({queue=true}={}){
+ clipboard=null;looping=false;$('loop').setAttribute('aria-pressed','false');$('track-settings').hidePopover();
  sharedPitch=null;mic?.reset();
  tonalEditor?.cancel();tuningRail?.cancel();identityEditor?.cancel();transformEditor?.cancel();const next=canonical();
- abortGesture();stopPlayback(true);intervals?.silence();soundControls?.stopPreview();audio.stopAll();lesson?.silence();setSelection([]);overlapIds=[];
+ abortGesture();stopPlayback(true);soundControls?.stopPreview();audio.stopAll();lesson?.silence();setSelection([]);overlapIds=[];
  rhythmReferences?.invalidate();tempoEditorKey=null;rhythmRail?.reset();rhythmTempo?.reset();guidesPanel?.reset();tracksPanel?.reset();
  applyHistory({queue});viewportDirty.clear();fitView();syncViewportFields(true);
 }
@@ -198,7 +198,14 @@ function metronomeConfig(){
  const selection=rhythmSelection('click');
  return {collection:d.rhythm,tempoMap:d.anchored.tempoMap,...standalone,options:{coincidence:rhythmView().coincidence,streams:d.rhythm.grids.map((e,i)=>({id:e.id,selection:selection.filter(s=>s.gridId===e.id),frequencyHz:Math.min(3000,660+i*110),accentHz:Math.min(4500,990+i*165)}))}};
 }
-const transport=createXenTransport({audio,getMediaEnd:()=>mic?.end()??0,startMedia:(at,from)=>mic?.start(at,from,trackMix),
+let looping=false;
+function setLoop(enabled){
+ if(mic?.recording()&&enabled){status('Finish recording before looping.',true);return;}
+ looping=enabled;$('loop').setAttribute('aria-pressed',String(enabled));
+ if(transportActive())seek(transport.currentPosition());
+}
+$('loop').onclick=()=>setLoop(!looping);
+const transport=createXenTransport({audio,getLoop:()=>looping&&!mic?.recording(),getMediaEnd:()=>mic?.end()??0,startMedia:(at,from)=>mic?.start(at,from,trackMix),
   prepareRun:soundPlayback(audio,canonical,()=>soundControls?.sync(),trackMix),groupId:'transport',getMetronome:metronomeConfig,onChange:transportChanged,
   onNotice:()=>status('Playback timing warning: late note resumed at its current pitch.',true)});
 const clamp=(x,a,b)=>Math.max(a,Math.min(b,x));
@@ -561,7 +568,7 @@ function drawEvents(){
     draftLayer.append(node('rect',{x:x(r.left),y:y(r.high),width:x(r.right)-x(r.left),
       height:y(r.low)-y(r.high),class:'marquee','pointer-events':'none'}));
   }
-  $('delete').disabled=selectedIds.size===0;tracksPanel?.sync();intervals?.sync();
+  $('delete').disabled=selectedIds.size===0;tracksPanel?.sync();syncClipboard();
   $('selection-menu').hidden=!project.events.length;
   if(!project.events.length)$('selection-menu').open=false;
   $('select-all').disabled=!project.events.length;$('fit-selection').disabled=!selectedIds.size;
@@ -716,6 +723,7 @@ async function play(){
   if(transportActive())return;
   try{
     if(!playbackEnd()){const hint='Draw a note or curve first, or enable click-only metronome.';playbackStatus(hint);status(hint);return;}
+    if(mic?.recording()&&looping)setLoop(false);
     await transport.play(project);
   }catch(e){playbackStatus(e.message,true);}
 }
@@ -999,6 +1007,35 @@ function setTool(next){
   updateToolHint();
   drawEvents();refreshGridTooltip();
 }
+function syncClipboard(){
+ $('clipboard-tools').hidden=!selectedIds.size&&!clipboard;
+ $('copy-notes').disabled=$('duplicate-notes').disabled=!selectedIds.size;
+ $('paste-notes').disabled=!clipboard;
+}
+function selectedClip(){return {source:canonical(),ids:[...selectedIds]};}
+function copyNotes(){
+ if(!selectedIds.size)return;
+ clipboard=selectedClip();syncClipboard();
+ status('Copied '+eventCount(clipboard.ids.length)+'. Place the playhead and paste.');
+}
+function pasteNotes(duplicate=false){
+ if(duplicate?!selectedIds.size:!clipboard)return;
+ abortGesture();clearPan();stopPlayback();
+ const clip=duplicate?selectedClip():clipboard,newIds=clip.ids.map(()=>freshId());
+ try{
+  const command=duplicate?{kind:'duplicate',...clip,newIds}:{kind:'paste',...clip,newIds,target:position};
+  if(!applyCommand(command,(duplicate?'Duplicate ':'Paste ')+eventCount(newIds.length)))return;
+  setTool('select');setSelection(newIds);overlapIds=[];
+  const inserted=project.events.filter(e=>selectedIds.has(e.id));
+  const first=Math.min(...inserted.map(e=>e.start)),last=Math.max(...inserted.map(e=>e.start+e.duration));
+  if(first<view.start||last>view.start+view.span)setView({...view,start:Math.max(0,first-view.span*.08)});
+  if(!duplicate)seek(last);
+  render();editNotice((duplicate?'Duplicated ':'Pasted ')+eventCount(newIds.length)+'.');
+ }catch(error){status(error.message,true);}
+}
+$('copy-notes').onclick=copyNotes;
+$('paste-notes').onclick=()=>pasteNotes();
+$('duplicate-notes').onclick=()=>pasteNotes(true);
 function deleteSelected(){
   abortGesture();if(!selectedIds.size)return;
   stopPlayback();const n=selectedIds.size;
@@ -1013,12 +1050,12 @@ $('undo').addEventListener('click',()=>changeHistory('undo'));
 $('redo').addEventListener('click',()=>changeHistory('redo'));
 $('play').addEventListener('click',()=>{abortGesture();clearPan();void play();});
 $('pause').addEventListener('click',()=>{abortGesture();clearPan();pausePlayback();});
-function stopAndReset(){seekDraft=false;endNavigator(false);abortGesture();clearPan();stopPlayback(true);intervals?.silence();soundControls?.stopPreview();audio.stopAll();lesson?.silence();playbackStatus('Stopped.');}
+function stopAndReset(){seekDraft=false;endNavigator(false);abortGesture();clearPan();stopPlayback(true);soundControls?.stopPreview();audio.stopAll();lesson?.silence();playbackStatus('Stopped.');}
 $('stop').addEventListener('click',stopAndReset);
 $('center-playhead').addEventListener('click',()=>setView({...view,start:Math.max(0,position-view.span/2)}));
 let priorPropertiesOpen=true;
 function toggleCanvasFocus(){
- intervals?.reset();endNavigator(false);abortGesture();clearPan();
+ endNavigator(false);abortGesture();clearPan();
  const button=$('focus-canvas'),active=button.getAttribute('aria-pressed')==='true';
  if(active){document.querySelector('main').classList.remove('canvas-focus');$('selection-menu').open=priorPropertiesOpen;}
  else{priorPropertiesOpen=$('selection-menu').open;$('selection-menu').open=false;document.querySelector('main').classList.add('canvas-focus');}
@@ -1047,6 +1084,14 @@ document.addEventListener('keydown',e=>{
   // Native activation belongs to every focused interactive control, not only contextual panels.
   if((e.code==='Space'||e.key===' '||e.key==='Enter')&&e.target.closest?.('button,summary,a[href]'))return;
   if(e.target.closest?.('input,textarea,select,[contenteditable]:not([contenteditable=false])'))return;
+  if((e.ctrlKey||e.metaKey)&&!e.altKey&&!e.shiftKey){
+    const key=e.key.toLowerCase();
+    if((key==='c'||key==='d')&&selectedIds.size||key==='v'&&clipboard){
+      e.preventDefault();
+      if(!e.repeat){if(key==='c')copyNotes();else pasteNotes(key==='d');}
+      return;
+    }
+  }
   if((e.ctrlKey||e.metaKey)&&!e.altKey&&e.key.toLowerCase()==='a'){
     e.preventDefault();if(!e.repeat)selectAll();return;
   }
@@ -1055,11 +1100,9 @@ document.addEventListener('keydown',e=>{
   }
   if(e.key==='Delete'||e.key==='Backspace'){e.preventDefault();if(!e.repeat)deleteSelected();return;}
   if(e.key==='Escape'&&document.querySelector(':popover-open'))return;
-  if(e.key==='Escape'&&!$('interval-panel').hidden&&$('exit-focus').hidden&&!gesture&&!navGesture&&!panPointers.size){
-    e.preventDefault();intervals.close();return;
-  }
   if(e.key==='Escape'){e.preventDefault();if(navGesture){endNavigator(true);return;}if(gesture||panPointers.size){abortGesture();clearPan();}else{setSelection([]);overlapIds=[];drawEvents();}return;}
   if(!e.ctrlKey&&!e.metaKey&&!e.altKey){
+    if(e.key.toLowerCase()==='l'){e.preventDefault();if(!e.repeat)setLoop(!looping);return;}
     const shortcuts={n:'note',c:'curve',v:'select',h:'pan'};
     if(shortcuts[e.key.toLowerCase()]){e.preventDefault();setTool(shortcuts[e.key.toLowerCase()]);}
     else if(e.code==='Space'||e.key===' '){e.preventDefault();if(!e.repeat){abortGesture();clearPan();togglePlayback();}}
@@ -1326,14 +1369,14 @@ $('file').addEventListener('change',async()=>{
 window.addEventListener('blur',()=>{endNavigator(true);abortGesture();clearPan();});
 window.addEventListener('pagehide',e=>{
   mic?.hide();
-  void flushRecovery();endNavigator(true);abortGesture();clearPan();stopPlayback();intervals?.silence();soundControls?.stopPreview();audio.stopAll();lesson?.silence();
+  void flushRecovery();endNavigator(true);abortGesture();clearPan();stopPlayback();soundControls?.stopPreview();audio.stopAll();lesson?.silence();
   if(!e.persisted){transport.dispose();void audio.dispose().catch(()=>{});}
 });
 document.addEventListener('visibilitychange',()=>{
   if(document.hidden){
     mic?.hide();void flushRecovery();
     const active=['playing','starting'].includes(transport.snapshot().state);
-    endNavigator(true);abortGesture();clearPan();if(active)stopPlayback();intervals?.silence();soundControls?.stopPreview();audio.stopAll();lesson?.silence();
+    endNavigator(true);abortGesture();clearPan();if(active)stopPlayback();soundControls?.stopPreview();audio.stopAll();lesson?.silence();
     if(active)playbackStatus('Playback paused while hidden.');
   }
 });
@@ -1453,12 +1496,6 @@ transformEditor=createTransformEditor(host,{
 });
 mic=createMicrophone({audio,host,panelTracks:tracksPanel,track:()=>tracksPanel.active(),transport,position:()=>position,
  play,pause:()=>stopPlayback(),clickOnly:clickOnlyEnabled,render,download:downloadBytes,status,plot,x,y,node});
-intervals=installIntervals({
- rendered,
- snapshot:()=>({doc:canonical(),events:project.events,track:tracksPanel.active(),selection:selectedIds,targets:host.snapshot().settings.pitchTargets}),
- prepare:()=>audio.prepare({retryResume:true}),
- play:(pitch,id)=>soundControls.startDraw(hz(pitch),id)
-});
 applyHistory({queue:false});render();updateDocumentUI();syncTransportControls();updateToolHint();
 installControlHelp($('control-tooltip'));
 function recoveryStatus(info){

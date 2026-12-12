@@ -188,3 +188,36 @@ test('external recordings share the clock and can play without synthesized notes
   assert.equal(stops.length,2);
   f.transport.stop();assert.equal(stops.length,2);
 });
+
+test('loop wraps on the audible clock and schedules each pass once, including across a seek',async()=>{
+ const f=fixture({getLoop:()=>true}),p=createProject([note('first',0,.1),note('second',.1,.1)]);
+ f.setLag(.08);
+ await f.transport.seek(.15,p);
+ await f.transport.play(p);
+ assert.deepEqual(f.scheduled.map(e=>e.voiceId),['second','first','second']);
+ close(f.scheduled[0].onsetAudioSeconds,10.05);
+ close(f.scheduled[1].onsetAudioSeconds,10.10);
+ f.advance(.16);close(f.transport.currentPosition(),.18);
+ f.advance(.04);close(f.transport.currentPosition(),.02);
+ for(let i=0;i<80;i++)f.advance(.025);
+ for(const [i,e] of f.scheduled.entries()){
+  if(i)close(e.onsetAudioSeconds,10+i*.1);
+  assert.ok(e.onsetAudioSeconds-e.submittedAt<=.25000001);
+ }
+ assert.equal(f.transport.snapshot().state,'playing');
+ f.transport.pause();
+ const count=f.scheduled.length;
+ f.advance(.5);assert.equal(f.scheduled.length,count);
+ f.transport.stop();close(f.transport.currentPosition(),0);
+});
+test('looping audio-only takes are queued ahead and cancelled on stop',async()=>{
+ const starts=[],stops=[];
+ const f=fixture({getLoop:()=>true,getMediaEnd:()=>.4,startMedia:(at,offset)=>{
+  starts.push(at);assert.equal(offset,0);return ()=>stops.push(at);
+ }});
+ await f.transport.play(createProject([]));
+ for(let i=0;i<20;i++)f.advance(.05);
+ assert.equal(starts.length,4);
+ starts.forEach((at,i)=>close(at,10.05+.4*i));
+ f.transport.stop();assert.deepEqual(stops,starts);
+});
