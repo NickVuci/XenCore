@@ -431,12 +431,12 @@ function drawGrid(){
   if(settings.snapSource==='tonal')info.push(settings.pitchTargets.length?'Tonal lock · '+settings.pitchTargets.length+' nominal targets.':'Tonal lock · no target selected; drawing cannot snap.');
   $('guide-info').textContent=info.join(' ');
   grid.append(node('path',{d:'M'+plot.left+' '+plot.top+'V'+plot.bottom+'H'+plot.right,fill:'none',class:'axis'}),
-    node('text',{x:8,y:18,class:'tick-label','data-axis-title':'pitch'},labelled?(new Set(degreeLabels.map(l=>l.family)).size>1?'Tuning':degreeLabels[0].family==='just'?'Ratio':'Step'):'Hz'));
+    node('text',{x:5*1000/Math.max(1,canvasRect.width),y:12*unitsPerPx,class:'tick-label','data-axis-title':'pitch'},labelled?(new Set(degreeLabels.map(l=>l.family)).size>1?'Tuning':degreeLabels[0].family==='just'?'Ratio':'Step'):'Hz'));
   grid.append(node('rect',{x:plot.left,y:0,width:plot.width,height:plot.top,class:'ruler-surface','aria-hidden':'true'}),node('rect',{x:0,y:plot.top,width:plot.left,height:plot.height,class:'pitch-surface','aria-hidden':'true'}));
   $('view').textContent=fmt(view.start)+'–'+fmt(view.start+view.span)+' s · '+fmt(hz(view.low))+'–'+fmt(hz(view.low+view.range))+' Hz';
   $('time-range').textContent=fmt(view.start)+'–'+fmt(view.start+view.span)+' s';
+  const sx=Math.max(1,canvasRect.width)/1000,sy=Math.max(1,canvasRect.height)/440;
   for(const label of grid.querySelectorAll('text')){
-    const sx=Math.max(1,svg.getBoundingClientRect().width)/1000,sy=Math.max(1,svg.getBoundingClientRect().height)/440;
     const a=Number(label.getAttribute('x')),b=Number(label.getAttribute('y'));
     label.style.fontSize='12px';label.setAttribute('transform','translate('+a+' '+b+') scale('+1/sx+' '+1/sy+') translate('+(-a)+' '+(-b)+')');
   }
@@ -603,7 +603,7 @@ function refreshGridTooltip(){
  const where=tooltipPosition({x:gridPointer.clientX,y:gridPointer.clientY},{width:overlay.offsetWidth,height:overlay.offsetHeight},{width:innerWidth,height:innerHeight},{gap:gridPointer.pointerType==='touch'?24:14});
  overlay.style.left=where.x+'px';overlay.style.top=where.y+'px';
 }
-function trackGridPointer(e){gridPointer={clientX:e.clientX,clientY:e.clientY,pointerType:e.pointerType};refreshGridTooltip();}
+function trackGridPointer(e){if(panPointers.size)return;gridPointer={clientX:e.clientX,clientY:e.clientY,pointerType:e.pointerType};refreshGridTooltip();}
 function queueEvents(){if(!pendingPaint)pendingPaint=requestAnimationFrame(()=>{pendingPaint=0;drawEvents();});}
 function drawCursor(){
   cursor.replaceChildren();
@@ -662,7 +662,7 @@ function stopPlayback(reset=false){
 function frameTick(){
   if(transport.snapshot().state!=='playing')return;
   position=transport.currentPosition();soundControls?.updateCost();
-  if(!navGesture&&$('follow-playhead').checked&&(position<view.start||position>view.start+view.span*.9)){
+  if(!navGesture&&!panPointers.size&&!gesture&&$('follow-playhead').checked&&(position<view.start||position>view.start+view.span*.9)){
     setView({...view,start:Math.max(0,position-view.span*.15)});
   }else drawCursor();
   frame=requestAnimationFrame(frameTick);
@@ -682,12 +682,12 @@ function seek(t){
   try{const end=playbackEnd();void transport.seek(Math.max(0,t),project);
   if(!resume||t>=end)playbackStatus('Position set.');}catch(e){playbackStatus(e.message,true);}
 }
-function abortGesture(){
+function abortGesture(keepCapture=false){
   if(!gesture)return;
-  const g=gesture;gesture=null;g.voice?.release();if(g.prepared)host.cancel(g.prepared);
+  const g=gesture;gesture=null;clearTimeout(g.timer);g.voice?.release();if(g.prepared)host.cancel(g.prepared);
   if(g.selectionBefore){setSelection(g.selectionBefore);overlapIds=g.overlapBefore;}
   if(g.tool==='seek'){void transport.seek(g.origin,project);playbackStatus('Seek cancelled.');}
-  if(svg.hasPointerCapture(g.pointer))svg.releasePointerCapture(g.pointer);
+  if(!keepCapture&&svg.hasPointerCapture(g.pointer))svg.releasePointerCapture(g.pointer);
   drawEvents();
 }
 function beginAudition(g,p){
@@ -793,16 +793,48 @@ function updateGesture(e){
     prepareGesture(g);if(g.tool==='move'&&g.previewEvents)retune(g,g.previewEvents.get(g.id).pitchCurve[0].pitch);g.error=null;readout(p);queueEvents();
   }catch(err){if(g.prepared)host.cancel(g.prepared);g.error=err;g.prepared=null;g.previewEvent=null;g.previewEvents=null;status(err.message,true);queueEvents();}
 }
+// Give a second finger a moment to land before sounding a note or pausing
+// playback. A drag or tap resolves immediately, using the original contact.
+function startTouch(g){
+  if(gesture!==g)return;
+  clearTimeout(g.timer);gesture=null;
+  beginStroke(g.contact);
+  if(gesture)gesture.touchPoint=g.touchPoint;
+}
 svg.addEventListener('pointerdown',e=>{
   if(e.button!==0)return;
+  if(e.pointerType==='touch'){
+    if(gesture?.touchPoint){
+      const {pointer,touchPoint}=gesture;
+      abortGesture(true);
+      panPointers.set(pointer,touchPoint);
+    }
+    if(panPointers.size){
+      e.preventDefault();hideGridTooltip();hideSnapCell();
+      if(panPointers.size<2)beginPan(e);
+      return;
+    }
+    if(gesture||!e.isPrimary)return;
+    const p=point(e);
+    if(tool!=='pan'||!insidePlot(p)){
+      e.preventDefault();svg.focus({preventScroll:true});svg.setPointerCapture(e.pointerId);
+      const g=gesture={pointer:e.pointerId,tool:'touch',touchPoint:p,contact:e};
+      g.timer=setTimeout(()=>startTouch(g),75);
+      return;
+    }
+  }
   if(gesture)return;
+  beginStroke(e);
+});
+function beginStroke(e){
   const p=point(e);
   if(p.x>=plot.left&&p.x<=plot.right&&p.y>=0&&p.y<plot.top&&!panPointers.size){
     e.preventDefault();svg.focus({preventScroll:true});
     const snapshot=transport.snapshot(),resume=['playing','starting'].includes(snapshot.state);
     if(resume)stopPlayback();
     gesture={pointer:e.pointerId,tool:'seek',origin:snapshot.position,target:timeAt(p.x),resume};
-    svg.setPointerCapture(e.pointerId);position=gesture.target;drawCursor();playbackStatus('Seeking…');return;
+    if(e.pointerType!=='touch')svg.setPointerCapture(e.pointerId);
+    position=gesture.target;drawCursor();playbackStatus('Seeking…');return;
   }
   if(tool==='pan'){beginPan(e);return;}
   if(p.x<plot.left||p.x>plot.right||p.y>plot.bottom)return;
@@ -840,9 +872,26 @@ svg.addEventListener('pointerdown',e=>{
     try{if(timeSnapEnabled())snapTime(t);gesture.draft=createDraft(gesture);prepareGesture(gesture);}catch(err){gesture=null;setSelection(selectionBefore);overlapIds=overlapBefore;status(err.message,true);drawEvents();return;}
     beginAudition(gesture,drawn);
   }
-  svg.setPointerCapture(e.pointerId);drawEvents();
+  if(e.pointerType!=='touch')svg.setPointerCapture(e.pointerId);
+  drawEvents();
+}
+svg.addEventListener('pointermove',e=>{
+  if(panPointers.size){
+    if(panPointers.has(e.pointerId))movePan(e);
+    return;
+  }
+  if(gesture?.pointer===e.pointerId&&gesture.touchPoint){
+    gesture.touchPoint=point(e);
+    if(gesture.tool==='touch'){
+      const down=gesture.contact;
+      if(Math.hypot(e.clientX-down.clientX,e.clientY-down.clientY)<4)return;
+      startTouch(gesture);
+    }
+  }
+  if(gesture)updateGesture(e);
+  else{const p=point(e);readout(p);drawSnapCell(p);}
+  trackGridPointer(e);
 });
-svg.addEventListener('pointermove',e=>{if(panPointers.has(e.pointerId))movePan(e);else if(gesture)updateGesture(e);else{const p=point(e);readout(p);drawSnapCell(p);}trackGridPointer(e);});
 svg.addEventListener('pointerdown',trackGridPointer);
 svg.addEventListener('pointerup',e=>{if(e.pointerType==='touch')hideGridTooltip();else trackGridPointer(e);});
 for(const type of ['pointerleave','pointercancel','lostpointercapture'])svg.addEventListener(type,hideGridTooltip);
@@ -853,6 +902,7 @@ document.addEventListener('visibilitychange',hideGridTooltip);
 document.addEventListener('pointerdown',e=>{if(!svg.contains(e.target))hideGridTooltip();},true);
 svg.addEventListener('pointerup',e=>{
   if(panPointers.has(e.pointerId)){endPan(e);return;}
+  if(gesture?.pointer===e.pointerId&&gesture.tool==='touch')startTouch(gesture);
   if(!gesture||gesture.pointer!==e.pointerId)return;
   if(!gesture.lastPointer||gesture.lastPointer.x!==e.clientX||gesture.lastPointer.y!==e.clientY)updateGesture(e);
   const g=gesture;gesture=null;g.voice?.release();
@@ -913,7 +963,9 @@ function stopAndReset(){seekDraft=false;endNavigator(false);abortGesture();clear
 $('stop').addEventListener('click',stopAndReset);
 $('center-playhead').addEventListener('click',()=>setView({...view,start:Math.max(0,position-view.span/2)}));
 let priorPropertiesOpen=true;
-function toggleCanvasFocus(){const button=$('focus-canvas'),active=button.getAttribute('aria-pressed')==='true';
+function toggleCanvasFocus(){
+ endNavigator(false);abortGesture();clearPan();
+ const button=$('focus-canvas'),active=button.getAttribute('aria-pressed')==='true';
  if(active){document.querySelector('main').classList.remove('canvas-focus');$('selection-menu').open=priorPropertiesOpen;}
  else{priorPropertiesOpen=$('selection-menu').open;$('selection-menu').open=false;document.querySelector('main').classList.add('canvas-focus');}
  button.setAttribute('aria-pressed',String(!active));$('exit-focus').hidden=active;
@@ -985,15 +1037,19 @@ function pitchZoom(f,at=.5){const range=clamp(view.range*f,120,maxPitch-minPitch
 function fraction(p){return {t:clamp((p.x-plot.left)/plot.width,0,1),p:clamp((plot.bottom-p.y)/plot.height,0,1)};}
 function panMetrics(){
   const a=[...panPointers.values()],p=a[0],q=a[1]??p;
-  return {x:(p.x+q.x)/2,y:(p.y+q.y)/2,distance:Math.hypot(q.x-p.x,q.y-p.y)};
+  // Measure pinch distance in screen pixels. SVG units are stretched on phones.
+  const rect=svg.getBoundingClientRect();
+  return {x:(p.x+q.x)/2,y:(p.y+q.y)/2,distance:Math.hypot((q.x-p.x)*rect.width/1000,(q.y-p.y)*rect.height/440)};
 }
 function resetPan(){panBase=panPointers.size?{...panMetrics(),view:{...view}}:null;}
 function beginPan(e){
-  const p=point(e);if(p.x<plot.left||p.x>plot.right||p.y<plot.top||p.y>plot.bottom||panPointers.size>=2)return;
+  const p=point(e);if((!panPointers.size&&!insidePlot(p))||panPointers.size>=2)return;
   e.preventDefault();svg.focus({preventScroll:true});panPointers.set(e.pointerId,p);svg.setPointerCapture(e.pointerId);resetPan();
 }
 function movePan(e){
-  panPointers.set(e.pointerId,point(e));if(!panBase)return;
+  panPointers.set(e.pointerId,point(e));
+  // A lifted finger must not turn the remaining contact back into a stroke.
+  if(!panBase||(tool!=='pan'&&panPointers.size<2))return;
   const m=panMetrics(),a=fraction(panBase),b=fraction(m),v=panBase.view;
   const scale=panPointers.size===2&&panBase.distance>0?panBase.distance/Math.max(1,m.distance):1;
   const span=clamp(v.span*scale,.25,Math.max(120,Math.min(Number.MAX_VALUE,durationCache*1.1),v.span));

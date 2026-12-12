@@ -191,6 +191,7 @@ export function installSystems({host,choice,commit,pitch,rhythm,lanes,focus,stat
  },true);
  let tap=0;
  $('canvas').addEventListener('pointerdown',e=>{
+  if(!e.isPrimary){tap=0;return;}
   if(!focused()||e.clientY>34)return;
   const now=performance.now();
   if(tap&&now-tap<400){e.stopImmediatePropagation();e.preventDefault();focus();tap=0;}

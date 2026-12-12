@@ -8,6 +8,7 @@ export async function verifySystems(browser,url){
  try{
   await page.goto(url);
   await q('#status').filter({hasText:'Ready.'}).waitFor();
+  const width=(await q('#pitch-stack').boundingBox()).width;
   for(const [kind,key,n] of [['pitch','div',22],['pitch','div',31],['beat','beats',4],['beat','beats',3]]){
    await q('[popovertarget="new-'+kind+'"]').click();
    await q('[data-'+key+'="'+n+'"]').click();
@@ -53,6 +54,9 @@ export async function verifySystems(browser,url){
    await q('#tuning-rail-close').click();
   }
   assert.equal(await q('#pitch-list .system-tag').count(),5);
+  assert.equal((await q('#pitch-stack').boundingBox()).width,width);
+  assert.ok(width<=44);
+  assert.equal(await q('#pitch-list .system-tag').first().evaluate(e=>getComputedStyle(e).writingMode),'vertical-rl');
   await page.setViewportSize({width:390,height:844});
   await q('#beat-list .system-tag').first().click();
   await q('#pitch-list .system-tag').first().click();
