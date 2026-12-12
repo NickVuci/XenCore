@@ -1,3 +1,4 @@
+import {lessonKey,lessonDocument,lessonNotes} from './lesson.mjs';
 import {installIntervals} from './intervals.mjs';
 import {createMicrophone} from './microphone.mjs';
 import {hzToPitch,pitchToHz} from '../../packages/xen-math/index.mjs';
@@ -65,7 +66,9 @@ const evaluationParams=new URLSearchParams(location.search);
 const testing=evaluationParams.get('xen-tests')==='1';
 const scratchKey=evaluationParams.get('xen-recovery-sandbox');
 const recoveryOnly=testing&&/^[a-zA-Z0-9-]{12,80}$/.test(scratchKey??'');
-const recoveryName=recoveryOnly?'xen-evaluation-recovery-'+scratchKey:'xen-workstation-recovery';
+const lessonId=testing?null:lessonKey(evaluationParams.get('xen-lesson'),window.frameElement);
+let lesson=null;
+const recoveryName=lessonId?'xen-lesson-'+lessonId:recoveryOnly?'xen-evaluation-recovery-'+scratchKey:'xen-workstation-recovery';
 let evaluation,refreshSystems;
 const host=createPitchWorkstationSession(createPitchDocument({project:createPitchContourProject()}),{
  onChange({kind}){if(refreshSystems)queueMicrotask(refreshSystems);evaluation?.observe(kind);}
@@ -112,6 +115,7 @@ function syncLaneSelections(){
 let tempoEditorKey=null,rhythmReferences=null,rhythmTempo=null;
 function protectUnload(e){e.preventDefault();e.returnValue='';}
 function updateDocumentUI(){
+  lesson?.sync();
   const h=history.snapshot();
   $('undo').disabled=!h.canUndo;$('redo').disabled=!h.canRedo;
   for(const [id,label] of [['undo',h.undoLabel],['redo',h.redoLabel]]){
@@ -167,7 +171,7 @@ function restoreGuideDisplay(){
 function afterReplacement({queue=true}={}){
  sharedPitch=null;mic?.reset();
  tonalEditor?.cancel();tuningRail?.cancel();identityEditor?.cancel();transformEditor?.cancel();const next=canonical();
- abortGesture();stopPlayback(true);intervals?.silence();soundControls?.stopPreview();audio.stopAll();setSelection([]);overlapIds=[];
+ abortGesture();stopPlayback(true);intervals?.silence();soundControls?.stopPreview();audio.stopAll();lesson?.silence();setSelection([]);overlapIds=[];
  rhythmReferences?.invalidate();tempoEditorKey=null;rhythmRail?.reset();rhythmTempo?.reset();guidesPanel?.reset();tracksPanel?.reset();
  applyHistory({queue});viewportDirty.clear();fitView();syncViewportFields(true);
 }
@@ -973,7 +977,7 @@ $('undo').addEventListener('click',()=>changeHistory('undo'));
 $('redo').addEventListener('click',()=>changeHistory('redo'));
 $('play').addEventListener('click',()=>{abortGesture();clearPan();void play();});
 $('pause').addEventListener('click',()=>{abortGesture();clearPan();pausePlayback();});
-function stopAndReset(){seekDraft=false;endNavigator(false);abortGesture();clearPan();stopPlayback(true);intervals?.silence();soundControls?.stopPreview();audio.stopAll();playbackStatus('Stopped.');}
+function stopAndReset(){seekDraft=false;endNavigator(false);abortGesture();clearPan();stopPlayback(true);intervals?.silence();soundControls?.stopPreview();audio.stopAll();lesson?.silence();playbackStatus('Stopped.');}
 $('stop').addEventListener('click',stopAndReset);
 $('center-playhead').addEventListener('click',()=>setView({...view,start:Math.max(0,position-view.span/2)}));
 let priorPropertiesOpen=true;
@@ -982,6 +986,7 @@ function toggleCanvasFocus(){
  const button=$('focus-canvas'),active=button.getAttribute('aria-pressed')==='true';
  if(active){document.querySelector('main').classList.remove('canvas-focus');$('selection-menu').open=priorPropertiesOpen;}
  else{priorPropertiesOpen=$('selection-menu').open;$('selection-menu').open=false;document.querySelector('main').classList.add('canvas-focus');}
+ lesson?.focus(!active);
  button.setAttribute('aria-pressed',String(!active));$('exit-focus').hidden=active;
  svg.focus({preventScroll:true});
 }
@@ -1285,14 +1290,14 @@ $('file').addEventListener('change',async()=>{
 window.addEventListener('blur',()=>{endNavigator(true);abortGesture();clearPan();});
 window.addEventListener('pagehide',e=>{
   mic?.hide();
-  void flushRecovery();endNavigator(true);abortGesture();clearPan();stopPlayback();intervals?.silence();soundControls?.stopPreview();audio.stopAll();
+  void flushRecovery();endNavigator(true);abortGesture();clearPan();stopPlayback();intervals?.silence();soundControls?.stopPreview();audio.stopAll();lesson?.silence();
   if(!e.persisted){transport.dispose();void audio.dispose().catch(()=>{});}
 });
 document.addEventListener('visibilitychange',()=>{
   if(document.hidden){
     mic?.hide();void flushRecovery();
     const active=['playing','starting'].includes(transport.snapshot().state);
-    endNavigator(true);abortGesture();clearPan();if(active)stopPlayback();intervals?.silence();soundControls?.stopPreview();audio.stopAll();
+    endNavigator(true);abortGesture();clearPan();if(active)stopPlayback();intervals?.silence();soundControls?.stopPreview();audio.stopAll();lesson?.silence();
     if(active)playbackStatus('Playback paused while hidden.');
   }
 });
@@ -1545,7 +1550,7 @@ evaluation=installEvaluation({
 });
 
 import {watchDeployment} from './live-update.mjs';
-if (!testing && typeof __XENCORE_BUILD__ !== 'undefined') {
+if (!testing && !lessonId && typeof __XENCORE_BUILD__ !== 'undefined') {
   watchDeployment(__XENCORE_BUILD__, () => {
     // Keep the live session intact when a reload would discard work or history.
     const h = host.snapshot();
@@ -1589,8 +1594,10 @@ $('export-audio').onclick=async()=>{
  const button=$('export-audio');
  button.disabled=true;button.textContent='Rendering…';
  try{
+  const exported=canonical();
   const wav=await renderSong(project,canonical(),$('master-volume').valueAsNumber,mic.active());
   downloadBytes(wav,'XenCore.wav','audio/wav');status('Exported stereo WAV · 48 kHz');
+  if(exported===canonical())lesson?.wav();
  }catch(e){status('Export: '+e.message,true);}
  finally{button.disabled=false;button.textContent='Download WAV';}
 };
@@ -1641,3 +1648,48 @@ function commitGuide(proposal,id,editing){
 
 import {installSystems} from './systems.mjs';
 refreshSystems=installSystems({host,commit:commitGuide,choice:guideChoice,pitch:tuningRail,rhythm:rhythmRail,lanes:rhythmReferences,focus:toggleCanvasFocus,status});
+
+// A same-origin lesson owns the exercise controls. All editing, playback,
+// history and project serialization still use the normal workstation session.
+if(lessonId){
+ window.openXenRollLesson=(json,ui)=>{
+  if(lesson)throw Error('This exercise is already open.');
+  const config=JSON.parse(json),doc=lessonDocument(lessonId,config);
+  const token=host.beginLoad();
+  try{
+   host.commitLoad(host.prepareValidatedLoad(token,doc,{dirty:false}),{discardDirty:true});
+  }catch(error){host.cancelLoad(token);throw error;}
+  loadingRevision++;
+  rhythmRail.reset({functions:true});setTool('note');afterReplacement({queue:false});restoreGuideDisplay();
+  if(doc.rhythm&&!$('rhythm-snap').checked)$('rhythm-snap').click();
+  const pairs=tuningPairs(doc.project.context,'tuning');
+  if(pairs?.length)configureTonal({pitchVisible:pairs,pitchTargets:pairs,snapSource:'tonal'});
+  setView({start:0,span:config.bars*240/config.tempo,low:hzToPitch(config.tuning.referenceHz)-135,range:1500},{explicit:true});
+  for(const id of ['new-project','save','load'])$(id).hidden=true;
+  let previous,voice;
+  lesson={
+   focus:ui.focus,wav:ui.wav,
+   silence(){if(voice){voice.release();voice=null;ui.drone(false);}},
+   sync(){
+    if(previous===canonical())return;
+    previous=canonical();
+    if(lessonId!=='ji-lab')ui.notes(lessonNotes(host.snapshot()));
+   }
+  };
+  render();lesson.sync();
+  return Object.freeze({
+   drone(){
+    if(voice)return lesson.silence();
+    voice=audio.startVoiceHz(config.tuning.referenceHz,{groupId:'lesson-drone',gain:.05});
+    ui.drone(true);
+   },
+   save(write){
+    abortGesture();
+    const token=host.beginSave();
+    try{write(token.text);}catch(error){host.completeSave(token,{success:false});throw error;}
+    host.completeSave(token,{success:true});
+    updateDocumentUI();queueRecovery();void flushRecovery();
+   }
+  });
+ };
+}
