@@ -12,30 +12,50 @@ export async function verifySystems(browser,url){
    await q('[popovertarget="new-'+kind+'"]').click();
    await q('[data-'+key+'="'+n+'"]').click();
   }
-  assert.deepEqual(await q('#pitch-list button').allTextContents(),['22edo','31edo']);
-  assert.deepEqual(await q('#beat-list button').allTextContents(),['4/4','3/4']);
+  assert.deepEqual(await q('#pitch-list .system-tag').allTextContents(),['22edo','31edo']);
+  assert.deepEqual(await q('#beat-list .system-tag').allTextContents(),['4/4','3/4']);
   assert.ok(await q('.tonal-guide').count()>128);
   assert.ok(await q('.rhythm-guide').count()>0);
-  await q('#pitch-list button').last().click();
+  await q('#pitch-list .system-tag').last().click();
   assert.equal(await q('#extra-headline').textContent(),'31-EDO');
-  await q('#beat-list button').first().click();
+  await q('#beat-list .system-tag').first().click();
   assert.ok(await q('#tuning-rail-panel').isHidden());
   assert.ok(await q('#rhythm-rail-body').isVisible());
-  await q('#beat-list button').last().click();
-  assert.equal(await q('#beat-list button').last().getAttribute('aria-expanded'),'true');
+  await q('#beat-list .system-tag').last().click();
+  assert.equal(await q('#beat-list .system-tag').last().getAttribute('aria-expanded'),'true');
   await q('#focus-canvas').click();
   assert.deepEqual(await q('#canvas').boundingBox(),{x:0,y:0,width:1360,height:840});
-  await page.keyboard.press('Escape');
-  await q('#beat-list button').last().click();
+  await q('#exit-focus').click();
+  await q('#beat-list .system-tag').last().click();
   assert.ok(await q('#rhythm-rail-body').isHidden());
   for(let i=0;i<4;i++)await q('#undo').click();
   assert.equal(await q('.system-tag').count(),0);
   for(let i=0;i<4;i++)await q('#redo').click();
   assert.ok(await q('.tonal-guide').count()>128);
   assert.ok(await q('.rhythm-guide').count()>0);
+  const first=(kind,action)=>q('#'+kind+'-list [data-action='+action+']').first();
+  for(const kind of ['pitch','beat']){
+   const lock=first(kind,'snap'),show=first(kind,'show');
+   const before=await lock.getAttribute('aria-pressed');
+   await show.click();
+   assert.equal(await show.getAttribute('aria-pressed'),'false');
+   assert.equal(await lock.getAttribute('aria-pressed'),before);
+   await lock.click();
+   assert.notEqual(await lock.getAttribute('aria-pressed'),before);
+   assert.equal(await show.getAttribute('aria-pressed'),'false');
+   await show.click();
+  }
+  for(const type of ['just','mos','temperament']){
+   await q('[popovertarget=new-pitch]').click();
+   await q('[data-family='+type+']').click();
+   await q('#reference-editor button').click();
+   assert.equal(await q('#reference-editor output').textContent(),'');
+   await q('#tuning-rail-close').click();
+  }
+  assert.equal(await q('#pitch-list .system-tag').count(),5);
   await page.setViewportSize({width:390,height:844});
-  await q('#beat-list button').first().click();
-  await q('#pitch-list button').first().click();
+  await q('#beat-list .system-tag').first().click();
+  await q('#pitch-list .system-tag').first().click();
   assert.ok(await q('#tuning-rail-panel').isVisible());
   assert.ok(await q('#rhythm-rail-body').isHidden());
   assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));

@@ -221,7 +221,7 @@ export function planAccentCycle(doc,id,levelId,stepIndex){
 export function accentLevel(grid){return grid.levels.find(l=>l.id==='pulse')??grid.levels[0]??null;}
 
 /** A new lane. `kind`: signature (copy of `fromId`'s signature or 4/4), pulses (`count` against `fromId`'s bar), duplicate. */
-export function planAddLane(doc,{kind,fromId=null,count=3,beats=4}){
+export function planAddLane(doc,{kind,fromId=null,count=3,beats=4,denominator=4}){
  const c=collection(doc),from=fromId?c.grids.find(e=>e.id===fromId):null;
  let id,grid,label;
  if(kind==='duplicate'){
@@ -233,7 +233,7 @@ export function planAddLane(doc,{kind,fromId=null,count=3,beats=4}){
   id=uniqueGridId(c,'poly'+count);grid=laneGrid({mode:'span',count,period,sub:null,origin:from?from.grid.origin:0});
   label='Add lane '+count+' against '+(from?from.id:'4 beats');
  }else{
-  const spec=from&&readLane(from.grid)?.mode==='signature'?{...readLane(from.grid)}:{mode:'signature',top:beats,bottom:4,groups:null,sub:null,origin:0};
+  const spec=from&&readLane(from.grid)?.mode==='signature'?{...readLane(from.grid)}:{mode:'signature',top:beats,bottom:denominator,groups:null,sub:null,origin:0};
   id=uniqueGridId(c,c.grids.length?'lane-'+(c.grids.length+1):'main');grid=laneGrid(spec);label='Add lane '+signatureLabel(spec);
  }
  // Grids need a tempo map: the first lane sets ♩ = 120 with it, as one edit (B07-D13).

@@ -119,6 +119,7 @@ function updateDocumentUI(){
   }
   $('edit-action').textContent=h.lastAction??'No editing actions';$('action-status').textContent=$('edit-action').textContent;
   // The longest text is mirrored in .document-state-sizer (index.html) to keep the toolbar height fixed.
+  $('save').classList.toggle('dirty',h.dirty);
   $('document-state').textContent=h.dirty?'Unsaved changes':'No changes since export/load';
   window.removeEventListener('beforeunload',protectUnload);
   if(h.dirty&&!testing)window.addEventListener('beforeunload',protectUnload);
@@ -153,6 +154,14 @@ function changeHistory(direction){
     if(previous?.snap&&!$('rhythm-snap').checked)$('rhythm-snap').click();
     render();editNotice(history.snapshot().lastAction+'.');
   }
+}
+function restoreGuideDisplay(){
+ const {value:d,settings:s}=host.snapshot();
+ if(d.rhythm?.grids.length&&!$('rhythm-show').checked)$('rhythm-show').click();
+ if(tracksPanel?.active().tuning)return;
+ const refs=d.project.context?.collection.references??[];
+ const added=refs.filter(r=>/^(?:equal-|just-|mos-|temperament-|edo|just)\d+(?:-\d+)?$/.test(r.id)&&!s.pitchVisible.some(p=>p.referenceId===r.id));
+ if(added.length)configureTonal({pitchVisible:[...s.pitchVisible,...added.flatMap(r=>r.members.map(m=>({referenceId:r.id,memberId:m.id})))]});
 }
 function afterReplacement({queue=true}={}){
  tonalEditor?.cancel();tuningRail?.cancel();identityEditor?.cancel();transformEditor?.cancel();const next=canonical();
@@ -267,6 +276,7 @@ function syncRhythm(){
 // reconciliation after an edit (e.g. the last grid was removed); the edit has
 // already paused playback and redraws, as before.
 function rhythmFunctionChanged(kind,{silent=false}={}){
+ if(refreshSystems)queueMicrotask(refreshSystems);
  rhythmReferences?.sync();
  if(silent)return;
  if(kind==='guides'){drawGrid();guidesPanel?.sync();}
@@ -906,9 +916,12 @@ let priorPropertiesOpen=true;
 function toggleCanvasFocus(){const button=$('focus-canvas'),active=button.getAttribute('aria-pressed')==='true';
  if(active){document.querySelector('main').classList.remove('canvas-focus');$('selection-menu').open=priorPropertiesOpen;}
  else{priorPropertiesOpen=$('selection-menu').open;$('selection-menu').open=false;document.querySelector('main').classList.add('canvas-focus');}
- button.setAttribute('aria-pressed',String(!active));button.textContent=active?'Focus canvas':'Exit focus';
+ button.setAttribute('aria-pressed',String(!active));$('exit-focus').hidden=active;
  svg.focus({preventScroll:true});
 }
+$('exit-focus').onclick=toggleCanvasFocus;
+$('axis-plus').onclick=()=>pitchZoom(.8);
+$('axis-minus').onclick=()=>pitchZoom(1.25);
 $('focus-canvas').addEventListener('click',toggleCanvasFocus);
 $('seek').addEventListener('input',()=>{seekDraft=true;});
 function commitSeek(){const t=$('seek').valueAsNumber;seekDraft=false;abortGesture();seek(t);drawCursor();drawNavigators();}
@@ -941,8 +954,8 @@ document.addEventListener('keydown',e=>{
     if(shortcuts[e.key.toLowerCase()]){e.preventDefault();setTool(shortcuts[e.key.toLowerCase()]);}
     else if(e.code==='Space'||e.key===' '){e.preventDefault();if(!e.repeat){abortGesture();clearPan();togglePlayback();}}
     else if(e.key==='Home'){e.preventDefault();if(!e.repeat)stopAndReset();}
-    else if(e.key.toLowerCase()==='t'&&!e.shiftKey){e.preventDefault();if(!e.repeat)$('tuning-rail-toggle').click();}
-    else if(e.key.toLowerCase()==='r'&&!e.shiftKey){e.preventDefault();if(!e.repeat)$('rhythm-rail-toggle').click();}
+    else if(e.key.toLowerCase()==='t'&&!e.shiftKey){e.preventDefault();if(!e.repeat){if(innerWidth>950)tuningRail.toggle();else $('tuning-rail-toggle').click();}}
+    else if(e.key.toLowerCase()==='r'&&!e.shiftKey){e.preventDefault();if(!e.repeat){if(innerWidth>950)rhythmRail.toggle();else $('rhythm-rail-toggle').click();}}
     else if(e.key.toLowerCase()==='f'){e.preventDefault();if(!e.repeat){if(e.shiftKey)toggleCanvasFocus();else fitView();}}
     else if(e.key==='ArrowLeft'){e.preventDefault();timePan(-.2);}
     else if(e.key==='ArrowRight'){e.preventDefault();timePan(.2);}
@@ -1193,7 +1206,7 @@ $('file').addEventListener('change',async()=>{
     const candidate=host.prepareLoad(token,bytes);
     if(!allowReplacement()){host.cancelLoad(candidate);status('Load cancelled; current project unchanged.');return;}
     try{host.commitLoad(candidate,{discardDirty:true});}catch(e){host.cancelLoad(candidate);throw e;}
-    afterReplacement();void flushRecovery();status('Project loaded.');
+    afterReplacement();restoreGuideDisplay();void flushRecovery();status('Project loaded.');
   }catch(e){host.cancelLoad(token);if(request===loadingRevision)status('Load: '+e.message,true);}
 });
 window.addEventListener('blur',()=>{endNavigator(true);abortGesture();clearPan();});
@@ -1377,7 +1390,7 @@ $('restore-recovery').addEventListener('click',async()=>{
     host.commitLoad(candidate,{discardDirty:true});
     // Publish the accepted in-memory state before awaiting storage I/O.
     // Any later edits are queued while acknowledgment is in flight.
-    loadingRevision++;recoveryQueued=false;afterReplacement({queue:false});
+    loadingRevision++;recoveryQueued=false;afterReplacement({queue:false});restoreGuideDisplay();
     let acknowledged=false;
     try{acknowledged=await active.acknowledge(ticket);}catch{}
     if(acknowledged){$('recovery-menu').open=false;recoveryChannel?.postMessage('changed');status('Working copy restored.');}
@@ -1441,7 +1454,7 @@ if (!testing && typeof __XENCORE_BUILD__ !== 'undefined') {
   watchDeployment(__XENCORE_BUILD__, () => {
     // Keep the live session intact when a reload would discard work or history.
     const h = host.snapshot();
-    if (h.dirty || h.canUndo || h.canRedo || h.generation || loadingRevision ||
+    if (!$('reference-editor').hidden || $('export-audio').disabled || h.dirty || h.canUndo || h.canRedo || h.generation || loadingRevision ||
         project.events.length || gesture || navGesture || seekDraft || panPointers.size ||
         viewportDirty.size || transformGhosts || tonalGhosts || identityGhosts ||
         recoveryBusy || recoveryQueued || recoveryTimer || !recovery ||
@@ -1457,5 +1470,79 @@ if (!testing && typeof __XENCORE_BUILD__ !== 'undefined') {
   });
 }
 
+
+import {renderSong} from './audio-export.mjs';
+import {choiceChange} from './rhythm-lanes-model.mjs';
+import {withGuideChange} from './guides-document.mjs';
+
+$('new-project').onclick=()=>{
+ if(recoveryBusy||!allowReplacement())return;
+ const token=host.beginLoad();
+ try{
+  const blank=createPitchDocument({project:createPitchContourProject()});
+  host.commitLoad(host.prepareValidatedLoad(token,blank,{dirty:false}),{discardDirty:true});
+  loadingRevision++;
+  rhythmRail.reset({functions:true});setTool('note');afterReplacement();
+  setView({start:0,span:8,low:hzToPitch(110),range:3600},{explicit:true});
+  for(const menu of document.querySelectorAll('#commands details[open]'))if(menu.id!=='sound-advanced')menu.open=false;
+  if(tuningRail.expanded())tuningRail.toggle();
+  if(rhythmRail.expanded())rhythmRail.toggle();
+  status('New project.');svg.focus();
+ }catch(e){host.cancelLoad(token);status(e.message,true);}
+};
+$('export-audio').onclick=async()=>{
+ const button=$('export-audio');
+ button.disabled=true;button.textContent='Rendering…';
+ try{
+  const wav=await renderSong(project,canonical(),$('master-volume').valueAsNumber);
+  downloadBytes(wav,'XenCore.wav','audio/wav');status('Exported stereo WAV · 48 kHz');
+ }catch(e){status('Export: '+e.message,true);}
+ finally{button.disabled=false;button.textContent='Export audio';}
+};
+
+function guideChoice(kind,id,action,on){
+ abortGesture();
+ const {value:d,settings:s}=host.snapshot(),context=d.project.context;
+ if(kind==='pitch'&&action==='snap'){
+  const ref=context.collection.references.find(r=>r.id===(id==='tuning'&&context.collection.references.some(x=>x.id==='scale')?'scale':id));
+  const targets=s.snapSource==='tonal'?s.pitchTargets.filter(p=>tonalStyleKey(p.referenceId,context)!==id):[];
+  if(on)targets.push(...ref.members.map(m=>({referenceId:ref.id,memberId:m.id})));
+  configureTonal({pitchTargets:targets,snapSource:targets.length?'tonal':'off'});
+  return;
+ }
+ const label=(action==='show'?(on?'Show ':'Hide '):(on?'Lock to ':'Unlock '))+id;
+ const master=action==='show'?$('rhythm-show'):$('rhythm-snap');
+ if(kind==='beat'&&action==='snap'&&on&&tracksPanel?.active().rhythm&&tracksPanel.active().rhythm!==id){
+  throw Error('This track uses another rhythm. Change its lane in Track before locking this one.');
+ }
+ const changed=host.editGuides(g=>{
+  if(kind==='pitch')return withGuideChange(g,{kind:'tonal',id,style:{hidden:!on}},
+    {tonalIds:tonalStyleKeys(context),rhythmIds:d.rhythm?.grids.map(e=>e.id)??[]});
+  // The first lock must not silently enable all other lanes.
+  const entries=master.checked?d.rhythm.grids.filter(e=>e.id===id):d.rhythm.grids;
+  for(const entry of entries)g=applyChoice(g,choiceChange(d,entry.id,action,entry.id===id&&on),d);
+  return g;
+ },label);
+ if(changed){applyHistory({sync:false});render();editNotice(label+'.');}
+ if(kind==='beat'&&on&&!master.checked)master.click();
+ if(kind==='pitch'&&on&&!s.pitchVisible.some(p=>tonalStyleKey(p.referenceId,context)===id)){
+  const ref=context.collection.references.find(r=>r.id===id);
+  configureTonal({pitchVisible:[...s.pitchVisible,...ref.members.map(m=>({referenceId:id,memberId:m.id}))]});
+ }
+}
+function commitGuide(proposal,id,editing){
+ const before=host.snapshot().settings;
+ const locked=editing&&before.pitchTargets.some(p=>p.referenceId===id);
+ const label=(editing?'Edit ':'Add ')+id;
+ abortGesture();
+ if(!assignPrepared(host.prepareReference(proposal.context,proposal.options),label))return;
+ stopPlayback();
+ const ref=proposal.context.collection.references.find(r=>r.id===id);
+ const pairs=ref.members.map(m=>({referenceId:id,memberId:m.id}));
+ const replace=items=>[...items.filter(p=>p.referenceId!==id),...pairs];
+ configureTonal({pitchVisible:replace(before.pitchVisible),...(locked?{pitchTargets:replace(before.pitchTargets)}:{})});
+ render();editNotice(label+'.');
+}
+
 import {installSystems} from './systems.mjs';
-refreshSystems=installSystems({host,pitch:tuningRail,rhythm:rhythmRail,lanes:rhythmReferences,focus:toggleCanvasFocus,status});
+refreshSystems=installSystems({host,commit:commitGuide,choice:guideChoice,pitch:tuningRail,rhythm:rhythmRail,lanes:rhythmReferences,focus:toggleCanvasFocus,status});

@@ -224,7 +224,7 @@ export async function verifyRhythmReferences(browser,url){
   // Custom main: the quick strip points to Lanes.
   assert.equal(await q('rhythm-metre').inputValue(),'custom');assert.equal(await q('rhythm-edit-main').isVisible(),true);
   await q('rhythm-rail-toggle').click();assert.equal(await q('rhythm-panel').getAttribute('data-expanded'),'false');
-  await q('rhythm-edit-main').click();assert.equal(await q('rhythm-panel').getAttribute('data-expanded'),'true');
+  await page.locator('#beat-list .system-tag[data-id=main]').click();assert.equal(await q('rhythm-panel').getAttribute('data-expanded'),'true');
   assert.equal(await q('rhythm-grid-id').inputValue(),'main');assert.equal(await card('main').getAttribute('data-selected'),'true');
   assert.deepEqual((await save()).music,base.music,'no lane edit moved a note');
   // The tempo lane opens from the top of the lane stack.

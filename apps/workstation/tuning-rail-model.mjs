@@ -113,7 +113,7 @@ export function formatInterval(interval){
  return m.intervalValueKey(interval).split(';').map(term=>{const [p,e]=term.split(':');const [n,d]=e.split('/');return p+'^('+n+(d==='1'?'':'/'+d)+')';}).join('·');
 }
 // Text proposeTonalContext accepts for the same exact value.
-function specText(interval){return ratioText(interval)??'key:'+m.intervalValueKey(interval);}
+export function specText(interval){return ratioText(interval)??'key:'+m.intervalValueKey(interval);}
 export function parsePeriod(text){
  const s=String(text??'').trim();if(!s)throw RangeError('Enter a period, e.g. 2/1.');
  let p;try{p=parseIntervalText(s);}catch(e){throw RangeError('Period: '+e.message);}
@@ -295,7 +295,7 @@ function generatorMembers(period,generator,count,down){
  for(const d of chain.degrees){const key=m.intervalValueKey(d.interval);if(seen.has(key))continue;seen.add(key);members.push(d);}
  return members;
 }
-function tuningSpec(tuning,period,rootChoice,referenceId=RAIL_TUNING){
+export function tuningSpec(tuning,period,rootChoice,referenceId=RAIL_TUNING){
  const base={referenceId,...rootChoice};
  if(tuning.family==='equal'){
   const n=Number(tuning.divisions);if(!Number.isSafeInteger(n)||n<1||n>MAX_RAIL_NOTES)throw RangeError('Divisions must be a whole number from 1 to '+MAX_RAIL_NOTES+'.');

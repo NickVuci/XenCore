@@ -67,6 +67,7 @@ export async function verifyTracks(browser,url){
   assert.deepEqual(saved.tracks,[{id:'t1',name:'Track 1',tuning:'tuning'},{id:'t2',name:'Bass',tuning:'edo22'}]);
   await load({...saved,tracks:undefined});assert.equal(await page.locator('.track-row').count(),1);
   await load(saved);assert.equal(await page.locator('.track-row').count(),2);
+  await menu(true);
   await page.locator('.track-row[data-track-id=t2]').getByRole('button',{name:'Remove Bass'}).click();
   assert.equal(await page.locator('.track-row').count(),1);
   assert.deepEqual(errors,[]);
