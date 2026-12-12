@@ -17,7 +17,7 @@ export function createTuningRail(host,{onBegin,onCommit,onSettings,onError,onTog
  function message(text,error=false){$('rail-message').textContent=text;$('rail-message').dataset.error=String(error);if(error&&text)onError(text);}
  function expanded(){return rail.dataset.expanded==='true';}
  function setExpanded(open,{focus=false}={}){
-  rail.dataset.expanded=String(open);toggle.setAttribute('aria-expanded',String(open));panel.hidden=!open;toggle.hidden=open;
+  rail.dataset.expanded=String(open);toggle.setAttribute('aria-expanded',String(open));panel.hidden=!open;
   if(open&&focus)$('tuning-rail-close').focus({preventScroll:true});
   if(!open&&focus)toggle.focus({preventScroll:true});
   if(!open)cancelPending();
@@ -188,7 +188,7 @@ export function createTuningRail(host,{onBegin,onCommit,onSettings,onError,onTog
   }catch(err){message(err.message,true);}
  });
  $('tuning-rail-close').addEventListener('click',()=>setExpanded(false,{focus:true}));
- toggle.addEventListener('click',()=>setExpanded(true,{focus:true}));
+ toggle.addEventListener('click',()=>setExpanded(!expanded(),{focus:true}));
  $('rail-advanced').addEventListener('click',onAdvanced);
  panel.addEventListener('keydown',e=>{if(e.key==='Escape'&&!e.target.matches('input,textarea,select')){e.preventDefault();e.stopPropagation();if(pending)cancelPending();else setExpanded(false,{focus:true});}});
 
@@ -239,7 +239,7 @@ export function createTuningRail(host,{onBegin,onCommit,onSettings,onError,onTog
  function render(){
   const s=host.snapshot(),c=s.value.project.context,r=R.readRail(c);
   const summary=summaryText(r);
-  $('tuning-rail-summary').textContent=summary;toggle.setAttribute('aria-label','Tuning: '+summary+'. Expand tuning panel');
+  $('tuning-rail-summary').textContent=summary;toggle.setAttribute('aria-label','Tuning: '+summary+'. Tuning panel');
   rail.dataset.tuned=String(!!r.tuning);
   $('rail-headline').textContent=r.tuning?r.tuning.label:'Off';
   // Root
@@ -292,5 +292,16 @@ export function createTuningRail(host,{onBegin,onCommit,onSettings,onError,onTog
  }
  setExpanded(false);sync(true);
  return Object.freeze({sync:()=>sync(),cancel:cancelPending,toggle:()=>setExpanded(!expanded(),{focus:true}),expanded,
+  addOctave(divisions){
+   if(!R.readRail(host.snapshot().value.project.context).tuning){
+    draft.family='equal';draft.period='2/1';draft.customPeriod=false;draft.divisions=divisions;draft.scale=null;
+    apply('Add '+divisions+'edo');return;
+   }
+   const before=host.snapshot(),plan=R.planExtraTuning(before.value.project.context,{family:'equal',value:divisions,period:'2/1'});
+   onBegin();onCommit(host.prepareReference(plan.context,plan.options),'Add '+divisions+'edo');
+   const now=host.snapshot();
+   onSettings({pitchVisible:[...now.settings.pitchVisible,...plan.pairs],pitchTargets:[...now.settings.pitchTargets,...plan.pairs],snapSource:'tonal'});
+   sync(true);
+  },
   labelFor:member=>R.guideLabelFor(host.snapshot().value.project.context,member)});
 }

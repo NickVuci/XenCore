@@ -11,9 +11,9 @@
   <main>
     <p id="sandbox-label" class="subtle" hidden>Recovery sandbox · isolated storage</p>
     <div class="toolbar primary-strip">
-    <header><h1>Xen Workstation</h1><span class="subtle">Freeform pitch &amp; time · v0.1.1</span>
+    <header><h1><span>Xen</span> Workstation</h1><span class="subtle">Freeform pitch &amp; time · v0.1.1</span>
     </header>
-      <section class="document-controls" aria-label="Document management">
+      <button class="compact-action" popovertarget="compact-file">File</button><button class="compact-action" popovertarget="compact-play">Audio</button><section class="document-controls" aria-label="Document management">
         <div class="buttons document-buttons">
           <button id="save" type="button">Save</button><button id="load" type="button">Load</button>
           <input id="file" type="file" accept=".json,application/json" hidden>
@@ -168,7 +168,7 @@
           </section>
         </div>
       </details>
-      <p id="hint" class="hint">Drag a horizontal note at any pitch.</p><details id="shortcuts" class="shortcuts"><summary>Shortcuts</summary><div class="shortcut-panel"><dl><dt>Play / Pause</dt><dd>Space</dd><dt>Stop / beginning</dt><dd>Home</dd><dt>Note / Curve / Select / Pan</dt><dd>N / C / V / H</dd><dt>Extend selection</dt><dd>Shift + click or drag</dd><dt>Select all / delete</dt><dd>Ctrl or Cmd+A / Delete</dd><dt>Undo / redo</dt><dd>Ctrl or Cmd+Z / Shift+Z</dd><dt>Fit all / focus canvas</dt><dd>F / Shift+F</dd><dt>Tuning panel</dt><dd>T</dd><dt>Rhythm panel</dt><dd>R</dd><dt>Pan / zoom</dt><dd>Arrow keys / Ctrl or Cmd+wheel</dd><dt>Apply / cancel numeric edits</dt><dd>Enter / Escape</dd></dl></div></details>
+      <button type="button" id="view-menu" popovertarget="view-tools">View ▾</button><button id="focus-canvas" type="button" aria-pressed="false" title="Focus canvas · Esc or double-tap the top ruler to exit">Focus canvas</button><p id="hint" class="hint">Drag a horizontal note at any pitch.</p><details id="shortcuts" class="shortcuts"><summary>Shortcuts</summary><div class="shortcut-panel"><dl><dt>Play / Pause</dt><dd>Space</dd><dt>Stop / beginning</dt><dd>Home</dd><dt>Note / Curve / Select / Pan</dt><dd>N / C / V / H</dd><dt>Extend selection</dt><dd>Shift + click or drag</dd><dt>Select all / delete</dt><dd>Ctrl or Cmd+A / Delete</dd><dt>Undo / redo</dt><dd>Ctrl or Cmd+Z / Shift+Z</dd><dt>Fit all / focus canvas</dt><dd>F / Shift+F</dd><dt>Tuning panel</dt><dd>T</dd><dt>Rhythm panel</dt><dd>R</dd><dt>Pan / zoom</dt><dd>Arrow keys / Ctrl or Cmd+wheel</dd><dt>Apply / cancel numeric edits</dt><dd>Enter / Escape</dd></dl></div></details>
     </section>
     <section id="test-panel" class="evaluation-panel" aria-label="Testing Centre" hidden>
       <div class="evaluation-row"><h2>Testing Centre</h2><span class="subtle">Scratch project</span><details id="test-report-menu"><summary>Reports</summary><div class="evaluation-row">
@@ -234,16 +234,17 @@
         <input id="sound-asset-file" type="file" accept="audio/*,.f32,.f32le" hidden>
       </label>
     </section>
+    <div id="compact-file" class="compact-panel" popover></div><div id="compact-play" class="compact-panel" popover></div><div id="view-tools" popover>          <div class="fit-controls" role="group" aria-label="View controls">
+<div class="pitch-zoom-group" role="group" aria-label="Pitch navigation"><span class="axis-caption">Pitch</span>
+            <button id="pitch-up" class="axis-pan-button" aria-label="Scroll pitch up">↑</button><button id="pitch-out" aria-label="Zoom pitch out">−</button><button id="pitch-in" aria-label="Zoom pitch in">+</button><button id="pitch-down" class="axis-pan-button" aria-label="Scroll pitch down">↓</button><button id="fit-pitch" aria-label="Fit pitch">Fit Hz</button>
+          </div>
+            <button id="fit" title="F: fit all">Fit all</button><button id="fit-selection" disabled>Fit selection</button><button id="reset-camera" type="button" title="Reset time and pitch view">Reset view</button><div class="viewport-apply" role="group" aria-label="Unapplied range edits" hidden><button id="apply-view" type="submit" form="viewport-form">Apply bounds</button><button id="reset-view" type="button">Cancel</button></div>
+          </div>
+</div>
     <div class="workspace">
       <section class="editor" aria-label="Pitch and time editor">
         <form id="viewport-form" aria-label="Exact viewport ranges"></form>
         <div class="canvas-layout">
-          <div class="fit-controls" role="group" aria-label="View controls">
-<div class="pitch-zoom-group" role="group" aria-label="Pitch navigation"><span class="axis-caption">Pitch</span>
-            <button id="pitch-up" class="axis-pan-button" aria-label="Scroll pitch up">↑</button><button id="pitch-out" aria-label="Zoom pitch out">−</button><button id="pitch-in" aria-label="Zoom pitch in">+</button><button id="pitch-down" class="axis-pan-button" aria-label="Scroll pitch down">↓</button><button id="fit-pitch" aria-label="Fit pitch">Fit Hz</button>
-          </div>
-            <button id="fit" title="F: fit all">Fit all</button><button id="fit-selection" disabled>Fit selection</button><button id="reset-camera" type="button" title="Reset time and pitch view">Reset view</button><button id="focus-canvas" type="button" aria-pressed="false" title="Focus canvas (Shift+F)">Focus canvas</button><div class="viewport-apply" role="group" aria-label="Unapplied range edits" hidden><button id="apply-view" type="submit" form="viewport-form">Apply bounds</button><button id="reset-view" type="button">Cancel</button></div>
-          </div>
           <div class="time-axis-controls" role="group" aria-label="Time axis and viewport">
             <label class="axis-bound time-bound"><input id="view-start" form="viewport-form" type="number" step="any" required min="0" aria-label="Visible start time (seconds)" autocomplete="off"><span>s</span></label>
             <div class="time-nav-group"><span class="timeline-domain" aria-label="Full timeline extent">Timeline 0–<span id="time-domain-end">8 s</span></span><div id="time-navigator" class="viewport-navigator horizontal" aria-label="Time viewport navigator" data-axis="time">
@@ -264,12 +265,8 @@
  </div><span class="navigator-marker" aria-hidden="true"></span></div>
           </div>
           <aside id="tuning-rail" class="tuning-rail" aria-label="Tuning and scale" data-expanded="false">
-            <button id="tuning-rail-toggle" type="button" class="tuning-rail-tab" aria-expanded="false" aria-controls="tuning-rail-panel" data-help="Tuning, root, period and scale · T">
-              <svg viewBox="0 0 16 16" width="14" height="14" aria-hidden="true" focusable="false"><path d="M2 3h12M2 6.5h12M2 10h12M2 13.5h12" stroke="currentColor" stroke-width="1.3" fill="none"/><circle cx="6" cy="6.5" r="1.6" fill="currentColor"/><circle cx="10" cy="10" r="1.6" fill="currentColor"/></svg>
-              <span id="tuning-rail-summary" class="tuning-rail-tab-label">Free pitch</span>
-            </button>
             <div id="tuning-rail-panel" class="tuning-rail-panel" hidden>
-              <div class="rail-head"><h2>Tuning</h2><span id="rail-headline" class="subtle"></span><button id="tuning-rail-close" type="button" aria-label="Collapse tuning panel" title="Collapse · T or Escape">‹</button></div>
+              <div class="rail-head"><h2>Tuning</h2><strong id="extra-headline" hidden></strong><span id="rail-headline" class="subtle"></span><button id="tuning-rail-close" type="button" aria-label="Collapse tuning panel" title="Collapse · T or Escape">‹</button></div>
               <section id="rail-dependencies" class="rail-dependencies" hidden aria-label="Bound notes">
                 <p id="rail-dependency-text"></p>
                 <div class="rail-row"><button id="rail-dep-follow" type="button">Move with tuning</button><button id="rail-dep-preserve" type="button">Keep pitch</button><button id="rail-dep-cancel" type="button">Cancel</button></div>
@@ -397,13 +394,13 @@ fifth 3/2</textarea></label>
           </div>
 
           <span id="time-range" class="sr-only"></span>
+          <div id="systems" aria-label="Pitch and rhythm guides" role="region">
+            <div class="systems-group"><button title="Pitch editor · T" id="tuning-rail-toggle" type="button" aria-controls="tuning-rail-panel">Pitch<span id="tuning-rail-summary" hidden></span></button><button type="button" popovertarget="new-pitch" aria-label="Add pitch guide">+</button><small id="pitch-density" hidden>Zoom in for guides</small><div id="pitch-list"></div></div>
+            <div class="systems-group"><button title="Rhythm editor · R" id="rhythm-rail-toggle" type="button" aria-controls="rhythm-rail-body">Rhythm<span id="rhythm-rail-summary" hidden></span></button><button type="button" popovertarget="new-beat" aria-label="Add rhythm guide">+</button><div id="beat-list"></div></div>
+          </div>
           <section id="rhythm-panel" class="rhythm-rail" aria-label="Rhythm" data-expanded="false">
             <div id="rhythm-rail-resize" class="rhythm-rail-resize" role="separator" aria-orientation="horizontal" aria-label="Resize rhythm panel" aria-controls="rhythm-rail-body" tabindex="0" hidden></div>
             <div class="rhythm-rail-head">
-              <button id="rhythm-rail-toggle" type="button" class="rhythm-rail-tab" aria-expanded="false" aria-controls="rhythm-rail-body" data-help="Rhythm: tempo, metre, guides, snapping and metronome · R">
-                <svg viewBox="0 0 16 16" width="14" height="14" aria-hidden="true" focusable="false"><path d="M3 2v12M8 2v12M13 2v12" stroke="currentColor" stroke-width="1.3" fill="none"/><path d="M1 13.5h14" stroke="currentColor" stroke-width="1.3"/></svg>
-                <span class="rhythm-rail-title">Rhythm</span><span id="rhythm-rail-summary" class="rhythm-rail-summary">Free time</span><span class="rhythm-rail-chevron" aria-hidden="true">▴</span>
-              </button>
               <div class="rhythm-quick" role="group" aria-label="Quick rhythm settings">
                 <label class="rhythm-quick-tempo" data-help="Tempo in beats per minute; one beat is shown as a quarter note. Integers, decimals or exact fractions. Enter applies, Escape reverts.">♩ = <input id="rhythm-bpm" type="text" value="120" inputmode="decimal" spellcheck="false" autocomplete="off" aria-label="Tempo in beats per minute"></label>
                 <button id="rhythm-tempo-apply" type="button" data-help="Set a constant tempo">Set</button>
@@ -541,6 +538,17 @@ fifth 3/2</textarea></label>
           </section>
         </div>
       </section>
+    </div>
+    <div popover id="new-pitch" class="new-system">
+      <strong>Add pitch guide</strong>
+      <div><button data-div="12">12edo</button><button data-div="22">22edo</button><button data-div="31">31edo</button></div>
+      <form id="quick-edo"><input type="number" aria-label="Octave divisions" value="19" required min="1" max="512"><button>Add edo</button></form>
+      <button id="more-pitch">Just ratios, periods &amp; scales…</button>
+    </div>
+    <div popover id="new-beat" class="new-system">
+      <strong>Add rhythm guide</strong>
+      <div><button data-beats="3">3/4</button><button data-beats="4">4/4</button><button data-beats="5">5/4</button><button data-beats="7">7/4</button></div>
+      <button id="more-beat">Pulses, subdivisions &amp; tempo…</button>
     </div>
     <footer class="status-bar" aria-label="Workstation status">
       <span id="pointer-readout" class="subtle readout" aria-label="Pointer coordinates">Move or draw on the canvas for pitch and time.</span>

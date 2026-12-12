@@ -446,5 +446,5 @@ export function createRhythmReferences({snapshot,edit,run,choose,geometry=()=>nu
  /** Open the levels of a lane (per-level Show/Snap/Click). */
  function openLevels(id){open.add(id);listKey=null;renderList();}
  function activate(){listKey=null;renderList();draw();}
- return Object.freeze({sync,reset,select,draw,openLevels,activate,cancelGesture,invalidate:()=>{listKey=null;}});
+ return Object.freeze({sync,reset,select,draw,openLevels,focusLevels(id){open.clear();openLevels(id);},activate,cancelGesture,invalidate:()=>{listKey=null;}});
 }

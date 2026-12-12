@@ -51,7 +51,7 @@ export function watchDeployment(build, capture, restore) {
       badge.textContent = label + ' · update available';
       if (document.hidden || pointers.size || Date.now()-lastActivity < 5000 ||
           document.activeElement?.matches('input,textarea,select,[contenteditable]') ||
-          document.querySelector('dialog[open],details[open]:not(#sound-advanced)')) return;
+          document.querySelector('dialog[open],details[open]:not(#sound-advanced),:popover-open')) return;
       const state = capture();
       if (!state) return;
       sessionStorage.setItem(key, JSON.stringify({to:next,state}));

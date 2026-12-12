@@ -19,7 +19,7 @@ export async function verifyRhythmRail(browser,url){
   return {undo:v('undo').getAttribute('aria-label'),redo:v('redo').getAttribute('aria-label'),dirty:v('document-state').textContent,selection:v('selection').textContent,
    seek:v('seek').value,view:['view-start','view-end','view-low','view-high'].map(id=>v(id).value),action:v('edit-action').textContent};});
  const geometry=()=>page.evaluate(()=>{const r=id=>document.getElementById(id).getBoundingClientRect();
-  return {rail:r('rhythm-panel'),plot:r('plot-shell'),canvas:r('canvas'),layout:document.querySelector('.canvas-layout').getBoundingClientRect(),overflow:document.documentElement.scrollWidth>innerWidth,vh:innerHeight};});
+  return {rail:r(document.getElementById('rhythm-panel').dataset.expanded==='true'?'rhythm-panel':'systems'),plot:r('plot-shell'),canvas:r('canvas'),layout:document.querySelector('.canvas-layout').getBoundingClientRect(),overflow:document.documentElement.scrollWidth>innerWidth,vh:innerHeight};});
  try{
   await page.goto(url);await q('status').filter({hasText:'Ready.'}).waitFor();
   // R-015: all former IDs exist exactly once.
@@ -39,6 +39,7 @@ export async function verifyRhythmRail(browser,url){
   assert.equal(await q('rhythm-rail-summary').textContent(),'Free time');
   for(const id of ['rhythm-show','rhythm-snap','rhythm-click'])assert.equal(await q(id).isDisabled(),true,id+' needs a reference');
   // R-019: first metre in a project without a tempo map is one undoable edit.
+  await q('rhythm-rail-toggle').click();
   await q('rhythm-metre').selectOption('4/4');
   assert.equal(await q('undo').getAttribute('aria-label'),'Undo: Set main grid');
   assert.equal(await q('rhythm-rail-summary').textContent(),'4/4 · ♩ = 120');
@@ -58,10 +59,11 @@ export async function verifyRhythmRail(browser,url){
   assert.equal(await q('rhythm-bpm').getAttribute('aria-invalid'),'true');assert.match(await q('rhythm-message').textContent(),/positive number/);
   assert.equal(await q('rhythm-bpm').inputValue(),'12o','invalid draft is kept');assert.equal(await save(),exact);assert.deepEqual(await observe(),before);
   await q('rhythm-bpm').press('Escape');assert.equal(await q('rhythm-bpm').inputValue(),'120.5');assert.equal(await q('rhythm-bpm').getAttribute('aria-invalid'),null);
-  // R-011/R-012: toggling and resizing are view-only; both rails open keep a usable canvas.
+  // R-011/R-012: toggling and resizing are view-only; switching between rails keep a usable canvas.
   const project=await save(),state=await observe();
   for(let i=0;i<5;i++){await q('rhythm-rail-toggle').click();await q('rhythm-rail-toggle').click();}
-  await q('rhythm-rail-toggle').click();await q('tuning-rail-toggle').click();
+  await q('tuning-rail-toggle').click();assert.equal(await q('rhythm-rail-body').isHidden(),true);
+  await q('rhythm-rail-toggle').click();assert.equal(await q('tuning-rail-panel').isHidden(),true);
   await assertSection('references');
   for(const name of ['tempo','editing','metronome','references']){
    await page.locator('[data-rhythm-section="'+name+'"]').click();await assertSection(name);
@@ -118,9 +120,9 @@ export async function verifyRhythmRail(browser,url){
   await q('rhythm-metre').selectOption('free');
   for(const id of ['rhythm-show','rhythm-snap','rhythm-click'])assert.equal(await q(id).isChecked(),false);
   assert.equal(await save(),custom);assert.match(await q('rhythm-rail-summary').textContent(),/\(off\)/);
-  // Focus-canvas mode keeps the rail.
-  await q('focus-canvas').click();assert.equal(await q('rhythm-rail-toggle').isVisible(),true);await q('focus-canvas').click();
-  // R-012: viewport matrix, both rails open, no horizontal overflow.
+  // Focus mode hides the dock and both rails.
+  await q('focus-canvas').click();assert.equal(await q('systems').isHidden(),true);assert.equal(await q('rhythm-panel').isHidden(),true);await page.keyboard.press('Escape');
+  // R-012: viewport matrix, switching between rails, no horizontal overflow.
   for(const [w,h] of [[1024,768],[390,844],[844,390]]){
    await page.setViewportSize({width:w,height:h});
    if(await q('rhythm-panel').getAttribute('data-expanded')!=='true')await q('rhythm-rail-toggle').click();
