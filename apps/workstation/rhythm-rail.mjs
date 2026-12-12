@@ -8,7 +8,7 @@ const el=(tag,text,attrs={})=>{const n=document.createElement(tag);if(text!==und
 const SECTIONS=['references','tempo','editing','metronome'];
 
 export function createRhythmRail(host,{onCommit,onFunctions=()=>{},onLayout=()=>{},onError=()=>{},onEditMain=()=>{},onToggle=()=>{},onSection=()=>{}}){
- const rail=$('rhythm-panel'),body=$('rhythm-rail-body'),toggle=$('rhythm-rail-toggle'),handle=$('rhythm-rail-resize'),layout=rail.closest('.canvas-layout');
+ const rail=$('rhythm-panel'),body=$('rhythm-rail-body'),addButton=$('add-rhythm'),handle=$('rhythm-rail-resize'),layout=rail.closest('.canvas-layout');
  const bpm=$('rhythm-bpm'),metre=$('rhythm-metre'),sub=$('rhythm-subdivision');
  let view={...R.DEFAULT_VIEW},section='references',height=R.RAIL_HEIGHT.initial,pending=null,lastDoc=null;
 
@@ -30,11 +30,11 @@ export function createRhythmRail(host,{onCommit,onFunctions=()=>{},onLayout=()=>
   if(open===expanded())return;
   onLayout();
   rail.dataset.expanded=String(open);layout.dataset.rhythmExpanded=String(open);
-  toggle.setAttribute('aria-expanded',String(open));body.hidden=!open;handle.hidden=!open;
+  body.hidden=!open;handle.hidden=!open;
   if(open)applyHeight();
   if(!open)cancelPending();
   onToggle(open);
-  if(focus)(open?rail.querySelector('[data-rhythm-section="'+section+'"]'):toggle).focus({preventScroll:true});
+  if(focus)(open?rail.querySelector('[data-rhythm-section="'+section+'"]'):addButton).focus({preventScroll:true});
  }
  function showSection(name,{focus=false}={}){
   section=name;
@@ -54,7 +54,6 @@ export function createRhythmRail(host,{onCommit,onFunctions=()=>{},onLayout=()=>
   const next=e.key==='Home'?0:e.key==='End'?SECTIONS.length-1:(i+(e.key==='ArrowRight'?1:-1)+SECTIONS.length)%SECTIONS.length;
   showSection(SECTIONS[next]);rail.querySelector('[data-rhythm-section="'+SECTIONS[next]+'"]').focus();
  });
- toggle.addEventListener('click',()=>setExpanded(!expanded(),{focus:true}));
  $('rhythm-rail-close').addEventListener('click',()=>setExpanded(false,{focus:true}));
  let drag=null;
  handle.addEventListener('pointerdown',e=>{if(e.button!==0)return;e.preventDefault();onLayout();drag={id:e.pointerId,y:e.clientY,start:height};handle.setPointerCapture(e.pointerId);});
@@ -87,12 +86,12 @@ export function createRhythmRail(host,{onCommit,onFunctions=()=>{},onLayout=()=>
  }
  function cancelPending(announce=false){
   if(!pending)return;const focus=$('rhythm-confirm').contains(document.activeElement);pending=null;$('rhythm-confirm').hidden=true;
-  if(announce)message('Change cancelled.');render();if(focus)toggle.focus({preventScroll:true});
+  if(announce)message('Change cancelled.');render();if(focus)addButton.focus({preventScroll:true});
  }
  $('rhythm-confirm-apply').addEventListener('click',()=>{
   const p=pending;if(!p)return;pending=null;$('rhythm-confirm').hidden=true;
   if(stale(p.before)){message('The project changed; choose again.',true);render();return;}
-  if(onCommit(p.plan.command,p.plan.label))p.afterCommit();render();toggle.focus({preventScroll:true});
+  if(onCommit(p.plan.command,p.plan.label))p.afterCommit();render();addButton.focus({preventScroll:true});
  });
  $('rhythm-confirm-cancel').addEventListener('click',()=>cancelPending(true));
  function open(name){if(!expanded())setExpanded(true);showSection(name);}
@@ -159,7 +158,7 @@ export function createRhythmRail(host,{onCommit,onFunctions=()=>{},onLayout=()=>
  function render(){
   const d=doc(),read=R.readMain(d.rhythm),active=view.guides||view.snap||view.click,m=d.project.tempoMap;
   const summary=R.summaryText(d,view);
-  $('rhythm-rail-summary').textContent=summary;toggle.setAttribute('aria-label','Rhythm: '+summary+'. '+(expanded()?'Collapse':'Expand')+' rhythm panel');
+  $('rhythm-rail-summary').textContent=summary;
   rail.dataset.active=String(!!m&&(d.rhythm?.grids.length??0)>0&&active);
   $('rhythm-state').textContent=R.stateText(d);
   metre.value=read?.custom?'custom':read&&active?read.metre:'free';

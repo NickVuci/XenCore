@@ -3,7 +3,7 @@
 // independent session functions, keyboard, confirmation and narrow layouts.
 import assert from 'node:assert/strict';
 import {readFile} from 'node:fs/promises';
-import {openLaneExact} from './rhythm-rail-helpers.mjs';
+import {openLaneExact,openRhythmRail} from './rhythm-rail-helpers.mjs';
 // Every element ID of the former Rhythm and timing panel (B07-D15), less the
 // four controls the lanes design retired as duplicates (B.07.7, decision D5):
 // divisions, grid-apply and pulses (Main grid by counts) and grid-remove.
@@ -39,7 +39,7 @@ export async function verifyRhythmRail(browser,url){
   assert.equal(await q('rhythm-rail-summary').textContent(),'Free time');
   for(const id of ['rhythm-show','rhythm-snap','rhythm-click'])assert.equal(await q(id).isDisabled(),true,id+' needs a reference');
   // R-019: first metre in a project without a tempo map is one undoable edit.
-  await q('rhythm-rail-toggle').click();
+  await openRhythmRail(page);
   await q('rhythm-metre').selectOption('4/4');
   assert.equal(await q('undo').getAttribute('aria-label'),'Undo: Set main grid');
   assert.equal(await q('rhythm-rail-summary').textContent(),'4/4 · ♩ = 120');
@@ -61,9 +61,9 @@ export async function verifyRhythmRail(browser,url){
   await q('rhythm-bpm').press('Escape');assert.equal(await q('rhythm-bpm').inputValue(),'120.5');assert.equal(await q('rhythm-bpm').getAttribute('aria-invalid'),null);
   // R-011/R-012: toggling and resizing are view-only; switching between rails keep a usable canvas.
   const project=await save(),state=await observe();
-  for(let i=0;i<5;i++){await q('rhythm-rail-toggle').click();await q('rhythm-rail-toggle').click();}
-  await q('tuning-rail-toggle').click();assert.equal(await q('rhythm-rail-body').isHidden(),true);
-  await q('rhythm-rail-toggle').click();assert.equal(await q('tuning-rail-panel').isHidden(),true);
+  for(let i=0;i<5;i++){await q('rhythm-rail-close').click();await openRhythmRail(page);}
+  await q('add-tuning').click();await q('pitch-settings').click();assert.equal(await q('rhythm-rail-body').isHidden(),true);
+  await openRhythmRail(page);assert.equal(await q('tuning-rail-panel').isHidden(),true);
   await assertSection('references');
   for(const name of ['tempo','editing','metronome','references']){
    await page.locator('[data-rhythm-section="'+name+'"]').click();await assertSection(name);
@@ -83,7 +83,7 @@ export async function verifyRhythmRail(browser,url){
   assert.equal(await page.evaluate(()=>document.activeElement.dataset.rhythmSection),'tempo');assert.equal(await page.locator('[data-rhythm-section=tempo]').getAttribute('aria-current'),'true');
   await assertSection('tempo');
   await page.keyboard.press('Escape');assert.equal(await q('rhythm-panel').getAttribute('data-expanded'),'false');
-  assert.equal(await page.evaluate(()=>document.activeElement.id),'rhythm-rail-toggle');
+  assert.equal(await page.evaluate(()=>document.activeElement.id),'add-rhythm');
   await q('canvas').focus();await page.keyboard.press('r');assert.equal(await q('rhythm-panel').getAttribute('data-expanded'),'true');
   await page.locator('[data-rhythm-section=references]').click();
   await openLaneExact(page);await q('rhythm-grid-id').focus();await page.keyboard.type('r');assert.equal(await q('rhythm-panel').getAttribute('data-expanded'),'true','R in a field is text');
@@ -125,10 +125,10 @@ export async function verifyRhythmRail(browser,url){
   // R-012: viewport matrix, switching between rails, no horizontal overflow.
   for(const [w,h] of [[1024,768],[390,844],[844,390]]){
    await page.setViewportSize({width:w,height:h});
-   if(await q('rhythm-panel').getAttribute('data-expanded')!=='true')await q('rhythm-rail-toggle').click();
+   if(await q('rhythm-panel').getAttribute('data-expanded')!=='true')await openRhythmRail(page);
    await page.locator('[data-rhythm-section=metronome]').click();await assertSection('metronome');
    g=await geometry();assert.ok(!g.overflow,'no overflow at '+w+'x'+h);assert.ok(g.rail.height<=h*.7+2||w>600,'sheet limited at '+w+'x'+h);
-   assert.equal(await q('rhythm-rail-toggle').isVisible(),true);
+   assert.equal(await q('add-rhythm').isVisible(),true);
   }
   assert.deepEqual(errors,[]);
   console.log('Rhythm rail passed: docked collapsed default, ID audit, atomic first metre, presets, exact tempo, invalid draft, view-only toggle/resize, keyboard, gesture abort, variable-map confirmation, custom main protection, free time, focus mode, viewport matrix');

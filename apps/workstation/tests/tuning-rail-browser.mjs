@@ -10,7 +10,7 @@ export async function verifyTuningRail(browser,url){
  // Collapsed by default, on the pitch axis beside its navigator.
  assert.equal(await q('tuning-rail').getAttribute('data-expanded'),'false');
  assert.equal(await q('tuning-rail-panel').isHidden(),true);
- const geometry=await page.evaluate(()=>{const r=id=>document.getElementById(id).getBoundingClientRect();return {rail:r('tuning-rail-toggle'),nav:document.querySelector('.pitch-axis-controls').getBoundingClientRect(),canvas:r('canvas')};});
+ const geometry=await page.evaluate(()=>{const r=id=>document.getElementById(id).getBoundingClientRect();return {rail:r('add-tuning'),nav:document.querySelector('.pitch-axis-controls').getBoundingClientRect(),canvas:r('canvas')};});
  assert.ok(geometry.rail.right<=geometry.nav.left+1&&geometry.rail.top<geometry.canvas.bottom&&geometry.rail.width>0&&geometry.canvas.left<=geometry.nav.right+1);
  assert.equal(await q('tuning-rail-summary').textContent(),'Free pitch');
  await q('canvas').focus();await page.keyboard.press('t');
@@ -78,7 +78,7 @@ export async function verifyTuningRail(browser,url){
  assert.match(await q('tuning-rail-summary').textContent(),/19-EDO · 8-note scale · C4/);
  assert.ok(await page.locator('.tonal-guide').count()>0,'loaded rail tuning is shown');
  // Narrow screens: the expanded panel floats over the plot without overflow.
- await page.setViewportSize({width:390,height:800});await q('tuning-rail-toggle').click();
+ await page.setViewportSize({width:390,height:800});await q('add-tuning').click();await q('pitch-settings').click();
  const narrow=await page.evaluate(()=>({overflow:document.documentElement.scrollWidth>innerWidth,panel:document.getElementById('tuning-rail-panel').getBoundingClientRect().width}));
  assert.ok(!narrow.overflow&&narrow.panel>200);
  assert.deepEqual(errors,[]);await page.close();

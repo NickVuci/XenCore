@@ -1006,8 +1006,8 @@ document.addEventListener('keydown',e=>{
     if(shortcuts[e.key.toLowerCase()]){e.preventDefault();setTool(shortcuts[e.key.toLowerCase()]);}
     else if(e.code==='Space'||e.key===' '){e.preventDefault();if(!e.repeat){abortGesture();clearPan();togglePlayback();}}
     else if(e.key==='Home'){e.preventDefault();if(!e.repeat)stopAndReset();}
-    else if(e.key.toLowerCase()==='t'&&!e.shiftKey){e.preventDefault();if(!e.repeat){if(innerWidth>950)tuningRail.toggle();else $('tuning-rail-toggle').click();}}
-    else if(e.key.toLowerCase()==='r'&&!e.shiftKey){e.preventDefault();if(!e.repeat){if(innerWidth>950)rhythmRail.toggle();else $('rhythm-rail-toggle').click();}}
+    else if(e.key.toLowerCase()==='t'&&!e.shiftKey){e.preventDefault();if(!e.repeat){if(innerWidth<=950&&rhythmRail.expanded())rhythmRail.toggle();tuningRail.toggle();}}
+    else if(e.key.toLowerCase()==='r'&&!e.shiftKey){e.preventDefault();if(!e.repeat){if(innerWidth<=950&&tuningRail.expanded())tuningRail.toggle();rhythmRail.toggle();}}
     else if(e.key.toLowerCase()==='f'){e.preventDefault();if(!e.repeat){if(e.shiftKey)toggleCanvasFocus();else fitView();}}
     else if(e.key==='ArrowLeft'){e.preventDefault();timePan(-.2);}
     else if(e.key==='ArrowRight'){e.preventDefault();timePan(.2);}

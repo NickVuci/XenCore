@@ -223,7 +223,7 @@ export async function verifyRhythmReferences(browser,url){
   assert.ok(await strip.locator('.rhythm-strip-tick').count()>0,'the strip keeps its coarser ticks too');
   // Custom main: the quick strip points to Lanes.
   assert.equal(await q('rhythm-metre').inputValue(),'custom');assert.equal(await q('rhythm-edit-main').isVisible(),true);
-  await q('rhythm-rail-toggle').click();assert.equal(await q('rhythm-panel').getAttribute('data-expanded'),'false');
+  await q('rhythm-rail-close').click();assert.equal(await q('rhythm-panel').getAttribute('data-expanded'),'false');
   await page.locator('#beat-list .system-tag[data-id=main]').click();assert.equal(await q('rhythm-panel').getAttribute('data-expanded'),'true');
   assert.equal(await q('rhythm-grid-id').inputValue(),'main');assert.equal(await card('main').getAttribute('data-selected'),'true');
   assert.deepEqual((await save()).music,base.music,'no lane edit moved a note');
@@ -239,14 +239,14 @@ export async function verifyRhythmReferences(browser,url){
   await page.waitForFunction(()=>document.querySelector('.rhythm-lane[data-grid="main"] .rhythm-strip-ticks .rhythm-strip-tick'));
   // Escape cancels an active drag even though the strip itself is not focused.
   const dragStrip=card('main').locator('.rhythm-lane-strip'),dragBox=await dragStrip.boundingBox(),beforeEscape=grid(await save(),'main').origin;
-  await q('rhythm-rail-toggle').focus();
+  await q('rhythm-rail-close').focus();
   await page.mouse.move(dragBox.x+30,dragBox.y+dragBox.height/2);await page.mouse.down();
   await page.mouse.move(dragBox.x+50,dragBox.y+dragBox.height/2);await page.keyboard.press('Escape');await page.mouse.up();
   assert.equal(grid(await save(),'main').origin,beforeEscape,'Escape cancels a lane drag without committing');
   // A rail layout change also releases capture and cancels the gesture.
   await page.mouse.move(dragBox.x+30,dragBox.y+dragBox.height/2);await page.mouse.down();
   await page.mouse.move(dragBox.x+50,dragBox.y+dragBox.height/2);
-  await q('rhythm-rail-toggle').press('Enter');await page.mouse.up();
+  await q('rhythm-rail-close').press('Enter');await page.mouse.up();
   assert.equal(grid(await save(),'main').origin,beforeEscape,'collapsing the rail cancels a lane drag');
   await openRhythmRail(page);
   // Legacy whole-lane hiding becomes explicit per-level choices when one level is shown.

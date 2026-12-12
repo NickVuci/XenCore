@@ -254,13 +254,14 @@
         <div class="canvas-layout">
           <div class="time-axis-controls" role="group" aria-label="Time axis and viewport">
             <label class="axis-bound time-bound"><input id="view-start" form="viewport-form" type="number" step="any" required min="0" aria-label="Visible start time (seconds)" autocomplete="off"><span>s</span></label>
-            <div class="time-nav-group"><span class="timeline-domain" aria-label="Full timeline extent">Timeline 0–<span id="time-domain-end">8 s</span></span><div id="time-navigator" class="viewport-navigator horizontal" aria-label="Time viewport navigator" data-axis="time">
+            <div class="time-nav-group time-buttons" role="group" aria-label="Time navigation"><span class="timeline-domain" aria-label="Full timeline extent">Timeline 0–<span id="time-domain-end">8 s</span></span><button id="time-out" aria-label="Zoom time out">−</button><div id="time-navigator" class="viewport-navigator horizontal" aria-label="Time viewport navigator" data-axis="time">
  <div class="navigator-window"><span class="navigator-body" data-nav-part="body" tabindex="0" role="slider" aria-label="Visible time start"></span>
   <span class="navigator-grip start" data-nav-part="low" tabindex="0" role="slider" aria-label="Resize time start"></span>
   <span class="navigator-grip end" data-nav-part="high" tabindex="0" role="slider" aria-label="Resize time end"></span>
- </div><span class="navigator-marker" aria-hidden="true"></span></div></div>
-            <div class="buttons axis-buttons time-buttons" role="group" aria-label="Time navigation">
-              <button id="time-left" class="axis-pan-button" aria-label="Scroll time left">←</button><button id="time-out" aria-label="Zoom time out">−</button><button id="time-in" aria-label="Zoom time in">+</button><button id="time-right" class="axis-pan-button" aria-label="Scroll time right">→</button><button id="fit-time" aria-label="Fit time">Fit</button>
+ </div><span class="navigator-marker" aria-hidden="true"></span></div><button id="time-in" aria-label="Zoom time in">+</button>
+            </div>
+            <div class="buttons axis-buttons time-buttons">
+              <button id="time-left" class="axis-pan-button" aria-label="Scroll time left">←</button><button id="time-right" class="axis-pan-button" aria-label="Scroll time right">→</button><button id="fit-time" aria-label="Fit time">Fit</button>
             </div>
             <label class="axis-bound time-bound"><input id="view-end" form="viewport-form" type="number" step="any" required min="0" aria-label="Visible end time (seconds)" autocomplete="off"><span>s</span></label>
           </div>
@@ -271,7 +272,12 @@
   <span class="navigator-grip end" data-nav-part="low" tabindex="0" role="slider" aria-label="Resize low pitch"></span>
  </div><span class="navigator-marker" aria-hidden="true"></span></div>
           <button type="button" aria-label="Zoom pitch out" id="axis-minus">−</button></div>
-          <div class="systems-group" id="pitch-stack"><button title="Pitch editor · T" id="tuning-rail-toggle" type="button" aria-controls="tuning-rail-panel">Pitch<span id="tuning-rail-summary" hidden></span></button><button type="button" popovertarget="new-pitch" aria-label="Add tuning">＋ Add tuning</button><small id="pitch-density" hidden>Zoom in for guides</small><div id="pitch-list"></div></div>
+          <div class="systems-group" id="pitch-stack">
+              <button id="add-tuning" type="button" popovertarget="new-pitch" aria-label="Add tuning" title="Add tuning" aria-describedby="tuning-rail-summary"><svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true"><path d="M2 8h12M8 2v12" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg></button>
+              <small id="pitch-density" hidden>Zoom in for guides</small><div id="pitch-list"></div>
+              <span class="lane-label">Pitch lane</span>
+              <span id="tuning-rail-summary" hidden></span>
+            </div>
           <aside id="tuning-rail" class="tuning-rail" aria-label="Tuning and scale" data-expanded="false">
             <div id="tuning-rail-panel" class="tuning-rail-panel" hidden>
               <div class="rail-head"><h2>Tuning</h2><strong id="extra-headline" hidden></strong><span id="rail-headline" class="subtle"></span><button id="tuning-rail-close" type="button" aria-label="Collapse tuning panel" title="Collapse · T or Escape">‹</button></div>
@@ -404,7 +410,12 @@ fifth 3/2</textarea></label>
           <span id="time-range" class="sr-only"></span>
           <div id="systems" aria-label="Rhythm guides" role="region">
 
-            <div class="systems-group"><button title="Rhythm editor · R" id="rhythm-rail-toggle" type="button" aria-controls="rhythm-rail-body">Rhythm<span id="rhythm-rail-summary" hidden></span></button><button type="button" popovertarget="new-beat" aria-label="Add new rhythm">＋ Add new rhythm</button><div id="beat-list"></div></div>
+            <div class="systems-group">
+              <button id="add-rhythm" type="button" popovertarget="new-beat" aria-label="Add rhythm" title="Add rhythm" aria-describedby="rhythm-rail-summary"><svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true"><path d="M2 8h12M8 2v12" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg></button>
+              <div id="beat-list"></div>
+              <span class="lane-label">Rhythm lane</span>
+              <span id="rhythm-rail-summary" hidden></span>
+            </div>
           </div>
           <section id="rhythm-panel" class="rhythm-rail" aria-label="Rhythm" data-expanded="false">
             <div id="rhythm-rail-resize" class="rhythm-rail-resize" role="separator" aria-orientation="horizontal" aria-label="Resize rhythm panel" aria-controls="rhythm-rail-body" tabindex="0" hidden></div>
@@ -558,16 +569,17 @@ fifth 3/2</textarea></label>
       <small>Quick add</small>
       <div><button data-div="12">12edo</button><button data-div="22">22edo</button><button data-div="31">31edo</button></div>
       <form id="quick-edo"><input type="number" aria-label="Octave divisions" value="19" required min="1" max="512"><button>Add edo</button></form>
+      <button id="pitch-settings" aria-controls="tuning-rail-panel">Tuning &amp; scale…</button>
       <button id="more-pitch">Advanced references…</button>
     </div>
     <div popover id="new-beat" class="new-system">
-      <strong>Add new rhythm</strong>
+      <strong>Add rhythm</strong>
       <div><button data-beats="3">3/4</button><button data-beats="4">4/4</button><button data-beats="5">5/4</button><button data-beats="7">7/4</button></div>
       <form id="new-metre"><input aria-label="Beats per bar" required type="number" min="1" max="32" value="7"> /
         <select aria-label="Beat unit"><option>1</option><option>2</option><option>4</option><option selected>8</option><option>16</option></select>
         <button>Add</button>
       </form>
-      <button id="more-beat">Pulses, subdivisions &amp; tempo…</button>
+      <button id="more-beat" aria-controls="rhythm-rail-body">Pulses, subdivisions &amp; tempo…</button>
     </div>
     <footer class="status-bar" aria-label="Workstation status">
       <span id="pointer-readout" class="subtle readout" aria-label="Pointer coordinates">Move or draw on the canvas for pitch and time.</span>

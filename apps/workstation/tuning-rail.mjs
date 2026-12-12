@@ -9,7 +9,7 @@ const el=(tag,text,attrs={})=>{const n=document.createElement(tag);if(text!==und
 const FAMILIES=[['off','Off'],['equal','Equal'],['just','Just'],['temperament','Temperament']];
 
 export function createTuningRail(host,{onBegin,onCommit,onSettings,onError,onToggle=()=>{},onAdvanced=()=>{}}){
- const rail=$('tuning-rail'),panel=$('tuning-rail-panel'),toggle=$('tuning-rail-toggle');
+ const rail=$('tuning-rail'),panel=$('tuning-rail-panel'),addButton=$('add-tuning');
  let lastContext,lastSettings=-1,pending=null;
  const draft={rootHz:220,period:'2/1',customPeriod:false,family:'off',divisions:12,jiPreset:R.JI_PRESETS[0].id,ratios:R.JI_PRESETS[0].ratios,
   temperamentPreset:R.TEMPERAMENT_PRESETS[0].id,generator:R.TEMPERAMENT_PRESETS[0].generator,count:R.TEMPERAMENT_PRESETS[0].count,down:R.TEMPERAMENT_PRESETS[0].down,scale:null};
@@ -17,9 +17,9 @@ export function createTuningRail(host,{onBegin,onCommit,onSettings,onError,onTog
  function message(text,error=false){$('rail-message').textContent=text;$('rail-message').dataset.error=String(error);if(error&&text)onError(text);}
  function expanded(){return rail.dataset.expanded==='true';}
  function setExpanded(open,{focus=false}={}){
-  rail.dataset.expanded=String(open);toggle.setAttribute('aria-expanded',String(open));panel.hidden=!open;
+  rail.dataset.expanded=String(open);panel.hidden=!open;
   if(open&&focus)$('tuning-rail-close').focus({preventScroll:true});
-  if(!open&&focus)toggle.focus({preventScroll:true});
+  if(!open&&focus)addButton.focus({preventScroll:true});
   if(!open)cancelPending();
   onToggle(open);
  }
@@ -188,7 +188,6 @@ export function createTuningRail(host,{onBegin,onCommit,onSettings,onError,onTog
   }catch(err){message(err.message,true);}
  });
  $('tuning-rail-close').addEventListener('click',()=>setExpanded(false,{focus:true}));
- toggle.addEventListener('click',()=>setExpanded(!expanded(),{focus:true}));
  $('rail-advanced').addEventListener('click',onAdvanced);
  panel.addEventListener('keydown',e=>{if(e.key==='Escape'&&!e.target.matches('input,textarea,select')){e.preventDefault();e.stopPropagation();if(pending)cancelPending();else setExpanded(false,{focus:true});}});
 
@@ -239,7 +238,7 @@ export function createTuningRail(host,{onBegin,onCommit,onSettings,onError,onTog
  function render(){
   const s=host.snapshot(),c=s.value.project.context,r=R.readRail(c);
   const summary=summaryText(r);
-  $('tuning-rail-summary').textContent=summary;toggle.setAttribute('aria-label','Tuning: '+summary+'. Tuning panel');
+  $('tuning-rail-summary').textContent=summary;
   rail.dataset.tuned=String(!!r.tuning);
   $('rail-headline').textContent=r.tuning?r.tuning.label:'Off';
   // Root

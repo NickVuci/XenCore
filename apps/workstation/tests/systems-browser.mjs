@@ -8,6 +8,18 @@ export async function verifySystems(browser,url){
  try{
   await page.goto(url);
   await q('#status').filter({hasText:'Ready.'}).waitFor();
+  async function checkLanes(){
+   for(const [parent,id,label] of [['#pitch-stack','add-tuning','Pitch lane'],['#systems','add-rhythm','Rhythm lane']]){
+    assert.equal(await q(parent+' .lane-label').innerText(),label);
+    const box=await q('#'+id).boundingBox();
+    assert.equal(box.width,box.height);
+    assert.ok(box.width<=34);
+    assert.equal(await q(parent+' button').filter({hasText:/^(Pitch|Rhythm)$/}).count(),0);
+   }
+   const [minus,bar,plus]=await Promise.all(['#time-out','#time-navigator','#time-in'].map(id=>q(id).boundingBox()));
+   assert.ok(minus.x+minus.width<=bar.x&&bar.x+bar.width<=plus.x);
+  }
+  await checkLanes();
   const width=(await q('#pitch-stack').boundingBox()).width;
   for(const [kind,key,n] of [['pitch','div',22],['pitch','div',31],['beat','beats',4],['beat','beats',3]]){
    await q('[popovertarget="new-'+kind+'"]').click();
@@ -57,7 +69,12 @@ export async function verifySystems(browser,url){
   assert.equal((await q('#pitch-stack').boundingBox()).width,width);
   assert.ok(width<=44);
   assert.equal(await q('#pitch-list .system-tag').first().evaluate(e=>getComputedStyle(e).writingMode),'vertical-rl');
+  await page.setViewportSize({width:844,height:390});
+  await checkLanes();
+  const add=await q('#add-rhythm').boundingBox();
+  assert.ok(add.y+add.height<=390,'landscape rhythm control stays in view');
   await page.setViewportSize({width:390,height:844});
+  await checkLanes();
   await q('#beat-list .system-tag').first().click();
   await q('#pitch-list .system-tag').first().click();
   assert.ok(await q('#tuning-rail-panel').isVisible());

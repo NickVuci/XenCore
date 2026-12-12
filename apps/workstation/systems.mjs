@@ -6,7 +6,6 @@ import {readLane,signatureLabel,planAddLane} from './rhythm-lanes-model.mjs';
 
 export function installSystems({host,choice,commit,pitch,rhythm,lanes,focus,status}) {
  const $=id=>document.getElementById(id);
- const buttons={pitch:$('tuning-rail-toggle'),beat:$('rhythm-rail-toggle')};
  let activePitch=null,activeBeat=null;
  const editor=createGuideEditor({host,commit,onDone:openPitch});
  function openPitch(id){
@@ -32,8 +31,6 @@ export function installSystems({host,choice,commit,pitch,rhythm,lanes,focus,stat
   }
   refresh();
  }
- buttons.pitch.addEventListener('click',()=>{if(rhythm.expanded())rhythm.toggle();},true);
- buttons.beat.addEventListener('click',()=>{if(pitch.expanded())pitch.toggle();},true);
  function control(kind,id,label,action,pressed){
   const b=document.createElement('button');
   b.type='button';b.dataset.action=action;
@@ -49,7 +46,6 @@ export function installSystems({host,choice,commit,pitch,rhythm,lanes,focus,stat
  }
  function list(kind,entries,active,open,rail){
   const box=$(kind+'-list'),key=JSON.stringify([entries,active]);
-  buttons[kind].setAttribute('aria-expanded',String(rail.expanded()));
   if(box.dataset.key===key)return;
   const prior=box.contains(document.activeElement)?document.activeElement.closest(".guide-card")?.dataset.id:null;
   const action=document.activeElement?.dataset.action;
@@ -140,6 +136,7 @@ export function installSystems({host,choice,commit,pitch,rhythm,lanes,focus,stat
   $('new-pitch').hidePopover();openPitch(null);editor.show(button.dataset.family);
   $('reference-editor').querySelector('input')?.focus({preventScroll:true});
  };
+ $('pitch-settings').onclick=()=>{$('new-pitch').hidePopover();openPitch(null);};
  $('more-pitch').onclick=()=>{$('new-pitch').hidePopover();openPitch(null);$('rail-advanced').click();};
  $('more-beat').onclick=()=>{$('new-beat').hidePopover();openBeat(null);};
  const primary=$('commands');
