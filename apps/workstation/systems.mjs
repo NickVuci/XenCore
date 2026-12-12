@@ -185,7 +185,7 @@ export function installSystems({host,choice,commit,pitch,rhythm,lanes,focus,stat
   layout.style.setProperty('--roll-height',height+'px');
  }
  const observer=new ResizeObserver(fit);
- for(const part of [primary,document.querySelector('.editing-strip'),footer])observer.observe(part);
+ for(const part of [primary,document.querySelector('.editing-strip'),$('interval-panel'),footer])observer.observe(part);
  addEventListener('resize',fit);fit();
  $('view-tools').addEventListener('click',e=>{
   if(e.target.closest('button'))$('view-tools').hidePopover();

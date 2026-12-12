@@ -1,3 +1,4 @@
+import {installIntervals} from './intervals.mjs';
 import {createMicrophone} from './microphone.mjs';
 import {hzToPitch,pitchToHz} from '../../packages/xen-math/index.mjs';
 import {createXenAudioEngine,MIN_FREQUENCY,MAX_FREQUENCY} from '../../packages/xen-audio/index.mjs';
@@ -73,7 +74,7 @@ const host=createPitchWorkstationSession(createPitchDocument({project:createPitc
 const history=Object.freeze({snapshot(){const h=host.snapshot();return {...h,version:h.revision,value:Object.freeze({music:h.realized,anchored:h.value.project,rhythm:h.value.rhythm})};},
  undo:host.undo,redo:host.redo});
 const canonical=()=>host.snapshot().value;
-let soundControls=null;
+let soundControls=null,intervals;
 let rhythmRail=null;
 // Session-only rhythm functions and playback options; the rail is their only owner (B07-D14).
 const rhythmView=()=>rhythmRail?.view()??DEFAULT_RHYTHM_VIEW;
@@ -167,7 +168,7 @@ function restoreGuideDisplay(){
 function afterReplacement({queue=true}={}){
  sharedPitch=null;mic?.reset();
  tonalEditor?.cancel();tuningRail?.cancel();identityEditor?.cancel();transformEditor?.cancel();const next=canonical();
- abortGesture();stopPlayback(true);soundControls?.stopPreview();audio.stopAll();setSelection([]);overlapIds=[];
+ abortGesture();stopPlayback(true);intervals?.silence();soundControls?.stopPreview();audio.stopAll();setSelection([]);overlapIds=[];
  rhythmReferences?.invalidate();tempoEditorKey=null;rhythmRail?.reset();rhythmTempo?.reset();guidesPanel?.reset();tracksPanel?.reset();
  applyHistory({queue});viewportDirty.clear();fitView();syncViewportFields(true);
 }
@@ -556,7 +557,7 @@ function drawEvents(){
     draftLayer.append(node('rect',{x:x(r.left),y:y(r.high),width:x(r.right)-x(r.left),
       height:y(r.low)-y(r.high),class:'marquee','pointer-events':'none'}));
   }
-  $('delete').disabled=selectedIds.size===0;tracksPanel?.sync();
+  $('delete').disabled=selectedIds.size===0;tracksPanel?.sync();intervals?.sync();
   $('select-all').disabled=!project.events.length;$('fit-selection').disabled=!selectedIds.size;
   $('selection').textContent=selectedIds.size===0?'No selection':selectedIds.size===1?
     '1 event selected':selectedIds.size+' events selected';
@@ -974,12 +975,12 @@ $('undo').addEventListener('click',()=>changeHistory('undo'));
 $('redo').addEventListener('click',()=>changeHistory('redo'));
 $('play').addEventListener('click',()=>{abortGesture();clearPan();void play();});
 $('pause').addEventListener('click',()=>{abortGesture();clearPan();pausePlayback();});
-function stopAndReset(){seekDraft=false;endNavigator(false);abortGesture();clearPan();stopPlayback(true);soundControls?.stopPreview();audio.stopAll();playbackStatus('Stopped.');}
+function stopAndReset(){seekDraft=false;endNavigator(false);abortGesture();clearPan();stopPlayback(true);intervals?.silence();soundControls?.stopPreview();audio.stopAll();playbackStatus('Stopped.');}
 $('stop').addEventListener('click',stopAndReset);
 $('center-playhead').addEventListener('click',()=>setView({...view,start:Math.max(0,position-view.span/2)}));
 let priorPropertiesOpen=true;
 function toggleCanvasFocus(){
- endNavigator(false);abortGesture();clearPan();
+ intervals?.reset();endNavigator(false);abortGesture();clearPan();
  const button=$('focus-canvas'),active=button.getAttribute('aria-pressed')==='true';
  if(active){document.querySelector('main').classList.remove('canvas-focus');$('selection-menu').open=priorPropertiesOpen;}
  else{priorPropertiesOpen=$('selection-menu').open;$('selection-menu').open=false;document.querySelector('main').classList.add('canvas-focus');}
@@ -1015,6 +1016,9 @@ document.addEventListener('keydown',e=>{
   }
   if(e.key==='Delete'||e.key==='Backspace'){e.preventDefault();if(!e.repeat)deleteSelected();return;}
   if(e.key==='Escape'&&document.querySelector(':popover-open'))return;
+  if(e.key==='Escape'&&!$('interval-panel').hidden&&$('exit-focus').hidden&&!gesture&&!navGesture&&!panPointers.size){
+    e.preventDefault();intervals.close();return;
+  }
   if(e.key==='Escape'){e.preventDefault();if(navGesture){endNavigator(true);return;}if(gesture||panPointers.size){abortGesture();clearPan();}else{setSelection([]);overlapIds=[];drawEvents();}return;}
   if(!e.ctrlKey&&!e.metaKey&&!e.altKey){
     const shortcuts={n:'note',c:'curve',v:'select',h:'pan'};
@@ -1284,14 +1288,14 @@ $('file').addEventListener('change',async()=>{
 window.addEventListener('blur',()=>{endNavigator(true);abortGesture();clearPan();});
 window.addEventListener('pagehide',e=>{
   mic?.hide();
-  void flushRecovery();endNavigator(true);abortGesture();clearPan();stopPlayback();soundControls?.stopPreview();audio.stopAll();
+  void flushRecovery();endNavigator(true);abortGesture();clearPan();stopPlayback();intervals?.silence();soundControls?.stopPreview();audio.stopAll();
   if(!e.persisted){transport.dispose();void audio.dispose().catch(()=>{});}
 });
 document.addEventListener('visibilitychange',()=>{
   if(document.hidden){
     mic?.hide();void flushRecovery();
     const active=['playing','starting'].includes(transport.snapshot().state);
-    endNavigator(true);abortGesture();clearPan();if(active)stopPlayback();soundControls?.stopPreview();audio.stopAll();
+    endNavigator(true);abortGesture();clearPan();if(active)stopPlayback();intervals?.silence();soundControls?.stopPreview();audio.stopAll();
     if(active)playbackStatus('Playback paused while hidden.');
   }
 });
@@ -1412,6 +1416,12 @@ transformEditor=createTransformEditor(host,{
 });
 mic=createMicrophone({audio,host,panelTracks:tracksPanel,track:()=>tracksPanel.active(),transport,position:()=>position,
  play,pause:()=>stopPlayback(),clickOnly:clickOnlyEnabled,render,download:downloadBytes,status,plot,x,y,node});
+intervals=installIntervals({
+ rendered,
+ snapshot:()=>({doc:canonical(),events:project.events,track:tracksPanel.active(),selection:selectedIds,targets:host.snapshot().settings.pitchTargets}),
+ prepare:()=>audio.prepare({retryResume:true}),
+ play:(pitch,id)=>soundControls.startDraw(hz(pitch),id)
+});
 applyHistory({queue:false});render();updateDocumentUI();syncTransportControls();updateToolHint();
 installControlHelp($('control-tooltip'));
 function recoveryStatus(info){

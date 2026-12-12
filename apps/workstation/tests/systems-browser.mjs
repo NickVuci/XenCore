@@ -1,6 +1,8 @@
+import {verifyIntervals} from './intervals-browser.mjs';
 import assert from 'node:assert/strict';
 
 export async function verifySystems(browser,url){
+ await verifyIntervals(browser,url);
  const page=await browser.newPage({viewport:{width:1360,height:840}});
  const errors=[];
  page.on('pageerror',error=>errors.push(error.message));

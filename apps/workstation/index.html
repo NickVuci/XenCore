@@ -26,6 +26,7 @@
           <p id="tracks-message" class="subtle" role="status" aria-live="polite"></p>
         </div>
       </details>
+          <button id="intervals" type="button" aria-expanded="false" aria-controls="interval-panel" title="Inspect melodic intervals">Intervals</button>
           <button id="new-project" type="button">New</button><button id="save" type="button">Save</button><button id="load" type="button">Load</button>
           <input id="file" type="file" accept=".json,application/json" hidden>
           <details id="midi-menu"><summary>Export MIDI</summary>
@@ -169,6 +170,16 @@
       <button id="scroll-forward" title="Scroll menu right" aria-label="Scroll menu right">›</button>
       <button id="focus-canvas" type="button" aria-pressed="false" title="Focus piano roll · Esc or double-tap the top ruler to exit">Focus piano roll</button>
     </div>
+    <section id="interval-panel" hidden aria-label="Melodic intervals">
+      <div class="interval-bar">
+        <strong>Intervals</strong>
+        <select id="interval-scope" aria-label="Melody source"><option value="selection">Selection</option><option value="track">Track</option></select>
+        <select id="interval-grid" aria-label="Measure steps in"></select>
+        <button id="interval-close" type="button" aria-label="Close intervals">×</button>
+      </div>
+      <div id="interval-list" aria-label="Note pairs"></div>
+      <span id="interval-info" role="status"></span>
+    </section>
     <button hidden id="exit-focus" title="Return to workstation (Esc)" aria-label="Exit piano roll focus">⤢</button>
     <section id="test-panel" class="evaluation-panel" aria-label="Testing Centre" hidden>
       <div class="evaluation-row"><h2>Testing Centre</h2><span class="subtle">Scratch project</span><details id="test-report-menu"><summary>Reports</summary><div class="evaluation-row">
