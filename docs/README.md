@@ -10,6 +10,7 @@ Start here. Documents are grouped by authority. When records conflict, a **curre
 | Workstation user guide | [apps/workstation/README.md](../apps/workstation/README.md) (the opening sections describe the current workstation; later dated sections are milestone history) |
 | Architecture: package boundaries and dependency direction | [WORKSTATION_ARCHITECTURE.md](WORKSTATION_ARCHITECTURE.md) (current summary first) |
 | Mathematical core principles | [ARCHITECTURE.md](ARCHITECTURE.md), [EXACTNESS.md](EXACTNESS.md), [DETERMINISM.md](DETERMINISM.md), [CONTINUOUS_PITCH.md](CONTINUOUS_PITCH.md) |
+| Platform master plan (phases, decisions, order across all repos) | [IntroToXen PROJECT_GUIDE.md](https://github.com/NickVuci/IntroToXen/blob/main/PROJECT_GUIDE.md) |
 | Roadmap, milestone status, outstanding tasks | [ROADMAP.md](ROADMAP.md) |
 | Development, test selection and CI | [DEVELOPMENT_AND_CI_POLICY.md](DEVELOPMENT_AND_CI_POLICY.md) |
 | Branches and the cleanup procedure | [BRANCHES.md](BRANCHES.md), [BRANCH_MANIFEST.tsv](BRANCH_MANIFEST.tsv) |

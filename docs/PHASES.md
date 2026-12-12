@@ -1,4 +1,6 @@
-﻿## Phase 0 — Architecture and Guardrails
+> **Historical.** This is the original xen-tune-core math library plan. Its design rules (exactness, determinism, symbolic before evaluated) still apply; its phases and status do not. Current status: [ROADMAP.md](ROADMAP.md). Overall plan: the platform [master plan](https://github.com/NickVuci/IntroToXen/blob/main/PROJECT_GUIDE.md).
+
+## Phase 0 — Architecture and Guardrails
 
 ### Status
 

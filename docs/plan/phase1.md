@@ -1,3 +1,5 @@
+> **Historical.** This is the original xen-tune-core math library plan. Its design rules (exactness, determinism, symbolic before evaluated) still apply; its phases and status do not. Current status: [ROADMAP.md](../ROADMAP.md). Overall plan: the platform [master plan](https://github.com/NickVuci/IntroToXen/blob/main/PROJECT_GUIDE.md).
+
 ## Phase 1 objective
 
 Implement the **first real exact math substrate** needed everywhere: **BigInt-based rational arithmetic + exact rational interval primitives**, with tests and invariants. No factoring yet, no ED/OD/UD logic, no MOS logic.

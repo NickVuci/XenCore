@@ -1,6 +1,6 @@
 # XenCore roadmap and repository status
 
-Updated 2026-12-05 for [B.06](B06_INTEGRATED_EVALUATION.md). This file is the current status. The original library phase roadmap is kept below as history.
+Updated 2026-12-12. This file is XenCore's status under the platform [master plan](https://github.com/NickVuci/IntroToXen/blob/main/PROJECT_GUIDE.md), which owns the overall phases, decisions and order. XenCore is the platform's foundation and its workstation (XenRoll on screen) is the Studio. The milestones below are the engine track of that plan. The original library phase roadmap is kept at the end as history.
 
 ## Milestone status
 
@@ -13,22 +13,32 @@ Updated 2026-12-05 for [B.06](B06_INTEGRATED_EVALUATION.md). This file is the cu
 | B.04.2 | Physical devices, Safari, mobile, listening | Checklist prepared | — | **Not performed** |
 | B.04.3 | Repository reconciliation, branch audit, pre-XenSound audit | Merged via #9; 63 branches retired to `history/*` tags | Verified ([B.04.3 §7](B04_3_REPOSITORY_RECONCILIATION.md#7-final-integrated-verification-report)) | — |
 | B.04.4 | MVP release consolidation and acceptance protocol | Consolidation on master under D-022. Standalone lab and release protocol in PR #11 against the earlier baseline, reconciled for current master in B.06.1 | Earlier evidence retained; no versioned release published | Owner sign-off open |
-| B.05 | XenSound instruments, Spectral Studio and workstation integration | B.05.8–9 integrated on master via [#13](https://github.com/NickVuci/XenCore/pull/13) | [B.05.9 acceptance suite](xensound/B05_9_ACCEPTANCE.md) | Owner listening and physical-device checks |
+| B.05 | XenSound instruments, Spectral Studio and workstation integration | B.05.8–9 integrated on master via [#13](https://github.com/NickVuci/XenCore/pull/13); XenSound Studio and Instrument panel on master | [B.05.9 acceptance suite](xensound/B05_9_ACCEPTANCE.md) | Owner listening and physical-device checks |
 | B.06 | Integrated functional, musical and UX evaluation | [Audit, catalogue and testing centre](B06_INTEGRATED_EVALUATION.md) | Guided checkpoint, report, provided browser and existing workstation suites | Physical, musical and subjective testing open |
+| B.07 | Xen Rhythm interface: rhythm rail, references, tempo, editing, snapping, lanes ([plan](B07_XEN_RHYTHM_UI_PLAN.md)) | B.07.2–B.07.7 on master via #21, #23, #34; guide styling via #24. B.07.8 (integrated acceptance) not scheduled | Per-step records [B.07.2](B07_2_RHYTHM_RAIL.md)–[B.07.7](B07_7_RHYTHM_LANES.md) | Open |
+| B.08.1 | MIDI export: MPE, split tracks, notes with .scl/.kbm/.tun | On master via #31 | [B.08.1](B08_1_MIDI_EXPORT.md) | DAW import in Reaper, Live and Bitwig not yet checked |
+| Tracks | Per-track tuning, root, rhythm and instrument; recordings on their own tracks | On master via #38, #41 ([TRACKS](TRACKS.md)) | Focused browser checks | Open |
+| XenRoll UX | Piano-roll redesign (bottom toolbar, guide strip, one Draw control, copy and paste, loop), microphone recording (#40), mixer, WAV export, JI lesson sessions, Generalized Tonnetz import ([audit](PIANO_ROLL_MVP_AUDIT.md)) | On master, 11–12 December 2026. Restored to `0387852` at `ab1e2a0`, so the two later redesign commits `d4d788c` and `1ee2d4f` are not in use | Focused Chromium checks at desktop and phone widths | Not performed |
 
-No versioned release has been published. The MVP is unversioned on master and deployed through GitHub Pages: the listening lab at the site root and the full workstation under `/workstation/`.
+No versioned release has been published. The MVP is unversioned on master and deployed through GitHub Pages: the listening lab at the site root and the full workstation under `/workstation/`. IntroToXen lessons frame `/workstation/?xen-lesson=<id>`.
 
 ## Outstanding tasks
 
-1. **Next:** run the guided Quick smoke suite, then the Listening, Composition and Performance suites in workstation Test Mode. Export session reports and use retest manifests for resolved defects.
-2. **Owner:** B.04.2 physical acceptance: desktop Safari, iPhone, Android, listening, capacity timings. Also smoke-test the live Pages URL.
+1. **Next (owner):** the hands-on test session in master plan phase 0. It covers B.04.2 physical acceptance (desktop Safari, iPhone, Android, listening, capacity timings), the live Pages URL, XenRoll on a phone, MIDI import in the three DAWs, and the JI lesson and Tonnetz handoffs. Decide afterwards whether to keep any part of `d4d788c` or `1ee2d4f`.
+2. **Next:** run the guided Quick smoke suite, then the Listening, Composition and Performance suites in workstation Test Mode. Export session reports and use retest manifests for resolved defects.
 3. **Owner:** XenSound listening checks (B05_2 §6; B.05.3–B.05.7 presets and studio), and review of decisions D-017–D-019, D-021, D-024–D-034 (D-027 and D-034 are proposals).
-4. **Owner (repository):** push the local tags `history/claude/determined-pascal-wtbu09` and `history/feature/xen-sound-b05-2`, and delete the remote branch `claude/determined-pascal-wtbu09`. The session's git proxy refused these operations.
+4. **Owner (repository):** push the local tags `history/claude/determined-pascal-wtbu09` and `history/feature/xen-sound-b05-2`; the remote branch is already gone. Delete merged branches still on origin (`claude/midi-export`, `claude/fix-file-recovery-test`, `claude/lane-colours-expression-panel`, `claude/modest-fermat-6u4iux`, `claude/rhythm-select-loads-fields`, `codex/xenroll-track-mixer`, `feature/track-roots`, `feature/xenroll-microphone`, `ci/manual-master-verification`) and review the two unmerged Copilot CI branches from 6 December.
+
+### Work the master plan assigns to XenCore
+
+- **Phase 1:** P-1 below; publish the browser bundle at a stable URL for IntroToXen; agree one project format with IntroToXen.
+- **Phase 3:** a lesson view any lesson can configure (preset scale, hidden panels, completion report); the 15-limit scale builder from IntroToXen's old Studio.
+- **Phase 6:** a shared `xen-device` package for the HexBoard; receive results from the Temperament Lab, Counterpoint and Versette.
 
 ## Post-MVP backlog (not approved scope)
 
 - **P-1** Integrate the unique `phase-8a-temperament` work (catalog, WE/CWE/least-squares tunings, HNF/patent vals/ET joins, monzo/val notation) onto the B.03.2d temperament API.
-- **P-2** Phase 8 export (`.scl`, `.kbm`, `.tun`, MTS). The modules are still placeholders.
+- **P-2** Phase 8 export modules (`.scl`, `.kbm`, `.tun`, MTS) are still placeholders in the library. The workstation already writes .scl, .kbm and .tun inside B.08.1's Notes + tuning files export; P-2 is the library API and MTS.
 - **P-3** Development tooling majors (Vitest 5, esbuild 0.28, ESLint 10, typescript-eslint 8) to clear the 17 dev-only advisories, with full re-verification.
 - **P-4** Source hygiene: stale `TODO` headers, empty `…Spec` placeholder exports (public API change, so it needs approval), and moving the audible-range constants below Xen Music.
 - **P-5** Per-knot anchoring, and the remaining [UX backlog](WORKSTATION_UX_BACKLOG.md). Each needs separate approval.
