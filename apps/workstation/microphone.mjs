@@ -1,7 +1,7 @@
 import {hzToPitch,pitchToHz,snapPitchReference} from '../../packages/xen-math/index.mjs';
 import {MIN_PITCH,MAX_PITCH} from './pitch-range.mjs';
 import {describeSystem} from './guide-editor.mjs';
-import {detector,analyse,maxTakeSeconds,corrections,retune} from './take-pitch.mjs';
+import {detector,analyse,maxTakeSeconds,corrections,retune,pitchFollower,refineTrace,stableTarget} from './take-pitch.mjs';
 import {capture,playTakes,takeEnd,monoWav} from './take-audio.mjs';
 
 export function createMicrophone({audio,host,track,transport,position,play,pause,clickOnly,
@@ -11,6 +11,7 @@ export function createMicrophone({audio,host,track,transport,position,play,pause
   const target=$('mic-target'), strength=$('mic-strength'), picker=$('mic-choose');
   let takes=[], selected=null, seq=0, pending=false, stream=null, closeTap=null, request=0;
   let autoOff=false, draft=null, rolling=null, detectorState=null, liveHz=null, lastFrame=0, tick=0;
+  let follow,streamRate,goal=null,label='',labelAt=0;
   let collection, settingsRevision, lookup=null, defaultKey='', defaultAmount=1;
   const currentKey=()=>draft?.key??selected?.key??defaultKey;
   const amount=()=>draft?.amount??selected?.amount??defaultAmount;
@@ -50,7 +51,7 @@ export function createMicrophone({audio,host,track,transport,position,play,pause
     t.tuned=null;t.samples=t.raw;
     if (!nearest||!t.amount) return;
     try {
-      const curve=corrections(t.points,nearest,t.amount);
+      const curve=corrections(t.points,nearest,t.amount,t.trace);
       if (curve.some(p=>p.hz)) {
         t.samples=retune(t.raw,t.rate,t.points,curve);
         t.tuned=curve;
@@ -102,22 +103,26 @@ export function createMicrophone({audio,host,track,transport,position,play,pause
     target.value=currentKey(); strength.value=Math.round(amount()*100);
     $('mic-blend').hidden=!currentKey();
     $('mic-percent').textContent=strength.value+'%';
-    lookup=targetLookup(currentKey());
+    lookup=targetLookup(currentKey());goal=null;label='';
     drawMarker();
   }
   function drawMarker() {
     marker.replaceChildren();
     const out=$('mic-hz');
     if (!stream) {out.textContent='Mic off';return;}
-    if (!liveHz) {out.textContent=draft?'Recording…':'Listening…';return;}
+    if (!liveHz) {goal=null;label='';out.textContent=draft?'Recording…':'Listening…';return;}
     const px=Math.max(plot.left,Math.min(plot.right,x(position())));
     const py=y(hzToPitch(liveHz)), top=plot.top, bottom=plot.bottom;
     const dy=Math.min(bottom,Math.max(top,py));
-    let goal=null;
-    try {goal=lookup?.(liveHz);} catch {lookup=null;}
-    const cents=goal?Math.round(1200*Math.log2(liveHz/goal)):null;
-    const label=liveHz.toFixed(1)+' Hz'+(goal?'  '+(cents>0?'+':'')+cents+'¢':'');
-    out.textContent=label;
+    const before=goal;
+    try {goal=stableTarget(liveHz,lookup?.(liveHz),goal);} catch {lookup=null;goal=null;}
+    const now=performance.now();
+    if (!label || before!==goal || now-labelAt>=100) {
+      const cents=goal?Math.round(1200*Math.log2(liveHz/goal)):null;
+      label=liveHz.toFixed(1)+' Hz'+(goal?'  '+(cents>0?'+':'')+cents+'¢':'');
+      labelAt=now;
+      out.textContent=label;
+    }
     const color=draft?'var(--cursor)':'var(--accent)';
     const rect=$('canvas').getBoundingClientRect();
     if (!rect.width||!rect.height) return;
@@ -156,7 +161,7 @@ export function createMicrophone({audio,host,track,transport,position,play,pause
       const left=x(t.start), right=x(t.start+w);
       const color=t===draft?'var(--cursor)':'var(--accent)';
       layer.append(node('rect',{x:left,y:plot.bottom-5,width:Math.max(0,right-left),height:4,fill:color,opacity:.7*alpha}));
-      path(t,t.points,color,alpha*(t.tuned ? .46 : 1),2.3);
+      path(t,t.trace??t.points,color,alpha*(t.tuned ? .46 : 1),2.3);
       if (t.tuned) path(t,t.tuned,'var(--selected)',alpha,2.5);
     }
   }
@@ -183,10 +188,11 @@ export function createMicrophone({audio,host,track,transport,position,play,pause
     }
     if (frame-lastFrame<d.hop) return;
     lastFrame=frame;
-    liveHz=d.read(rolling);
+    const raw=d.read(rolling);
+    liveHz=follow(raw,frame/streamRate);
     if (draft?.length) {
-      draft.points.push({time:Math.max(0,(draft.length-d.size/2)/draft.rate),hz:liveHz});
-      if (++tick%3===0) drawCurves();
+      draft.points.push({time:Math.max(0,(draft.length-d.size/2)/draft.rate),hz:raw?liveHz:null});
+      if (++tick%2===0) drawCurves();
     }
     drawMarker();
   }
@@ -222,6 +228,7 @@ export function createMicrophone({audio,host,track,transport,position,play,pause
       });
       if (request!==token) {release();input.getTracks().forEach(t=>t.stop());return false;}
       stream=input;closeTap=release;pending=false;
+      follow=pitchFollower();streamRate=context.sampleRate;
       detectorState=detector(context.sampleRate);rolling=new Float32Array(detectorState.size);lastFrame=0;
       update();note('Listening · sing or play one note at a time. Use headphones.');
       return true;
@@ -241,6 +248,7 @@ export function createMicrophone({audio,host,track,transport,position,play,pause
   }
   function keep(t) {
     t.points=analyse(t.raw,t.rate);
+    t.trace=refineTrace(t.points);
     tune(t);
     for (const prev of takes) if (prev.track===t.track) prev.muted=true;
     takes.push(t);selected=t;
@@ -346,7 +354,7 @@ export function createMicrophone({audio,host,track,transport,position,play,pause
     recording:()=>!!draft,
     extents:()=>active().map(t=>{
       const pitchCurve=[];
-      for (const p of [...t.points,...(t.tuned??[])]) if (p.hz) pitchCurve.push({pitch:hzToPitch(p.hz)});
+      for (const p of [...t.trace,...(t.tuned??[])]) if (p.hz) pitchCurve.push({pitch:hzToPitch(p.hz)});
       if (!pitchCurve.length) pitchCurve.push({pitch:hzToPitch(110)},{pitch:hzToPitch(880)});
       return {start:t.start,duration:t.samples.length/t.rate,pitchCurve};
     }),

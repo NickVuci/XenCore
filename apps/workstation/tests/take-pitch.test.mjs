@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {analyse, corrections, retune} from '../take-pitch.mjs';
+import {analyse, corrections, retune,pitchFollower,refineTrace,stableTarget} from '../take-pitch.mjs';
 import {monoWav,takeEnd,playTakes} from '../take-audio.mjs';
 
 const tone=(rate,hz)=>Float32Array.from({length:rate},(_,i)=>.5*Math.sin(i*hz*2*Math.PI/rate));
@@ -56,4 +56,38 @@ test('WAV encodes original rate and PCM, take playback seeks and cancels',()=>{
   const stop=playTakes({context},takes,7,1.5);
   assert.deepEqual(starts,[[7,.5],[8.5,0]]);
   stop();assert.equal(stops.length,2);
+});
+
+test('live marker rejects isolated octaves, holds brief gaps and follows a real leap',()=>{
+  const read=pitchFollower();
+  const series=[440,440,880,440,null,440,660,660,null,null,null,null];
+  const values=series.map((hz,i)=>read(hz,i*.022));
+  assert.deepEqual(values,[null,440,440,440,440,440,440,660,660,660,660,null]);
+});
+
+test('small jitter is damped while a moving pitch stays responsive',()=>{
+  const read=pitchFollower();
+  const jitter=Array.from({length:30},(_,i)=>read(i%2?441:439,i*.02)).slice(8);
+  assert.ok(Math.max(...jitter)-Math.min(...jitter)<.5);
+  for (let i=0;i<15;i++) {
+    const target=440*2**(i*30/1200);
+    assert.ok(Math.abs(1200*Math.log2(read(target,.6+i*.02)/target))<20);
+  }
+});
+
+test('recorded trace preserves times and gaps, rejects isolated jumps and keeps real note edges',()=>{
+  const points=[440,440,880,440,440,660,660,null,220,220].map((hz,i)=>({hz,time:i*.015}));
+  const trace=refineTrace(points);
+  assert.deepEqual(trace.map(p=>p.hz),[440,440,440,440,440,660,660,null,220,220]);
+  assert.deepEqual(trace.map(p=>p.time),points.map(p=>p.time));
+  assert.equal(points[2].hz,880);
+  assert.deepEqual(corrections(points,()=>440,0,trace),points);
+});
+
+test('lock ignores boundary wobble but follows clear changes even in dense systems',()=>{
+  for (const edo of [22,31,120]) {
+    const next=440*2**(1/edo);
+    assert.equal(stableTarget(Math.sqrt(440*next)*2**(1/1200),next,440),440);
+    assert.equal(stableTarget(next,next,440),next);
+  }
 });

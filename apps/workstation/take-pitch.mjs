@@ -60,15 +60,68 @@ export function analyse(samples, rate) {
   return result;
 }
 
+const distance = (a,b)=>Math.abs(1200*Math.log2(a/b));
+
+// Causal display filter. Confirm large excursions before moving, coast across
+// very short dropouts, then reacquire from scratch after a genuine breath.
+export function pitchFollower() {
+  let pitch=null, previous=null, voicedAt=-Infinity, time=null;
+  return (hz,now)=>{
+    const dt=time===null?hopSeconds:Math.max(0,now-time);
+    time=now;
+    if (now-voicedAt>.075) { pitch=null;previous=null; }
+    if (!hz) return pitch;
+    voicedAt=now;
+    const confirmed=previous && distance(hz,previous)<100;
+    previous=hz;
+    if (pitch===null || distance(hz,pitch)>100) {
+      if (confirmed) pitch=hz;
+      return pitch;
+    }
+    const cents=distance(hz,pitch);
+    // Damp sustained notes more strongly than intentional slides.
+    const tau=.014+.051/(1+(cents/18)**2);
+    pitch*=Math.pow(hz/pitch,1-Math.exp(-dt/tau));
+    return pitch;
+  };
+}
+
+// Centred smoothing keeps recorded events at the original timestamps.
+// Never smooth through a rest or average across a distinct note change.
+export function refineTrace(points) {
+  const clean=points.map(({hz},i)=>{
+    if (!hz) return null;
+    const a=points[i-1]?.hz,b=points[i+1]?.hz;
+    if (!a||!b||distance(a,b)>65) return hz;
+    return Math.min(Math.max(a,b),Math.max(Math.min(a,b),hz));
+  });
+  return points.map(({time,hz},i)=>{
+    if (!hz) return {time,hz};
+    const center=clean[i];
+    let offset=0, weight=3;
+    for (const dir of [-1,1]) for (let n=1;n<=2;n++) {
+      const next=clean[i+n*dir];
+      if (!next || distance(next,center)>45) break;
+      offset+=(3-n)*Math.log2(next/center);
+      weight+=3-n;
+    }
+    return {time,hz:center*2**(offset/weight)};
+  });
+}
+
+export function stableTarget(hz,target,last) {
+  if (!target || !last || target===last) return target;
+  const margin=Math.min(12,distance(last,target)*.3);
+  return distance(hz,last)<distance(hz,target)+margin ? last : target;
+}
+
 // Keep the previous key near a boundary to prevent vibrato causing rapid
 // switches in dense scales. Large jumps and gaps acquire a fresh target.
-export function corrections(points, nearest, strength) {
+export function corrections(points, nearest, strength, trace=points) {
   let last = null;
-  return points.map(({time,hz}) => {
-    let target = hz && nearest(hz);
-    if (target && last && target !== last &&
-        Math.abs(Math.log2(hz/last)) < Math.abs(Math.log2(hz/target)) + 5/1200)
-      target = last;
+  return points.map(({time,hz},i) => {
+    const measured=trace[i].hz;
+    const target = measured && stableTarget(measured,nearest(measured),last);
     last = target;
     return {time,hz:target ? hz * (target/hz) ** strength : hz};
   });
