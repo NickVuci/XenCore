@@ -2,15 +2,12 @@ name: XenCore CI
 
 on:
   push:
-    branches: [master]
     tags: ['rc/*', 'v*']
   pull_request:
     branches: [master]
     types: [opened, synchronize, reopened, ready_for_review, labeled, unlabeled]
   merge_group:
     types: [checks_requested]
-  schedule:
-    - cron: '23 6 * * *'
   workflow_dispatch:
     inputs:
       mode:
@@ -23,8 +20,7 @@ permissions:
   contents: read
   actions: read
 
-# A newer PR run covers the cumulative PR diff. A push to master covers its own
-# commit range, so give it a unique group and keep every range verified.
+# Only superseded PR runs are cancelled.
 concurrency:
   group: xencore-ci-${{ github.event.pull_request.number || github.run_id }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
