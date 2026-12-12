@@ -56,3 +56,21 @@ test('tracks round-trip through the project file and follow deleted notes',()=>{
  const fewer=createPitchDocument({project:createPitchContourProject({events:[ev('a')]}),tracks:doc.tracks});
  assert.deepEqual(JSON.parse(JSON.stringify(fewer.tracks)),[{id:'t1',name:'Lead'},{id:'t2',name:'Bass',rhythm:'main'}]);
 });
+
+test('track roots inherit, diverge and copy without moving notes',()=>{
+ const ids=['a','b','c'];
+ const start=[{id:'t1',name:'Lead',rootHz:432.5,tuning:'edo22',instrument:'i1',rhythm:'main'}];
+ const change=(t,c)=>T.validateTracks(T.withTrackChange(t,c),ids);
+ let t=change(start,{kind:'add',from:'t1',id:'rec1',name:'Recording 1'});
+ assert.equal(t[1].rootHz,432.5);
+ t=change(t,{kind:'move',id:'rec1',events:['a']});
+ t=change(t,{kind:'set',field:'rootHz',id:'rec1',value:'441'});
+ assert.equal(t[0].rootHz,432.5);
+ const loaded=decodePitchDocument(encodePitchDocument(createPitchDocument({project,tracks:t})));
+ assert.deepEqual(loaded.tracks,t);
+ const same=change(t,{kind:'copy',id:'rec1'});
+ assert.equal(same[0].rootHz,441);
+ assert.deepEqual(same[1].events,['a']);
+ assert.equal(change(same,{kind:'set',field:'rootHz',value:null,id:'rec1'})[1].rootHz,undefined);
+ for(const rootHz of [0,NaN,Infinity,16001,'440'])assert.throws(()=>T.validateTracks([{...start[0],rootHz}],ids));
+});

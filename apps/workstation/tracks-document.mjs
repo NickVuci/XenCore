@@ -24,8 +24,8 @@ import {record,reject} from '../../packages/xen-music/strict-json.mjs';
 
 export const TRACK_LIMITS=Object.freeze({tracks:64,name:80,id:64});
 const ID=/^[A-Za-z0-9_-]+$/;
-const KEYS=['id','name','tuning','rhythm','instrument','events'];
-const DEFAULTS=['tuning','rhythm','instrument'];
+const KEYS=['id','name','rootHz','tuning','rhythm','instrument','events'];
+const DEFAULTS=['rootHz','tuning','rhythm','instrument'];
 const freeze=Object.freeze;
 const validated=new WeakSet();
 
@@ -56,7 +56,12 @@ export function validateTracks(raw,eventIds){
   const id=checkId(t.id,path+'.id','track');if(ids.has(id))reject('ID',path+'.id','duplicate track id.');ids.add(id);
   if(typeof t.name!=='string'||!t.name.trim()||t.name.length>TRACK_LIMITS.name||/[\u0000-\u001f]/.test(t.name))reject('STRING',path+'.name','expected a name of 1–'+TRACK_LIMITS.name+' characters.');
   const track={id,name:t.name};
-  for(const k of DEFAULTS)if(Object.hasOwn(t,k)&&t[k]!==null)track[k]=refId(t[k],path+'.'+k);
+  for(const k of DEFAULTS)if(Object.hasOwn(t,k)&&t[k]!==null){
+   if(k==='rootHz'){
+    if(!Number.isFinite(t[k])||t[k]<15||t[k]>16000)reject('RANGE',path+'.rootHz','Root must be 15–16000 Hz.');
+    track.rootHz=t[k];
+   }else track[k]=refId(t[k],path+'.'+k);
+  }
   if(Object.hasOwn(t,'events')){
    if(!Array.isArray(t.events))reject('TYPE',path+'.events','expected a list of event ids.');
    const events=[];
@@ -65,7 +70,7 @@ export function validateTracks(raw,eventIds){
   }
   out.push(freeze(track));
  });
- if(!out.length||(out.length===1&&!DEFAULTS.some(k=>k in out[0])))return null;
+ if(!out.length||(out.length===1&&out[0].id==="t1"&&out[0].name==="Track 1"&&!DEFAULTS.some(k=>k in out[0])))return null;
  const result=freeze(out);validated.add(result);return result;
 }
 
@@ -100,9 +105,16 @@ export function withTrackChange(tracks,change){
  switch(change.kind){
   case 'add':{
    if(list.length>=TRACK_LIMITS.tracks)throw RangeError('At most '+TRACK_LIMITS.tracks+' tracks.');
-   const id=freshId(list),from=change.from?find(change.from):null,t={id,name:(change.name??'').trim()||'Track '+(list.length+1),events:[]};
+   const id=change.id??freshId(list),from=change.from?find(change.from):null,t={id,name:(change.name??'').trim()||'Track '+(list.length+1),events:[]};
    if(from)for(const k of DEFAULTS)if(from[k])t[k]=from[k];
    list.push(t);break;
+  }
+  case 'copy':{
+   const source=find(change.id);
+   for(const t of list)for(const k of DEFAULTS){
+    if(k in source)t[k]=source[k];else delete t[k];
+   }
+   break;
   }
   case 'remove':{
    if(list.length<=1)throw RangeError('A project keeps at least one track.');
@@ -114,7 +126,7 @@ export function withTrackChange(tracks,change){
   case 'rename':{const name=String(change.name??'').trim();if(!name)throw RangeError('A track needs a name.');find(change.id).name=name.slice(0,TRACK_LIMITS.name);break;}
   case 'set':{
    if(!DEFAULTS.includes(change.field))throw RangeError('Unknown track default.');
-   const t=find(change.id);if(change.value===null||change.value===undefined||change.value==='')delete t[change.field];else t[change.field]=String(change.value);break;
+   const t=find(change.id);if(change.value===null||change.value===undefined||change.value==='')delete t[change.field];else t[change.field]=change.field==='rootHz'?Number(change.value):String(change.value);break;
   }
   case 'move':{
    const t=find(change.id),ids=new Set(change.events);

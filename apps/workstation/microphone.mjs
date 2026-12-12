@@ -1,10 +1,13 @@
 import {hzToPitch,pitchToHz,snapPitchReference} from '../../packages/xen-math/index.mjs';
+import {trackCollection} from './tonal-reference.mjs';
+import {tuningPairs} from './tracks-panel.mjs';
+import {readTracks} from './tracks-document.mjs';
 import {MIN_PITCH,MAX_PITCH} from './pitch-range.mjs';
 import {describeSystem} from './guide-editor.mjs';
 import {detector,analyse,maxTakeSeconds,corrections,retune,pitchFollower,refineTrace,stableTarget} from './take-pitch.mjs';
 import {capture,playTakes,takeEnd,monoWav} from './take-audio.mjs';
 
-export function createMicrophone({audio,host,track,transport,position,play,pause,clickOnly,
+export function createMicrophone({audio,host,panelTracks,track,transport,position,play,pause,clickOnly,
   render,download,status,plot,x,y,node}) {
   const $=id=>document.getElementById(id);
   const panel=$('mic-panel'), marker=$('mic-marker'), layer=$('take-curves');
@@ -15,7 +18,9 @@ export function createMicrophone({audio,host,track,transport,position,play,pause
   let collection, settingsRevision, lookup=null, defaultKey='', defaultAmount=1;
   const currentKey=()=>draft?.key??selected?.key??defaultKey;
   const amount=()=>draft?.amount??selected?.amount??defaultAmount;
-  const active=()=>takes.filter(t=>!t.muted&&t.track!==draft?.track);
+  const row=id=>readTracks(host.snapshot().value.tracks).find(t=>t.id===id);
+  const active=()=>takes.filter(t=>!t.muted&&row(t.track));
+  let lastTracks;
   const busy=()=>!!(pending||stream||draft||takes.length);
   function note(s,error=false) {
     $('mic-note').textContent=s;
@@ -29,25 +34,27 @@ export function createMicrophone({audio,host,track,transport,position,play,pause
   }
   window.addEventListener('beforeunload',protect);
 
-  function targetLookup(key) {
+  function targetLookup(key,owner=track(),fallback=null) {
     if (!key||!collection) return null;
     const ref=collection.references.find(r=>'ref:'+r.id===key);
+    const view=trackCollection(collection,owner?.rootHz);
+    const pairs=owner?.tuning?tuningPairs(host.snapshot().value.project.context,owner.tuning):null;
     const selection=ref?ref.members.map(m=>({referenceId:ref.id,memberId:m.id})):
-      key==='locks'?host.snapshot().settings.pitchTargets:[];
+      key==='locks'?(pairs??fallback??host.snapshot().settings.pitchTargets):[];
     if (!selection.length) return null;
     const cache=new Map();
     return hz=>{
       const cents=hzToPitch(hz), bin=Math.round(cents*10);
       if (!cache.has(bin)) {
         if (cache.size>=8192) cache.clear();
-        const point=snapPitchReference(collection,cents,{selection,minPitch:MIN_PITCH,maxPitch:MAX_PITCH,tie:'higher'});
+        const point=snapPitchReference(view,cents,{selection,minPitch:MIN_PITCH,maxPitch:MAX_PITCH,tie:'higher'});
         cache.set(bin,point?pitchToHz(point.pitch):null);
       }
       return cache.get(bin);
     };
   }
   function tune(t) {
-    const nearest=targetLookup(t.key);
+    const nearest=targetLookup(t.key,row(t.track),t.targets);
     t.tuned=null;t.samples=t.raw;
     if (!nearest||!t.amount) return;
     try {
@@ -60,11 +67,12 @@ export function createMicrophone({audio,host,track,transport,position,play,pause
   }
   function syncTargets() {
     const s=host.snapshot(), c=s.value.project.context?.collection;
-    if (collection===c&&s.settingsRevision===settingsRevision) return;
+    if (collection===c&&s.settingsRevision===settingsRevision&&lastTracks===s.value.tracks) return;
+    lastTracks=s.value.tracks;
     const changed=collection!==c;
     collection=c;settingsRevision=s.settingsRevision;
     const options=[new Option('Off · original','')];
-    if (s.settings.snapSource==='tonal'&&s.settings.pitchTargets.length)
+    if ((s.settings.snapSource==='tonal'&&s.settings.pitchTargets.length)||takes.some(t=>t.key==='locks'))
       options.push(new Option('Locked pitch lanes','locks'));
     for (const ref of c?.references??[]) {
       const label=describeSystem(ref)?.label??ref.id;
@@ -77,9 +85,15 @@ export function createMicrophone({audio,host,track,transport,position,play,pause
     const valid=k=>options.some(o=>o.value===k);
     if (!valid(defaultKey)) defaultKey='';
     for (const t of takes) {
+      const owner=row(t.track);
+      if(!owner)continue;
+      t.name=owner.name;
+      const config=JSON.stringify([owner.rootHz,owner.tuning]);
+      const retarget=config!==t.config;
+      t.config=config;
       if (!t.key) continue;
       if (!valid(t.key)) { t.key='';t.tuned=null;t.samples=t.raw; }
-      else if (changed||t.key==='locks') tune(t);
+      else if (changed||retarget) tune(t);
     }
     if (draft&&!valid(draft.key)) draft.key='';
     update();
@@ -156,6 +170,7 @@ export function createMicrophone({audio,host,track,transport,position,play,pause
         'stroke-linecap':'round',opacity:alpha,fill:'none'}));
     }
     for (const t of draft?[...takes,draft]:takes) {
+      if(t!==draft&&!row(t.track))continue;
       const alpha=t.muted ? .18 : t.track===track().id ? 1 : .48;
       const w=t===draft?Math.max(0,position()-t.start):t.raw.length/t.rate;
       const left=x(t.start), right=x(t.start+w);
@@ -243,15 +258,23 @@ export function createMicrophone({audio,host,track,transport,position,play,pause
   }
   function makeTake(rate) {
     const activeTrack=track();
-    return {id:++seq,track:activeTrack.id,name:activeTrack.name+' / Take '+seq,
+    if(readTracks(host.snapshot().value.tracks).length>=64)throw Error('Free a track before recording.');
+    while(row('rec'+(++seq))||takes.some(t=>t.track==='rec'+seq)){}
+    return {id:seq,track:'rec'+seq,from:activeTrack.id,name:'Recording '+seq,targets:host.snapshot().settings.pitchTargets,
       start:position(),rate,key:currentKey(),amount:amount(),points:[],muted:false};
   }
   function keep(t) {
+    t.samples=t.raw;
     t.points=analyse(t.raw,t.rate);
     t.trace=refineTrace(t.points);
-    tune(t);
-    for (const prev of takes) if (prev.track===t.track) prev.muted=true;
     takes.push(t);selected=t;
+    const added=panelTracks.add(row(t.from)?.id??track().id,t.name,t.track);
+    if(!added){
+      t.samples=t.raw;
+      note('No free track. Save the original WAV from the mic menu.',true);
+      update();return;
+    }
+    panelTracks.render();
     update();render();
     note(t.points.some(p=>p.hz)?'Take ready. Play to listen or choose a pitch lock.':'Audio kept. No clear single pitch detected.');
   }
@@ -292,6 +315,7 @@ export function createMicrophone({audio,host,track,transport,position,play,pause
     if (draft) {draft.key=key;draft.amount=amount;}
     else if (selected) {
       pause();
+      selected.targets=host.snapshot().settings.pitchTargets;
       selected.key=key;selected.amount=amount;
       tune(selected);
       note(!key||!amount?'Original audio.':selected.tuned?
@@ -312,14 +336,14 @@ export function createMicrophone({audio,host,track,transport,position,play,pause
   };
   $('mic-record').onclick=record;
   picker.onchange=()=>{selected=takes.find(t=>String(t.id)===picker.value);update();};
-  $('mic-mute').onclick=()=>{pause();selected.muted=!selected.muted;update();render();};
+  $('mic-mute').onclick=()=>{pause();selected.muted=!selected.muted;panelTracks.render();update();render();};
   target.onchange=retarget;
   strength.oninput=()=>{$('mic-percent').textContent=strength.value+'%';};
   strength.onchange=retarget;
   $('mic-remove').onclick=()=>{
     if (!selected||!confirm('Delete this audio take from the session? Save its WAV first to keep it.')) return;
     pause();takes=takes.filter(t=>t!==selected);selected=takes.at(-1)??null;
-    update();render();note('Take removed.');
+    panelTracks.render();update();render();note('Take removed.');
   };
   for (const kind of ['raw','wet']) $('mic-'+kind).onclick=()=>{
     if (!selected) return;
@@ -350,6 +374,14 @@ export function createMicrophone({audio,host,track,transport,position,play,pause
   panel.addEventListener('toggle',()=>{if (panel.matches(':popover-open')) {syncTargets();update();}});
   return {
     draw,drawMarker:()=>{if (stream) drawMarker();},start,reset,busy,active,
+    selectTrack:id=>{
+      const t=takes.find(t=>t.track===id);
+      if(t){selected=t;update();}
+    },
+    recordingOn:id=>{
+      const t=takes.find(t=>t.track===id);
+      return t?{raw:t.raw,rate:t.rate,muted:t.muted,toggle:()=>{pause();t.muted=!t.muted;update();render();}}:null;
+    },
     hasTakes:()=>!!(draft||takes.length),
     recording:()=>!!draft,
     extents:()=>active().map(t=>{

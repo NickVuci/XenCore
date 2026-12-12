@@ -8,7 +8,7 @@
 
 ## Session limits
 
-Audio stays in the tab. Save WAV files before closing it. Project JSON, automatic recovery, MIDI and note history do not include takes. A new take mutes earlier takes recorded on the same track. Use the selector to unmute or delete them. A take retains the track name from recording. There is space for eight takes of up to two minutes each.
+Audio stays in the tab. Save WAV files before closing it. Project JSON, automatic recovery, MIDI and note history do not include takes. Each new take gets a separate track with the active track’s defaults. Earlier takes play alongside it. Use Tracks to mute individual recordings. Use the selector to unmute or delete them. Removing a track silences its recording. Undo restores the link during the session. There is space for eight takes of up to two minutes each.
 
 If Record switched on the microphone, it switches off after the take. If you turned on pitch tracking separately, use **Turn mic off** when finished. Hiding the page stops capture. The browser must support microphone access and AudioWorklet.
 

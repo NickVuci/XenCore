@@ -849,3 +849,25 @@ main.canvas-focus #plot-shell .viewport-apply{display:none}
  .roll-controls .tool-modes button{padding:0 1px;font-size:11px}
  .roll-controls{gap:3px}
 }
+
+/* Compact track mixer, with a labelled two-column layout on narrow screens. */
+#commands #tracks-menu .tracks-panel{width:min(640px,calc(100vw - 16px));padding:12px;border-radius:11px;gap:10px}
+#tracks-active{display:inline-block;vertical-align:bottom;max-width:112px;overflow:hidden;text-overflow:ellipsis}
+#tracks-list{display:flex;flex-direction:column;gap:8px;max-height:55dvh}
+#tracks-list .track-row{padding:9px 11px;gap:7px;border-radius:8px}
+#tracks-list .track-row[data-active=true]{background:color-mix(in srgb,var(--accent) 5%,var(--panel))}
+#tracks-list .track-defaults{grid-template-columns:1fr .7fr 1fr 1.2fr;gap:8px}
+#tracks-list label{display:grid;min-width:0;gap:3px;color:var(--muted);font-size:11px}
+#tracks-list :is(select,input:not([type=radio])){font:13px system-ui;min-width:0;width:100%;background:var(--panel);border:1px solid var(--border);color:var(--text);border-radius:5px;padding:5px}
+#tracks-list .track-head input[type=text]{border-color:transparent;font-weight:600;background:transparent}
+#tracks-list .track-head input[type=radio]{accent-color:var(--accent)}
+#tracks-list .track-count{white-space:nowrap;font-size:11px}
+#tracks-list .track-tools button{min-width:32px;font-size:12px}
+#tracks-add{background:var(--accent);color:var(--panel)}
+#tracks-message:empty{display:none}
+@media(max-width:600px){#tracks-list .track-defaults{grid-template-columns:repeat(2,minmax(0,1fr))}#tracks-list .track-defaults input{min-height:40px}}
+#tracks-list .track-head{flex-wrap:wrap}
+#tracks-list .track-head input[type=text]{width:0;min-width:80px}
+#tracks-list .track-tools{margin-left:auto}
+#tracks-list .track-tools button{padding-inline:6px}
+#tracks-move[hidden]{display:none}

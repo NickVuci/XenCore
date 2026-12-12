@@ -104,7 +104,7 @@ function syncLaneSelections(){
  const doc=host.snapshot().value,next={...laneSelections(doc)},now=host.snapshot().settings;
  // The active track's rhythm lane, when it has one, is the only lane snapped to.
  const lane=tracksPanel?.active().rhythm;
- if(lane&&(doc.rhythm?.grids??[]).some(g=>g.id===lane))next.rhythmTargets=next.rhythmTargets.filter(p=>p.gridId===lane);
+ if(lane&&(doc.rhythm?.grids??[]).some(g=>g.id===lane))for(const k of ['rhythmVisible','rhythmTargets'])next[k]=next[k].filter(p=>p.gridId===lane);
  if(['rhythmVisible','rhythmTargets','rhythmClick'].every(k=>JSON.stringify(now[k])===JSON.stringify(next[k])))return;
  host.configure(next);
 }
@@ -165,7 +165,7 @@ function restoreGuideDisplay(){
  if(added.length)configureTonal({pitchVisible:[...s.pitchVisible,...added.flatMap(r=>r.members.map(m=>({referenceId:r.id,memberId:m.id})))]});
 }
 function afterReplacement({queue=true}={}){
- mic?.reset();
+ sharedPitch=null;mic?.reset();
  tonalEditor?.cancel();tuningRail?.cancel();identityEditor?.cancel();transformEditor?.cancel();const next=canonical();
  abortGesture();stopPlayback(true);soundControls?.stopPreview();audio.stopAll();setSelection([]);overlapIds=[];
  rhythmReferences?.invalidate();tempoEditorKey=null;rhythmRail?.reset();rhythmTempo?.reset();guidesPanel?.reset();tracksPanel?.reset();
@@ -249,7 +249,7 @@ function syncPitchLock(){
   $('pitch-lock').dataset.help='Snap drawn and moved pitches to the selected tonal targets. Choose a tuning and scale in the Tuning panel at the left of the piano roll.';
 }
 // Cents above the first stable tonal root, or null when there are no roots.
-function rootPitch(){const root=canonical().project.context?.roots[0];return root?hzToPitch(root.hz):null;}
+function rootPitch(){const t=tracksPanel?.active();if(t?.rootHz)return hzToPitch(t.rootHz);const ref=canonical().project.context?.collection.references.find(r=>r.id===t?.tuning);if(ref)return hzToPitch(ref.rootHz);const root=canonical().project.context?.roots[0];return root?hzToPitch(root.hz):null;}
 function fromRoot(pitch){const root=rootPitch();return root===null?'':' · '+(pitch-root).toFixed(3)+' cents from root';}
 function updatePlot(){
   const rect=svg.getBoundingClientRect();if(!rect.width||!rect.height)return;
@@ -707,7 +707,7 @@ function abortGesture(keepCapture=false){
 }
 function beginAudition(g,p){
   if(!$('audition').checked)return;
-  try{g.voice=soundControls.startDraw(hz(p),g.tool==='move'?g.id:null);}
+  try{g.voice=soundControls.startDraw(hz(p),g.tool==='move'?g.id:null,tracksPanel?.active().instrument);}
   catch(e){status('Audition: '+e.message,true);}
 }
 function retune(g,p){
@@ -1357,12 +1357,26 @@ guidesPanel=createGuidesPanel({host,
  turnRhythmOn:()=>{if(!$('rhythm-show').checked)$('rhythm-show').click();},
  openLanes:()=>{rhythmRail.open('references');$('rhythm-section-references').focus({preventScroll:false});},
  onError:message=>status(message,true)});
-tracksPanel=createTracksPanel({host,selectedIds:()=>selectedIds,
+let sharedPitch=null;
+tracksPanel=createTracksPanel({host,selectedIds:()=>selectedIds,recording:id=>mic?.recordingOn(id),
  onEdit:label=>{applyHistory({sync:false});render();editNotice(label+'.');},
  onActive:track=>{
   // A track's tuning is what is drawn and snapped to while it is active.
   const pairs=track.tuning?tuningPairs(host.snapshot().value.project.context,track.tuning):null;
-  if(pairs)configureTonal({pitchVisible:pairs,pitchTargets:pairs,snapSource:'tonal'});
+  const {settings:s,value:d}=host.snapshot();
+  let patch={trackRootHz:track.rootHz??null};
+  if(pairs){
+   sharedPitch??={pitchVisible:s.pitchVisible,pitchTargets:s.pitchTargets,snapSource:s.snapSource};
+   Object.assign(patch,{pitchVisible:pairs,pitchTargets:pairs,snapSource:'tonal'});
+  }else if(sharedPitch){
+   const refs=d.project.context?.collection.references??[];
+   const valid=p=>refs.some(r=>r.id===p.referenceId&&r.members.some(m=>m.id===p.memberId));
+   const targets=sharedPitch.pitchTargets.filter(valid);
+   Object.assign(patch,{pitchVisible:sharedPitch.pitchVisible.filter(valid),pitchTargets:targets,snapSource:targets.length?sharedPitch.snapSource:'off'});
+   sharedPitch=null;
+  }
+  configureTonal(patch);
+  mic?.selectTrack(track.id);
   syncLaneSelections();render();status('Editing on '+track.name+'.');
  },
  onError:message=>status(message,true)});
@@ -1396,7 +1410,7 @@ transformEditor=createTransformEditor(host,{
  onCommit:(plan,label)=>{abortGesture();const changed=assignPrepared(plan,label);if(changed){stopPlayback();render();editNotice(label+'.');}},
  onPreview:ghosts=>{if(transformGhosts===ghosts)return;transformGhosts=ghosts;drawEvents();},onError:message=>status(message,true)
 });
-mic=createMicrophone({audio,host,track:()=>tracksPanel.active(),transport,position:()=>position,
+mic=createMicrophone({audio,host,panelTracks:tracksPanel,track:()=>tracksPanel.active(),transport,position:()=>position,
  play,pause:()=>stopPlayback(),clickOnly:clickOnlyEnabled,render,download:downloadBytes,status,plot,x,y,node});
 applyHistory({queue:false});render();updateDocumentUI();syncTransportControls();updateToolHint();
 installControlHelp($('control-tooltip'));

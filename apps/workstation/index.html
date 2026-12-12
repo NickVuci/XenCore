@@ -17,6 +17,15 @@
 
       <section class="document-controls" aria-label="Document management">
         <div class="buttons document-buttons">
+      <details id="tracks-menu" class="tracks-menu">
+        <summary>Tracks · <span id="tracks-active">Track 1</span></summary>
+        <div class="tracks-panel" role="region" aria-label="Tracks">
+          <p class="subtle">New tracks copy the active row. Clear Root Hz to use the tuning’s root. Instrument changes apply to all notes on that track.</p>
+          <div id="tracks-list" class="tracks-list"></div>
+          <div class="buttons"><button id="tracks-add" type="button">+ Track</button><button type="button" id="tracks-copy">Copy defaults to all</button><button id="tracks-move" type="button" disabled>Move selected notes here</button></div>
+          <p id="tracks-message" class="subtle" role="status" aria-live="polite"></p>
+        </div>
+      </details>
           <button id="new-project" type="button">New</button><button id="save" type="button">Save</button><button id="load" type="button">Load</button>
           <input id="file" type="file" accept=".json,application/json" hidden>
           <details id="midi-menu"><summary>Export MIDI</summary>
@@ -60,15 +69,6 @@
         <span id="selection" class="subtle">No selection</span>
       </div>
       <div class="buttons tool-options" role="group" aria-label="Tool options"><label id="add-option" hidden title="Touch selection: tap to toggle or drag to extend"><input id="add-selection" type="checkbox" disabled> Add selection</label><label><input id="audition" type="checkbox" checked> Audition</label></div>
-      <details id="tracks-menu" class="tracks-menu">
-        <summary>Track: <span id="tracks-active">Track 1</span></summary>
-        <div class="tracks-panel" role="region" aria-label="Tracks">
-          <p class="subtle">Each track keeps its notes with a tuning, rhythm lane and instrument. The ticked track is the one you draw on; its tuning and lane are what notes snap to.</p>
-          <div id="tracks-list" class="tracks-list"></div>
-          <div class="buttons"><button id="tracks-add" type="button">Add track</button><button id="tracks-move" type="button" disabled>Move selected notes here</button></div>
-          <p id="tracks-message" class="subtle" role="status" aria-live="polite"></p>
-        </div>
-      </details>
       <details id="sound-picker" class="sound-picker">
         <summary>Instrument</summary>
         <div class="sound-picker-body" role="region" aria-label="Instrument panel">
