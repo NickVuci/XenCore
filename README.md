@@ -12,7 +12,7 @@ npm run build:web
 python apps/workstation/serve.py
 ```
 
-Open the printed local URL (normally http://127.0.0.1:8000/apps/workstation/). Pushes to `master` also deploy to GitHub Pages: the read-only listening lab at the site root, and the complete workstation under `/workstation/`. On Windows, use `py` if needed. For an offline portable workstation, build with `npm run release:workstation` and open `dist/workstation/index.html` in a browser that supports local HTML execution, or download the workstation artifact from a successful Actions run. The listening lab is read-only; the workstation is required for editing.
+Open the printed local URL (normally http://127.0.0.1:8000/apps/workstation/). Pushes to `master` also deploy to GitHub Pages: the read-only listening lab at the site root, the complete workstation under `/workstation/`, and the library bundle as an ES module at `/lib/xen-tune-core.browser.js` (https://nickvuci.github.io/XenCore/lib/xen-tune-core.browser.js) for other sites to import. On Windows, use `py` if needed. For an offline portable workstation, build with `npm run release:workstation` and open `dist/workstation/index.html` in a browser that supports local HTML execution, or download the workstation artifact from a successful Actions run. The listening lab is read-only; the workstation is required for editing.
 
 ## Capabilities
 

@@ -31,7 +31,7 @@ No versioned release has been published. The MVP is unversioned on master and de
 
 ### Work the master plan assigns to XenCore
 
-- **Phase 1:** P-1 below; publish the browser bundle at a stable URL for IntroToXen; agree one project format with IntroToXen.
+- **Phase 1:** P-1 below; agree one project format with IntroToXen. The browser bundle is published at the stable URL `https://nickvuci.github.io/XenCore/lib/xen-tune-core.browser.js` (with `lib/version.txt`) from 12 December 2026. On every input checked (32,972 cases through IntroToXen's `shared/xen/ji.js` and `tuning.js`), it gives the same results as IntroToXen's vendored copy, which can now point at it.
 - **Phase 3:** a lesson view any lesson can configure (preset scale, hidden panels, completion report); the 15-limit scale builder from IntroToXen's old Studio.
 - **Phase 6:** a shared `xen-device` package for the HexBoard; receive results from the Temperament Lab, Counterpoint and Versette.
 
