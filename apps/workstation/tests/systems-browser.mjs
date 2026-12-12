@@ -46,8 +46,13 @@ export async function verifySystems(browser,url){
   await q('#beat-list .system-tag').last().click();
   assert.equal(await q('#beat-list .system-tag').last().getAttribute('aria-expanded'),'true');
   await q('#focus-canvas').click();
-  assert.deepEqual(await q('#canvas').boundingBox(),{x:0,y:0,width:1360,height:840});
-  assert.ok(await q('.roll-controls').isHidden());
+  const controls=await q('.roll-controls').boundingBox();
+  assert.ok(controls&&controls.height>0);
+  assert.equal(controls.y+controls.height,840);
+  assert.deepEqual(await q('#canvas').boundingBox(),{x:0,y:0,width:1360,height:controls.y});
+  for(const id of ['commands','pitch-stack','systems','rhythm-panel'])assert.ok(await q('#'+id).isHidden());
+  await q('[data-tool=curve]').click();
+  assert.equal(await q('[data-tool=curve]').getAttribute('aria-pressed'),'true');
   await q('#exit-focus').click();
   await q('#beat-list .system-tag').last().click();
   assert.ok(await q('#rhythm-rail-body').isHidden());

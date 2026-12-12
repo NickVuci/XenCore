@@ -5,7 +5,7 @@
 | Task | Friction found | Current interaction |
 | --- | --- | --- |
 | Start writing | Stacked controls used vertical space before the first note. | Start with an empty roll. Scroll one command row with the wheel, arrows or touch. New checks for unsaved work. |
-| Navigate | Zoom and tool settings competed for space. | Time controls sit above the roll and pitch controls run down the left. Focus piano roll leaves the canvas and a return button. Escape also returns. |
+| Navigate | Zoom and tool settings competed for space. | Time controls sit above the roll and pitch controls run down the left. Focus piano roll keeps the canvas, bottom playback and editing controls, and a return button. Escape also returns. |
 | Compare tunings | Additional references were easier to style than to edit. | Use Add tuning for equal divisions, JI, MOS or temperament. Click a name to edit its parameters or click it again to collapse. Shared roots and dependent notes use Advanced references for explicit retuning choices. |
 | Compare rhythms | Switching grids required opening the full panel. | Add new rhythm creates a signature at the bottom. Select its name to edit the lane and its levels. |
 | Draw against guides | Seeing a line and snapping to it were hard to distinguish. | The eye shows markings. The padlock snaps edits. Each works while collapsed. Hiding a locked guide keeps snapping enabled. |

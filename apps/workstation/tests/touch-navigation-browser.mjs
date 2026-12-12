@@ -70,6 +70,18 @@ export async function verifyTouchNavigation(browser,url){
   await send('touchMove',{...a,x:110},{...b,x:300});
   await send('touchEnd');
   assert.equal(await q('.event.selected').getAttribute('data-event-id'),note);
+  await q('#undo').tap();
+  assert.equal(await q('.event').count(),0);
+  await q('#redo').tap();
+  assert.equal(await q('.event').count(),1);
+  for(const [width,height] of [[390,844],[844,390],[320,640]]){
+   await page.setViewportSize({width,height});
+   const bar=await q('.roll-controls').boundingBox();
+   assert.ok(bar&&bar.y+bar.height===height);
+   assert.deepEqual(await q('#canvas').boundingBox(),{x:0,y:0,width,height:bar.y});
+   await q('[data-tool=select]').tap();
+   await q('#stop').tap();
+  }
   await q('#exit-focus').tap();
   await q('#undo').tap();
   assert.equal(await q('.event').count(),0);

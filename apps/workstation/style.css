@@ -613,11 +613,13 @@ main .toolbar button,main .toolbar summary{font-size:12px;white-space:nowrap}
 .canvas-layout{grid-template-rows:0 auto minmax(0,1fr) auto auto;height:var(--roll-height,calc(100dvh - 139px));min-height:390px}
 .canvas-layout .plot-shell{min-height:0}
 .canvas-layout #plot-shell #canvas{height:100%;min-height:0}
-main.canvas-focus{position:fixed;inset:0;z-index:1000;padding:0;background:var(--panel);display:block}
-main.canvas-focus>:not(.workspace),main.canvas-focus .canvas-layout>:not(.plot-shell),main.canvas-focus .pitch-bound{display:none!important}
+/* Focus keeps the same controls in their own row, clear of the lowest notes. */
+main.canvas-focus{position:fixed;inset:0;z-index:1000;max-width:none;height:100dvh;padding:0;gap:0;background:var(--panel);grid-template-rows:minmax(0,1fr) auto}
+main.canvas-focus>:not(.workspace,.roll-controls,#exit-focus),main.canvas-focus .canvas-layout>:not(.plot-shell),main.canvas-focus .pitch-bound{display:none!important}
+main.canvas-focus .workspace,main.canvas-focus .canvas-layout{display:block;min-height:0}
 main.canvas-focus .editor{border:0;border-radius:0}
-main.canvas-focus .canvas-layout{display:block;height:100dvh;min-height:0}
-main.canvas-focus #plot-shell{height:100dvh}
+main.canvas-focus .editor,main.canvas-focus .canvas-layout,main.canvas-focus #plot-shell{height:100%}
+main.canvas-focus .roll-controls{position:static;border-width:1px 0 0;border-radius:0;padding-bottom:calc(3px + env(safe-area-inset-bottom,0px))}
 body:has(.canvas-focus){overflow:hidden}
 @media(max-width:1200px){
  .primary-strip>header,.primary-strip .document-state-box{display:none}
