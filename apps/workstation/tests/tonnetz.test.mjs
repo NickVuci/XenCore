@@ -38,3 +38,25 @@ test('invalid links reject before import',()=>{
   [1,12,256,90,[[0,4,12,0,2]]],[1,12,256,90,[[0,4,7,3,2]]],[1,12,256,90,[[0,4,7,0,0]]],
   [1,12,256,0,[row]],[2,12,256,90,[row]]].map(link)])assert.throws(()=>tonnetzDocument(hash),/Invalid Tonnetz/);
 });
+
+test('v2 supports exact JI tetrads, non-octave divisions and continuous temperament frequencies',()=>{
+ for(const [kind,period,row,expected] of [
+  ['ji','2/1',[4,2,'1/1','3/2','5/4','7/4'],[80,256,320,384,448]],
+  [13,'3/1',[2,1,12,2],[256*3**(2/13-1),256*3**(12/13),256*3**(15/13)]],
+  ['hz','2/1',[3,65.4321,261.7284,333.333,391.2],[65.4321,261.7284,333.333,391.2]]
+ ]){
+  const source=tonnetzDocument(link([2,kind,period,256,120,[row]]));
+  const doc=decodePitchDocument(encodePitchDocument(source));
+  const {events}=realizePitchContourProject(doc.project);
+  assert.equal(events.length,expected.length);
+  assert.equal(doc.tracks[1].events.length,expected.length-1);
+  const actual=events.map(e=>pitchToHz(e.pitchCurve[0].pitch)).sort((a,b)=>a-b);
+  expected.forEach((hz,i)=>assert.ok(Math.abs(hz-actual[i])<1e-7));
+  assert.equal(Boolean(doc.project.context),kind!=='hz');
+ }
+});
+test('v2 rejects out of range events, malformed ratios and oversized chords',()=>{
+ for(const [kind,row] of [['ji',[4,0,'0/0']],['ji',[4,0,'3/1']],['hz',[4,0,256]],['hz',[4,64,16001]],
+   [12,[4,2,0,5]],[12,[4,0,...Array(17).fill(0)]],[312,[2,0,12]]])
+  assert.throws(()=>tonnetzDocument(link([2,kind,'2/1',256,120,[row]])),/Invalid Tonnetz/);
+});
