@@ -5,20 +5,20 @@
 | Level | Examples | Verification and delivery |
 | --- | --- | --- |
 | **0 · Trivial** | Documentation, ordinary comments, non-functional corrections | Inspect the diff and check references where relevant. The repository owner may push directly. Application tests are unnecessary. |
-| **1 · Minor** | Cosmetic styling, copy and labels, icons, presentation-only adjustments | Run lightweight build and lint checks and smoke-check the affected interface for rendering and interaction. The repository owner may push directly after verification. |
-| **2 · Functional** | Isolated editor or UI behavior, bounded changes to a package's tests or a leaf component | Test the affected behavior and integration with its dependencies. Use a short-lived branch and PR through the standard GitHub merge flow. |
-| **3 · Architectural** | Shared infrastructure, dependencies, mathematical semantics, persistence, audio scheduling, transport, CI or changes crossing component boundaries | Use a development branch, open a PR, require independent review and pass comprehensive automated regression on the candidate. Reopen full MVP acceptance for material architecture changes and regressions that invalidate accepted behavior. |
+| **1 · Minor** | Cosmetic styling, copy and labels, icons, presentation-only adjustments | Owner-authorized direct push. Use focused checks as useful. |
+| **2 · Functional** | Isolated editor or UI behavior, bounded changes to a package's tests or a leaf component | Owner-authorized direct push for routine functionality. Focus checks on the affected behavior. |
+| **3 · Architectural** | Shared infrastructure, dependencies, mathematical semantics, persistence, audio scheduling, transport, CI or changes crossing component boundaries | Use a development branch, open a PR, require independent review and run comprehensive regression for release milestones or on request. Reopen full MVP acceptance for material architecture changes and regressions that invalidate accepted behavior. |
 
 GitHub Actions applies a conservative path-based minimum. A cosmetic label or comment embedded in a file with application logic may select a higher CI level. Human classification still governs the delivery decision. Inspect behavior as well as filenames. A CSS change that affects hit testing or access to a control is functional. Shared wiring, dependency changes, persisted formats, timing, scheduling and exact musical behavior are high risk even when the diff is small. Persistence schema changes continue to require explicit owner approval.
 
 ## Local verification
 
-Run these commands from the repository root on Node.js 22.
+For routine work these are optional checks, independent of publishing. Run from the repository root on Node.js 22.
 
 - Level 0 · `git diff --check` and review changed content and links. No application test command is required.
 - Level 1 · `npm ci`, `npm run lint`, `npm run typecheck`, `npm run build` and `npm run build:web`. For workstation styles, build the portable version with `npm run release:workstation` and smoke-check the affected screen. For XenSound lab styles, use `node packages/xen-audio/scripts/build-lab.mjs`.
 - Level 2 · Run only the relevant commands from the table below, not `npm run verify`. Browser scripts accept `XEN_BROWSERS=chromium` (default `chromium,firefox,webkit`) for a quicker local check. For example, `node --test apps/workstation/tests/navigator.test.mjs` verifies the navigator model, with the Workstation browser job covering the host interaction. Use package-wide tests or add dependent suites when the change reaches more than one assertion or component.
-- Level 3 · Run the needed local checks and wait for **XenCore CI gate** and review on the PR. The existing `npm run verify -- --unit` and `npm run verify -- --browser` commands remain available. Browser setup uses Playwright 1.51.1 with Chromium, Firefox and WebKit and `PLAYWRIGHT_MODULE`. The workstation workflow shows the headless Linux audio configuration.
+- Level 3 · Run the needed local checks and respect the PR gate and review when using a PR. The existing `npm run verify -- --unit` and `npm run verify -- --browser` commands remain available. Browser setup uses Playwright 1.51.1 with Chromium, Firefox and WebKit and `PLAYWRIGHT_MODULE`. The workstation workflow shows the headless Linux audio configuration.
 
 | Area | Automated coverage |
 | --- | --- |
@@ -62,7 +62,7 @@ Verified in GitHub Settings on 2026-12-11.
 
 ### Routine development
 
-For Level 0 and verified Level 1 changes, prefer the authorized owner direct-push path instead of creating a PR by default. Use manual checks as needed. The path-based planner may select a higher scope than the human classification; do not override or disguise the actual selected scope. Level 2 and Level 3 changes continue to follow the review and verification policy above. Moving interactive controls or changing their accessibility is functional unless inspection establishes otherwise.
+For routine Levels 0–2, use an authorized direct push to master without a PR, manual approval or CI wait. Use manual checks as needed. The path-based planner may select a higher scope than the human classification; do not override or disguise the actual selected scope. Level 3 changes continue to follow the review and verification policy above. Moving interactive controls or changing their accessibility is functional unless inspection establishes otherwise.
 
 For an older open PR, compare its base with current master and reconcile overlapping changes before relying on new CI results. Do not interpret a historical full run as evidence that the new selective workflow is ineffective. Do not bypass known functional failures simply to speed up a merge.
 

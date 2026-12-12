@@ -1421,3 +1421,24 @@ evaluation=installEvaluation({
   if(initialView)setView(initialView,{explicit:true});
  }
 });
+
+import {watchDeployment} from './live-update.mjs';
+if (!testing && typeof __XENCORE_BUILD__ !== 'undefined') {
+  watchDeployment(__XENCORE_BUILD__, () => {
+    // Keep the live session intact when a reload would discard work or history.
+    const h = host.snapshot();
+    if (h.dirty || h.canUndo || h.canRedo || h.generation || loadingRevision ||
+        project.events.length || gesture || navGesture || seekDraft || panPointers.size ||
+        viewportDirty.size || transformGhosts || tonalGhosts || identityGhosts ||
+        recoveryBusy || recoveryQueued || recoveryTimer || !recovery ||
+        transport.snapshot().state !== 'idle') return null;
+    const r = recovery.snapshot();
+    if (!r.available || r.conflict || r.pending || r.current) return null;
+    return {view,tool};
+  }, saved => {
+    if (['note','curve','select','pan'].includes(saved.tool)) setTool(saved.tool);
+    if (['start','span','low','range'].every(k => Number.isFinite(saved.view?.[k]))) {
+      setView(saved.view,{explicit:true});
+    }
+  });
+}

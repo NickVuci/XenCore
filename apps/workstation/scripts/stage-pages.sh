@@ -10,3 +10,4 @@ test -s dist/pages/index.html
 test -s dist/pages/workstation/index.html
 test "$(find dist/pages/projects -maxdepth 1 -name '*.json' | wc -l)" -eq 11
 touch dist/pages/.nojekyll
+git rev-parse HEAD > dist/pages/workstation/version.txt
