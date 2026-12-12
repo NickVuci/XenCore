@@ -76,3 +76,12 @@ export * from './tuning/collection';
 export * from './tuning/projection';
 
 export * from './tuning/identity';
+export * from './ji/collections';
+export * from './temperament/algebra';
+export * from './temperament/linalg';
+export * from './temperament/catalog';
+export * from './temperament/approx/tuning';
+export * from './equaldiv/analysis';
+export * from './scales/pattern/discovery';
+export * from './tuning/chain';
+export * from './export/keyboard';

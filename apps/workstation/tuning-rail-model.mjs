@@ -36,6 +36,10 @@ export const TEMPERAMENT_PRESETS=freeze([
  freeze({id:'orwell',label:'Orwell · 31-EDO 7th step',generator:'2^(7/31)',count:9,down:0}),
  freeze({id:'magic',label:'Magic · 19-EDO 6th step',generator:'2^(6/19)',count:10,down:0})
 ]);
+export function presetMappingKey(id){
+ if(!TEMPERAMENT_PRESETS.some(p=>p.id===id)||id==='pythagorean')return '';
+ return id.startsWith('meantone-')?'meantone':id;
+}
 export const NAMED_SCALES_12=freeze([
  freeze({id:'major',label:'Major',steps:[0,2,4,5,7,9,11]}),
  freeze({id:'minor',label:'Natural minor',steps:[0,2,3,5,7,8,10]}),
@@ -88,36 +92,14 @@ function reduceUnique(intervals,period){
 }
 // Exact interval text: ratios (5/4), powers (5^(1/4), (10/3)^(1/3), 2^(7/12)),
 // products of those with * or ·, or the canonical key: form.
-const bigGcd=(a,b)=>{a=a<0n?-a:a;b=b<0n?-b:b;while(b){[a,b]=[b,a%b];}return a;};
-function factorInto(map,value,sign,en,ed){
- let v=BigInt(value);if(v<1n)throw RangeError('Use positive whole numbers.');
- const add=(p,count)=>{const [n,d]=map.get(p)??[0n,1n];let nn=n*ed+sign*count*en*d,dd=d*ed;const g=bigGcd(nn,dd)||1n;map.set(p,[nn/g,dd/g]);};
- for(let p=2n;p*p<=v;p+=p===2n?1n:2n){if(p>1000000n)throw RangeError('Numbers too large to factor; use key: form.');let c=0n;while(v%p===0n){v/=p;c++;}if(c)add(p,c);}
- if(v>1n)add(v,1n);
-}
-export function parseIntervalText(text){
- const s=String(text??'').trim();if(!s)throw RangeError('Enter an interval.');
- if(s.startsWith('key:'))return parseTonalInterval(s);
- const map=new Map();
- for(const raw of s.split(/[*·×]/)){
-  const t=raw.trim(),x=/^(?:\(\s*)?(\d+)(?:\s*\/\s*(\d+))?(?:\s*\))?(?:\s*\^\s*\(?\s*(-?\d+)(?:\s*\/\s*(\d+))?\s*\)?)?$/.exec(t);
-  if(!x)throw RangeError('“'+t+'” is not an exact interval. Use 3/2, 5^(1/4) or 2^(7/12).');
-  const en=BigInt(x[3]??'1'),ed=BigInt(x[4]??'1');if(ed===0n)throw RangeError('Exponent denominator cannot be zero.');
-  factorInto(map,x[1],1n,en,ed);if(x[2])factorInto(map,x[2],-1n,en,ed);
- }
- const key=[...map].filter(([,[n]])=>n!==0n).sort((a,b)=>a[0]<b[0]?-1:1).map(([p,[n,d]])=>p+':'+n+'/'+d).join(';');
- return m.parseIntervalValueKey(key);
-}
-export function formatInterval(interval){
- const r=ratioText(interval);if(r)return r;
- return m.intervalValueKey(interval).split(';').map(term=>{const [p,e]=term.split(':');const [n,d]=e.split('/');return p+'^('+n+(d==='1'?'':'/'+d)+')';}).join('·');
-}
+export const parseIntervalText=m.parseExactInterval;
+export const formatInterval=m.formatExactInterval;
 // Text proposeTonalContext accepts for the same exact value.
 export function specText(interval){return ratioText(interval)??'key:'+m.intervalValueKey(interval);}
 export function parsePeriod(text){
  const s=String(text??'').trim();if(!s)throw RangeError('Enter a period, e.g. 2/1.');
  let p;try{p=parseIntervalText(s);}catch(e){throw RangeError('Period: '+e.message);}
- if(!(centsOf(p)>0))throw RangeError('Period must be larger than 1/1.');
+ if(m.compareIntervalValues(p,m.parseIntervalValueKey(''))<=0)throw RangeError('Period must be larger than 1/1.');
  return p;
 }
 
@@ -138,16 +120,23 @@ export function describeTuning(ref){
 }
 function describeUncachedTuning(ref){
  const members=ref.members,n=members.length,pText=ref.period?periodText(ref.period):'';
- if(ref.period&&members.every((x,i)=>x.id==='step-'+i)){
+ const d=m.divisionConstruction(ref.source.tuning);
+ if(d&&(d.division.family!=='ED'||d.division.direction!=='ascending'||!ref.period)){
+  const {family,direction,divisions}=d.division;
+  return freeze({family:'division',size:n,period:pText,divisions,direction,label:divisions+' '+family+' · '+direction,division:family});
+ }
+ // Legacy projects used step IDs for OD and UD too. Prove the grid before naming it.
+ if(ref.period&&members.every((x,i)=>x.id==='step-'+i&&m.equalIntervalValues(x.interval,m.powerIntervalValue(ref.period,m.BigRational.from(BigInt(i),BigInt(n)))))){
   return freeze({family:'equal',size:n,period:pText,divisions:n,label:n+'-'+edSuffix(pText),stepCents:centsOf(ref.period)/n});
  }
  if(members.length&&members.every(x=>/^g-(?:neg-)?\d+$/.test(x.id))){
   const exps=members.map(x=>(x.id.startsWith('g-neg-')?-1:1)*Number(x.id.replace(/^g-(?:neg-)?/,'')));
   let count=n,down=Math.max(0,-Math.min(...exps)),generatorValue=null;
   const stored=members.find(x=>x.label?.startsWith('rail-generator:'));
-  if(stored){
-   // Persist the exact generator, requested chain length and start in an existing
-   // member label. Unlike reduced intervals, this survives period changes and collisions.
+  const chain=members.every((x,i)=>x===ref.source.tuning.members[i])?m.chainConstruction(ref.source.tuning):undefined;
+  if(chain){generatorValue=chain.generator;count=chain.count;down=chain.down;}
+  else if(stored){
+   // Legacy projects kept the unreduced generator in a member label.
    const match=/^rail-generator:(\d+):(\d+):(.*)$/.exec(stored.label);
    if(match)try{
     const c=Number(match[1]),d=Number(match[2]),g=m.parseIntervalValueKey(match[3]);
@@ -172,9 +161,16 @@ function describeUncachedTuning(ref){
   }
   const generator=generatorValue?formatInterval(generatorValue):null;
   const preset=TEMPERAMENT_PRESETS.find(p=>generatorValue&&normalizeIntervalText(p.generator)===m.intervalValueKey(generatorValue));
-  return freeze({family:'temperament',size:n,period:pText,generator:preset?preset.generator:generator,count,down,
+  const mapping=chain?.mapping;
+  const mappingKey=mapping?m.TEMPERAMENT_CATALOG.find(item=>
+   item.basis.length===mapping.subgroup.dimension&&
+   item.basis.every((prime,i)=>m.intervalValueKey(mapping.subgroup.basis[i])===prime+':1/1')&&
+   item.mapping.every((row,i)=>row.every((x,j)=>mapping.matrix[i][j]===x)))?.key:'';
+  if(mapping&&!mappingKey)return null; // A custom map needs the full reference editor.
+  return freeze({family:'temperament',mappingKey,mapping:chain?.mapping,size:n,period:pText,generator:preset?preset.generator:generator,count,down,
    preset:preset?.id??'',label:(preset?preset.label.split(' · ')[0]:'Generator chain')+' · '+n});
  }
+ if(members.some(x=>x.interval.terms.some(t=>t.exponent.den!==1n)))return null;
  const ratios=members.map(x=>x.label??ratioText(x.interval)??('key:'+m.intervalValueKey(x.interval)));
  const preset=JI_PRESETS.find(p=>{try{const list=reduceUnique(parseRatioList(p.ratios),ref.period??parsePeriod(p.period??'2/1'));return list.length===n&&list.every((v,i)=>m.intervalValueKey(v)===m.intervalValueKey(members[i].interval));}catch{return false;}});
  return freeze({family:'just',size:n,period:pText,ratios:ratios.join(' '),preset:preset?.id??'',label:(preset?preset.label.replace(/ \(.*\)$/,''):'Just intonation')+' · '+n});
@@ -189,8 +185,7 @@ export function mosOptions(n){
  if(!Number.isSafeInteger(n)||n<5)return freeze(out);
  for(let size=5;size<=Math.min(12,n-1);size++)for(let a=1;a<size;a++){
   const b=size-a;if(gcd(a,b)!==1)continue;
-  for(let s=1;s*b<n;s++){
-   const rest=n-s*b;if(rest%a)continue;const L=rest/a;if(L<=s)continue;
+  for(const {L,s} of m.mosEmbeddings(a,b,n)){
    const notation=a+'L '+b+'s';
    out.push(freeze({id:a+'-'+b+'-'+L+'-'+s,a,b,L,s,notation,name:MOS_NAMES[notation]??'',label:notation+(MOS_NAMES[notation]?' '+MOS_NAMES[notation]:'')+' · L'+L+' s'+s}));
   }
@@ -198,15 +193,10 @@ export function mosOptions(n){
  return freeze(out);
 }
 export function mosModes(a,b){
- const pattern=m.createMosPattern(a,b),seen=new Set(),out=[];
- for(let r=0;r<a+b;r++){
-  const steps=m.rotateMosPattern(pattern,r).degrees.map(d=>d.outgoing).join('');
-  if(seen.has(steps))continue;seen.add(steps);
-  out.push({rotation:r,steps,label:(a===5&&b===2?DIATONIC_MODES[steps]+' · ':'')+steps});
- }
- // Brightest mode first (largest steps earliest), as in Lydian → Locrian.
- const brightness=x=>{let pos=0,sum=0;for(const c of x.steps.slice(0,-1)){pos+=c==='L'?2:1;sum+=pos;}return sum;};
- return freeze(out.sort((x,y)=>brightness(y)-brightness(x)).map(freeze));
+ return freeze(m.mosBrightness(m.createMosPattern(a,b)).map(({mode,rotation})=>{
+  const steps=mode.degrees.map(d=>d.outgoing).join('');
+  return freeze({rotation,steps,label:(a===5&&b===2?DIATONIC_MODES[steps]+' · ':'')+steps});
+ }));
 }
 export function mosIndices(a,b,L,s,rotation){
  const steps=m.rotateMosPattern(m.createMosPattern(a,b),rotation).degrees.map(d=>d.outgoing==='L'?L:s);
@@ -275,7 +265,8 @@ export function readRail(context){
  // The rail's root is the one its tuning is bound to; other roots are never touched.
  const rootId=tuningRef?binding(RAIL_TUNING):null;
  const root=context?.roots.find(r=>r.id===rootId)??null;
- const tuning=describeTuning(tuningRef);
+ const described=describeTuning(tuningRef);
+ const tuning=described?.family==='division'?null:described;
  let indices=null;
  if(tuning&&scaleRef){
   const order=new Map(tuningRef.members.map((x,i)=>[x.id,i]));
@@ -311,10 +302,7 @@ export function tuningSpec(tuning,period,rootChoice,referenceId=RAIL_TUNING){
   if(!Number.isSafeInteger(count)||count<1||count>MAX_RAIL_NOTES)throw RangeError('Note count must be 1–'+MAX_RAIL_NOTES+'.');
   if(!Number.isSafeInteger(down)||down<0||down>=count)throw RangeError('Generators below root must be 0–'+(count-1)+'.');
   let generator;try{generator=parseIntervalText(tuning.generator);}catch(e){throw RangeError('Generator: '+e.message);}
-  const metadata='rail-generator:'+count+':'+down+':'+m.intervalValueKey(generator);
-  if(metadata.length>256)throw RangeError('Generator is too complex to persist exactly in the tuning rail.');
-  const rows=generatorMembers(period,generator,count,down).map((d,i)=>d.id+' key:'+m.intervalValueKey(d.interval)+(i===0?' '+metadata:''));
-  return {...base,kind:'ratios',period:specText(period),members:rows.join('\n')};
+  return {...base,kind:'chain',period:specText(period),generator:specText(generator),count:String(count),down:String(down),mappingKey:tuning.mappingKey??''};
  }
  throw RangeError('Unknown tuning family.');
 }
@@ -352,6 +340,10 @@ export function planRail(context,target){
    const current=hadScale?ctx.collection.references.find(r=>r.id===RAIL_SCALE).members.map(x=>x.id).join(' '):null;
    if(current!==memberIds){
     const s={referenceId:RAIL_SCALE,kind:'scale',newRoot:false,rootId:ctx.bindings.find(b=>b.referenceId===RAIL_TUNING).rootId,source:RAIL_TUNING,memberIds};
+    if(scale?.kind==='mos'){
+     const fit=scale.a*scale.L+scale.b*scale.s===info.size?scale:bestMos(info.size,scale.a,scale.b);
+     Object.assign(s,{kind:'mos-selection',large:String(scale.a),small:String(scale.b),largeWeight:String(fit.L),smallWeight:String(fit.s),rotation:String(scale.rotation??0)});
+    }
     run(hadScale?{kind:'replace',continuity:true,spec:s}:{kind:'create',spec:s});
     // Removing the embedded source temporarily does not destroy a surviving scale's
     // nominal identity. The dependency evaluator separately checks each member.
@@ -370,6 +362,11 @@ function same(ref,spec,period){
  try{
   const p=proposeTonalContext(null,{kind:'create',spec:{...spec,newRoot:true,rootId:'cmp',rootHz:440}});
   const c=p.context.collection.references[0];
+  if(spec.kind==='chain'){
+   const a=m.chainConstruction(ref.source.tuning),b=m.chainConstruction(c.source.tuning);
+   if(!a||!b||a.count!==b.count||a.down!==b.down||!m.equalIntervalValues(a.generator,b.generator)||
+      (!!a.mapping!==!!b.mapping)||a.mapping&&(a.mapping.matrix.some((row,i)=>row.some((x,j)=>x!==b.mapping.matrix[i][j]))||!m.mappingsEquivalent(a.mapping,b.mapping)))return false;
+  }
   return m.intervalValueKey(ref.period??m.parseIntervalValueKey(''))===m.intervalValueKey(period)&&c.members.length===ref.members.length&&
    c.members.every((x,i)=>x.id===ref.members[i].id&&m.intervalValueKey(x.interval)===m.intervalValueKey(ref.members[i].interval)&&
     (!x.label?.startsWith('rail-generator:')||x.label===ref.members[i].label));
@@ -395,7 +392,7 @@ export function guideLabelFor(context,member){
  const ref=context?.collection.references.find(r=>r.id===(own?RAIL_TUNING:member.referenceId));if(!ref)return null;
  const info=describeTuning(ref);if(!info)return null;
  const index=ref.members.findIndex(x=>x.id===member.memberId);if(index<0)return null;
- const text=info.family==='equal'?index+'\\'+info.divisions+(info.period&&info.period!=='2/1'?'<'+info.period+'>':''):
+ const text=info.family==='division'?info.division+' '+(info.direction==='descending'?'−':'')+member.memberId.slice(5)+'/'+info.divisions:info.family==='equal'?index+'\\'+info.divisions+(info.period&&info.period!=='2/1'?'<'+info.period+'>':''):
   info.family==='just'?(ref.members[index].label??String(index)):String(index);
  return {text,index,root:index===0,family:info.family,referenceId:ref.id};
 }

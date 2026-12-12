@@ -177,3 +177,24 @@ export function realizeTemperamentInterval(tuning: TemperamentGeneratorTuning,so
  const mapped=mapTemperamentInterval(tuning.mapping,source);
  return Object.freeze({...mapped,tuning,interval:realizeTemperamentCoordinates(tuning,mapped.generatorCoordinates)});
 }
+
+// Index of the supplied comma lattice inside its saturation. Redundant
+// generators are allowed. Rank zero has index one in the trivial lattice.
+export function commaLatticeInfo(subgroup:TemperamentSubgroup,rows:RtReadonlyMatrix){
+ rtSubgroupData(subgroup)
+ if(rows.length>64)rtFail('comma list limit exceeded.')
+ const budget={work:0},d=rtDiagonalize(Array.from(rows,row=>rtVector(row,subgroup.dimension)),subgroup.dimension,budget)
+ const index=rtIndex(d,budget)
+ return Object.freeze({rank:d.rank,index,saturated:index===1n})
+}
+
+// For M' = U M, generators transform by U^-T. Preserve the original image index.
+export function changeGeneratorBasis(t:TemperamentGeneratorTuning,transform:RtReadonlyMatrix){
+ if(!rtTunings.has(t)||transform.length!==t.mapping.rank)rtFail('invalid generator basis.')
+ const n=t.mapping.rank,b={work:0},rows=Array.from(transform,r=>rtVector(r,n))
+ const d=rtDiagonalize(rows,n,b)
+ if(d.rank!==n||rtIndex(d,b)!==1n)rtFail('generator basis must be unimodular.')
+ const matrix=rows.map(r=>t.mapping.matrix[0]!.map((_,i)=>rtMultiply([r],t.mapping.matrix.map(row=>row[i]!),b)[0]!))
+ const generators=rtIdentity(n).map(col=>rtCompose(t.generators,rtSolve(d,col,b)!))
+ return createTemperamentGeneratorTuning(createRegularTemperamentMapping(t.mapping.subgroup,matrix),generators)
+}

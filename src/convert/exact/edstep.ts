@@ -61,8 +61,9 @@ function integerNthRootExact(value: bigint, degree: bigint): bigint | null {
     return value;
   }
 
+  if (degree >= BigInt(value.toString(2).length)) return null;
   let low = 1n;
-  let high = value;
+  let high = 1n << ((BigInt(value.toString(2).length) + degree - 1n) / degree);
 
   while (low <= high) {
     const mid = (low + high) / 2n;

@@ -31,14 +31,16 @@ No versioned release has been published. The MVP is unversioned on master and de
 
 ### Work the master plan assigns to XenCore
 
-- **Phase 1:** P-1 below; agree one project format with IntroToXen. The browser bundle is published at the stable URL `https://nickvuci.github.io/XenCore/lib/xen-tune-core.browser.js` (with `lib/version.txt`) from 12 December 2026. On every input checked (32,972 cases through IntroToXen's `shared/xen/ji.js` and `tuning.js`), it gives the same results as IntroToXen's vendored copy, which can now point at it.
+- **Phase 1:** P-1 in M.01–M.09 below, then agree one project format with IntroToXen. The browser bundle is published at the stable URL `https://nickvuci.github.io/XenCore/lib/xen-tune-core.browser.js` (with `lib/version.txt`) from 12 December 2026. On every input checked (32,972 cases through IntroToXen's `shared/xen/ji.js` and `tuning.js`), it gives the same results as IntroToXen's vendored copy, which can now point at it.
 - **Phase 3:** a lesson view any lesson can configure (preset scale, hidden panels, completion report); the 15-limit scale builder from IntroToXen's old Studio.
 - **Phase 6:** a shared `xen-device` package for the HexBoard; receive results from the Temperament Lab, Counterpoint and Versette.
 
+## Mathematics development
+
+[M.01–M.09](M01_09_MATHEMATICS.md) implements the exact interval, JI, ED, regular temperament and MOS work, construction persistence and XenRoll integration. This includes P-1 (the phase 8 catalog, notation, tuning and algebra port) and P-2 (Scala, KBM, TUN and MTS writers). The Reference Library integration lives in IntroToXen. Independent review and device acceptance remain separate.
+
 ## Post-MVP backlog (not approved scope)
 
-- **P-1** Integrate the unique `phase-8a-temperament` work (catalog, WE/CWE/least-squares tunings, HNF/patent vals/ET joins, monzo/val notation) onto the B.03.2d temperament API.
-- **P-2** Phase 8 export modules (`.scl`, `.kbm`, `.tun`, MTS) are still placeholders in the library. The workstation already writes .scl, .kbm and .tun inside B.08.1's Notes + tuning files export; P-2 is the library API and MTS.
 - **P-3** Development tooling majors (Vitest 5, esbuild 0.28, ESLint 10, typescript-eslint 8) to clear the 17 dev-only advisories, with full re-verification.
 - **P-4** Source hygiene: stale `TODO` headers, empty `…Spec` placeholder exports (public API change, so it needs approval), and moving the audible-range constants below Xen Music.
 - **P-5** Per-knot anchoring, and the remaining [UX backlog](WORKSTATION_UX_BACKLOG.md). Each needs separate approval.

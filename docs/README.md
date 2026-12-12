@@ -9,6 +9,7 @@ Start here. Documents are grouped by authority. When records conflict, a **curre
 | Repository overview, run instructions | [README](../README.md) |
 | Workstation user guide | [apps/workstation/README.md](../apps/workstation/README.md) (the opening sections describe the current workstation; later dated sections are milestone history) |
 | Architecture: package boundaries and dependency direction | [WORKSTATION_ARCHITECTURE.md](WORKSTATION_ARCHITECTURE.md) (current summary first) |
+| M.01–M.09 | [Exact tuning, construction persistence and file export](M01_09_MATHEMATICS.md) |
 | Mathematical core principles | [ARCHITECTURE.md](ARCHITECTURE.md), [EXACTNESS.md](EXACTNESS.md), [DETERMINISM.md](DETERMINISM.md), [CONTINUOUS_PITCH.md](CONTINUOUS_PITCH.md) |
 | Platform master plan (phases, decisions, order across all repos) | [IntroToXen PROJECT_GUIDE.md](https://github.com/NickVuci/IntroToXen/blob/main/PROJECT_GUIDE.md) |
 | Roadmap, milestone status, outstanding tasks | [ROADMAP.md](ROADMAP.md) |
@@ -36,5 +37,5 @@ These are the original `xen-tune-core` mathematics plans. They are kept for thei
 
 ## Experimental and deferred
 
-- `phase-8a-temperament` branch: catalog, approximate tunings and notation ([inventory](B04_3_REPOSITORY_RECONCILIATION.md#4-unique-historical-functionality-inventory)).
+- `phase-8a-temperament` branch: catalog, approximate tunings and notation ported in [M.01–M.09](M01_09_MATHEMATICS.md) ([inventory](B04_3_REPOSITORY_RECONCILIATION.md#4-unique-historical-functionality-inventory)).
 - XenSound (B.05): `docs/xensound/` on `feature/xen-sound`, until it merges.

@@ -1,4 +1,4 @@
-// TODO: Define exact conversion predicate contracts.
+import { normalizeIntervalValue, intervalValueToRational } from '../../core/intervalValue';
 export interface ConvertExactPredicatesSpec {}
 
 import { BigRational } from '../../core/bigRational';
@@ -31,7 +31,18 @@ function powRationalInteger(base: BigRational, exponent: bigint): BigRational {
   return exponent > 0n ? result : result.inv();
 }
 
+// Rational expressions retain the direct arithmetic path, even for large
+// unfactored integers. A non-rational leaf may cancel in the full product.
 export function evaluateIntervalExprExactly(expr: IntervalExpr): BigRational {
+  try {
+    return evaluateRationalTree(expr);
+  } catch (error) {
+    if (!(error instanceof NonExactOperationError) || expr.kind === 'edStep') throw error;
+    return intervalValueToRational(normalizeIntervalValue(expr));
+  }
+}
+
+function evaluateRationalTree(expr: IntervalExpr): BigRational {
   if (expr.kind === 'rational') {
     return expr.value;
   }
@@ -43,24 +54,24 @@ export function evaluateIntervalExprExactly(expr: IntervalExpr): BigRational {
   if (expr.kind === 'mul') {
     if (expr.factors.length < 1) {
       throw new InvariantViolationError(
-        'Exact interval evaluation requires at least one multiplicative factor.',
+        'Exact interval evaluation requires at least one multiplicative factor.'
       );
     }
 
     let result = BigRational.from(1n, 1n);
     for (const factor of expr.factors) {
-      result = result.mul(evaluateIntervalExprExactly(factor));
+      result = result.mul(evaluateRationalTree(factor));
     }
     return result;
   }
 
   if (expr.exponent === 0n) {
     throw new InvariantViolationError(
-      'Exact interval evaluation rejects zero-power symbolic expressions.',
+      'Exact interval evaluation rejects zero-power symbolic expressions.'
     );
   }
 
-  return powRationalInteger(evaluateIntervalExprExactly(expr.base), expr.exponent);
+  return powRationalInteger(evaluateRationalTree(expr.base), expr.exponent);
 }
 
 export function isIntervalExprExactlyEvaluable(expr: IntervalExpr): boolean {
@@ -68,10 +79,7 @@ export function isIntervalExprExactlyEvaluable(expr: IntervalExpr): boolean {
     evaluateIntervalExprExactly(expr);
     return true;
   } catch (error) {
-    if (
-      error instanceof NonExactOperationError ||
-      error instanceof InvariantViolationError
-    ) {
+    if (error instanceof NonExactOperationError || error instanceof InvariantViolationError) {
       return false;
     }
     throw error;
