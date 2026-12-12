@@ -1,5 +1,6 @@
 // Sole live history. DOM, audio scheduling and storage are host effects.
 // No raw document edit or direct context replacement is exposed.
+import {trackCollection} from './tonal-reference.mjs';
 import * as math from '../../packages/xen-math/index.mjs';
 import * as music from '../../packages/xen-music/index.mjs';
 import {collectionSelectedLevels} from '../../packages/xen-rhythm/index.mjs';
@@ -26,7 +27,7 @@ function reconcile(settings,doc,{load=false}={}){
  // Intersect qualified selections with available members; never replace an
  // empty target set with all. Whole-document replacement turns snapping off.
  const p=pitchPairs(doc,'all'),r=rhythmPairs(doc,'all');
- return freeze({snapSource:load?'off':settings.snapSource,
+ return freeze({...(!load&&settings.trackRootHz?{trackRootHz:settings.trackRootHz}:{}),snapSource:load?'off':settings.snapSource,
   pitchVisible:filterPairs(settings.pitchVisible,p,pk),pitchTargets:filterPairs(settings.pitchTargets,p,pk),
   rhythmTargets:filterPairs(settings.rhythmTargets,r,rk),rhythmVisible:filterPairs(settings.rhythmVisible,r,rk),rhythmClick:filterPairs(settings.rhythmClick,r,rk)});
 }
@@ -40,8 +41,14 @@ export function createPitchWorkstationSession(initial,{initiallyDirty=false,limi
  function notify(kind,before){const after=snapshot();try{onChange(freeze({kind,before,after}));}catch(e){try{onEffectError(e);}catch{}}return after;}
  function setSettings(next){if(same(next,settings))return false;settings=next;settingsRevision++;return true;}
  function configure(patch){
-  return guard(()=>{record(patch,[],['snapSource','pitchVisible','pitchTargets','rhythmTargets','rhythmVisible','rhythmClick'],'$.settings');
+  return guard(()=>{record(patch,[],['trackRootHz','snapSource','pitchVisible','pitchTargets','rhythmTargets','rhythmVisible','rhythmClick'],'$.settings');
    const before=snapshot(),d=before.value,next={...settings};
+   if(Object.hasOwn(patch,'trackRootHz')){
+    const hz=patch.trackRootHz;
+    if(hz===null)delete next.trackRootHz;
+    else if(Number.isFinite(hz)&&hz>=15&&hz<=16000)next.trackRootHz=hz;
+    else fail('RANGE','Invalid track root.');
+   }
    if(Object.hasOwn(patch,'snapSource')){if(!['off','tonal'].includes(patch.snapSource))fail('TYPE','Unknown pitch snap source.');next.snapSource=patch.snapSource;}
    for(const key of ['pitchVisible','pitchTargets'])if(Object.hasOwn(patch,key))next[key]=pitchPairs(d,patch[key]);
    for(const key of ['rhythmTargets','rhythmVisible','rhythmClick'])if(Object.hasOwn(patch,key))next[key]=rhythmPairs(d,patch[key]);
@@ -121,11 +128,11 @@ export function createPitchWorkstationSession(initial,{initiallyDirty=false,limi
   });
  }
  /** Track list, names and defaults (the optional `tracks` section); one labelled history entry. */
- function editTracks(transform,label='Tracks'){
+ function editTracks(transform,label='Tracks',soundTransform=null){
   return guard(()=>{
    if(typeof transform!=='function'||typeof label!=='string'||!label.trim())fail('TYPE','Invalid tracks edit.');
-   const before=snapshot(),doc=before.value,next=createPitchDocument({...doc,tracks:transform(doc.tracks)});
-   if(JSON.stringify(next.tracks)===JSON.stringify(doc.tracks))return false;
+   const before=snapshot(),doc=before.value,next=createPitchDocument({...doc,tracks:transform(doc.tracks),sound:soundTransform?soundTransform(doc.sound):doc.sound});
+   if(JSON.stringify(next.tracks)===JSON.stringify(doc.tracks)&&JSON.stringify(next.sound)===JSON.stringify(doc.sound))return false;
    const changed=session.edit(()=>next,label);
    if(changed)notify('edit',before);
    return changed;
@@ -148,7 +155,7 @@ export function createPitchWorkstationSession(initial,{initiallyDirty=false,limi
  function guides(min,max,limit=128){
   const d=session.snapshot().value,c=d.project.context;
   if(!c)return freeze({guides:freeze([]),dense:false});
-  const view=createPitchAdapter(c.collection,{visible:settings.pitchVisible,targets:settings.pitchTargets,snapEnabled:settings.snapSource==='tonal'});
+  const view=createPitchAdapter(trackCollection(c.collection,settings.trackRootHz),{visible:settings.pitchVisible,targets:settings.pitchTargets,snapEnabled:settings.snapSource==='tonal'});
   const tonal=projectAdapterGuides(view,min,max,limit);
   return freeze({...tonal,guides:freeze(tonal.guides.map(g=>stableGroups(g,c)))});
  }

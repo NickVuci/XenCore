@@ -39,6 +39,19 @@ function sourceKind(ref){return ref.source.kind==='tuning'?'tuning':baseScale(re
 export function describeTonalReference(ref){
  return freeze({id:ref.id,kind:sourceKind(ref),period:ref.period===null?'finite':m.intervalValueKey(ref.period)||'1/1',members:ref.members.length,acousticDegrees:new Set(ref.members.map(x=>m.intervalValueKey(x.interval))).size});
 }
+// Per-track roots are a projection for drawing and snapping. Keep the
+// symbolic references and existing event identities in the project intact.
+const trackViews=new WeakMap();
+export function trackCollection(collection,hz){
+ if(!collection||!hz)return collection;
+ let views=trackViews.get(collection);
+ if(!views){views=new Map();trackViews.set(collection,views);}
+ if(!views.has(hz)){
+  if(views.size>=8)views.clear();
+  views.set(hz,m.createPitchReferenceCollection(collection.references.map(r=>reRoot(r,hz))));
+ }
+ return views.get(hz);
+}
 function reRoot(ref,newHz,newId=ref.id){
  if(ref.source.kind==='scale')return m.createScalePitchReference(newId,ref.source.scale,newHz);
  const t=ref.source.tuning;

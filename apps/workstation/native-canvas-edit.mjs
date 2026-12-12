@@ -1,4 +1,5 @@
 // Native-domain commands. Canvas projections are never edit inputs.
+import {trackCollection} from './tonal-reference.mjs';
 import * as math from '../../packages/xen-math/index.mjs';
 import * as music from '../../packages/xen-music/index.mjs';
 import * as rhythm from '../../packages/xen-rhythm/index.mjs';
@@ -158,7 +159,7 @@ export function stableGroups(guide,context){
 export function snapGuide(doc,settings,target,min=MIN_PITCH,max=MAX_PITCH){
  if(settings.snapSource==='off')fail('pitch snapping is off.');
  if(!doc.project.context)fail('no tonal references.');
- const guide=math.snapPitchReference(doc.project.context.collection,target,{selection:settings.pitchTargets,minPitch:min,maxPitch:max,tie:'higher'});
+ const guide=math.snapPitchReference(trackCollection(doc.project.context.collection,settings.trackRootHz),target,{selection:settings.pitchTargets,minPitch:min,maxPitch:max,tie:'higher'});
  if(!guide)fail('no eligible pitch guide.');
  return stableGroups(guide,doc.project.context);
 }

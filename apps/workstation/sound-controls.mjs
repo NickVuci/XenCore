@@ -147,8 +147,10 @@ export function createSoundControls({audio, document, selection, commit, notice}
   $('sound-advanced').addEventListener('toggle', () => editor.sync());
   $('sound-expression').addEventListener('toggle', () => editor.sync());
 
-  function startDraw(hz, eventId) {
-    const sound = current(), instrument = playableInstrument(sound, eventId);
+  function startDraw(hz, eventId, trackInstrument) {
+    const sound = current();
+    const assigned = !eventId && trackInstrument ? sound?.instruments[trackInstrument] : null;
+    const instrument = assigned && D.definitionAvailable(assigned.definition) ? assigned : playableInstrument(sound, eventId);
     if (!instrument) return audio.startVoiceHz(hz, {groupId: 'draw', gain: .10});
     let voice, live = true, target = hz;
     void (async () => {
