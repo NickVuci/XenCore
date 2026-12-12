@@ -151,16 +151,43 @@ export function createSoundControls({audio, document, selection, commit, notice}
     const sound = current();
     const assigned = !eventId && trackInstrument ? sound?.instruments[trackInstrument] : null;
     const instrument = assigned && D.definitionAvailable(assigned.definition) ? assigned : playableInstrument(sound, eventId);
-    if (!instrument) return audio.startVoiceHz(hz, {groupId: 'draw', gain: .10});
-    let voice, live = true, target = hz;
-    void (async () => {
+    const groupId = 'draw', revision = audio.groupRevision(groupId);
+    let voice, target = hz, finishedAt = null, cancelled = false, started, timer;
+    const isCurrent = () => !cancelled && audio.groupRevision(groupId) === revision;
+    function release() {
+      cancelled = true;
+      clearTimeout(timer);
+      voice?.release();
+    }
+    // A tap can end before the context resumes or an instrument finishes loading.
+    // Give a completed tap a short audible attack. Abort, mute and Stop bypass it.
+    function finish() {
+      finishedAt ??= performance.now();
+      if (!voice || !isCurrent()) return;
+      const remaining = 35 - (performance.now() - started);
+      if (remaining > 0) timer = setTimeout(release, remaining);
+      else release();
+    }
+    function begin() {
+      // Discard stale taps if the browser waited on audio permission.
+      if (!isCurrent() || (finishedAt !== null && performance.now() - finishedAt > 120)) return;
+      voice = instrument ? audio.startInstrumentVoice(target, instrument, {groupId, dynamic: .10})
+        : audio.startVoiceHz(target, {groupId, gain: .10});
+      started = performance.now();
+      if (finishedAt !== null) finish();
+    }
+    if (!instrument && audio.getStatus().state === 'running') begin();
+    else void (async () => {
       await audio.prepare({retryResume: true});
-      if (instrument.definition.id === 'xs.sample' && instrument.values.zones.some(zone => !hasProjectAsset(sound, zone.assetId)))
-        throw new Error('Locate the sample asset before auditioning.');
-      await audio.prepareInstruments([instrument]);
-      if (live) voice = audio.startInstrumentVoice(target, instrument, {groupId: 'draw', dynamic: .10});
-    })().catch(error => { if (live) notice('Audition: ' + error.message, true); });
-    return {release() { live = false; voice?.release(); }, retuneHz(next) { target = next; voice?.retuneHz(next); }};
+      if (!isCurrent()) return;
+      if (instrument) {
+        if (instrument.definition.id === 'xs.sample' && instrument.values.zones.some(zone => !hasProjectAsset(sound, zone.assetId)))
+          throw new Error('Locate the sample asset before auditioning.');
+        await audio.prepareInstruments([instrument]);
+      }
+      begin();
+    })().catch(error => { if (isCurrent()) notice('Audition: ' + error.message, true); });
+    return {release, finish, retuneHz(next) { target = next; voice?.retuneHz(next); }};
   }
   function stopPreview() { panel.stopPreview(); }
   return {sync, updateCost, startDraw, stopPreview};

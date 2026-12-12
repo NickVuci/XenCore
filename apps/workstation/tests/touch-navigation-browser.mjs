@@ -12,8 +12,30 @@ export async function verifyTouchNavigation(browser,url){
    low:number('view-low'),range:Math.log2(number('view-high')/number('view-low'))};
  });
  try{
+  // Prime a browser-specific calibration and check that a fresh visit restores it.
+  const calibrated=new URL(url);
+  calibrated.searchParams.set('xen-sync-ms','110');
+  await page.goto(calibrated.href);
+  await q('#status').filter({hasText:'Ready.'}).waitFor();
+  assert.equal(new URL(page.url()).searchParams.has('xen-sync-ms'),false);
+  await page.reload();
+  await q('#status').filter({hasText:'Ready.'}).waitFor();
+  assert.equal(await q('#sync-delay').inputValue(),'110');
+  assert.match(await q('#sync-info').textContent(),/Extra delay: 110 ms/);
+  await q('#more-menu > summary').tap();
+  await q('#audio-sync > summary').tap();
+  await q('#reset-sync').tap();
+  await page.addInitScript(()=>{
+   window.__drawStarts=[];
+   const original=OscillatorNode.prototype.start;
+   OscillatorNode.prototype.start=function(...args){
+    window.__drawStarts.push(this.context.currentTime);
+    return original.apply(this,args);
+   };
+  });
   await page.goto(url);
   await q('#status').filter({hasText:'Ready.'}).waitFor();
+  assert.equal(await q('#sync-delay').inputValue(),'0');
   const bar=await q('#time-navigator').boundingBox();
   assert.ok(bar.width>150);
   for(const id of ['view-start','time-in','time-out','view-end']){
@@ -53,10 +75,17 @@ export async function verifyTouchNavigation(browser,url){
     await q('#view-menu').tap();await q('#reset-camera').tap();
    }
   }
+  assert.equal(await page.evaluate(()=>__drawStarts.length),0,'simultaneous pinch must stay silent');
   await q('[data-tool=note]').tap();
   await q('#focus-canvas').tap();
   const a={x:150,y:360,id:1},b={x:240,y:450,id:2};
+  await page.touchscreen.tap(a.x,a.y);
+  await page.waitForFunction(()=>__drawStarts.length===1);
+  await q('#undo').tap();
+  // Count frames instead of asserting a wall-clock threshold on a shared runner.
   await send('touchStart',a);
+  const starts=await page.evaluate(()=>new Promise(resolve=>requestAnimationFrame(()=>resolve(__drawStarts.length))));
+  assert.equal(starts,2,'a held note must start by the next paint without waiting for movement');
   await send('touchMove',{...a,x:180});
   await q('.event.draft').waitFor({state:'attached'});
   await send('touchStart',{...a,x:180},b);

@@ -640,14 +640,37 @@ function syncTransportControls(active=transportActive()){
   for(const id of ['sync-delay','apply-sync','reset-sync'])$(id).disabled=active;
   updateSyncInfo();soundControls?.updateCost();
 }
+// Device calibration belongs to this browser, never the musical document.
+const syncKey='xenroll.extra-output-delay-ms';
+let syncSessionOnly=false;
 function updateSyncInfo(){
   const reported=audio.outputLatency();
-  $('sync-info').textContent=(Number.isFinite(reported)?'Browser buffering: '+Math.round(reported)+' ms. ':'Audio not initialized. ')+'Extra delay: '+audio.getAdditionalOutputDelayMs()+' ms.';
+  $('sync-info').textContent=(Number.isFinite(reported)?'Browser buffering: '+Math.round(reported)+' ms. ':'Audio not initialized. ')+'Extra delay: '+audio.getAdditionalOutputDelayMs()+' ms.'+(syncSessionOnly?' Storage unavailable. Applies to this tab only.':'');
 }
-function applySyncDelay(value){
+function applySyncDelay(value,remember=true){
   if(transportActive())return;
-  try{audio.setAdditionalOutputDelayMs(value);$('sync-delay').value=String(value);updateSyncInfo();}
+  try{
+    audio.setAdditionalOutputDelayMs(value);
+    $('sync-delay').value=String(value);
+    if(remember&&!testing){
+      try{localStorage.setItem(syncKey,String(value));syncSessionOnly=false;}
+      catch{syncSessionOnly=true;}
+    }
+    updateSyncInfo();
+  }
   catch(error){status('Audio sync: '+error.message,true);$('sync-delay').value=String(audio.getAdditionalOutputDelayMs());}
+}
+if(!testing){
+  const linked=window.top===window?evaluationParams.get('xen-sync-ms'):null;
+  let saved=null;
+  try{saved=localStorage.getItem(syncKey);}catch{syncSessionOnly=true;}
+  const valid=value=>value!==null&&value.trim()!==''&&Number(value)>=0&&Number(value)<=1000;
+  if(valid(linked)){
+    applySyncDelay(Number(linked));
+    // Consume the calibration once so Reset also survives reloading this tab.
+    const url=new URL(location.href);url.searchParams.delete('xen-sync-ms');
+    try{window.history.replaceState(window.history.state,'',url);}catch{/* local file */}
+  }else if(valid(saved))applySyncDelay(Number(saved),false);
 }
 $('audio-sync').addEventListener('toggle',updateSyncInfo);
 $('apply-sync').addEventListener('click',()=>applySyncDelay($('sync-delay').valueAsNumber));
@@ -702,7 +725,7 @@ function seek(t){
 }
 function abortGesture(keepCapture=false){
   if(!gesture)return;
-  const g=gesture;gesture=null;clearTimeout(g.timer);g.voice?.release();if(g.prepared)host.cancel(g.prepared);
+  const g=gesture;gesture=null;cancelAnimationFrame(g.touchFrame);g.voice?.release();if(g.prepared)host.cancel(g.prepared);
   if(g.selectionBefore){setSelection(g.selectionBefore);overlapIds=g.overlapBefore;}
   if(g.tool==='seek'){void transport.seek(g.origin,project);playbackStatus('Seek cancelled.');}
   if(!keepCapture&&svg.hasPointerCapture(g.pointer))svg.releasePointerCapture(g.pointer);
@@ -811,11 +834,10 @@ function updateGesture(e){
     prepareGesture(g);if(g.tool==='move'&&g.previewEvents)retune(g,g.previewEvents.get(g.id).pitchCurve[0].pitch);g.error=null;readout(p);queueEvents();
   }catch(err){if(g.prepared)host.cancel(g.prepared);g.error=err;g.prepared=null;g.previewEvent=null;g.previewEvents=null;status(err.message,true);queueEvents();}
 }
-// Give a second finger a moment to land before sounding a note or pausing
-// playback. A drag or tap resolves immediately, using the original contact.
+// Coalesce simultaneous contacts for pinch. A drag or tap resolves immediately.
 function startTouch(g){
   if(gesture!==g)return;
-  clearTimeout(g.timer);gesture=null;
+  cancelAnimationFrame(g.touchFrame);gesture=null;
   beginStroke(g.contact);
   if(gesture)gesture.touchPoint=g.touchPoint;
 }
@@ -837,7 +859,12 @@ svg.addEventListener('pointerdown',e=>{
     if(tool!=='pan'||!insidePlot(p)){
       e.preventDefault();svg.focus({preventScroll:true});svg.setPointerCapture(e.pointerId);
       const g=gesture={pointer:e.pointerId,tool:'touch',touchPoint:p,contact:e};
-      g.timer=setTimeout(()=>startTouch(g),75);
+      if(insidePlot(p)&&$('audition').checked&&(tool==='note'||tool==='curve')){
+        // Unlock audio on the original input, in parallel with touch recognition.
+        // startDraw handles any error if this becomes a stroke.
+        if(audio.getStatus().state!=='running')void audio.prepare({retryResume:true}).catch(()=>{});
+      }
+      g.touchFrame=requestAnimationFrame(()=>startTouch(g));
       return;
     }
   }
@@ -887,8 +914,12 @@ function beginStroke(e){
     let onset;try{onset=timeSnapEnabled()?cellStart(t):t;}catch(err){status(err.message,true);return;}
     gesture={pointer:e.pointerId,tool,id:freshId(),startTime:onset,rawStartTime:t,lastTime:t,startPitch:drawn,selectionBefore,overlapBefore,
       points:[{offsetSeconds:0,pitch:drawn}],guideBeats:new Map()};
-    try{if(timeSnapEnabled())snapTime(t);gesture.draft=createDraft(gesture);prepareGesture(gesture);}catch(err){gesture=null;setSelection(selectionBefore);overlapIds=overlapBefore;status(err.message,true);drawEvents();return;}
-    beginAudition(gesture,drawn);
+    try{
+      if(timeSnapEnabled())snapTime(t);
+      gesture.draft=createDraft(gesture);
+      beginAudition(gesture,drawn);
+      prepareGesture(gesture);
+    }catch(err){abortGesture();status(err.message,true);return;}
   }
   if(e.pointerType!=='touch')svg.setPointerCapture(e.pointerId);
   drawEvents();
@@ -923,7 +954,8 @@ svg.addEventListener('pointerup',e=>{
   if(gesture?.pointer===e.pointerId&&gesture.tool==='touch')startTouch(gesture);
   if(!gesture||gesture.pointer!==e.pointerId)return;
   if(!gesture.lastPointer||gesture.lastPointer.x!==e.clientX||gesture.lastPointer.y!==e.clientY)updateGesture(e);
-  const g=gesture;gesture=null;g.voice?.release();
+  const g=gesture;gesture=null;
+  if(g.error)g.voice?.release();else g.voice?.finish();
   if(g.tool==='seek'){
     if(svg.hasPointerCapture(e.pointerId))svg.releasePointerCapture(e.pointerId);
     void transport.seek(g.target,project);
