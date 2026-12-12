@@ -512,6 +512,29 @@ function syncInspector(force=false){
   $('event-relative').textContent=(root===null?'':(e.pitchCurve[0].pitch-root).toFixed(3)+' cents relative to root')+
     (e.pitchCurve.length>1?(root===null?'':' · ')+'First pitch transposes the whole curve; duration stretches it.':'');
 }
+// Keep the link round in screen pixels, independent of the roll's aspect ratio.
+function placeBindingLink(entry,e,rect){
+  if(!entry.link){
+    entry.link=node('path',{class:'binding-link','aria-hidden':true,
+      d:'M-1 -2H-3a2 2 0 0 0 0 4h2M1 -2h2a2 2 0 0 1 0 4H1M-2 0h4'});
+    entry.group.append(entry.link);
+  }
+  const sx=1000/rect.width,sy=440/rect.height;
+  const start=Math.max(plot.left,x(e.start)),end=Math.min(plot.right,x(e.start+e.duration));
+  const size=Math.min(1,Math.max(.65,(end-start)/(12*sx)));
+  const cx=Math.min(plot.right-6*sx,Math.max(plot.left+6*sx,start+Math.min(8*sx,(end-start)/2)));
+  const offset=timeAt(cx)-e.start;
+  let prev=e.pitchCurve[0],pitch=prev.pitch;
+  for(const next of e.pitchCurve){
+    if(next.offsetSeconds>offset){
+      if(offset>prev.offsetSeconds)pitch+=(next.pitch-prev.pitch)*(offset-prev.offsetSeconds)/(next.offsetSeconds-prev.offsetSeconds);
+      break;
+    }
+    prev=next;pitch=next.pitch;
+  }
+  const cy=y(pitch),dy=cy<plot.top+15*sy?10:-10;
+  entry.link.setAttribute('transform',`translate(${cx} ${cy+dy*sy}) scale(${sx*size} ${sy*size}) rotate(-35)`);
+}
 function drawEvents(){
   soundControls?.sync();
   if(pendingPaint){cancelAnimationFrame(pendingPaint);pendingPaint=0;}
@@ -519,6 +542,7 @@ function drawEvents(){
   const nativeProject=canonical().project;if(nativeProject!==identityKindsProject){identityKindsProject=nativeProject;identityKinds=new Map(nativeProject.events.map(e=>[nativeEventId(e),isPitchAnchoredContour(e)?e.pitchAnchor.kind:'absolute']));}
   const visible=new Set();
   let previous=null;
+  const rect=svg.getBoundingClientRect(),linkKey=[key,rect.width,rect.height].join('/');
   const trackList=readTracks(host.snapshot().value.tracks),activeTrackId=tracksPanel?.active().id;
   for(const stored of project.events){
     const e=previews?.get(stored.id)??(preview?.id===stored.id?preview:stored);
@@ -535,6 +559,11 @@ function drawEvents(){
       entry.event=e;entry.key=key;
     }
     const identityKind=identityKinds.get(e.id)??'absolute';if(entry.identityKind!==identityKind){entry.path.dataset.pitchIdentity=identityKind;entry.path.classList.toggle('identity-bound',identityKind!=='absolute');entry.identityKind=identityKind;}
+    if(identityKind==='absolute'){
+      if(entry.link){entry.link.remove();entry.link=null;entry.linkEvent=null;}
+    }else if(rect.width&&rect.height&&(entry.linkEvent!==e||entry.linkKey!==linkKey)){
+      placeBindingLink(entry,e,rect);entry.linkKey=linkKey;entry.linkEvent=e;
+    }
     const active=selectedIds.has(e.id);
     if(entry.active!==active){entry.path.classList.toggle('selected',active);entry.active=active;}
     const other=!!trackList&&trackList.length>1&&trackOf(trackList,e.id).id!==activeTrackId;
