@@ -1,3 +1,4 @@
+import {editCommand} from './reveal-helper.mjs';
 import assert from 'node:assert/strict';
 import {readFile} from 'node:fs/promises';
 import {resolve} from 'node:path';
@@ -42,7 +43,7 @@ export async function verifySoundUI(browser, url) {
       if (open) await page.locator('#sound-picker').evaluate(node => { node.open = true; });
     };
     await load(bare);
-    await page.locator('#select-all').click();
+    await editCommand(page,'select-all');
     await page.locator('#sound-picker > summary').click();
     await page.locator('#sound-choice').selectOption('preset:xs.additive-harmonic');
     await page.locator('#sound-apply').click();

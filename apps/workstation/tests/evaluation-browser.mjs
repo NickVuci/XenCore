@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import {openRhythmRail} from './rhythm-rail-helpers.mjs';
 import {parseReport} from '../evaluation/report.mjs';
 import {readFile} from 'node:fs/promises';
-import {reveal} from './reveal-helper.mjs';
+import {reveal,editCommand,openCommands,muteDrawing} from './reveal-helper.mjs';
 
 export async function verifyEvaluation(browser, url, {portable = false, listening = false} = {}) {
   const context = await browser.newContext({viewport:{width:1100,height:850},acceptDownloads:true});
@@ -56,7 +56,7 @@ export async function verifyEvaluation(browser, url, {portable = false, listenin
     assert.equal(await l('recovery-menu').isHidden(), true);
     await start('FREE-GLIDE');
     const canvas = l('canvas');
-    await l('audition').uncheck();
+    await muteDrawing(lab);
     await lab.locator('[data-tool=curve]').click();
     await canvas.scrollIntoViewIfNeeded();
     const rect = await canvas.boundingBox();
@@ -67,7 +67,7 @@ export async function verifyEvaluation(browser, url, {portable = false, listenin
     await l('undo').click();await l('redo').click();
     await completed();
     // CR-001/004: native Space activation and modal shortcut isolation.
-    await l('select-all').click();
+    await editCommand(lab,'select-all');
     const selected=await lab.locator('.event.selected').count();
     assert.ok(selected>0,'a musical event is selected before opening feedback');
     await l('report-feedback').press('Space');
@@ -186,7 +186,7 @@ export async function verifyEvaluation(browser, url, {portable = false, listenin
       assert.equal(await q('rhythm-bpm').inputValue(),'93');
       await page.reload();await q('status').filter({hasText:'Ready.'}).waitFor();
       await page.locator('#recovery-status[data-state=restore]').waitFor();
-      await q('recovery-menu').locator('summary').click();await q('restore-recovery').press('Enter');
+      await openCommands(page);await q('recovery-menu').locator('summary').click();await q('restore-recovery').press('Enter');
       await q("status").filter({hasText:"Working copy restored."}).waitFor();
       assert.match(await q("rhythm-tempo-points").inputValue(), /93/);
       assert.equal(await q('report-feedback').isHidden(),true,'feedback is not offered outside Test Mode');

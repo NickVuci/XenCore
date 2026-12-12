@@ -8,7 +8,7 @@ const $=id=>document.getElementById(id);
 const el=(tag,text,attrs={})=>{const n=document.createElement(tag);if(text!==undefined)n.textContent=text;for(const [k,v] of Object.entries(attrs))n.setAttribute(k,v);return n;};
 const FAMILIES=[['off','Off'],['equal','Equal'],['just','Just'],['temperament','Temperament']];
 
-export function createTuningRail(host,{onBegin,onCommit,onSettings,onError,onToggle=()=>{},onAdvanced=()=>{}}){
+export function createTuningRail(host,{onBegin,onCommit,onSettings,onError,onToggle=()=>{}}){
  const rail=$('tuning-rail'),panel=$('tuning-rail-panel'),addButton=$('add-tuning');
  let lastContext,lastSettings=-1,pending=null;
  const draft={rootHz:220,period:'2/1',customPeriod:false,family:'off',divisions:12,jiPreset:R.JI_PRESETS[0].id,ratios:R.JI_PRESETS[0].ratios,
@@ -188,7 +188,6 @@ export function createTuningRail(host,{onBegin,onCommit,onSettings,onError,onTog
   }catch(err){message(err.message,true);}
  });
  $('tuning-rail-close').addEventListener('click',()=>setExpanded(false,{focus:true}));
- $('rail-advanced').addEventListener('click',onAdvanced);
  panel.addEventListener('keydown',e=>{if(e.key==='Escape'&&!e.target.matches('input,textarea,select')){e.preventDefault();e.stopPropagation();if(pending)cancelPending();else setExpanded(false,{focus:true});}});
 
  // ---- Rendering --------------------------------------------------------

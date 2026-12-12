@@ -72,7 +72,7 @@ export async function verifyTuningRail(browser,url){
  assert.match(await q('tuning-rail-summary').textContent(),/19-EDO/);
  await page.locator('#rail-family [data-value=off]').evaluate(b=>b.click());
  assert.equal(await q('tuning-rail-summary').textContent(),'Free pitch');
- assert.equal(await q('pitch-lock').isChecked(),false,'CR-006: removing the last tuning restores free pitch');
+ assert.equal(await q('rail-snap').isChecked(),false,'CR-006: removing the last tuning restores free pitch');
  await q('file').setInputFiles({name:'rail.json',mimeType:'application/json',buffer:Buffer.from(saved)});
  await q('status').filter({hasText:'Project loaded.'}).waitFor();
  assert.match(await q('tuning-rail-summary').textContent(),/19-EDO · 8-note scale · C4/);

@@ -1,3 +1,4 @@
+import {editCommand} from './reveal-helper.mjs';
 // XenSound Studio — Instrument panel in a real browser: Browse (search, filters, keyboard, explicit play,
 // auto-audition off), Play (macros, A/B, level), Edit (signal flow, sources, modulation matrix, effects),
 // apply semantics (one undo step, shared-instance choice), Library (Save As, export/import, drafts),
@@ -112,7 +113,7 @@ export async function verifyInstrumentPanel(browser, url) {
       await page.getByText(/Effects cost/).waitFor();
 
       // Apply to the selection: one transaction, one undo step.
-      await outside(() => q('select-all').click());
+      await outside(() => editCommand(page,'select-all'));
       await q('sound-apply').filter({hasText: 'Assign to selection (3)'}).waitFor();
       await q('sound-apply').click();
       const applied = await save();

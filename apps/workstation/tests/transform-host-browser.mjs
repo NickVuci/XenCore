@@ -5,7 +5,7 @@ import * as music from '../../../packages/xen-music/index.mjs';
 import * as rhythm from '../../../packages/xen-rhythm/index.mjs';
 import {createPitchDocument,encodePitchDocument} from '../pitch-document.mjs';
 import {proposeTonalContext} from '../tonal-reference.mjs';
-import {reveal} from './reveal-helper.mjs';
+import {reveal,editCommand,muteDrawing} from './reveal-helper.mjs';
 const cents=f=>1200*Math.log2(f),near=(a,b,tol=1e-8)=>assert.ok(Math.abs(a-b)<=tol,a+' != '+b);
 export async function verifyTransformHost(browser,url){
  const page=await browser.newPage({viewport:{width:1100,height:850},acceptDownloads:true}),errors=[];
@@ -21,10 +21,10 @@ export async function verifyTransformHost(browser,url){
   const glide=music.reconstructPitchContour({anchor:'beats',id:'glide',startBeat:'1/3',durationBeats:'2/1',amplitude:.2,pitchAnchor:m.degreePitchIdentity({referenceId:'ji',memberId:'c',periodIndex:0n}),knotIndex:1,displacementCents:cents(275/300),offsets:[{offsetBeats:'0/1',cents:cents(220/275)},{offsetBeats:'2/3',cents:0},{offsetBeats:'3/2',cents:cents(330/275)}]},c);
   const free=music.createSecondsEvent({id:'free',start:2,duration:1,amplitude:.2,pitchCurve:[{offsetSeconds:0,pitch:cents(300)},{offsetSeconds:.5,pitch:cents(320)}]});
   const initial=JSON.parse(encodePitchDocument(createPitchDocument({project:music.createPitchContourProject({context:c,tempoMap,events:[glide,free]}),rhythm:rhythm.createReferenceCollection([{id:'main',grid:rhythm.createReferenceGrid({period:2,levels:[{id:'pulse',role:'pulse',steps:['1/3','2/3','1/3','2/3']}]})}])})));
-  await page.goto(url);await q('status').filter({hasText:'Ready.'}).waitFor();await q('audition').uncheck();
+  await page.goto(url);await q('status').filter({hasText:'Ready.'}).waitFor();await muteDrawing(page);
   await q('file').setInputFiles({name:'transform.json',mimeType:'application/json',buffer:Buffer.from(JSON.stringify(initial))});await q('status').filter({hasText:'Project loaded.'}).waitFor();
   await q('view-low').fill('100');await q('view-high').fill('1000');await q('apply-view').click();
-  await q('select-all').click();await menu('transform-controls');
+  await editCommand(page,'select-all');await menu('transform-controls');
   await choice('kind','convert');await q('transform-prepare').click();assert.match(await q('transform-error').textContent(),/explicit degree-to-interval/);
   await q('transform-convert').check();await q('transform-prepare').press('Space');await q('transform-preview').waitFor();assert.match(await q('playback-status').textContent(),/Stopped/);
   await apply();const converted=await save();assert.equal(converted.music.events[0].pitch.anchor.interval,'2:-2/1;5:1/1');
@@ -53,7 +53,7 @@ export async function verifyTransformHost(browser,url){
   assert.ok(retuned.music.events.every(e=>e.pitch.kind==='absolute'));assert.deepEqual(retuned.music.events.map(e=>e.time),initial.music.events.map(e=>e.time));assert.deepEqual(retuned.rhythm,initial.rhythm);
   await q('undo').click();assert.deepEqual(await save(),quantized);await q('redo').click();assert.deepEqual(await save(),retuned);
   await page.locator('#recovery-status[data-state=saved]').waitFor();await page.reload();await q('status').filter({hasText:'Ready.'}).waitFor();await page.locator('#recovery-status[data-state=restore]').waitFor();await menu('recovery-menu');await q('restore-recovery').click();await q('status').filter({hasText:'Working copy restored.'}).waitFor();assert.deepEqual(await save(),retuned);
-  await page.setViewportSize({width:390,height:844});await q('select-all').click();await menu('transform-controls');assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
+  await page.setViewportSize({width:390,height:844});await editCommand(page,'select-all');await menu('transform-controls');assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
   assert.deepEqual(errors,[]);console.log('B03.6f transform host passed: mixed exact transpose, nonoctave ED, cents, keyboard cancel/apply, group quantize, explicit detach/retune, stale previews, undo, v5 recovery, narrow layout');
  }finally{await page.close();}
 }

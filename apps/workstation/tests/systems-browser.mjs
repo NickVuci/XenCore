@@ -10,6 +10,17 @@ export async function verifySystems(browser,url){
  try{
   await page.goto(url);
   await q('#status').filter({hasText:'Ready.'}).waitFor();
+  assert.ok(await q('#selection-menu').isHidden());
+  assert.ok(await q('#scroll-forward').isHidden());
+  assert.ok(await q('#master-volume').isHidden());
+  await q('#more-menu > summary').click();
+  assert.ok(await q('#master-volume').isVisible());
+  await q('#audio-sync summary').click();
+  assert.ok(await q('#sync-delay').isVisible());
+  await q('#view-menu').click();
+  assert.ok(await q('#master-volume').isHidden());
+  assert.ok(await q('#seek').isVisible());
+  await q('#reset-camera').click();
   async function checkLanes(){
    await page.evaluate(()=>new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(()=>resolve()))));
    const footer=q('.roll-controls');
@@ -109,6 +120,13 @@ export async function verifySystems(browser,url){
   await q("#simple-rhythm .lane-title button").click();
   await page.setViewportSize({width:390,height:844});
   await checkLanes();
+  assert.ok(await q('#scroll-forward').isVisible());
+  await q('#more-menu > summary').click();
+  await q('#recovery-menu > summary').click();
+  assert.ok(await q('#recovery-message').isVisible());
+  const panel=await q('.more-panel').boundingBox();
+  assert.ok(panel.x>=0&&panel.x+panel.width<=390);
+  await q('#more-menu > summary').click();
   await q('#beat-list .system-tag').first().click();
   await q('#pitch-list .system-tag').first().click();
   await checkTuning();

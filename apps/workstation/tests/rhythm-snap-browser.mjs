@@ -11,7 +11,11 @@ export async function verifyRhythmSnap(browser,url){
  page.on('pageerror',e=>errors.push(e.message));page.on('dialog',d=>d.accept());
  const q=id=>page.locator('#'+id);
  async function save(){const d=page.waitForEvent('download');await q('save').click();return JSON.parse(await readFile(await (await d).path(),'utf8'));}
- async function set(time,pitch){await q('rhythm-snap').setChecked(time);await q('pitch-lock').setChecked(pitch);}
+ async function set(time,pitch){
+  await q('rhythm-snap').setChecked(time);
+  const lock=page.locator('#pitch-list [data-action=snap]').first();
+  if(await lock.getAttribute('aria-pressed')!==String(pitch))await lock.click();
+ }
  const read=doc=>doc.music.events.map(e=>({id:e.id,start:e.time.start,duration:e.time.duration,pitch:e.pitch.knots.map(k=>k.pitch)}));
  const tonal=()=>page.locator('[data-tonal-pitch]').evaluateAll(l=>l.map(n=>Number(n.getAttribute('data-tonal-pitch'))));
  try{

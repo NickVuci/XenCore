@@ -1,3 +1,4 @@
+import {openCommands} from './reveal-helper.mjs';
 // Real user-facing file and IndexedDB recovery workflows. All storage uses
 // the actual production host and database; no direct host mutation hooks.
 import assert from 'node:assert/strict';
@@ -21,7 +22,7 @@ const ready=p=>q(p,'status').filter({hasText:'Ready.'}).waitFor();
 const state=(p,s)=>p.locator('#recovery-status[data-state="'+s+'"]').waitFor();
 const load=async(p,data)=>{await q(p,'file').setInputFiles({name:'project.json',mimeType:'application/json',buffer:Buffer.from(JSON.stringify(data))});await q(p,'status').filter({hasText:'Project loaded.'}).waitFor();};
 async function download(p,id='save'){const d=p.waitForEvent('download');await q(p,id).click();return JSON.parse(await readFile(await (await d).path(),'utf8'));}
-async function openMenu(p,id){const menu=q(p,id);if(!await menu.evaluate(el=>el.open))await menu.locator(':scope > summary').click();}
+async function openMenu(p,id){if(id==='recovery-menu')await openCommands(p);const menu=q(p,id);if(!await menu.evaluate(el=>el.open))await menu.locator(':scope > summary').click();}
 async function readSlot(p){return p.evaluate(async()=>{const {openRecoveryDatabase,createIndexedRecoveryStore}=await import('/apps/workstation/indexed-recovery-store.mjs');const store=createIndexedRecoveryStore(await openRecoveryDatabase());try{return JSON.parse(await store.read());}finally{store.close();}});}
 async function selectBound(p){
  await p.locator('[data-tool=select]').click();await q(p,'canvas').scrollIntoViewIfNeeded();

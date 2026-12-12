@@ -5,7 +5,7 @@ import * as m from '../../../packages/xen-math/index.mjs';
 import * as music from '../../../packages/xen-music/index.mjs';
 import * as rhythm from '../../../packages/xen-rhythm/index.mjs';
 import {createPitchDocument,encodePitchDocument} from '../pitch-document.mjs';
-import {reveal} from './reveal-helper.mjs';
+import {reveal,editCommand,muteDrawing} from './reveal-helper.mjs';
 const ratio=(n,d=1n)=>m.normalizeIntervalValue(m.makeRationalExpr(m.BigRational.from(n,d)));
 const cents=f=>1200*Math.log2(f),near=(a,b,tol=1e-8)=>assert.ok(Math.abs(a-b)<=tol,a+' != '+b);
 export async function verifyTonalHost(browser,url){
@@ -32,7 +32,7 @@ export async function verifyTonalHost(browser,url){
  }
  try{
   await page.goto(url);await q('status').filter({hasText:'Ready.'}).waitFor();assert.equal(await q('tonal-panel').evaluate(el=>el.open),false);
-  await q('audition').uncheck();
+  await muteDrawing(page);
   await add('edo22','equal',{'root-choice':'','new-root-id':'R','new-root-hz':'240','ed-preset':'22'});
   assert.equal(await box('edo22','pitchVisible').isChecked(),true);assert.equal(await box('edo22','pitchTargets').isChecked(),false);
   assert.equal(await q('tonal-snap-source').inputValue(),'off');
@@ -53,7 +53,7 @@ export async function verifyTonalHost(browser,url){
   const curve=first.music.events[1];assert.equal(curve.pitch.kind,'absolute');assert.ok(curve.pitch.knots.length>2);
   for(const k of curve.pitch.knots){const steps=(k.pitch-cents(240))*22/1200;near(steps,Math.round(steps),1e-8);}
   // Pitch-only group movement preserves the contour and both absolute identities.
-  await page.locator('[data-tool=select]').click();await q('select-all').click();await q('canvas').scrollIntoViewIfNeeded();
+  await page.locator('[data-tool=select]').click();await editCommand(page,'select-all');await q('canvas').scrollIntoViewIfNeeded();
   const hit=await page.locator('[data-event-id="'+first.music.events[0].id+'"]').evaluate(el=>{const p=el.getPointAtLength(el.getTotalLength()/2).matrixTransform(el.getScreenCTM());return {x:p.x,y:p.y};});
   await page.mouse.move(hit.x,hit.y);await page.mouse.down();await page.mouse.move(hit.x,hit.y-22,{steps:8});await page.mouse.up();
   const moved=await save(),delta=moved.music.events[0].pitch.knots[0].pitch-first.music.events[0].pitch.knots[0].pitch;

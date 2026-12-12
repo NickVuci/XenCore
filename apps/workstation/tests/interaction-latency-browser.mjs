@@ -11,7 +11,7 @@ import * as music from '../../../packages/xen-music/index.mjs';
 import * as rhythm from '../../../packages/xen-rhythm/index.mjs';
 import {createPitchDocument,encodePitchDocument} from '../pitch-document.mjs';
 import {proposeTonalContext} from '../tonal-reference.mjs';
-import {reveal} from './reveal-helper.mjs';
+import {reveal,muteDrawing} from './reveal-helper.mjs';
 const cents=f=>1200*Math.log2(f);
 function fixture(){
  const c=proposeTonalContext(null,{kind:'create',spec:{kind:'ratios',referenceId:'ji',rootId:'R',newRoot:true,rootHz:240,period:'2/1',members:'a 1/1\nb 9/8\nc 5/4\nd 3/2\ne 5/3'}}).context;
@@ -36,7 +36,7 @@ export async function measureInteractionLatency(browser,url,engine){
  try{
   const doc=fixture();
   assert.equal(doc.music.events.length,200);assert.equal(doc.music.events.reduce((n,e)=>n+e.pitch.knots.length,0),2000);
-  await page.goto(url);await q('status').filter({hasText:'Ready.'}).waitFor();await q('audition').uncheck();
+  await page.goto(url);await q('status').filter({hasText:'Ready.'}).waitFor();await muteDrawing(page);
   await q('file').setInputFiles({name:'latency.json',mimeType:'application/json',buffer:Buffer.from(JSON.stringify(doc))});await q('status').filter({hasText:'Project loaded.'}).waitFor();
   await page.evaluate(()=>{
    window.__lat={};window.__phase=null;window.__frames=[];window.__idb=[];const open=new Map();

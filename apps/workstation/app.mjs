@@ -126,12 +126,11 @@ function updateDocumentUI(){
   window.removeEventListener('beforeunload',protectUnload);
   if(h.dirty&&!testing)window.addEventListener('beforeunload',protectUnload);
 }
-function applyHistory({sync=true,queue=true}={}){
+function applyHistory({queue=true}={}){
   const h=history.snapshot();
   project=h.value.music;durationCache=projectDuration(project);
   const existing=new Set(project.events.map(e=>e.id));
   setSelection([...selectedIds].filter(id=>existing.has(id)));
-  if(sync)syncPitchLock();
   syncLaneSelections();syncRhythm();tonalEditor?.sync();tuningRail?.sync();guidesPanel?.sync();tracksPanel?.sync();identityEditor?.sync(selectedIds);transformEditor?.sync(selectedIds);
   updateDocumentUI();soundControls?.sync();
   if(queue)queueRecovery();
@@ -140,7 +139,7 @@ function assignPrepared(plan,label){
  const started=testing?performance.now():0;
  const previous=canonical();if(!host.commit(plan,label)){evaluation?.observe('ineffective');return false;}
  evaluation?.command(plan.kind);
- applyHistory({sync:false});if(testing)evaluation?.timing('edit',performance.now()-started);return true;
+ applyHistory();if(testing)evaluation?.timing('edit',performance.now()-started);return true;
 }
 function applyCommand(command,label){return assignPrepared(host.prepare(command),label);}
 // Remember a visible grid when traversing a history boundary with no lanes.
@@ -245,10 +244,7 @@ function timeStep(span){
   const raw=span/count,b=10**Math.floor(Math.log10(raw)),n=raw/b;
   return b*(n<=1?1:n<=2?2:n<=5?5:10);
 }
-function syncPitchLock(){
-  $('pitch-lock').checked=host.snapshot().settings.snapSource==='tonal';
-  $('pitch-lock').dataset.help='Snap drawn and moved pitches to the selected tonal targets. Choose a tuning and scale in the Tuning panel at the left of the piano roll.';
-}
+
 // Cents above the first stable tonal root, or null when there are no roots.
 function rootPitch(){const t=tracksPanel?.active();if(t?.rootHz)return hzToPitch(t.rootHz);const ref=canonical().project.context?.collection.references.find(r=>r.id===t?.tuning);if(ref)return hzToPitch(ref.rootHz);const root=canonical().project.context?.roots[0];return root?hzToPitch(root.hz):null;}
 function fromRoot(pitch){const root=rootPitch();return root===null?'':' · '+(pitch-root).toFixed(3)+' cents from root';}
@@ -558,6 +554,8 @@ function drawEvents(){
       height:y(r.low)-y(r.high),class:'marquee','pointer-events':'none'}));
   }
   $('delete').disabled=selectedIds.size===0;tracksPanel?.sync();intervals?.sync();
+  $('selection-menu').hidden=!project.events.length;
+  if(!project.events.length)$('selection-menu').open=false;
   $('select-all').disabled=!project.events.length;$('fit-selection').disabled=!selectedIds.size;
   $('selection').textContent=selectedIds.size===0?'No selection':selectedIds.size===1?
     '1 event selected':selectedIds.size+' events selected';
@@ -951,7 +949,7 @@ function syncAddSelection(){
 }
 touchSelection.addEventListener('change',()=>{syncAddSelection();updateToolHint();});
 function updateToolHint(){
- $('hint').textContent=tool==='note'?'Drag to draw a note.':tool==='curve'?'Draw a curve from left to right.':tool==='pan'?'Drag to pan; pinch to zoom.':touchSelection.matches?'Drag to select; Add selection extends or toggles.':'Drag to select; Shift extends or toggles.';$('hint').title=$('hint').textContent;
+ $('hint').textContent=tool==='note'?'Drag to draw a note.':tool==='curve'?'Draw a curve from left to right.':tool==='pan'?'Drag to pan; pinch to zoom.':touchSelection.matches?'Drag to select; Extend adds or toggles notes.':'Drag to select; Shift extends or toggles.';$('hint').title=$('hint').textContent;
 }
 function setTool(next){
   hideSnapCell();
@@ -1077,7 +1075,7 @@ function movePan(e){
 }
 function endPan(e){panPointers.delete(e.pointerId);if(svg.hasPointerCapture(e.pointerId))svg.releasePointerCapture(e.pointerId);resetPan();}
 function clearPan(){const ids=[...panPointers.keys()];panPointers.clear();panBase=null;for(const id of ids)if(svg.hasPointerCapture(id))svg.releasePointerCapture(id);}
-for(const [id,fn] of Object.entries({'time-left':()=>timePan(-.4),'time-right':()=>timePan(.4),'time-in':()=>timeZoom(.65),'time-out':()=>timeZoom(1/.65),'pitch-down':()=>pitchPan(-.35),'pitch-up':()=>pitchPan(.35),'pitch-in':()=>pitchZoom(.65),'pitch-out':()=>pitchZoom(1/.65)}))$(id).addEventListener('click',fn);
+for(const [id,fn] of Object.entries({'time-left':()=>timePan(-.4),'time-right':()=>timePan(.4),'time-in':()=>timeZoom(.65),'time-out':()=>timeZoom(1/.65)}))$(id).addEventListener('click',fn);
 svg.addEventListener('wheel',e=>{
   e.preventDefault();
   const p=point(e),f=fraction(p),zoom=e.ctrlKey||e.metaKey,delta=e.deltaY||e.deltaX;
@@ -1220,9 +1218,8 @@ $('master-volume').addEventListener('input',()=>{
   const value=$('master-volume').valueAsNumber;audio.setMasterVolume(value);$('volume-value').textContent=Math.round(value*100)+'%';
 });
 function configureTonal(patch){
- abortGesture();host.configure(patch);syncPitchLock();tonalEditor?.sync();tuningRail?.sync();guidesPanel?.sync();identityEditor?.sync(selectedIds);transformEditor?.sync(selectedIds);drawGrid();drawEvents();refreshGridTooltip();
+ abortGesture();host.configure(patch);tonalEditor?.sync();tuningRail?.sync();guidesPanel?.sync();identityEditor?.sync(selectedIds);transformEditor?.sync(selectedIds);drawGrid();drawEvents();refreshGridTooltip();
 }
-$('pitch-lock').addEventListener('change',()=>configureTonal({snapSource:$('pitch-lock').checked?'tonal':'off'}));
 function downloadText(text,name){
  const type=name.endsWith('.csv')?'text/csv':name.endsWith('.txt')?'text/plain':'application/json';
  const url=URL.createObjectURL(new Blob([text],{type})),a=document.createElement('a');
@@ -1322,8 +1319,7 @@ tuningRail=createTuningRail(host,{
  onBegin:()=>{abortGesture();tonalEditor?.cancel();identityEditor?.cancel();transformEditor?.cancel();},
  onCommit:(plan,label)=>{abortGesture();const changed=assignPrepared(plan,label);if(changed){stopPlayback();render();editNotice(label+'.');}},
  onSettings:configureTonal,
- onError:message=>status(message,true),
- onAdvanced:()=>{if(document.querySelector('main').classList.contains('canvas-focus'))toggleCanvasFocus();$('tonal-panel').open=true;$('tonal-panel').scrollIntoView({block:'nearest'});$('tonal-panel').querySelector('summary').focus({preventScroll:true});}
+ onError:message=>status(message,true)
 });
 rhythmRail=createRhythmRail(host,{
  onCommit:(command,label)=>rhythmicEdit(label,()=>command),
@@ -1344,7 +1340,7 @@ rhythmReferences=createRhythmReferences({
   abortGesture();const d=host.snapshot().value;
   try{if(!host.editGuides(g=>applyChoice(g,change,d),label))return;}catch(e){status(e.message,true);return;}
   if(change.style&&Object.hasOwn(change.style,'levels'))stopPlayback();
-  applyHistory({sync:false});render();editNotice(label+'.');
+  applyHistory();render();editNotice(label+'.');
  },
  geometry:plotGeometry,
  expanded:()=>rhythmRail.expanded(),
@@ -1354,7 +1350,7 @@ rhythmReferences=createRhythmReferences({
 });
 rhythmReferences.sync();
 guidesPanel=createGuidesPanel({host,
- onGuides:()=>{applyHistory({sync:false});render();},
+ onGuides:()=>{applyHistory();render();},
  onReference:(plan,label)=>{abortGesture();if(assignPrepared(plan,label)){stopPlayback();render();editNotice(label+'.');}},
  onSettings:configureTonal,
  rhythmOn:()=>rhythmView().guides,
@@ -1363,7 +1359,7 @@ guidesPanel=createGuidesPanel({host,
  onError:message=>status(message,true)});
 let sharedPitch=null;
 tracksPanel=createTracksPanel({host,selectedIds:()=>selectedIds,recording:id=>mic?.recordingOn(id),
- onEdit:label=>{applyHistory({sync:false});render();editNotice(label+'.');},
+ onEdit:label=>{applyHistory();render();editNotice(label+'.');},
  onActive:track=>{
   // A track's tuning is what is drawn and snapped to while it is active.
   const pairs=track.tuning?tuningPairs(host.snapshot().value.project.context,track.tuning):null;
@@ -1596,7 +1592,7 @@ $('export-audio').onclick=async()=>{
   const wav=await renderSong(project,canonical(),$('master-volume').valueAsNumber,mic.active());
   downloadBytes(wav,'XenCore.wav','audio/wav');status('Exported stereo WAV · 48 kHz');
  }catch(e){status('Export: '+e.message,true);}
- finally{button.disabled=false;button.textContent='Export audio';}
+ finally{button.disabled=false;button.textContent='Download WAV';}
 };
 
 function guideChoice(kind,id,action,on){
@@ -1622,7 +1618,7 @@ function guideChoice(kind,id,action,on){
   for(const entry of entries)g=applyChoice(g,choiceChange(d,entry.id,action,entry.id===id&&on),d);
   return g;
  },label);
- if(changed){applyHistory({sync:false});render();editNotice(label+'.');}
+ if(changed){applyHistory();render();editNotice(label+'.');}
  if(kind==='beat'&&on&&!master.checked)master.click();
  if(kind==='pitch'&&on&&!s.pitchVisible.some(p=>tonalStyleKey(p.referenceId,context)===id)){
   const ref=context.collection.references.find(r=>r.id===id);

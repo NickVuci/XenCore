@@ -14,62 +14,27 @@
       <button id="scroll-back" title="Scroll menu left" aria-label="Scroll menu left">‹</button>
       <div id="commands" tabindex="0" aria-label="Workstation menu" role="region">
       <div class="toolbar primary-strip">
-
-      <section class="document-controls" aria-label="Document management">
+      <section class="document-controls" aria-label="Music tools">
         <div class="buttons document-buttons">
       <details id="tracks-menu" class="tracks-menu">
-        <summary>Tracks · <span id="tracks-active">Track 1</span></summary>
+        <summary title="Tracks" aria-label="Tracks"><span id="tracks-active">Track 1</span></summary>
         <div class="tracks-panel" role="region" aria-label="Tracks">
-          <p class="subtle">New tracks copy the active row. Clear Root Hz to use the tuning’s root. Instrument changes apply to all notes on that track.</p>
+
           <div id="tracks-list" class="tracks-list"></div>
-          <div class="buttons"><button id="tracks-add" type="button">+ Track</button><button type="button" id="tracks-copy">Copy defaults to all</button><button id="tracks-move" type="button" disabled>Move selected notes here</button></div>
+          <div class="buttons"><button id="tracks-add" type="button" title="Copy the active track’s defaults">+ Track</button><button type="button" id="tracks-copy">Copy defaults to all</button><button id="tracks-move" type="button" disabled>Move selected notes here</button></div>
           <p id="tracks-message" class="subtle" role="status" aria-live="polite"></p>
         </div>
       </details>
           <button id="intervals" type="button" aria-expanded="false" aria-controls="interval-panel" title="Inspect melodic intervals">Intervals</button>
-          <button id="new-project" type="button">New</button><button id="save" type="button">Save</button><button id="load" type="button">Load</button>
-          <input id="file" type="file" accept=".json,application/json" hidden>
-          <details id="midi-menu"><summary>Export MIDI</summary>
-            <div class="midi-panel" role="group" aria-label="Export MIDI">
-              <fieldset><legend>Export MIDI for a DAW</legend>
-                <label><input type="radio" name="midi-mode" value="mpe" checked> MPE</label>
-                <label><input type="radio" name="midi-mode" value="split"> Split tracks</label>
-                <label><input type="radio" name="midi-mode" value="tuning"> Notes + tuning files</label>
-              </fieldset>
-              <p id="midi-mode-help" class="subtle"></p>
-              <label id="midi-bend-row">Pitch-bend range <select id="midi-bend"></select></label>
-              <button id="midi-export" type="button">Export MIDI</button>
-              <p id="midi-result" role="status"></p>
-            </div>
-          </details>
-
-          <button id="export-audio" type="button" title="Stereo WAV · 48 kHz · 16-bit">Export audio</button><span class="document-state-box"><span id="document-state" class="subtle">No changes since export/load</span><span class="document-state-sizer subtle" aria-hidden="true">No changes since export/load</span></span>
-          <details id="recovery-menu"><summary>Recovery <span id="recovery-indicator"></span></summary>
-            <div class="recovery-panel"><p id="recovery-message"></p>
-              <label id="recovery-source-label" hidden>Recovery copy <select id="recovery-source"></select></label><button id="restore-recovery" type="button" hidden>Restore working copy</button><button id="discard-recovery" type="button" hidden>Discard recovery</button><button id="export-recovery-raw" type="button" hidden>Export captured raw records</button><button id="reopen-recovery" type="button" hidden>Reconnect recovery</button>
-            </div>
-          </details>
+          <span class="document-state-box"><span id="document-state" class="subtle">No changes since export/load</span><span class="document-state-sizer subtle" aria-hidden="true">No changes since export/load</span></span>
           <span id="recovery-status" class="sr-only" role="status">No recovery copy yet.</span>
         </div>
         <span id="edit-action" class="subtle sr-only" aria-live="polite">No editing actions</span>
       </section>
-      <section class="transport" aria-label="Transport">
-
-        <label class="position-field"><input id="seek" type="number" min="0" step="any" value="0" aria-label="Playback position in seconds">s</label>
-        <output id="position" for="seek" class="sr-only">0.00 s</output>
-        <button id="center-playhead" title="Center time view on playhead">Locate</button>
-        <label class="volume-label">Volume <input id="master-volume" aria-label="Master volume" type="range" min="0" max="1" step=".01" value="1"><output id="volume-value">100%</output></label>
-        <label><input id="follow-playhead" type="checkbox"> Follow</label>
-        <details id="audio-sync"><summary>Audio sync</summary><div class="sync-panel"><p>Automatic output compensation is enabled. If the playhead still leads the sound, add device delay here while stopped or paused.</p><label>Extra delay (ms) <input id="sync-delay" type="number" min="0" max="1000" step="1" value="0"></label><button id="apply-sync" type="button">Apply</button><button id="reset-sync" type="button">Reset</button><p id="sync-info" role="status" class="subtle">Audio not initialized.</p></div></details>
-      </section>
     </div>
     <section class="toolbar editing-strip" aria-label="Editing">
 
-      <div class="buttons selection-actions" role="group" aria-label="Selection actions">
-        <button id="select-all" type="button" disabled title="Ctrl/Command+A">Select all</button><button id="delete" type="button" disabled>Delete</button><button id="cycle-selection" type="button" hidden>Next overlap</button>
-        <span id="selection" class="subtle">No selection</span>
-      </div>
-      <div class="buttons tool-options" role="group" aria-label="Tool options"><label id="add-option" hidden title="Touch selection: tap to toggle or drag to extend"><input id="add-selection" type="checkbox" disabled> Add selection</label><label><input id="audition" type="checkbox" checked> Audition</label></div>
+      <label id="add-option" hidden title="Touch selection: tap to toggle or drag to extend"><input id="add-selection" type="checkbox" disabled> Extend</label>
       <details id="sound-picker" class="sound-picker">
         <summary>Instrument</summary>
         <div class="sound-picker-body" role="region" aria-label="Instrument panel">
@@ -107,28 +72,28 @@
           </div>
         </div>
       </details>
-      <label class="quick-pitch-lock" title="Lock pitch to tonal targets"><input id="pitch-lock" type="checkbox"> Snap pitch</label>
-    <div id="evaluation-links" class="evaluation-links" aria-label="Evaluation tools" hidden>
-      <a id="open-test-mode" target="_blank" rel="noopener">Test Mode</a>
-      <button id="report-feedback" type="button">Report feedback</button>
-    </div>
-      <details id="selection-menu" class="properties">
-        <summary>Selection</summary>
+
+      <details id="selection-menu" class="properties" hidden>
+        <summary>Edit</summary>
         <div class="property-body">
+          <div class="buttons selection-actions" role="group" aria-label="Selection actions">
+        <button id="select-all" type="button" disabled title="Ctrl/Command+A">Select all</button><button id="delete" type="button" disabled>Delete</button><button id="cycle-selection" type="button" hidden>Next overlap</button>
+        <span id="selection" class="subtle">No selection</span>
+      </div>
           <section class="property-section" aria-label="Selection properties"><h2 id="properties-heading" class="visually-hidden">Selection</h2>
             <p id="selection-summary" class="subtle">No events selected.</p>
     <form id="inspector" class="inspector" aria-label="Selected event inspector" hidden>
       <strong id="inspector-title">Selected event</strong>
       <label>Start (s)<input id="event-start" type="number" min="0" step="any" required></label>
       <label>Duration (s)<input id="event-duration" type="number" min="0" step="any" required></label>
-      <label>First pitch (Hz)<input id="event-hz" type="number" min="15" max="16000" step="any" required></label>
+      <label>Pitch (Hz)<input id="event-hz" type="number" min="15" max="16000" step="any" required></label>
       <label>Gain<input id="event-gain" type="number" min="0" max="1" step="any" required></label>
-      <button id="apply-event" type="submit">Apply edit</button><button id="reset-event" type="button">Reset fields</button>
+      <button id="apply-event" type="submit">Apply</button><button id="reset-event" type="button">Reset</button>
       <span id="event-stored" class="subtle event-stored"></span>
       <span id="event-relative" class="subtle"></span>
     </form>
     <section id="transform-panel" class="identity-panel transform-panel" hidden aria-label="Pitch transformations">
- <details id="transform-controls"><summary>Pitch transformations</summary>
+ <details id="transform-controls"><summary>Transform pitch</summary>
  <p id="transform-count" class="subtle"></p><p id="transform-source-state" class="subtle"></p>
  <div id="transform-fields">
  <label>Operation <select id="transform-kind"><option value="interval">Exact interval</option><option value="ed">Equal division steps</option><option value="convert">Convert degrees to intervals</option><option value="cents">Numerical cents</option><option value="quantize">Quantize group by knot</option><option value="retune">Retune each knot (shape change)</option></select></label>
@@ -143,8 +108,8 @@
  <section id="transform-preview" hidden aria-label="Transformation preview"><p id="transform-summary" role="status"></p><p id="transform-viewport-note" class="subtle" role="status"></p><div id="transform-report"></div><button id="transform-apply" type="button">Apply preview</button><button id="transform-cancel" type="button">Cancel</button></section>
  <p id="transform-error" role="status" class="subtle"></p></details></section>
     <section id="identity-panel" class="identity-panel" hidden aria-label="Musical pitch identity">
-      <p id="identity-summary" class="subtle"></p>
       <details id="identity-controls"><summary>Pitch identity</summary>
+        <p id="identity-summary" class="subtle"></p>
         <p class="subtle">Binding is optional. Choose a specific root or nominal member, not the nearest guide.</p>
         <div id="identity-single">
           <div id="identity-target"></div>
@@ -160,11 +125,49 @@
         <p id="identity-error" role="status" class="subtle"></p>
       </details>
     </section>
-
           </section>
         </div>
       </details>
-      <button type="button" id="view-menu" popovertarget="view-tools">View ▾</button><p id="hint" class="hint">Drag a horizontal note at any pitch.</p><details id="shortcuts" class="shortcuts"><summary>Shortcuts</summary><div class="shortcut-panel"><dl><dt>Play / Pause</dt><dd>Space</dd><dt>Stop / beginning</dt><dd>Home</dd><dt>Note / Curve / Select / Pan</dt><dd>N / C / V / H</dd><dt>Extend selection</dt><dd>Shift + click or drag</dd><dt>Select all / delete</dt><dd>Ctrl or Cmd+A / Delete</dd><dt>Undo / redo</dt><dd>Ctrl or Cmd+Z / Shift+Z</dd><dt>Fit all / focus canvas</dt><dd>F / Shift+F</dd><dt>Tuning panel</dt><dd>T</dd><dt>Rhythm panel</dt><dd>R</dd><dt>Pan / zoom</dt><dd>Arrow keys / Ctrl or Cmd+wheel</dd><dt>Touch navigation</dt><dd>Slide two fingers to pan or pinch to zoom in any tool, including Focus.</dd><dt>Apply / cancel numeric edits</dt><dd>Enter / Escape</dd></dl></div></details>
+      <div class="buttons file-actions" role="group" aria-label="Project files">
+          <button id="new-project" type="button">New</button><button id="save" type="button">Save</button><button id="load" type="button">Load</button>
+          <input id="file" type="file" accept=".json,application/json" hidden>
+          <details id="midi-menu"><summary>Export</summary>
+            <div class="midi-panel" role="group" aria-label="Export">
+              <button id="export-audio" type="button" title="Stereo WAV · 48 kHz · 16-bit">Download WAV</button>
+              <details id="midi-options"><summary>MIDI options</summary>
+              <fieldset><legend>Export MIDI for a DAW</legend>
+                <label><input type="radio" name="midi-mode" value="mpe" checked> MPE</label>
+                <label><input type="radio" name="midi-mode" value="split"> Split tracks</label>
+                <label><input type="radio" name="midi-mode" value="tuning"> Notes + tuning files</label>
+              </fieldset>
+              <p id="midi-mode-help" class="subtle"></p>
+              <label id="midi-bend-row">Pitch-bend range <select id="midi-bend"></select></label>
+              </details>
+              <button id="midi-export" type="button">Download MIDI</button>
+              <p id="midi-result" role="status"></p>
+            </div>
+          </details>
+      </div>
+      <button type="button" id="view-menu" popovertarget="view-tools">View</button><p id="hint" class="hint">Drag a horizontal note at any pitch.</p>
+      <details id="more-menu">
+        <summary>More<span id="recovery-indicator"></span></summary>
+        <div class="more-panel">
+          <label class="volume-label">Volume <input id="master-volume" aria-label="Master volume" type="range" min="0" max="1" step=".01" value="1"><output id="volume-value">100%</output></label>
+        <label><input id="audition" type="checkbox" checked> Hear notes while drawing</label>
+        <label><input id="follow-playhead" type="checkbox"> Follow playhead</label>
+        <details name="more-options" id="audio-sync"><summary>Audio sync</summary><div class="sync-panel"><p>Automatic output compensation is enabled. If the playhead still leads the sound, add device delay here while stopped or paused.</p><label>Extra delay (ms) <input id="sync-delay" type="number" min="0" max="1000" step="1" value="0"></label><button id="apply-sync" type="button">Apply</button><button id="reset-sync" type="button">Reset</button><p id="sync-info" role="status" class="subtle">Audio not initialized.</p></div></details>
+          <details name="more-options" id="recovery-menu"><summary>Recovery</summary>
+            <div class="recovery-panel"><p id="recovery-message"></p>
+              <label id="recovery-source-label" hidden>Recovery copy <select id="recovery-source"></select></label><button id="restore-recovery" type="button" hidden>Restore working copy</button><button id="discard-recovery" type="button" hidden>Discard recovery</button><button id="export-recovery-raw" type="button" hidden>Export captured raw records</button><button id="reopen-recovery" type="button" hidden>Reconnect recovery</button>
+            </div>
+          </details>
+          <details name="more-options" id="shortcuts" class="shortcuts"><summary>Shortcuts</summary><div class="shortcut-panel"><dl><dt>Play / Pause</dt><dd>Space</dd><dt>Stop / beginning</dt><dd>Home</dd><dt>Note / Curve / Select / Pan</dt><dd>N / C / V / H</dd><dt>Extend selection</dt><dd>Shift + click or drag</dd><dt>Select all / delete</dt><dd>Ctrl or Cmd+A / Delete</dd><dt>Undo / redo</dt><dd>Ctrl or Cmd+Z / Shift+Z</dd><dt>Fit all / focus canvas</dt><dd>F / Shift+F</dd><dt>Tuning panel</dt><dd>T</dd><dt>Rhythm panel</dt><dd>R</dd><dt>Pan / zoom</dt><dd>Arrow keys / Ctrl or Cmd+wheel</dd><dt>Touch navigation</dt><dd>Slide two fingers to pan or pinch to zoom in any tool, including Focus.</dd><dt>Apply / cancel numeric edits</dt><dd>Enter / Escape</dd></dl></div></details>
+          <div id="evaluation-links" class="evaluation-links" aria-label="Evaluation tools" hidden>
+      <a id="open-test-mode" target="_blank" rel="noopener">Test Mode</a>
+      <button id="report-feedback" type="button">Report feedback</button>
+    </div>
+        </div>
+      </details>
     </section>
     </div>
       <button id="scroll-forward" title="Scroll menu right" aria-label="Scroll menu right">›</button>
@@ -246,12 +249,17 @@
       </label>
     </section>
     <div id="view-tools" popover>          <div class="fit-controls" role="group" aria-label="View controls">
-<div class="pitch-zoom-group" role="group" aria-label="Pitch navigation"><span class="axis-caption">Pitch</span>
-            <button id="pitch-up" class="axis-pan-button" aria-label="Scroll pitch up">↑</button><button id="pitch-out" aria-label="Zoom pitch out">−</button><button id="pitch-in" aria-label="Zoom pitch in">+</button><button id="pitch-down" class="axis-pan-button" aria-label="Scroll pitch down">↓</button><button id="fit-pitch" aria-label="Fit pitch">Fit Hz</button>
+
+            <button id="fit" title="F: fit all">Fit all</button><button id="fit-pitch" aria-label="Fit pitch">Fit pitch</button>
+          <button id="fit-selection" disabled>Fit selection</button><button id="reset-camera" type="button" title="Reset time and pitch view">Reset view</button>
           </div>
-            <button id="fit" title="F: fit all">Fit all</button><button id="fit-selection" disabled>Fit selection</button><button id="reset-camera" type="button" title="Reset time and pitch view">Reset view</button>
-          </div>
-</div>
+      <div class="jump-row">
+
+        <label class="position-field">Time <input id="seek" type="number" min="0" step="any" value="0" aria-label="Playback position in seconds">s</label>
+        <output id="position" for="seek" class="sr-only">0.00 s</output>
+        <button id="center-playhead" title="Center time view on playhead">Center playhead</button>
+        </div>
+    </div>
     <div class="workspace">
       <section class="editor" aria-label="Pitch and time editor">
         <form id="viewport-form" aria-label="Exact viewport ranges"></form>
@@ -343,9 +351,9 @@
               </section>
               <label class="rail-snap"><input id="rail-snap" type="checkbox"> Snap notes to <span id="rail-snap-target">tuning</span></label>
               <p id="rail-message" class="rail-message" role="status"></p>
-              <p class="rail-foot"><button id="rail-advanced" type="button" class="rail-link">Advanced references</button> <span id="rail-others" class="rail-hint"></span></p>
+              <p class="rail-foot"><span id="rail-others" class="rail-hint"></span></p>
           <details class="rail-advanced tonal-panel" id="tonal-panel">
-            <summary>Advanced tonal references</summary>
+            <summary>Tonal references</summary>
             <p id="tonal-state" class="subtle"></p>
             <label>Pitch snap source <select id="tonal-snap-source"><option value="off">Off</option><option value="tonal">Tonal</option></select></label>
             <p class="subtle">Drawing always creates absolute pitches. Show and Target are independent and session-only.</p>
@@ -533,7 +541,7 @@ fifth 3/2</textarea></label>
                 <p class="subtle">One row per point with beat, BPM and interpolation (step, linear-bpm or linear-period). Use exact integers or fractions. The final row must be step.</p>
                 <label for="rhythm-tempo-points">Tempo points</label>
                 <textarea id="rhythm-tempo-points" rows="4" spellcheck="false">0 120 step</textarea>
-                <div class="rhythm-controls"><button id="rhythm-map-apply" type="button">Apply tempo map</button><button id="rhythm-map-reset" type="button">Reset fields</button></div>
+                <div class="rhythm-controls"><button id="rhythm-map-apply" type="button">Apply tempo map</button><button id="rhythm-map-reset" type="button">Reset</button></div>
                 <p class="subtle">Seconds-anchored notes stay in place when the tempo changes; beat-anchored notes follow it.</p>
               </section>
               <section id="rhythm-section-editing" class="rhythm-section rhythm-editing" aria-labelledby="rhythm-editing-title" tabindex="-1" hidden>
@@ -573,11 +581,11 @@ fifth 3/2</textarea></label>
         <button data-family="mos">MOS scale</button>
         <button data-family="temperament">Temperament</button>
       </div>
-      <small>Quick add</small>
+
       <div><button data-div="12">12edo</button><button data-div="22">22edo</button><button data-div="31">31edo</button></div>
       <form id="quick-edo"><input type="number" aria-label="Octave divisions" value="19" required min="1" max="512"><button>Add edo</button></form>
-      <button id="pitch-settings" aria-controls="tuning-rail-panel">Scale settings</button>
-      <button id="more-pitch">Advanced references</button>
+      <button id="pitch-settings" aria-controls="tuning-rail-panel">Advanced</button>
+
     </div>
     <div popover id="new-beat" class="new-system">
       <strong>Add rhythm</strong>
@@ -586,7 +594,7 @@ fifth 3/2</textarea></label>
         <select aria-label="Beat unit"><option>1</option><option>2</option><option>4</option><option selected>8</option><option>16</option></select>
         <button>Add</button>
       </form>
-      <button id="more-beat" aria-controls="rhythm-rail-body">Advanced rhythm</button>
+      <button id="more-beat" aria-controls="rhythm-rail-body">Advanced</button>
     </div>
     <footer class="roll-controls" aria-label="Playback and editing">
       <div class="transport-buttons" role="group" aria-label="Playback controls">

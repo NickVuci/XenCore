@@ -5,13 +5,13 @@ import * as music from '../../../packages/xen-music/index.mjs';
 import * as rhythm from '../../../packages/xen-rhythm/index.mjs';
 import {createPitchDocument,encodePitchDocument} from '../pitch-document.mjs';
 import {proposeTonalContext} from '../tonal-reference.mjs';
-import {reveal} from './reveal-helper.mjs';
+import {reveal,editCommand,muteDrawing} from './reveal-helper.mjs';
 const cents=f=>1200*Math.log2(f),near=(a,b,tol=1e-8)=>assert.ok(Math.abs(a-b)<=tol,a+' != '+b);
 export async function verifyIdentityHost(browser,url){
  const page=await browser.newPage({viewport:{width:1100,height:850},acceptDownloads:true}),errors=[];
  page.on('pageerror',e=>errors.push(e.message));page.on('dialog',d=>d.accept());
  const q=id=>page.locator('#'+id),menu=async id=>{await reveal(page,id);if(id!=='selection-menu'&&await q(id).evaluate(el=>!!el.closest('#selection-menu'))&&!await q('selection-menu').evaluate(el=>el.open))await menu('selection-menu');if(!await q(id).evaluate(e=>e.open))await q(id).locator(':scope > summary').click();};
- async function save(){const d=page.waitForEvent('download');await q('save').click();return JSON.parse(await readFile(await (await d).path(),'utf8'));}
+ async function save(){const editing=await q('selection-menu').evaluate(m=>m.open);const d=page.waitForEvent('download');await q('save').click();if(editing)await menu('selection-menu');return JSON.parse(await readFile(await (await d).path(),'utf8'));}
  async function select(id){if(await q('selection-menu').evaluate(el=>el.open))await q('selection-menu').locator(':scope > summary').click();await page.locator('[data-tool=select]').click();await q('canvas').scrollIntoViewIfNeeded();const hit=await page.locator('[data-event-id="'+id+'"]').evaluate(el=>{const p=el.getPointAtLength(el.getTotalLength()/2).matrixTransform(el.getScreenCTM());return {x:p.x,y:p.y};});await page.mouse.click(hit.x,hit.y);await menu('selection-menu');}
  async function degree(ref,member){await q('identity-target-kind').selectOption('degree');await q('identity-target-reference').selectOption(ref);await q('identity-target-member').selectOption(member);}
  async function preview(){await q('identity-preview-bind').click();await q('identity-preview').waitFor();}
@@ -25,7 +25,7 @@ export async function verifyIdentityHost(browser,url){
   const beat=music.createBeatEvent({anchor:'beats',id:'glide',startBeat:'1/3',durationBeats:'2/1',amplitude:.2,pitchCurve:[{offsetBeats:'0/1',pitch:cents(220)},{offsetBeats:'2/3',pitch:cents(275)},{offsetBeats:'3/2',pitch:cents(330)}]});
   const free=music.createSecondsEvent({id:'free',start:2,duration:1,amplitude:.2,pitchCurve:[{offsetSeconds:0,pitch:cents(360)},{offsetSeconds:.5,pitch:cents(380)}]});
   const initial=JSON.parse(encodePitchDocument(createPitchDocument({project:music.createPitchContourProject({context,tempoMap,events:[beat,free]}),rhythm:rhythm.createReferenceCollection([{id:'main',grid:rhythm.createReferenceGrid({period:2,levels:[{id:'pulse',role:'pulse',steps:['1/3','2/3','1/3','2/3']}]})}])})));
-  await page.goto(url);await q('status').filter({hasText:'Ready.'}).waitFor();await q('audition').uncheck();
+  await page.goto(url);await q('status').filter({hasText:'Ready.'}).waitFor();await muteDrawing(page);
   await q('file').setInputFiles({name:'identity.json',mimeType:'application/json',buffer:Buffer.from(JSON.stringify(initial))});await q('status').filter({hasText:'Project loaded.'}).waitFor();
   await select('glide');await q('identity-panel').waitFor();assert.match(await q('identity-summary').textContent(),/Absolute/);
   await menu('identity-controls');await degree('ji','c');await q('identity-knot').selectOption('1');
@@ -56,7 +56,7 @@ export async function verifyIdentityHost(browser,url){
   await q('tonal-commit').click();const removed=await save();assert.equal(removed.pitchContext.references.length,1);assert.equal(removed.music.events[0].pitch.anchor.referenceId,'ji');
   await q('undo').click();assert.deepEqual(await save(),split);await q('redo').click();assert.deepEqual(await save(),removed);
   // Multi-detach uses one revision and never converts native time coordinates.
-  await q('select-all').click();await menu('identity-controls');await q('identity-preview-detach').click();await q('identity-preview').waitFor();await apply();
+  await editCommand(page,'select-all');await menu('identity-controls');await q('identity-preview-detach').click();await q('identity-preview').waitFor();await apply();
   const detached=await save();assert.ok(detached.music.events.every(e=>e.pitch.kind==='absolute'));assert.deepEqual(detached.music.events.map(e=>e.time),initial.music.events.map(e=>e.time));
   await q('undo').click();assert.deepEqual(await save(),removed);
   await page.locator('#recovery-status[data-state=saved]').waitFor();await page.reload();await q('status').filter({hasText:'Ready.'}).waitFor();await page.locator('#recovery-status[data-state=restore]').waitFor();

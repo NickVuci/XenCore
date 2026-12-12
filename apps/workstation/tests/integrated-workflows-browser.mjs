@@ -10,7 +10,7 @@ import * as music from '../../../packages/xen-music/index.mjs';
 import * as rhythm from '../../../packages/xen-rhythm/index.mjs';
 import {createPitchDocument,encodePitchDocument} from '../pitch-document.mjs';
 import {proposeTonalContext} from '../tonal-reference.mjs';
-import {reveal} from './reveal-helper.mjs';
+import {reveal,editCommand,muteDrawing} from './reveal-helper.mjs';
 const cents=f=>1200*Math.log2(f),near=(a,b,tol=1e-9)=>assert.ok(Math.abs(a-b)<=tol,a+' != '+b);
 // Independent wire pitch: root + exact monzo key (+ period power) + displacement + offset.
 const keyCents=k=>k===''?0:k.split(';').reduce((c,t)=>{const [p,e]=t.split(':'),[n,d]=e.split('/').map(Number);return c+n/d*1200*Math.log2(Number(p));},0);
@@ -37,12 +37,12 @@ export async function verifyIntegratedWorkflows(browser,url){
   const glide=music.reconstructPitchContour({anchor:'beats',id:'glide',startBeat:'1/3',durationBeats:'2/1',amplitude:.2,pitchAnchor:m.degreePitchIdentity({referenceId:'ji',memberId:'c',periodIndex:0n}),knotIndex:1,displacementCents:cents(275/300),offsets:[{offsetBeats:'0/1',cents:cents(220/275)},{offsetBeats:'2/3',cents:0},{offsetBeats:'3/2',cents:cents(330/275)}]},c);
   const free=music.createSecondsEvent({id:'free',start:2,duration:1,amplitude:.2,pitchCurve:[{offsetSeconds:0,pitch:cents(330)},{offsetSeconds:.5,pitch:cents(345)}]});
   const initial=JSON.parse(encodePitchDocument(createPitchDocument({project:music.createPitchContourProject({context:c,tempoMap,events:[glide,free]}),rhythm:rhythm.createReferenceCollection([{id:'main',grid:rhythm.createReferenceGrid({period:2,levels:[{id:'pulse',role:'pulse',steps:['1/3','2/3','1/3','2/3']}]})}])})));
-  await page.goto(url);await q('status').filter({hasText:'Ready.'}).waitFor();await q('audition').uncheck();
+  await page.goto(url);await q('status').filter({hasText:'Ready.'}).waitFor();await muteDrawing(page);
   await q('file').setInputFiles({name:'workflows.json',mimeType:'application/json',buffer:Buffer.from(JSON.stringify(initial))});await q('status').filter({hasText:'Project loaded.'}).waitFor();
   await q('view-low').fill('100');await q('view-high').fill('1000');await q('apply-view').click();
   // (4) Tonal snap source with no target selected: quantization refuses, nothing changes.
   await menu('tonal-panel');await q('tonal-snap-source').selectOption('tonal');assert.match(await q('tonal-state').textContent(),/0 targets/);
-  await q('select-all').click();await menu('transform-controls');await choice('kind','quantize');await choice('event','free');await choice('knot','0');
+  await editCommand(page,'select-all');await menu('transform-controls');await choice('kind','quantize');await choice('event','free');await choice('knot','0');
   await q('transform-prepare').click();assert.match(await q('transform-error').textContent(),/eligible/i);assert.equal(await q('transform-preview').isVisible(),false);
   assert.deepEqual(await save(),initial);
   // Alias members are separate explicit choices; bind free to y (not x), preserving sound.
@@ -54,7 +54,7 @@ export async function verifyIntegratedWorkflows(browser,url){
   assert.deepEqual(fb.pitch.anchor,{kind:'degree',referenceId:'tri',memberId:'y',periodIndex:'0'});pitches(bound,fb).forEach((p,i)=>near(p,initial.music.events[1].pitch.knots[i].pitch,1e-8));
   assert.deepEqual(bound.music.events[0],initial.music.events[0]);
   // (5) Exact 3/2 then explicit inverse 2/3 on the mixed selection: exact keys return, sound returns.
-  await q('select-all').click();await menu('transform-controls');await choice('kind','interval');await fill('interval','3/2');await q('transform-convert').check();await transform();
+  await editCommand(page,'select-all');await menu('transform-controls');await choice('kind','interval');await fill('interval','3/2');await q('transform-convert').check();await transform();
   const up=await save();up.music.events.forEach((e,i)=>{const b=pitches(bound,bound.music.events[i]);pitches(up,e).forEach((p,k)=>near(p-b[k],cents(1.5),1e-8));assert.deepEqual(e.time,bound.music.events[i].time);});
   assert.equal(up.music.events[0].pitch.anchor.interval,'2:-3/1;3:1/1;5:1/1');
   await choice('kind','interval');await fill('interval','2/3');await transform();
@@ -80,7 +80,7 @@ export async function verifyIntegratedWorkflows(browser,url){
   await q('undo').click();assert.deepEqual(await save(),bound);await q('redo').click();assert.deepEqual(await save(),removed);
   // Narrow landscape and portrait: no horizontal overflow, 44 px transformation touch targets.
   for(const [width,height] of [[844,390],[390,844]]){
-   await page.setViewportSize({width,height});await q('select-all').click();await menu('transform-controls');await menu('tonal-panel');
+   await page.setViewportSize({width,height});await editCommand(page,'select-all');await menu('transform-controls');await menu('tonal-panel');
    assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),'overflow at '+width+'x'+height);
    if(width<=600)for(const id of ['transform-prepare','transform-kind'])assert.ok((await q(id).boundingBox()).height>=44,id+' touch target');
   }

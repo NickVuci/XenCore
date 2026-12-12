@@ -412,8 +412,7 @@ input[type=number],input[type=text],select{font:inherit;color:inherit;background
 .editing-strip .evaluation-links{margin:0;gap:6px;font-size:12px;order:3}
 .editing-strip #hint{order:1;flex:1 1 100px;min-width:0}
 .editing-strip #shortcuts{order:5;flex:none}
-.editing-strip .quick-pitch-lock{white-space:nowrap;min-height:30px;border-left:1px solid var(--border);padding-left:6px}
-.editing-strip #selection-menu{order:4;flex:none;min-width:0;position:static}
+.editing-strip #selection-menu{order:0;flex:none;min-width:0;position:static}
 .editing-strip #selection-menu>summary{padding:5px 7px;cursor:pointer;white-space:nowrap;font-size:12px}
 .editing-strip #selection-menu>summary:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
 .editing-strip #selection-menu[open]>summary{color:var(--accent)}
@@ -428,7 +427,6 @@ input[type=number],input[type=text],select{font:inherit;color:inherit;background
 @media(max-width:1100px){.primary-strip{justify-content:flex-start}.editing-strip #hint{flex:1 1 80px}}
 @media(max-width:600px){
  .primary-strip>header{flex-basis:100%}
- .editing-strip .quick-pitch-lock{min-height:40px}
  .editing-strip #selection-menu>summary{min-height:40px;align-content:center}
  .editing-strip #selection-menu>.property-body{width:100%;max-height:48vh}
  .editing-strip #hint{order:6;flex-basis:100%}
@@ -717,7 +715,7 @@ main:has(.viewport-apply:not([hidden])) #view-menu{outline:2px solid var(--accen
 #commands .transport{border-left:1px solid var(--border);padding-left:8px}
 .command-line>button{flex:none}
 #scroll-forward,#scroll-back{font-size:20px;line-height:1;background:var(--bg);border:0;padding:3px 7px}
-#commands :is(.document-buttons,.transport,.editing-strip)>details[open]:not(#sound-picker)>div:not([hidden]){
+#commands :is(.document-buttons,.file-actions,.editing-strip)>details[open]:not(#sound-picker)>div:not([hidden]){
  position:fixed;inset:55px auto auto var(--menu-x,8px);max-height:calc(100dvh - 68px);max-width:calc(100vw - 16px);overflow:auto;white-space:normal;z-index:85;color:var(--text);background:var(--panel);box-shadow:0 10px 38px #0c253122}
 #commands details .buttons{flex-wrap:wrap;white-space:normal}
 .command-line #focus-canvas{font-size:12px;padding-inline:12px}
@@ -938,3 +936,47 @@ main.canvas-focus #plot-shell .viewport-apply{display:none}
 @media(max-height:500px){
  main:not(.canvas-focus):has(#interval-panel:not([hidden])) .canvas-layout:not([data-rhythm-expanded=true]){min-height:125px}
 }
+
+/* The command row keeps empty space for the roll. Only open panels show their controls. */
+#commands,#commands .toolbar,#commands .document-buttons{gap:3px}
+#commands .file-actions{border-inline:1px solid var(--border);padding-inline:6px;margin-inline:4px}
+#commands :is(.document-buttons,.editing-strip,.file-actions)>details,
+#commands :is(.document-buttons,.editing-strip,.file-actions)>button{border:0;background:transparent}
+#commands :is(.document-buttons,.editing-strip,.file-actions)>details>summary,
+#commands :is(.document-buttons,.editing-strip,.file-actions)>button{
+ display:flex;align-items:center;justify-content:center;gap:6px;list-style:none;cursor:pointer;
+ padding:5px 9px;min-height:34px;background:none;border:0;border-radius:6px;color:var(--text);font:500 13px system-ui}
+#commands :is(.document-buttons,.editing-strip,.file-actions)>details>summary::-webkit-details-marker{display:none}
+#commands :is(.document-buttons,.editing-strip,.file-actions)>details>summary::after,#view-menu::after{
+ content:"";width:5px;height:5px;border:solid currentColor;border-width:0 1.5px 1.5px 0;transform:translateY(-1px) rotate(45deg);opacity:.7}
+#commands :is(.document-buttons,.editing-strip,.file-actions)>details:is([open],:hover)>summary,
+#commands :is(.document-buttons,.editing-strip,.file-actions)>button:hover,#commands #intervals[aria-expanded=true],
+#commands #tracks-menu>summary{background:color-mix(in srgb,var(--accent) 9%,var(--panel));color:var(--accent)}
+#commands #tracks-active{max-width:125px;overflow:hidden;text-overflow:ellipsis}
+#commands #recovery-indicator:empty{display:none}
+#commands #recovery-indicator:not(:empty){color:var(--cursor);font-weight:bold}
+#commands .more-panel,#commands .midi-panel,#commands #selection-menu>.property-body{
+ width:min(320px,calc(100vw - 16px));padding:12px;border-radius:10px;border:1px solid var(--border);font-size:13px}
+#commands .more-panel>label{display:flex;align-items:center;gap:7px;min-height:34px}
+#commands .more-panel input[type=range]{flex:1;min-width:0}
+#commands .more-panel details{border:0;border-top:1px solid var(--border);margin:4px 0 0;padding-top:4px}
+#commands .more-panel summary,#commands #midi-options summary{cursor:pointer;border:0;color:var(--text);padding:7px 2px;font-weight:500}
+#commands .more-panel details>div{position:static;width:100%;max-width:100%;height:auto;max-height:none;box-shadow:none;padding:6px;border:0}
+#commands .more-panel .sync-panel input{width:84px}
+#commands .midi-panel{display:grid;gap:6px;grid-template-columns:1fr 1fr}
+#commands .midi-panel>button{grid-row:1;margin:0}
+#commands .midi-panel>:not(button){grid-column:1/-1}
+#commands #midi-result:empty{display:none}
+#commands #selection-menu .selection-actions{border:0;padding:0 0 8px;gap:6px}
+#commands #delete:disabled,#view-tools #fit-selection:disabled{display:none}
+#view-tools .fit-controls{display:grid;grid-template-columns:1fr 1fr;padding:0}
+#view-tools .jump-row{display:flex;align-items:center;justify-content:space-between;gap:6px;margin-top:8px}
+#view-tools .jump-row input{width:70px;min-height:32px}
+#view-tools button{font-size:12px}
+
+#commands #selection-menu #inspector input{min-height:34px;padding:5px 7px;font:13px system-ui;border-radius:5px}
+#commands #selection-menu #apply-event{background:var(--accent);color:var(--panel)}
+#commands #selection-menu .identity-panel>details>summary{padding:7px 0;cursor:pointer}
+#commands #selection-menu .identity-panel>details:not([open]){margin:0}
+#commands .more-panel .sync-panel button{margin-top:6px}
+#tuning-rail-panel .rail-foot:has(#rail-others:empty){display:none}

@@ -1,3 +1,4 @@
+import {editCommand} from './reveal-helper.mjs';
 // Tracks: several tracks, each with its own tuning, rhythm lane and
 // instrument default; drawing on the active track, undo, fading and save/load.
 import assert from 'node:assert/strict';
@@ -60,7 +61,7 @@ export async function verifyTracks(browser,url){
   assert.deepEqual((await save()).music.events[0],before,'another track\'s note cannot be dragged');
   await menu(true);
   // Moving the note to Track 1, then save and reload.
-  await menu(false);await q('select-all').click();
+  await menu(false);await editCommand(page,'select-all');
   await menu(true);await q('tracks-move').click();
   assert.equal(await page.locator('.event.other-track').count(),0);
   const saved=await save();

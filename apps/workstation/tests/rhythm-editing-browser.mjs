@@ -1,3 +1,4 @@
+import {editCommand} from './reveal-helper.mjs';
 // B.07.5 Editing section and inspector: explicit seconds/beats/mixed state,
 // stored beats (read-only), a reason for every disabled action and the
 // consequence of every enabled one, the New-notes chip, and unchanged
@@ -43,7 +44,7 @@ export async function verifyRhythmEditing(browser,url){
   assert.equal(await q('rhythm-quantize').isDisabled(),false);assert.match(await text('rhythm-quantize-note'),/earliest onset lands on the nearest snap guide/);
   await pick('secs');assert.equal(await text('event-stored'),'Stored: seconds. Stays in place when the tempo changes.');
   // R-029 mixed selection: quantize disabled with the reason; conversions explain their effect.
-  await q('select-all').click();
+  await editCommand(page,'select-all');
   assert.equal(await text('rhythm-anchor-state'),'2 notes · mixed anchors (1 seconds, 1 beats)');
   assert.match(await text('selection-summary'),/2 events .* · 1 seconds, 1 beats$/);
   assert.equal(await q('rhythm-quantize').isDisabled(),true);assert.equal(await text('rhythm-quantize-note'),'Mixed anchors: anchor the selection to one type before quantizing.');
