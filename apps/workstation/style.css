@@ -48,7 +48,7 @@ header{gap:8px}h1{font-size:18px}.toolbar{padding:4px;gap:5px;min-width:0}
 .vertical .navigator-grip{left:0;right:0;height:min(12px,25%);cursor:ns-resize}.vertical .start{top:0}.vertical .end{bottom:0}
 .navigator-marker{position:absolute;pointer-events:none;background:var(--cursor);width:2px;top:0;bottom:0;z-index:3}.vertical .navigator-marker{display:none}
 .navigator-grip:focus-visible,.navigator-window:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
-.status-bar{display:flex;align-items:center;flex-wrap:wrap;gap:4px 14px;border-top:1px solid var(--border);padding:4px 2px;font-size:12px;min-width:0}.status-bar .readout{flex:1 1 240px}.status-bar #status{margin:0;font-size:12px;overflow-wrap:anywhere}.status-bar #action-status{font-size:11px}
+
 .ruler-surface{fill:transparent;pointer-events:all;cursor:ew-resize}.pitch-surface{fill:transparent;pointer-events:all;cursor:ns-resize}
 #playback-status[data-error=true]{color:var(--cursor)}
 .sr-only{position:absolute!important;width:1px!important;height:1px!important;padding:0!important;overflow:hidden!important;clip-path:inset(50%);white-space:nowrap;pointer-events:none}
@@ -64,7 +64,7 @@ input[type=number],input[type=text],select{font:inherit;color:inherit;background
 
 /* Direct manipulation takes precedence over redundant desktop panning buttons. */
 @media(pointer:fine){.axis-pan-button{display:none}}
-#status.edit-notice{position:absolute;width:1px;height:1px;padding:0;overflow:hidden;clip-path:inset(50%);white-space:nowrap;pointer-events:none}
+#status.quiet,#status:not(.notice):not([data-error=true]){position:absolute;width:1px;height:1px;padding:0;overflow:hidden;clip-path:inset(50%);white-space:nowrap;pointer-events:none}
 .shortcuts{position:relative;font-size:11px}.shortcuts summary{padding:5px}.shortcut-panel{position:absolute;right:0;top:100%;z-index:25;width:290px;max-width:calc(100vw - 20px);background:var(--panel);border:1px solid var(--border);border-radius:5px;padding:8px;box-shadow:0 5px 15px #0002}.shortcut-panel dl{margin:0;display:grid;grid-template-columns:1fr 1fr;gap:5px}.shortcut-panel dd{margin:0;color:var(--muted)}.reference #apply-reference,.reference #reset-reference{font-size:11px;white-space:normal}.canvas-focus .workspace{grid-template-columns:minmax(0,1fr)!important}.canvas-focus #selection-menu{display:none}.canvas-focus #canvas{height:clamp(300px,73vh,1000px)}.canvas-focus #hint{display:none}.canvas-focus header span{display:none}@media(max-width:600px){.shortcut-panel{position:fixed;left:8px;right:8px;top:auto;width:auto;max-width:none}.canvas-focus #canvas{height:clamp(300px,64vh,700px)}}
 
 /* Pointer and control help never participate in editor layout or hit-testing. */
@@ -659,7 +659,6 @@ body:has(.canvas-focus){overflow:hidden}
 @media(max-width:1000px){
  main .compact-action{display:block}
  .primary-strip>header{display:flex;margin-right:auto}
- .primary-strip .transport-buttons{margin-left:auto}
  .editing-strip #focus-canvas{order:-1;font-size:0;min-width:36px}
  .editing-strip #focus-canvas::after{content:'⛶';font-size:19px}
  .editing-strip #view-menu{margin-left:0}
@@ -693,16 +692,14 @@ body:has(main.canvas-focus){padding:0}
  main .primary-strip .transport{margin-left:auto}
  .primary-strip .document-buttons{gap:5px}
  .toolbar button:not([aria-pressed=true]):not(:hover):not(:focus-visible):not(.transport-button){border-color:transparent}
- .toolbar .transport-button#play{background:var(--accent);color:var(--panel);border-color:var(--accent)}
  main .editing-strip{gap:7px}
- .editing-strip .tool-modes button{padding:4px 10px}
  .toolbar .tool-options{border-left:1px solid var(--border);padding-left:8px}
  .editing-strip .selection-actions:has(#select-all:disabled){display:none}
 }
 
 @media(min-width:651px){
  main:not(.canvas-focus) .canvas-layout[data-rhythm-expanded=true]{grid-template-rows:0 auto minmax(max(240px,40dvh),1fr) auto auto;height:auto;min-height:var(--roll-height)}
- main:not(.canvas-focus) .canvas-layout[data-rhythm-expanded=true] #plot-shell #canvas{height:max(240px,40dvh,calc(var(--roll-height) - var(--rhythm-rail-height,220px) - 126px))}
+ main:not(.canvas-focus) .canvas-layout[data-rhythm-expanded=true] #plot-shell #canvas{position:absolute;inset:0;height:100%}
 }
 main:has(.viewport-apply:not([hidden])) #view-menu{outline:2px solid var(--accent)}
 
@@ -710,15 +707,11 @@ main:has(.viewport-apply:not([hidden])) #view-menu{outline:2px solid var(--accen
 .command-line{display:flex;align-items:center;min-width:0;gap:4px;padding:3px 4px;background:var(--panel);border:1px solid var(--border);border-radius:9px}
 #commands{position:relative;min-width:0;flex:1;display:flex;align-items:center;overflow-x:auto;overscroll-behavior-x:contain;scrollbar-width:none;gap:9px;padding:2px}
 #commands::-webkit-scrollbar{display:none}
-#commands .toolbar,#commands .transport,#commands .document-controls,#commands .buttons,#commands .transport-buttons{flex:none;flex-wrap:nowrap;white-space:nowrap;gap:4px}
+#commands .toolbar,#commands .transport,#commands .document-controls,#commands .buttons{flex:none;flex-wrap:nowrap;white-space:nowrap;gap:4px}
 #commands .toolbar{background:none;border:0;overflow:visible;position:static;padding:0;gap:8px}
-#commands :is(.toolbar,.transport-buttons,.tool-modes) button,#commands summary,.command-line>button{font-size:12px;min-height:32px;border-radius:6px}
-#commands .tool-modes button{min-width:auto;padding:4px 10px}
-#commands .tool-modes{padding:1px}
-#commands .transport-buttons{display:flex}
+#commands .toolbar button,#commands summary,.command-line>button{font-size:12px;min-height:32px;border-radius:6px}
 #commands .document-state-box{display:none}
 #commands #save.dirty::after{content:' •';color:var(--accent)}
-#commands .transport-button#play{background:var(--accent);color:var(--panel)}
 #commands .transport{border-left:1px solid var(--border);padding-left:8px}
 .command-line>button{flex:none}
 #scroll-forward,#scroll-back{font-size:20px;line-height:1;background:var(--bg);border:0;padding:3px 7px}
@@ -763,7 +756,7 @@ main.canvas-focus>#exit-focus:hover{opacity:1}
 #new-pitch{inset:60px auto auto 10px;max-height:calc(100dvh - 74px);width:min(280px,95vw)}
 #new-pitch .families{display:grid;grid-template-columns:1fr 1fr}
 #new-pitch .families button{white-space:normal;min-height:48px}
-#new-beat{left:10px;bottom:76px;max-height:calc(100dvh - 88px)}
+#new-beat{left:10px;bottom:96px;max-height:calc(100dvh - 108px)}
 #reference-editor:not([hidden]){display:grid;grid-template-columns:1fr 1fr;gap:10px;padding:6px 0}
 #reference-editor>*{grid-column:1/-1;min-width:0}
 #reference-editor label:has(input[type=number]),#reference-editor label:has([name=rootHz]),#reference-editor label:has([name=period]){grid-column:auto}
@@ -801,4 +794,30 @@ main.canvas-focus #plot-shell .viewport-apply{display:none}
  .pitch-bound input{min-height:22px}
  .pitch-bound.high{top:max(12px,var(--plot-top))}
  .pitch-bound.low{top:calc(100% - max(12px,var(--plot-bottom)))}
+}
+
+/* Primary controls stay within reach without scrolling the document menu. */
+.roll-controls{display:flex;align-items:center;justify-content:center;gap:16px;min-width:0;padding:3px 5px;border:1px solid var(--border);border-radius:9px;background:var(--panel);position:sticky;bottom:0;z-index:21}
+.roll-controls>div{display:flex;align-items:center;flex-wrap:nowrap;gap:3px}
+.roll-controls button{display:flex;align-items:center;justify-content:center;gap:5px;min-height:32px;padding:0 10px;font-size:12px;font-weight:550;border-radius:6px;touch-action:manipulation}
+.roll-controls .transport-button{padding:0;width:35px}
+.roll-controls #play{background:var(--accent);color:var(--panel);border-color:var(--accent)}
+.roll-controls .tool-modes button{min-width:66px}
+.roll-controls .history-buttons button{border-color:transparent}
+.roll-controls #redo svg{transform:scaleX(-1)}
+.roll-controls button:enabled:hover{border-color:var(--accent)}
+#status{position:fixed;inset:auto auto 62px 50%;transform:translateX(-50%);z-index:80;max-width:min(92vw,520px);width:max-content;overflow-wrap:anywhere;margin:0;padding:8px 14px;background:var(--panel);color:var(--text);border:1px solid var(--border);border-radius:8px;box-shadow:0 3px 14px #13294721;font-size:12px;pointer-events:none}
+#status[data-error=true]{border-color:var(--cursor);color:var(--cursor)}
+@media(pointer:coarse){.roll-controls button{min-height:38px}}
+@media(max-width:580px){
+ .roll-controls{gap:clamp(3px,2vw,11px);padding-inline:2px}
+ .roll-controls>div{gap:2px}
+ .roll-controls .history-buttons span{display:none}
+ .roll-controls .history-buttons button,.roll-controls .transport-button{width:clamp(29px,9vw,38px);padding:0}
+ .roll-controls .tool-modes button{min-width:0;flex:1;padding:0 5px;font-size:12px}
+ .roll-controls .tool-modes{flex:1;max-width:192px;min-width:0}
+}
+@media(max-width:359px){
+ .roll-controls{gap:3px}
+ .roll-controls .tool-modes button{padding:0 2px;font-size:11px}
 }

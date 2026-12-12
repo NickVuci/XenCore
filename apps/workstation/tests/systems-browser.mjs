@@ -9,6 +9,15 @@ export async function verifySystems(browser,url){
   await page.goto(url);
   await q('#status').filter({hasText:'Ready.'}).waitFor();
   async function checkLanes(){
+   const footer=q('.roll-controls');
+   assert.equal(await q('[data-tool=pan]').count(),0);
+   assert.deepEqual(await footer.locator('button').evaluateAll(bs=>bs.map(b=>b.id||b.dataset.tool)),
+    ['play','pause','stop','note','curve','select','undo','redo']);
+   assert.ok(await footer.evaluate(f=>{
+    const r=f.getBoundingClientRect(),buttons=[...f.querySelectorAll('button')].map(b=>b.getBoundingClientRect());
+    return r.bottom<=innerHeight&&r.top>=document.getElementById('systems').getBoundingClientRect().bottom-1
+      &&buttons.every(b=>b.width>0&&b.left>=0&&b.right<=innerWidth&&Math.abs(b.top-buttons[0].top)<1);
+   }),'all eight controls fit below the lanes on one line');
    for(const [parent,id,label] of [['#pitch-stack','add-tuning','Pitch lane'],['#systems','add-rhythm','Rhythm lane']]){
     assert.equal(await q(parent+' .lane-label').innerText(),label);
     const box=await q('#'+id).boundingBox();
@@ -38,6 +47,7 @@ export async function verifySystems(browser,url){
   assert.equal(await q('#beat-list .system-tag').last().getAttribute('aria-expanded'),'true');
   await q('#focus-canvas').click();
   assert.deepEqual(await q('#canvas').boundingBox(),{x:0,y:0,width:1360,height:840});
+  assert.ok(await q('.roll-controls').isHidden());
   await q('#exit-focus').click();
   await q('#beat-list .system-tag').last().click();
   assert.ok(await q('#rhythm-rail-body').isHidden());

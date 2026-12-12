@@ -6,7 +6,7 @@ export function watchDeployment(build, capture, restore) {
 
   const badge = document.createElement('small');
   badge.id = 'deployment-version';
-  document.querySelector('.status-bar').append(badge);
+  document.querySelector('#shortcuts .shortcut-panel').append(badge);
   const label = build.slice(0, 7);
   badge.textContent = label;
   badge.title = 'Running XenCore ' + build;

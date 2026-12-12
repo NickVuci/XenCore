@@ -23,7 +23,8 @@ export async function verifyTouchNavigation(browser,url){
   const client=await page.context().newCDPSession(page);
   const send=(type,...touchPoints)=>client.send('Input.dispatchTouchEvent',{type,touchPoints});
   for(const tool of ['note','curve','select','pan']){
-   await q('[data-tool='+tool+']').tap();
+   if(tool==='pan')await q('#canvas').press('h');
+   else await q('[data-tool='+tool+']').tap();
    for(const focus of [false,true]){
     if(focus)await q('#focus-canvas').tap();
     const box=await q('#canvas').boundingBox();

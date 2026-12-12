@@ -463,7 +463,7 @@ try{
   assert.ok(afterLeft.start<changed.start);close(afterLeft.start+afterLeft.duration,changed.start+changed.duration,1e-8);
   assert.ok(await unaffected.evaluate(el=>el===document.querySelector('[data-event-id="third"]')));
   await page.locator('#canvas').focus();await page.keyboard.press('h');
-  assert.equal(await page.locator('[data-tool=pan]').getAttribute('aria-pressed'),'true');
+  assert.equal(await page.locator('#canvas.pan').count(),1);
   const beforePan=await page.locator('#view').textContent();
   await drag(await pt(.65,.5),await pt(.4,.55));
   assert.notEqual(await page.locator('#view').textContent(),beforePan);
@@ -566,7 +566,8 @@ try{
     const layout=await page.evaluate(()=>{
       const doc=document.querySelector('[aria-label="Document management"]'),canvas=document.querySelector('#canvas').getBoundingClientRect();
       const time=document.querySelector('.time-axis-controls').getBoundingClientRect(),pitch=document.querySelector('.pitch-axis-controls').getBoundingClientRect();
-      return {grouped:['undo','redo','save','load','edit-action','document-state','recovery-status','restore-recovery','discard-recovery'].every(id=>doc.contains(document.getElementById(id))),
+      const bottom=document.querySelector('.roll-controls');
+      return {grouped:['undo','redo','play','pause','stop'].every(id=>bottom.contains(document.getElementById(id)))&&['save','load','edit-action','document-state','recovery-status','restore-recovery','discard-recovery'].every(id=>doc.contains(document.getElementById(id))),
         timeAbove:time.bottom<=canvas.top+.5,pitchLeft:pitch.right<=canvas.left+.5,
         overflow:document.documentElement.scrollWidth>innerWidth,canvasHeight:canvas.height,canvasTop:canvas.top};
     });
@@ -623,7 +624,7 @@ try{
     close(await input('view-start'),oldTime,1e-8);
     await page.locator('#view-menu').click();await page.locator('#fit').click();
     // Ruler seeks in Pan mode as well; drag preview and cancel restore position.
-    await page.locator('[data-tool=pan]').click();await page.locator('#canvas').scrollIntoViewIfNeeded();
+    await page.locator('#canvas').press('h');await page.locator('#canvas').scrollIntoViewIfNeeded();
     const ruler=async f=>{const r=await box();return {x:r.x+(r.plotLeft+r.plotWidth*f)*r.width/1000,y:r.y+12*r.height/440};};
     let a=await ruler(.1),z=await ruler(.3);
     await page.mouse.move(a.x,a.y);await page.mouse.down();await page.mouse.move(z.x,z.y,{steps:5});
@@ -929,7 +930,7 @@ try{
   assert.equal(await touch.locator('.event.selected').count(),1);
   await touch.locator('#add-selection').uncheck();
   console.log('PASS touch select all, group delete/undo, marquee and additive selection.');
-  await touch.locator('[data-tool=pan]').tap();
+  await touch.locator('#canvas').press('h');
   const panBefore=await touch.locator('#view').textContent();
   await stroke(await pointsFor([[.65,.45],[.45,.55]]));
   const pb=await freshBox();
@@ -957,7 +958,7 @@ try{
   await touch.locator('#apply-view').tap();
   assert.match(await touch.locator('#view').textContent(),/0–8 s/);
   assert.ok(await touch.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
-  await touch.locator('[data-tool=pan]').tap();
+  await touch.locator('#canvas').press('h');
   const rulerBox=await freshBox(),rp=f=>({x:rulerBox.x+(rulerBox.plotLeft+rulerBox.plotWidth*f)*rulerBox.width/1000,y:rulerBox.y+12*rulerBox.height/440});
   await stroke([rp(.1),rp(.2),rp(.25)]);
   close(Number.parseFloat(await touch.locator('#position').textContent()),2,.05);

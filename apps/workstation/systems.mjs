@@ -167,7 +167,7 @@ export function installSystems({host,choice,commit,pitch,rhythm,lanes,focus,stat
   for(const menu of menus)if(menu.open&&menu.id!=='sound-picker'&&!menu.contains(e.target)&&!e.target.closest('dialog,[popover]'))menu.open=false;
  });
  // Use the actual toolbar and footer heights across font sizes and wraps.
- const layout=document.querySelector('.canvas-layout'),footer=document.querySelector('.status-bar');
+ const layout=document.querySelector('.canvas-layout'),footer=document.querySelector('.roll-controls');
  function fit(){
   updateScroll();
   for(const menu of menus)if(menu.open)align(menu);

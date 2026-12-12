@@ -117,7 +117,7 @@ function updateDocumentUI(){
     const name=label?verb+': '+label:verb;
     $(id).dataset.help=name+' · '+(id==='undo'?'Ctrl/Cmd+Z':'Ctrl/Cmd+Shift+Z or Ctrl/Cmd+Y');$(id).setAttribute('aria-label',name);
   }
-  $('edit-action').textContent=h.lastAction??'No editing actions';$('action-status').textContent=$('edit-action').textContent;
+  $('edit-action').textContent=h.lastAction??'No editing actions';
   // The longest text is mirrored in .document-state-sizer (index.html) to keep the toolbar height fixed.
   $('save').classList.toggle('dirty',h.dirty);
   $('document-state').textContent=h.dirty?'Unsaved changes':'No changes since export/load';
@@ -212,7 +212,17 @@ function node(tag,attrs={},text){
   if(text!==undefined)n.textContent=text;
   return n;
 }
-function status(message,error=false,{edit=false}={}){const el=$('status');el.textContent=message;el.dataset.error=String(error);el.classList.toggle('edit-notice',edit&&!error);if(error)evaluation?.error(message);}
+let noticeTimer;
+function status(message,error=false,{edit=false}={}){
+  const el=$('status');
+  el.textContent=message;
+  el.dataset.error=String(error);
+  clearTimeout(noticeTimer);
+  el.classList.toggle('quiet',edit&&!error);
+  el.classList.add('notice');
+  if(!edit||error)noticeTimer=setTimeout(()=>el.classList.add('quiet'),error?6500:2400);
+  if(error)evaluation?.error(message);
+}
 function editNotice(message){status(message,false,{edit:true});}
 function playbackStatus(message,error=false){$('playback-status').textContent=message;$('playback-status').dataset.error=String(error);if(error)status(message,true);}
 function x(t){return plot.left+(t-view.start)/view.span*plot.width;}
@@ -670,7 +680,7 @@ function frameTick(){
 async function play(){
   if(transportActive())return;
   try{
-    if(!playbackEnd()){playbackStatus('Draw a note or curve first, or enable click-only metronome.');return;}
+    if(!playbackEnd()){const hint='Draw a note or curve first, or enable click-only metronome.';playbackStatus(hint);status(hint);return;}
     await transport.play(project);
   }catch(e){playbackStatus(e.message,true);}
 }
