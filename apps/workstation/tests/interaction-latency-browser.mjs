@@ -11,7 +11,7 @@ import * as music from '../../../packages/xen-music/index.mjs';
 import * as rhythm from '../../../packages/xen-rhythm/index.mjs';
 import {createPitchDocument,encodePitchDocument} from '../pitch-document.mjs';
 import {proposeTonalContext} from '../tonal-reference.mjs';
-import {reveal,muteDrawing} from './reveal-helper.mjs';
+import {reveal,muteDrawing,saveProject} from './reveal-helper.mjs';
 const cents=f=>1200*Math.log2(f);
 function fixture(){
  const c=proposeTonalContext(null,{kind:'create',spec:{kind:'ratios',referenceId:'ji',rootId:'R',newRoot:true,rootHz:240,period:'2/1',members:'a 1/1\nb 9/8\nc 5/4\nd 3/2\ne 5/3'}}).context;
@@ -91,7 +91,7 @@ export async function measureInteractionLatency(browser,url,engine){
   }
   // Save: click handler includes canonical encode and Blob creation.
   // Alternate undo/redo so each save encodes a different revision.
-  for(let i=0;i<10;i++){await q(i%2?'redo':'undo').click();const d=page.waitForEvent('download');await phase('save');await q('save').click();await phase(null);await d;}
+  for(let i=0;i<10;i++){await q(i%2?'redo':'undo').click();const d=page.waitForEvent('download');await phase('save');await saveProject(page);await phase(null);await d;}
   const raw=await page.evaluate(()=>({lat:window.__lat,frames:window.__frames,idb:window.__idb}));
   const intervals={};let prev=null;
   for(const [p,t] of raw.frames){if(prev&&prev[0]===p)(intervals[p]??=[]).push(t-prev[1]);prev=[p,t];}

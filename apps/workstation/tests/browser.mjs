@@ -1,4 +1,4 @@
-import {editCommand,openCommands,muteDrawing} from './reveal-helper.mjs';
+import {editCommand,openCommands,muteDrawing,saveProject,exactRange,pinNavigators} from './reveal-helper.mjs';
 import {verifyTouchNavigation} from './touch-navigation-browser.mjs';
 import {verifySystems} from './systems-browser.mjs';
 import assert from 'node:assert/strict';
@@ -197,7 +197,7 @@ try{
     await page.mouse.move(b.x,b.y,{steps});await page.mouse.up();
   }
   async function saveDocument(){
-    const p=page.waitForEvent('download');await page.locator('#save').click();
+    const p=page.waitForEvent('download');await saveProject(page);
     const d=await p;return view(JSON.parse(await readFile(await d.path(),'utf8')));
   }
   async function save(){return plain(await saveDocument());}
@@ -372,6 +372,7 @@ try{
   let then=Date.now();await load(large);const loadMs=Date.now()-then;
   assert.equal(await paths.count(),500);
   then=Date.now();
+  await pinNavigators(page);
   for(let i=0;i<6;i++){await page.locator('#time-in').click();await page.locator('#time-out').click();}
   const navMs=Date.now()-then;
   assert.deepEqual(await save(),large);
@@ -411,7 +412,7 @@ try{
   assert.equal(await paths.count(),3);
   await page.locator('#recovery-status[data-state=saved]').waitFor();
   await page.reload();
-  await openCommands(page);await page.locator('#recovery-menu summary').click();
+  await openCommands(page,'file-menu');await page.locator('#recovery-menu summary').click();
   await page.locator('#restore-recovery').waitFor();
   await page.locator('#restore-recovery').click();
   await page.locator('#status').filter({hasText:'Working copy restored.'}).waitFor();
@@ -422,7 +423,7 @@ try{
   assert.match(await page.locator('#document-state').textContent(),/No changes/);
   await page.locator('#recovery-status[data-state=saved]').waitFor();
   await page.reload();
-  await openCommands(page);await page.locator('#recovery-menu summary').click();
+  await openCommands(page,'file-menu');await page.locator('#recovery-menu summary').click();
   await page.locator('#discard-recovery').waitFor();
   await page.locator('#discard-recovery').click();
   assert.equal(await paths.count(),0);
@@ -546,10 +547,10 @@ try{
   await editCommand(page,'select-all');assert.deepEqual(await selectedIds(),['a','b','c']);
   await editCommand(page,'delete');assert.equal(await paths.count(),0);
   await page.locator('#undo').click();assert.deepEqual(await save(),groupMoved);
-  await page.locator('#save').focus();await page.keyboard.press('Control+a');
+  await openCommands(page,'file-menu');await page.locator('#save').focus();await page.keyboard.press('Control+a');
   assert.deepEqual(await selectedIds(),['a','b','c']);
   await page.keyboard.press('Escape');assert.deepEqual(await selectedIds(),[]);
-  await page.locator('#save').focus();
+  await openCommands(page,'file-menu');await page.locator('#save').focus();
   const keyboardSave=page.waitForEvent('download');await page.keyboard.press('Space');await keyboardSave;
   assert.notEqual(await page.locator('#playback-status').textContent(),'Playing.');
   await page.locator('#canvas').focus();await page.keyboard.press('Space');
@@ -565,7 +566,7 @@ try{
     await load(distant);await page.locator('#stop').click();
     const layout=await page.evaluate(()=>{
       const commands=document.querySelector('#commands');
-      const files=commands.querySelector('.file-actions'),recovery=commands.querySelector('#more-menu #recovery-menu'),canvas=document.querySelector('#canvas').getBoundingClientRect();
+      const files=commands.querySelector('.file-actions'),recovery=commands.querySelector('#file-menu #recovery-menu'),canvas=document.querySelector('#canvas').getBoundingClientRect();
       const time=document.querySelector('.time-axis-controls').getBoundingClientRect(),pitch=document.querySelector('.pitch-axis-controls').getBoundingClientRect();
       const bottom=document.querySelector('.roll-controls');
       return {grouped:['undo','redo','play','pause','stop'].every(id=>bottom.contains(document.getElementById(id)))&&['save','load','new-project','midi-menu'].every(id=>files.querySelector('#'+id))&&
@@ -579,19 +580,20 @@ try{
     const axes=await page.evaluate(()=>{
       const r=id=>document.getElementById(id).getBoundingClientRect(),c=r('canvas'),clip=document.querySelector('#plot-clip rect');
       const top=c.top+Number(clip.getAttribute('y'))*c.height/440,bottom=top+Number(clip.getAttribute('height'))*c.height/440;
-      const center=id=>{const a=r(id);return (a.top+a.bottom)/2;};
+      const moved=['view-high','view-low','view-start','view-end'].every(id=>document.getElementById('exact-view').contains(document.getElementById(id)));
       const track=r('pitch-navigator'),time=r('time-navigator');
-      return {high:center('view-high')-top,low:center('view-low')-bottom,pitchTop:track.top-top,pitchBottom:track.bottom-bottom,
+      return {moved,pitchTop:track.top-top,pitchBottom:track.bottom-bottom,
        timeAbove:time.bottom<=c.top+.5,rangeActionsHidden:document.querySelector('.viewport-apply').hidden,
        pitchTicks:[...document.querySelectorAll('[data-axis-tick=pitch]')].map(el=>Number(el.textContent)),
        bounds:[Number(document.querySelector('#view-low').value),Number(document.querySelector('#view-high').value)]};
     });
-    assert.ok(Math.abs(axes.high)<2&&Math.abs(axes.low)<2&&Math.abs(axes.pitchTop)<2&&Math.abs(axes.pitchBottom)<2);
+    assert.ok(axes.moved&&Math.abs(axes.pitchTop)<2&&Math.abs(axes.pitchBottom)<2);
     assert.ok(axes.timeAbove&&axes.rangeActionsHidden);
     assert.ok(axes.pitchTicks.every(v=>v>axes.bounds[0]&&v<axes.bounds[1]));
     console.log('Compact axes diagnostic: '+JSON.stringify(axes));
     assert.equal(await page.locator('#fit-selection').isDisabled(),true);
     const fillRanges=async (a,b,c,d)=>{
+      await exactRange(page);
       for(const [id,value] of [['view-start',a],['view-end',b],['view-low',c],['view-high',d]])await page.locator('#'+id).fill(String(value));
     };
     const input=async id=>Number(await page.locator('#'+id).inputValue());
@@ -657,8 +659,9 @@ try{
     await page.locator('#time-in').click();
     assert.equal(Number(await page.locator('#time-navigator').getAttribute('data-extent')),extent);
     await page.locator('#time-out').click();
+    await exactRange(page);
     for(const [id,v] of [['view-start',2],['view-end',6],['view-low',110],['view-high',880]])await page.locator('#'+id).fill(String(v));
-    await page.locator('#apply-view').click();
+    await page.locator('#apply-view').click();await page.locator('#view-menu').click();
     const geometry=await page.evaluate(()=>{
       const c=document.querySelector('#canvas').getBoundingClientRect(),clip=document.querySelector('#plot-clip rect');
       return {gutter:Number(clip.getAttribute('x'))*c.width/1000,canvasWidth:c.width,canvasHeight:c.height,overflow:document.documentElement.scrollWidth>innerWidth,
@@ -682,7 +685,7 @@ try{
     assert.ok(compact.primaryHeight<=48&&compact.editingHeight<=48,JSON.stringify(compact));
     assert.ok(compact.fullWidth&&!compact.overflow&&compact.propertiesInToolbar,JSON.stringify(compact));
     await page.setViewportSize(viewport);
-    close(geometry.gutter,56,1);
+    close(geometry.gutter,54,1);
     const timeStart=await read('view-start'),span=await read('view-end')-timeStart,low=await read('view-low');
     const thumb=page.locator('#time-navigator .navigator-body');
     await thumb.scrollIntoViewIfNeeded();
@@ -738,7 +741,7 @@ try{
     if(!await page.locator('#seek').isVisible())await page.locator('#view-menu').click();
     await page.locator('#seek').fill('9');await page.locator('#seek').press('Escape');
     assert.equal(await page.locator('#position').textContent(),'5.00 s');
-    await page.locator('#view-start').fill('3');await page.locator('#view-start').press('Escape');
+    await exactRange(page);await page.locator('#view-start').fill('3');await page.locator('#view-start').press('Escape');
     assert.equal(Number(await page.locator('#view-start').inputValue()),0);
     await editCommand(page,'select-all');
     await page.locator('#draw-tool').click();await page.locator('[data-tool=note]').click();
@@ -886,7 +889,7 @@ try{
   // The previous two CI attempts timed out here. Settle the scroll from
   // the canvas to the toolbar before the trusted tap; never synthesize a
   // click or substitute a desktop action for the touch export.
-  await touch.locator('#save').scrollIntoViewIfNeeded();
+  await openCommands(touch,'file-menu');await touch.locator('#save').scrollIntoViewIfNeeded();
   await touch.evaluate(async()=>{
     let stable=0,prior='';
     for(let frame=0;frame<120;frame++){
@@ -908,7 +911,7 @@ try{
   let td,exportCount=0;const countExport=()=>exportCount++;touch.on('download',countExport);
   try{
     [td]=await Promise.all([touch.waitForEvent('download'),touch.locator('#save').tap()]);
-    await touch.locator('#status').filter({hasText:'Project export requested.'}).waitFor();
+    await touch.locator('#status').filter({hasText:'Project download requested.'}).waitFor();
   }catch(error){
     console.log('Touch export diagnostic: '+JSON.stringify(await touch.evaluate(()=>({trace:window.__touchExportTrace,status:document.querySelector('#status').textContent,scrollY,active:document.activeElement?.id}))));
     throw error;
@@ -951,6 +954,7 @@ try{
   assert.deepEqual(touchErrors,[]);
   // Touch axis controls, exact ranges, fitting and ruler seeking must not edit music.
   await touch.locator('#view-menu').tap();await touch.locator('#fit').tap();
+  await pinNavigators(touch);
   const touchLayout=await touch.evaluate(()=>{
     const c=document.querySelector('#canvas').getBoundingClientRect(),p=document.querySelector('.pitch-axis-controls').getBoundingClientRect(),t=document.querySelector('.time-axis-controls').getBoundingClientRect();
     return {overflow:document.documentElement.scrollWidth>innerWidth,canvasHeight:c.height,axisLeft:p.right<=c.left+.5,timeAbove:t.bottom<=c.top+.5};
@@ -961,8 +965,9 @@ try{
   const pitchBefore=await touch.locator('#view').textContent();await touch.locator('#axis-plus').tap();
   assert.notEqual(await touch.locator('#view').textContent(),pitchBefore);
   await touch.locator('#view-menu').tap();await touch.locator('#fit').tap();
+  await exactRange(touch);
   for(const [id,value] of [['view-start',0],['view-end',8],['view-low',110],['view-high',880]])await touch.locator('#'+id).fill(String(value));
-  await touch.locator('#apply-view').tap();
+  await touch.locator('#apply-view').tap();await touch.locator('#view-menu').tap();
   assert.match(await touch.locator('#view').textContent(),/0–8 s/);
   assert.ok(await touch.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
   await touch.locator('#canvas').press('h');
@@ -970,7 +975,7 @@ try{
   await stroke([rp(.1),rp(.2),rp(.25)]);
   close(Number.parseFloat(await touch.locator('#position').textContent()),2,.05);
   await touch.locator('#stop').tap();
-  const navDownload=touch.waitForEvent('download');await touch.locator('#save').tap();
+  await openCommands(touch,'file-menu');const navDownload=touch.waitForEvent('download');await touch.locator('#save').tap();
   const navFile=view(JSON.parse(await readFile(await (await navDownload).path(),'utf8')));
   assert.deepEqual(navFile,touchFile);
   assert.deepEqual(touchErrors,[]);
@@ -1006,12 +1011,12 @@ try{
   // Quantize follows the Snap time switch (owner decision after B.07.6).
   await rhythmPage.locator('#rhythm-snap').check();
   await rhythmPage.locator('#rhythm-quantize').click();
-  const rd= rhythmPage.waitForEvent('download');await rhythmPage.locator('#save').click();
+  const rd= rhythmPage.waitForEvent('download');await saveProject(rhythmPage);
   const rf=view(JSON.parse(await readFile(await (await rd).path(),'utf8')));
   assert.equal(rf.format,PROJECT);assert.equal(rf.music.events[0].startBeat,'0/1');
   assert.equal(rf.music.events[0].durationBeats,'1/1');assert.equal(rf.music.events[0].pitchCurve.at(-1).offsetBeats,'1/1');
   await rhythmPage.locator('#undo').click();
-  const ud=rhythmPage.waitForEvent('download');await rhythmPage.locator('#save').click();
+  const ud=rhythmPage.waitForEvent('download');await saveProject(rhythmPage);
   const uf=view(JSON.parse(await readFile(await (await ud).path(),'utf8')));assert.equal(uf.music.events[0].startBeat,'1/4');
   await rhythmPage.locator('#rhythm-bpm').fill('60');await rhythmPage.locator('#rhythm-tempo-apply').click();
   close(Number(await rhythmPage.locator('#event-start').inputValue()),.25,1e-8);
@@ -1025,7 +1030,7 @@ try{
   const vs=Number(await rhythmPage.locator('#view-start').inputValue()),ve=Number(await rhythmPage.locator('#view-end').inputValue());
   const px=t=>rb.x+(rp.left+(t-vs)/(ve-vs)*rp.width)*rb.width/1000,py=rb.y+(28+.65*390)*rb.height/440;
   await rhythmPage.mouse.move(px(.43),py);await rhythmPage.mouse.down();await rhythmPage.mouse.move(px(.8),py,{steps:6});await rhythmPage.mouse.up();
-  const sd=rhythmPage.waitForEvent('download');await rhythmPage.locator('#save').click();
+  const sd=rhythmPage.waitForEvent('download');await saveProject(rhythmPage);
   const sf=view(JSON.parse(await readFile(await (await sd).path(),'utf8')));
   // Cell snapping (owner request after B.07.6): a drag from 0.43 s to 0.8 s fills the 0.25 s cells it covers, 0.25–1 s.
   assert.equal(sf.music.events.length,2);assert.equal(sf.music.events[1].anchor,'seconds');close(sf.music.events[1].event.start,.25,1e-8);close(sf.music.events[1].event.duration,.75,1e-8);
@@ -1034,7 +1039,7 @@ try{
   const rb2=await rhythmPage.locator('#canvas').boundingBox(),rp2=await rhythmPage.locator('#plot-clip rect').evaluate(el=>({left:Number(el.getAttribute('x')),width:Number(el.getAttribute('width'))}));
   const px2=t=>rb2.x+(rp2.left+(t-vs)/(ve-vs)*rp2.width)*rb2.width/1000,py2=rb2.y+(28+.4*390)*rb2.height/440;
   await rhythmPage.mouse.move(px2(1.04),py2);await rhythmPage.mouse.down();await rhythmPage.mouse.move(px2(1.46),py2,{steps:6});await rhythmPage.mouse.up();
-  const bd=rhythmPage.waitForEvent('download');await rhythmPage.locator('#save').click();
+  const bd=rhythmPage.waitForEvent('download');await saveProject(rhythmPage);
   const bf=view(JSON.parse(await readFile(await (await bd).path(),'utf8')));assert.equal(bf.music.events.length,3);assert.equal(bf.music.events[2].anchor,'beats');assert.equal(bf.music.events[2].startBeat,'2/1');assert.equal(bf.music.events[2].durationBeats,'1/1');
   // Visible note/curve strokes stop at their actual endpoints, including selected drafts.
   assert.equal(await rhythmPage.locator('[data-event-id]').first().evaluate(el=>getComputedStyle(el).strokeLinecap),'butt');
@@ -1052,7 +1057,7 @@ try{
     assert.equal(await rhythmPage.locator('#events .draft').count(),1,'Snapping forward must not reject the initial gesture');
     await rhythmPage.mouse.move(cx(rawStart+.045),cy(.62));
     await rhythmPage.mouse.move(cx(rawEnd),cy(.3),{steps:8});await rhythmPage.mouse.up();
-    const download=rhythmPage.waitForEvent('download');await rhythmPage.locator('#save').click();
+    const download=rhythmPage.waitForEvent('download');await saveProject(rhythmPage);
     const saved=view(JSON.parse(await readFile(await (await download).path(),'utf8')));
     assert.equal(saved.music.events.length,++expectedEventCount,'Each gesture must create a new event');
     const curve=saved.music.events.at(-1).event;
@@ -1066,7 +1071,7 @@ try{
   await rhythmPage.locator('#canvas').scrollIntoViewIfNeeded();
   const tapBox=await rhythmPage.locator('#canvas').boundingBox(),tapPlot=await rhythmPage.locator('#plot-clip rect').evaluate(el=>({left:Number(el.getAttribute('x')),width:Number(el.getAttribute('width'))}));
   await rhythmPage.mouse.click(tapBox.x+(tapPlot.left+(3.42-vs)/(ve-vs)*tapPlot.width)*tapBox.width/1000,tapBox.y+(28+.5*390)*tapBox.height/440);
-  const tapDownload=rhythmPage.waitForEvent('download');await rhythmPage.locator('#save').click();
+  const tapDownload=rhythmPage.waitForEvent('download');await saveProject(rhythmPage);
   const tapSaved=view(JSON.parse(await readFile(await (await tapDownload).path(),'utf8')));
   assert.equal(tapSaved.music.events.length,++expectedEventCount);
   const tapEvent=tapSaved.music.events.at(-1).event;
@@ -1090,7 +1095,7 @@ try{
   // Visibility must not disable snap or click selection.
   assert.equal(await rhythmPage.locator('[data-grid-id="triples"][data-level-id="pulse"][data-rhythm-target="snap"]').isChecked(),true);
   assert.equal(await rhythmPage.locator('[data-grid-id="triples"][data-level-id="pulse"][data-rhythm-target="click"]').isChecked(),true);
-  const multiDownload=rhythmPage.waitForEvent('download');await rhythmPage.locator('#save').click();
+  const multiDownload=rhythmPage.waitForEvent('download');await saveProject(rhythmPage);
   const mf=view(JSON.parse(await readFile(await (await multiDownload).path(),'utf8')));
   assert.equal(mf.format,PROJECT);assert.deepEqual(mf.rhythm.grids.map(g=>g.id),['main','triples']);assert.deepEqual(mf.music,tapSaved.music);
   assert.deepEqual(mf.guides,{rhythm:{triples:{levels:{cycle:{show:false},pulse:{show:false}}}}},'lane choices are saved');
@@ -1109,7 +1114,7 @@ try{
     await rhythmPage.locator('[data-grid-id="triples"][data-level-id="pulse"][data-rhythm-target="snap"]').check();
   }
   async function saveRhythm(){
-    const dl=rhythmPage.waitForEvent('download');await rhythmPage.locator('#save').click();
+    const dl=rhythmPage.waitForEvent('download');await saveProject(rhythmPage);
     return view(JSON.parse(await readFile(await (await dl).path(),'utf8')));
   }
   async function coordinates(){
@@ -1168,7 +1173,7 @@ try{
   // Save flushes the recovery record. Reload and explicitly restore it.
   await rhythmPage.locator('#recovery-status[data-state=saved]').waitFor();
   await rhythmPage.reload();await rhythmPage.locator('#status').filter({hasText:'Ready.'}).waitFor();
-  await openCommands(rhythmPage);await rhythmPage.locator('#recovery-menu summary').click();await rhythmPage.locator('#restore-recovery').click();
+  await openCommands(rhythmPage,'file-menu');await rhythmPage.locator('#recovery-menu summary').click();await rhythmPage.locator('#restore-recovery').click();
   await rhythmPage.locator('#status').filter({hasText:'Working copy restored.'}).waitFor();
   assert.deepEqual(await saveRhythm(),moved);
   await rhythmPage.close();
@@ -1199,7 +1204,7 @@ try{
     await openRhythmRail(p);
     const q=id=>p.locator('#'+id);
     async function save(){
-      const dl=p.waitForEvent('download');await q('save').click();
+      const dl=p.waitForEvent('download');await saveProject(p);
       return view(JSON.parse(await readFile(await (await dl).path(),'utf8')));
     }
     async function load(data){
@@ -1414,7 +1419,7 @@ try{
     const chosen=await save();assert.deepEqual(unchosen(chosen),unchosen(composed));assert.ok(chosen.guides.rhythm.additive,'click choices saved');
     await p.locator('#recovery-status[data-state=saved]').waitFor();
     await p.reload();await q('status').filter({hasText:'Ready.'}).waitFor();
-    await openCommands(p);await q('recovery-menu').locator('summary').click();await q('restore-recovery').click();
+    await openCommands(p,'file-menu');await q('recovery-menu').locator('summary').click();await q('restore-recovery').click();
     await q('status').filter({hasText:'Working copy restored.'}).waitFor();
     assert.deepEqual(await save(),chosen,'recovery keeps the lane choices too');
     console.log('ACCEPTANCE B02.7 PASS accelerating phase-shifted additive/swing and concurrent grids with mixed-anchor music and recovery');

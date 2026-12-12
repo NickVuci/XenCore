@@ -1,4 +1,4 @@
-import {editCommand} from './reveal-helper.mjs';
+import {editCommand,saveProject} from './reveal-helper.mjs';
 // XenSound Studio — Instrument panel in a real browser: Browse (search, filters, keyboard, explicit play,
 // auto-audition off), Play (macros, A/B, level), Edit (signal flow, sources, modulation matrix, effects),
 // apply semantics (one undo step, shared-instance choice), Library (Save As, export/import, drafts),
@@ -36,7 +36,7 @@ export async function verifyInstrumentPanel(browser, url) {
         const open = await page.locator('#sound-picker').evaluate(node => node.open);
         if (open) await page.locator('#sound-picker').evaluate(node => { node.open = false; });
         const download = page.waitForEvent('download');
-        await page.locator('#save').click();
+        await saveProject(page);
         const saved = JSON.parse(await readFile(await (await download).path(), 'utf8'));
         if (open) await page.locator('#sound-picker').evaluate(node => { node.open = true; });
         return saved;
@@ -86,7 +86,7 @@ export async function verifyInstrumentPanel(browser, url) {
       await page.keyboard.press('Space');
       await page.waitForFunction(() => true);
       await page.keyboard.press('Enter');
-      await q('sound-choice').evaluate(select => select.value).then(value => assert.equal(value, 'preset:xss.satin-sub'));
+      assert.equal(await page.locator('#instrument-results [aria-selected=true]').getAttribute('data-preset'),'xss.satin-sub');
       await q('instrument-stop').click();
 
       // Play: macro edit, A/B compare.
@@ -114,7 +114,7 @@ export async function verifyInstrumentPanel(browser, url) {
 
       // Apply to the selection: one transaction, one undo step.
       await outside(() => editCommand(page,'select-all'));
-      await q('sound-apply').filter({hasText: 'Assign to selection (3)'}).waitFor();
+      await q('sound-apply').filter({hasText: 'Selection · 3 notes'}).waitFor();
       await q('sound-apply').click();
       const applied = await save();
       const id = applied.sound.events.a.instrument;
@@ -128,27 +128,32 @@ export async function verifyInstrumentPanel(browser, url) {
 
       // A shared instrument edited with no selection: the panel offers to update it (the project default path).
       await outside(async () => { await page.locator('#canvas').focus(); await page.keyboard.press('Escape'); });
-      await q('sound-choice').selectOption('instance:' + id);
+      await page.locator('#sound-picker > summary').click();
+      await q('sound-target').selectOption('project');
+      await page.locator('.ip-project summary').click();
+      await page.locator('.ip-project button').filter({hasText:'Satin Sub'}).first().click();
       await q('instrument-tab-play').click();
       const m2 = page.locator('#instrument-play .ip-control').nth(1).locator('input[type=number]');
       await m2.fill('0.9'); await m2.press('Enter');
       await q('instrument-shared').waitFor();
+      await page.locator('#instrument-shared [value=update]').check();
       await q('sound-apply').click();
       const updated = await save();
       assert.equal(updated.sound.instruments[id].values.macro2, 0.9, 'shared instrument updated with no selection (project default path)');
 
       // Library: Save As, export and import round trip; drafts are kept.
+      await page.locator('#sound-picker > summary').click();
       await q('instrument-tab-library').click();
       await q('instrument-save-name').fill('Panel bass');
       await q('instrument-save-as').click();
-      await page.locator('#sound-choice option', {hasText: 'Panel bass'}).first().waitFor({state: 'attached'});
+      await page.waitForFunction(()=>JSON.parse(localStorage.getItem('xen-workstation-instrument-library-v1')).user.filter(p=>p.name.includes('Panel bass')).length===1);
       const download = page.waitForEvent('download');
       await q('instrument-export').click();
       const file = await (await download).path();
       const text = await readFile(file, 'utf8');
       assert.equal(JSON.parse(text).format, 'xs-patch-1');
       await q('instrument-import-file').setInputFiles({name: 'panel.xspatch.json', mimeType: 'application/json', buffer: Buffer.from(text)});
-      await page.locator('#sound-choice option', {hasText: 'Panel bass'}).nth(1).waitFor({state: 'attached'});
+      await page.waitForFunction(()=>JSON.parse(localStorage.getItem('xen-workstation-instrument-library-v1')).user.filter(p=>p.name.includes('Panel bass')).length===2);
       await q('instrument-tab-play').click();
       const m3 = page.locator('#instrument-play .ip-control').nth(2).locator('input[type=number]');
       await m3.fill('0.33'); await m3.press('Enter');
@@ -185,7 +190,7 @@ export async function verifyStudioProjects(browser, url) {
       await page.locator('#file').setInputFiles({name: project.name + '.json', mimeType: 'application/json', buffer: Buffer.from(project.wire)});
       await page.locator('#status').filter({hasText: 'Project loaded.'}).waitFor();
       const download = page.waitForEvent('download');
-      await page.locator('#save').click();
+      await saveProject(page);
       const saved = JSON.parse(await readFile(await (await download).path(), 'utf8'));
       assert.deepEqual(saved.sound, JSON.parse(project.wire).sound, project.name + ' sound round trip');
       await page.locator('#seek').fill('2.5');

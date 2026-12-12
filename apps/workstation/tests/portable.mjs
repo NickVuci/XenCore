@@ -5,7 +5,7 @@ import {verifySoundUI} from './sound-browser.mjs';
 import {verifyInstrumentPanel,verifyStudioProjects} from './instrument-browser.mjs';
 import {readFile} from 'node:fs/promises';
 import {pathToFileURL,fileURLToPath} from 'node:url';
-import {reveal} from './reveal-helper.mjs';
+import {reveal,saveProject,exactRange} from './reveal-helper.mjs';
 const playwright=process.env.PLAYWRIGHT_MODULE?await import(pathToFileURL(process.env.PLAYWRIGHT_MODULE).href):await import('playwright');
 const url=new URL('../../../dist/workstation/index.html',import.meta.url).href;
 const engines=selectEngines();
@@ -51,6 +51,7 @@ for(const name of engines){
     await page.mouse.down();
     await page.mouse.move(b.x,b.y,{steps:10});await page.mouse.up();
     assert.equal(await page.locator('#events .event:not(.draft)').count(),1);
+    await exactRange(page);
     for(const [id,value] of [['view-start',0],['view-end',8],['view-low',110],['view-high',880]])await page.locator('#'+id).fill(String(value));
     await page.locator('#apply-view').click();assert.match(await page.locator('#view').textContent(),/0–8 s/);
     await page.locator('#play').hover();await page.locator('#control-tooltip').filter({hasText:'Space'}).waitFor();
@@ -74,7 +75,7 @@ for(const name of engines){
     await page.locator('#play').click();await page.locator('#playback-status').filter({hasText:'Playing.'}).waitFor();
     await page.locator('#stop').click();
     assert.equal(await page.locator('#position').textContent(),'0.00 s');
-    const download=page.waitForEvent('download');await page.locator('#save').click();
+    const download=page.waitForEvent('download');await saveProject(page);
     const d=await download,raw=await readFile(await d.path(),'utf8'),data=JSON.parse(raw);
     assert.equal(data.format,'xen-workstation-project-v1');assert.equal(data.music.events[0].pitch.kind,'absolute');
     assert.equal(data.music.events.length,1);
@@ -86,7 +87,7 @@ for(const name of engines){
     await page.locator('#tonal-ed-preset').selectOption('13');await page.locator('#tonal-reference-id').fill('tritave');
     await page.locator('#tonal-preview-create').click();await page.locator('#tonal-preview').waitFor();await page.locator('#tonal-commit').click();
     await page.locator('[data-tonal-ref=tritave]').waitFor();
-    const refDownload=page.waitForEvent('download');await page.locator('#save').click();
+    const refDownload=page.waitForEvent('download');await saveProject(page);
     const refDoc=JSON.parse(await readFile(await (await refDownload).path(),'utf8'));
     assert.equal(refDoc.pitchContext.references[0].source.period,'3:1/1');assert.equal(refDoc.pitchContext.references[0].source.members.length,13);
     assert.deepEqual(refDoc.music,data.music);assert.deepEqual(errors,[]);assert.deepEqual(network,[]);
@@ -100,13 +101,13 @@ for(const name of engines){
     await page.locator('#identity-target-member').selectOption('step-7');
     await page.locator('#identity-preview-bind').click();await page.locator('#identity-preview').waitFor();
     await page.locator('#identity-apply').click();
-    const boundDownload=page.waitForEvent('download');await page.locator('#save').click();
+    const boundDownload=page.waitForEvent('download');await saveProject(page);
     const boundDoc=JSON.parse(await readFile(await (await boundDownload).path(),'utf8'));
     assert.deepEqual(boundDoc.music.events[0].pitch.anchor,{kind:'degree',referenceId:'tritave',memberId:'step-7',periodIndex:'0'});
     assert.deepEqual(boundDoc.music.events[0].time,refDoc.music.events[0].time);
     assert.equal(boundDoc.music.events[0].pitch.knots.length,refDoc.music.events[0].pitch.knots.length);
     await page.locator('#identity-preview-detach').click();await page.locator('#identity-preview').waitFor();await page.locator('#identity-apply').click();
-    const detachedDownload=page.waitForEvent('download');await page.locator('#save').click();
+    const detachedDownload=page.waitForEvent('download');await saveProject(page);
     const detached=JSON.parse(await readFile(await (await detachedDownload).path(),'utf8'));
     assert.equal(detached.music.events[0].pitch.kind,'absolute');assert.deepEqual(detached.music.events[0].time,refDoc.music.events[0].time);
     for(let i=0;i<detached.music.events[0].pitch.knots.length;i++)assert.ok(Math.abs(detached.music.events[0].pitch.knots[i].pitch-refDoc.music.events[0].pitch.knots[i].pitch)<1e-8);
@@ -114,7 +115,7 @@ for(const name of engines){
     console.log('PASS portable offline identity bind/detach: '+name);
     await page.locator('#transform-controls > summary').click();await page.locator('#transform-kind').selectOption('ed');await page.locator('#transform-period').fill('3/1');await page.locator('#transform-divisions').fill('13');await page.locator('#transform-steps').fill('1');
     await page.locator('#transform-prepare').click();await page.locator('#transform-preview').waitFor();await page.locator('#transform-apply').click();
-    const transDownload=page.waitForEvent('download');await page.locator('#save').click();const trans=JSON.parse(await readFile(await (await transDownload).path(),'utf8'));
+    const transDownload=page.waitForEvent('download');await saveProject(page);const trans=JSON.parse(await readFile(await (await transDownload).path(),'utf8'));
     assert.deepEqual(trans.music.events[0].time,detached.music.events[0].time);assert.equal(trans.music.events[0].pitch.kind,'absolute');
     for(let i=0;i<trans.music.events[0].pitch.knots.length;i++)assert.ok(Math.abs(trans.music.events[0].pitch.knots[i].pitch-detached.music.events[0].pitch.knots[i].pitch-1200*Math.log2(3)/13)<1e-8);
     assert.deepEqual(errors,[]);assert.deepEqual(network,[]);console.log('PASS portable offline exact ED transformation: '+name);
@@ -127,7 +128,7 @@ for(const name of engines){
       await fallback.locator('#recovery-status[data-state=unavailable]').waitFor();
       await fallback.locator('#file').setInputFiles({name:'project.json',mimeType:'application/json',buffer:Buffer.from(raw)});
       await fallback.locator('#status').filter({hasText:'Project loaded.'}).waitFor();
-      const fallbackDownload=fallback.waitForEvent('download');await fallback.locator('#save').click();
+      const fallbackDownload=fallback.waitForEvent('download');await saveProject(fallback);
       assert.deepEqual(JSON.parse(await readFile(await (await fallbackDownload).path(),'utf8')),data);
       console.log('PASS portable offline storage-denied manual round trip: '+name);
     }finally{await fallback.close();}

@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Xen Workstation — Freeform</title>
+  <title>XenRoll</title>
   <meta name="xencore-build" content="source-unidentified">
   <link rel="stylesheet" href="./style.css">
 </head>
@@ -15,7 +15,7 @@
         <svg class="mark" viewBox="-9.89 0 209.79 80" aria-hidden="true"><defs><clipPath id="mkc"><rect x="-29.89" y="0" width="249.79" height="80"/></clipPath><linearGradient id="mkg" gradientUnits="userSpaceOnUse" x1="110" y1="0" x2="118" y2="0"><stop offset="0" style="stop-color:var(--brand-blue)"/><stop offset="1" style="stop-color:var(--gold)"/></linearGradient></defs><polyline clip-path="url(#mkc)" points="-17.74,102.14 0,72.14 38,7.86 76,72.14 114,7.86 152,72.14 190,7.86 207.74,-22.14" fill="none" stroke="url(#mkg)" stroke-width="10" stroke-linejoin="miter" stroke-miterlimit="10"/></svg>
       </a>
       <a class="app-link" href="https://generalizedtonnetz.nickvuci.com/" target="_blank" rel="noopener" aria-label="Open Generalized Tonnetz in a new tab" title="Generalized Tonnetz (new tab)">Tonnetz<svg width="12" height="12" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true"><path d="M3 13 13 3M4 3h9v9"/></svg></a>
-      <button id="scroll-back" title="Scroll menu left" aria-label="Scroll menu left">‹</button>
+
       <div id="commands" tabindex="0" aria-label="Workstation menu" role="region">
       <div class="toolbar primary-strip">
       <section class="document-controls" aria-label="Music tools">
@@ -29,13 +29,14 @@
     <section class="toolbar editing-strip" aria-label="Editing">
 
       <details id="sound-picker" class="sound-picker">
-        <summary>Instrument</summary>
+        <summary>Sound</summary>
         <div class="sound-picker-body" role="region" aria-label="Instrument panel">
           <div id="instrument-resize" class="instrument-resize" role="separator" aria-orientation="vertical" aria-label="Resize instrument panel" tabindex="0"></div>
           <div class="instrument-head">
-            <p id="sound-assignment" class="subtle"></p>
-            <form id="sound-level-form"><label>Assigned level (dB) <input id="sound-level" type="number" min="-12" max="12" step="any"></label> <button type="submit">Set level</button></form>
-            <label class="instrument-choice">Choose instrument <select id="sound-choice"></select></label>
+
+
+            <div class="sound-target"><label>Apply to <select id="sound-target"></select></label><button type="button" id="sound-close">Close</button></div>
+            <p id="sound-assignment" class="subtle"></p><p id="trying" aria-live="polite"></p>
             <p id="sound-preset-description" class="subtle"></p>
           </div>
           <div class="instrument-tabs" role="tablist" aria-label="Instrument views">
@@ -48,7 +49,7 @@
           <section id="instrument-mix" class="instrument-pane" role="tabpanel" aria-labelledby="instrument-tab-mix" hidden>
           <details id="sound-advanced" class="property-section" open>
             <summary>Buses, mixer and project sound</summary>
-            <div id="sound-editor"></div>
+            <form id="sound-level-form"><label>Assigned level (dB) <input id="sound-level" type="number" min="-12" max="12" step="any"></label> <button type="submit">Set level</button></form><div id="sound-editor"></div>
             <div id="sound-mixer"></div>
             <p id="sound-cost" class="subtle"></p>
           </details>
@@ -61,7 +62,8 @@
           <div class="instrument-bar">
             <fieldset id="instrument-shared" class="instrument-shared" hidden></fieldset>
             <div class="buttons"><select id="instrument-preview-mode" aria-label="Preview material"></select><button id="sound-preview" type="button">Preview</button><button id="instrument-stop" type="button" aria-label="Stop preview">Stop</button><span id="instrument-dirty" class="subtle" aria-live="polite"></span></div>
-            <div class="buttons"><button id="sound-apply" type="button" class="instrument-primary">Set instrument</button><button id="instrument-apply-default" type="button" hidden>Set project default</button></div>
+            <label id="repeat-choice" hidden><input id="preview-repeat" type="checkbox"> Repeat phrase</label>
+            <div class="buttons"><button id="sound-apply" type="button" class="instrument-primary">Set instrument</button></div>
           </div>
         </div>
       </details>
@@ -69,20 +71,24 @@
       <details id="selection-menu" class="properties" hidden>
         <summary>Edit</summary>
         <div class="property-body">
-          <div class="buttons selection-actions" role="group" aria-label="Selection actions">
+          <div class="edit-options">
+            <label><input id="all-tracks" type="checkbox"> Box select across all tracks</label>
+            <button id="edit-sound">Choose sound</button><button id="loop-selection">Loop selected notes</button>
+            <p id="scope-summary" class="subtle"></p>
+          </div><div class="buttons selection-actions" role="group" aria-label="Selection actions">
         <button id="select-all" type="button" disabled title="Ctrl/Command+A">Select all</button><button id="delete" type="button" disabled>Delete</button><button id="cycle-selection" type="button" hidden>Next overlap</button>
         <span id="selection" class="subtle">No selection</span>
       </div>
           <section class="property-section" aria-label="Selection properties"><h2 id="properties-heading" class="visually-hidden">Selection</h2>
             <p id="selection-summary" class="subtle">No events selected.</p>
     <form id="inspector" class="inspector" aria-label="Selected event inspector" hidden>
-      <strong id="inspector-title">Selected event</strong>
+      <strong id="inspector-title">Selected note</strong><span id="event-stored" class="subtle event-stored"></span>
       <label>Start (s)<input id="event-start" type="number" min="0" step="any" required></label>
       <label>Duration (s)<input id="event-duration" type="number" min="0" step="any" required></label>
       <label>Pitch (Hz)<input id="event-hz" type="number" min="15" max="16000" step="any" required></label>
       <label>Gain<input id="event-gain" type="number" min="0" max="1" step="any" required></label>
       <button id="apply-event" type="submit">Apply</button><button id="reset-event" type="button">Reset</button>
-      <span id="event-stored" class="subtle event-stored"></span>
+
       <span id="event-relative" class="subtle"></span>
     </form>
     <section id="transform-panel" class="identity-panel transform-panel" hidden aria-label="Pitch transformations">
@@ -101,7 +107,7 @@
  <section id="transform-preview" hidden aria-label="Transformation preview"><p id="transform-summary" role="status"></p><p id="transform-viewport-note" class="subtle" role="status"></p><div id="transform-report"></div><button id="transform-apply" type="button">Apply preview</button><button id="transform-cancel" type="button">Cancel</button></section>
  <p id="transform-error" role="status" class="subtle"></p></details></section>
     <section id="identity-panel" class="identity-panel" hidden aria-label="Musical pitch identity">
-      <details id="identity-controls"><summary>Pitch identity</summary>
+      <details id="identity-controls"><summary>Bind pitch or detach</summary>
         <p id="identity-summary" class="subtle"></p>
         <p class="subtle">Binding is optional. Choose a specific root or nominal member, not the nearest guide.</p>
         <div id="identity-single">
@@ -121,12 +127,24 @@
           </section>
         </div>
       </details>
-      <div class="buttons file-actions" role="group" aria-label="Project files">
+      <details id="file-menu"><summary>File<span id="recovery-indicator"></span></summary>
+        <div class="file-actions more-panel">
+          <label>Project name <input id="project-title" value="XenRoll" maxlength="90"></label>
+          <div class="file-buttons">
           <button id="new-project" type="button">New</button><button id="save" type="button">Save</button><button id="load" type="button">Load</button>
+          </div>
+          <p id="save-state" class="subtle"></p>
+          <div id="unsaved-takes" hidden>Mic takes stay in this tab and are excluded from JSON. <span id="take-name"></span>
+            <button id="keep-original">Original WAV</button><button id="keep-tuned">Tuned WAV</button></div>
+          <details name="more-options" id="recovery-menu"><summary>Recovery</summary>
+            <div class="recovery-panel"><p id="recovery-message"></p>
+              <label id="recovery-source-label" hidden>Recovery copy <select id="recovery-source"></select></label><button id="restore-recovery" type="button" hidden>Restore working copy</button><button id="discard-recovery" type="button" hidden>Discard recovery</button><button id="export-recovery-raw" type="button" hidden>Export captured raw records</button><button id="reopen-recovery" type="button" hidden>Reconnect recovery</button>
+            </div>
+          </details>
           <input id="file" type="file" accept=".json,application/json" hidden>
           <details id="midi-menu"><summary>Export</summary>
             <div class="midi-panel" role="group" aria-label="Export">
-              <button id="export-audio" type="button" title="Stereo WAV · 48 kHz · 16-bit">Download WAV</button>
+              <p id="export-state" class="subtle"></p><button id="export-audio" type="button" title="Stereo WAV · 48 kHz · 16-bit">Download WAV</button>
               <details id="midi-options"><summary>MIDI options</summary>
               <fieldset><legend>Export MIDI for a DAW</legend>
                 <label><input type="radio" name="midi-mode" value="mpe" checked> MPE</label>
@@ -136,25 +154,24 @@
               <p id="midi-mode-help" class="subtle"></p>
               <label id="midi-bend-row">Pitch-bend range <select id="midi-bend"></select></label>
               </details>
+              <p id="midi-summary" class="subtle" aria-live="polite"></p>
               <button id="midi-export" type="button">Download MIDI</button>
               <p id="midi-result" role="status"></p>
             </div>
           </details>
-      </div>
+      </div></details>
       <button type="button" id="view-menu" popovertarget="view-tools">View</button><p id="hint" class="hint">Drag a horizontal note at any pitch.</p>
       <details id="more-menu">
-        <summary>More<span id="recovery-indicator"></span></summary>
+        <summary>More</summary>
         <div class="more-panel">
+          <button id="audio-takes" popovertarget="mic-panel">Microphone &amp; takes</button>
+          <label><input id="compact" type="checkbox"> Compact mixer</label>
+          <label><input id="quiet-guides" type="checkbox"> Hide other tracks</label>
           <label class="volume-label">Volume <input id="master-volume" aria-label="Master volume" type="range" min="0" max="1" step=".01" value="1"><output id="volume-value">100%</output></label>
         <label><input id="audition" type="checkbox" checked> Hear notes while drawing</label>
         <label><input id="follow-playhead" type="checkbox"> Follow playhead</label>
         <details name="more-options" id="audio-sync"><summary>Audio sync</summary><div class="sync-panel"><p>If the line reaches notes before you hear them, increase the delay while paused. This moves only the playhead. This browser remembers your setting.</p><label>Extra delay (ms) <input id="sync-delay" type="number" min="0" max="1000" step="1" value="0"></label><button id="apply-sync" type="button">Apply</button><button id="reset-sync" type="button">Reset</button><p id="sync-info" role="status" class="subtle">Audio not initialized.</p></div></details>
-          <details name="more-options" id="recovery-menu"><summary>Recovery</summary>
-            <div class="recovery-panel"><p id="recovery-message"></p>
-              <label id="recovery-source-label" hidden>Recovery copy <select id="recovery-source"></select></label><button id="restore-recovery" type="button" hidden>Restore working copy</button><button id="discard-recovery" type="button" hidden>Discard recovery</button><button id="export-recovery-raw" type="button" hidden>Export captured raw records</button><button id="reopen-recovery" type="button" hidden>Reconnect recovery</button>
-            </div>
-          </details>
-          <details name="more-options" id="shortcuts" class="shortcuts"><summary>Shortcuts</summary><div class="shortcut-panel"><dl><dt>Play / Pause</dt><dd>Space</dd><dt>Loop project</dt><dd>L</dd><dt>Copy / Paste at playhead / Duplicate</dt><dd>Ctrl or Cmd+C / V / D</dd><dt>Stop / beginning</dt><dd>Home</dd><dt>Note / Curve / Select / Erase / Pan</dt><dd>N / C / V / E / H</dd><dt>Extend selection</dt><dd>Tap notes or drag a box on touch. Hold Shift with a mouse.</dd><dt>Select all / delete</dt><dd>Ctrl or Cmd+A / Delete</dd><dt>Undo / redo</dt><dd>Ctrl or Cmd+Z / Shift+Z</dd><dt>Fit all / focus canvas</dt><dd>F / Shift+F</dd><dt>Tuning panel</dt><dd>T</dd><dt>Rhythm panel</dt><dd>R</dd><dt>Pan / zoom</dt><dd>Arrow keys / Ctrl or Cmd+wheel</dd><dt>Touch navigation</dt><dd>Slide two fingers to pan or pinch to zoom in any tool, including Focus.</dd><dt>Apply / cancel numeric edits</dt><dd>Enter / Escape</dd></dl></div></details>
+          <details name="more-options" id="shortcuts" class="shortcuts"><summary>Shortcuts</summary><div class="shortcut-panel"><dl><dt>Play / Pause</dt><dd>Space</dd><dt>Loop whole project</dt><dd>L</dd><dt>Copy / Paste at playhead / Duplicate</dt><dd>Ctrl or Cmd+C / V / D</dd><dt>Stop / beginning</dt><dd>Home</dd><dt>Note / Curve / Select / Erase / Pan</dt><dd>N / C / V / E / H</dd><dt>Extend selection</dt><dd>Tap notes or drag a box on touch. Hold Shift with a mouse.</dd><dt>Select all / delete</dt><dd>Ctrl or Cmd+A / Delete</dd><dt>Undo / redo</dt><dd>Ctrl or Cmd+Z / Shift+Z</dd><dt>Fit all / focus canvas</dt><dd>F / Shift+F</dd><dt>Tuning panel</dt><dd>T</dd><dt>Rhythm panel</dt><dd>R</dd><dt>Pan / zoom</dt><dd>Arrow keys / Ctrl or Cmd+wheel</dd><dt>Touch navigation</dt><dd>Slide two fingers to pan or pinch to zoom in any tool, including Focus.</dd><dt>Apply / cancel numeric edits</dt><dd>Enter / Escape</dd></dl></div></details>
           <div id="evaluation-links" class="evaluation-links" aria-label="Evaluation tools" hidden>
       <a id="open-test-mode" target="_blank" rel="noopener">Test Mode</a>
       <button id="report-feedback" type="button">Report feedback</button>
@@ -163,21 +180,13 @@
       </details>
     </section>
     </div>
-      <button id="scroll-forward" title="Scroll menu right" aria-label="Scroll menu right">›</button>
+
       <button id="focus-canvas" type="button" aria-label="Focus piano roll" aria-pressed="false" title="Focus piano roll · Esc or double-tap the top ruler to exit">Focus piano roll</button>
     </div>
     <div class="mixer-row">
       <div id="track-strip" role="group" aria-label="Track mixer"></div>
       <button id="quick-track" type="button" aria-label="Add track" title="Add track with current defaults">+</button>
-      <div id="clipboard-tools" role="group" aria-label="Quick editing" hidden>
-        <span id="quick-count" aria-live="polite"></span>
-        <button id="quick-select" type="button">Select all</button>
-        <button id="copy-notes" type="button" title="Copy selected notes · Ctrl/Cmd+C">Copy</button>
-        <button id="paste-notes" type="button" title="Paste at playhead on this track · Ctrl/Cmd+V">Paste</button>
-        <button id="duplicate-notes" type="button" title="Duplicate after selection · Ctrl/Cmd+D">Duplicate</button>
-        <button id="quick-delete" type="button">Delete</button>
-        <button id="deselect" type="button" aria-label="Deselect" title="Deselect · Escape"><span>Deselect</span><svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true"><path d="m3 3 10 10M13 3 3 13" stroke="currentColor" stroke-width="1.6"/></svg></button>
-      </div>
+
     </div>
     <section id="track-settings" popover aria-label="Track settings">
       <div class="track-heading"><strong id="tracks-active"></strong><button type="button" popovertarget="track-settings" popovertargetaction="hide" aria-label="Close track settings">×</button></div>
@@ -257,17 +266,28 @@
           </div>
       <div class="jump-row">
 
-        <label class="position-field">Time <input id="seek" type="number" min="0" step="any" value="0" aria-label="Playback position in seconds">s</label>
+        <label class="position-field">Go to <input id="seek" type="number" min="0" step="any" value="0" aria-label="Playback position in seconds">s</label>
         <output id="position" for="seek" class="sr-only">0.00 s</output>
         <button id="center-playhead" title="Center time view on playhead">Center playhead</button>
         </div>
+      <div class="zoom-rows">
+          <strong>Time</strong><button data-nav="time-left" aria-label="Earlier">←</button><button data-nav="time-right" aria-label="Later">→</button><button data-nav="time-out" aria-label="Zoom out in time">−</button><button data-nav="time-in" aria-label="Zoom in on time">+</button>
+          <strong>Pitch</strong><button id="pitch-down" aria-label="Lower pitches">↓</button><button id="pitch-up" aria-label="Higher pitches">↑</button><button data-nav="axis-minus" aria-label="Zoom out in pitch">−</button><button data-nav="axis-plus" aria-label="Zoom in on pitch">+</button>
+        </div>
+        <label>Ruler <select id="units"><option value="s">Seconds</option><option value="bars">Bars and beats</option></select></label>
+        <label>Time overview <select id="overview"><option value="auto">Auto</option><option value="on">Pinned</option><option value="off">Hidden</option></select></label>
+        <label><input id="pin-pitch" type="checkbox"> Pin pitch navigator</label>
+        <details id="exact-view"><summary>Exact range</summary>
+          <div class="bounds-grid"><label>Start · s<input id="view-start" form="viewport-form" type="number" step="any" required min="0"></label><label>End · s<input id="view-end" form="viewport-form" type="number" step="any" required min="0"></label><label>Low · Hz<input id="view-low" form="viewport-form" type="number" step="any" required min="15" max="16000"></label><label>High · Hz<input id="view-high" form="viewport-form" type="number" step="any" required min="15" max="16000"></label></div>
+          <div class="viewport-apply" role="group" aria-label="Unapplied range edits" hidden><button id="apply-view" type="submit" form="viewport-form">Apply bounds</button><button id="reset-view" type="button">Cancel</button></div><p id="range-error" role="alert"></p>
+        </details>
     </div>
     <div class="workspace">
       <section class="editor" aria-label="Pitch and time editor">
         <form id="viewport-form" aria-label="Exact viewport ranges"></form>
         <div class="canvas-layout">
           <div class="time-axis-controls" role="group" aria-label="Time axis and viewport">
-            <label class="axis-bound time-bound"><input id="view-start" form="viewport-form" type="number" step="any" required min="0" aria-label="Visible start time (seconds)" autocomplete="off"><span>s</span></label>
+
             <div class="time-nav-group time-buttons" role="group" aria-label="Time navigation"><span class="timeline-domain" aria-label="Full timeline extent">Timeline 0–<span id="time-domain-end">8 s</span></span><button id="time-out" aria-label="Zoom time out">−</button><div id="time-navigator" class="viewport-navigator horizontal" aria-label="Time viewport navigator" data-axis="time">
  <div class="navigator-window"><span class="navigator-body" data-nav-part="body" tabindex="0" role="slider" aria-label="Visible time start"></span>
   <span class="navigator-grip start" data-nav-part="low" tabindex="0" role="slider" aria-label="Resize time start"></span>
@@ -277,7 +297,7 @@
             <div class="buttons axis-buttons time-buttons">
               <button id="time-left" class="axis-pan-button" aria-label="Scroll time left">←</button><button id="time-right" class="axis-pan-button" aria-label="Scroll time right">→</button><button id="fit-time" aria-label="Fit time">Fit</button>
             </div>
-            <label class="axis-bound time-bound"><input id="view-end" form="viewport-form" type="number" step="any" required min="0" aria-label="Visible end time (seconds)" autocomplete="off"><span>s</span></label>
+
           </div>
           <div class="pitch-axis-controls" aria-label="Pitch viewport"><button type="button" aria-label="Zoom pitch in" id="axis-plus">+</button>
             <div id="pitch-navigator" class="viewport-navigator vertical" aria-label="Pitch viewport navigator" data-axis="pitch">
@@ -286,12 +306,6 @@
   <span class="navigator-grip end" data-nav-part="low" tabindex="0" role="slider" aria-label="Resize low pitch"></span>
  </div><span class="navigator-marker" aria-hidden="true"></span></div>
           <button type="button" aria-label="Zoom pitch out" id="axis-minus">−</button></div>
-          <div class="systems-group" id="pitch-stack">
-              <button id="add-tuning" type="button" popovertarget="new-pitch" aria-label="Add tuning" title="Add tuning" aria-describedby="tuning-rail-summary"><svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true"><path d="M2 8h12M8 2v12" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg></button>
-              <small id="pitch-density" hidden>Zoom in for guides</small><div id="pitch-list"></div>
-              <span class="lane-label">Pitch lane</span>
-              <span id="tuning-rail-summary" hidden></span>
-            </div>
           <aside id="tuning-rail" class="tuning-rail" aria-label="Tuning and scale" data-expanded="false">
             <div id="tuning-rail-panel" class="tuning-rail-panel" hidden>
               <div class="rail-head"><h2>Tuning</h2><strong id="extra-headline" hidden></strong><span id="rail-headline" class="subtle"></span><button id="tuning-rail-close" type="button" aria-label="Collapse tuning panel" title="Collapse · T or Escape">‹</button></div>
@@ -410,28 +424,46 @@ fifth 3/2</textarea></label>
           </details>
             </div>
           </aside>
-          <div id="plot-shell" class="plot-shell"><div class="viewport-apply" role="group" aria-label="Unapplied range edits" hidden><button id="apply-view" type="submit" form="viewport-form">Apply bounds</button><button id="reset-view" type="button">Cancel</button></div>
+          <div id="plot-shell" class="plot-shell">
+            <div id="welcome" hidden><button id="start-free">Draw freely</button><button id="start-guided">Set up tuning &amp; rhythm</button></div>
+            <span id="focus-track"></span>
       <svg id="canvas" viewBox="0 0 1000 440" preserveAspectRatio="none" role="application" tabindex="0" aria-label="Continuous pitch-time canvas">
         <defs><clipPath id="plot-clip"><rect x="82" y="28" width="902" height="390"/></clipPath></defs>
         <g id="grid"></g>
         <g id="take-curves" clip-path="url(#plot-clip)" pointer-events="none"></g>
         <g id="events" clip-path="url(#plot-clip)"></g>
-        <g id="cursor" pointer-events="none"></g>
+        <g id="paste-ghost" clip-path="url(#plot-clip)" pointer-events="none"></g><g id="cursor" pointer-events="none"></g>
         <g id="mic-marker" pointer-events="none"></g>
       </svg>
-            <label class="axis-bound pitch-bound high"><input id="view-high" form="viewport-form" type="number" step="any" required min="15" max="16000" aria-label="Highest visible frequency (Hz)" autocomplete="off"></label>
-            <label class="axis-bound pitch-bound low"><input id="view-low" form="viewport-form" type="number" step="any" required min="15" max="16000" aria-label="Lowest visible frequency (Hz)" autocomplete="off"></label>
+
+
           </div>
 
           <span id="time-range" class="sr-only"></span>
-          <div id="systems" aria-label="Rhythm guides" role="region">
+          <div id="systems" aria-label="Tuning and rhythm" role="region"><div class="systems-group" id="pitch-stack">
+              <button id="add-tuning" type="button" popovertarget="new-pitch" aria-label="Add tuning" title="Add tuning" aria-describedby="tuning-rail-summary"><svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true"><path d="M2 8h12M8 2v12" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg></button>
+              <small id="pitch-density" hidden>Zoom in for guides</small><div id="pitch-list"></div>
+
+              <span id="tuning-rail-summary" hidden></span>
+            </div>
+          <div id="clipboard-tools" role="group" aria-label="Quick editing" hidden>
+        <button id="quick-count" aria-label="Selection scope" aria-live="polite" popovertarget="selection-scope"></button>
+        <button id="quick-select" type="button">Select project</button>
+        <button id="copy-notes" type="button" title="Copy selected notes · Ctrl/Cmd+C">Copy</button>
+        <button id="paste-notes" type="button" title="Paste at playhead on this track · Ctrl/Cmd+V">Paste</button>
+        <button id="duplicate-notes" type="button" title="Duplicate after selection · Ctrl/Cmd+D">Duplicate</button>
+        <button id="quick-delete" type="button">Delete</button>
+        <button id="deselect" type="button" aria-label="Deselect" title="Deselect · Escape"><span>Deselect</span><svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true"><path d="m3 3 10 10M13 3 3 13" stroke="currentColor" stroke-width="1.6"/></svg></button>
+      </div>
 
             <div class="systems-group">
               <button id="add-rhythm" type="button" popovertarget="new-beat" aria-label="Add rhythm" title="Add rhythm" aria-describedby="rhythm-rail-summary"><svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true"><path d="M2 8h12M8 2v12" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg></button>
               <div id="beat-list"></div>
-              <span class="lane-label">Rhythm lane</span>
+
               <span id="rhythm-rail-summary" hidden></span>
             </div>
+            <button id="tempo-shortcut" aria-label="Edit tempo"></button>
+            <button id="fast-fit" title="Fit all notes · F">Fit</button>
           </div>
           <section id="rhythm-panel" class="rhythm-rail" aria-label="Rhythm" data-expanded="false">
             <div id="rhythm-rail-resize" class="rhythm-rail-resize" role="separator" aria-orientation="horizontal" aria-label="Resize rhythm panel" aria-controls="rhythm-rail-body" tabindex="0" hidden></div>
@@ -575,8 +607,14 @@ fifth 3/2</textarea></label>
         </div>
       </section>
     </div>
+    <div popover id="selection-scope">
+      <strong id="selected-tracks"></strong>
+      <button id="scope-switch" aria-pressed="false">Box across all tracks</button>
+      <button id="scope-cycle">Next overlapping note</button><button id="scope-loop">Loop selected notes</button>
+      <button id="scope-guides">Show tuning and rhythm</button><button id="scope-all">Select entire project</button>
+    </div>
     <div popover id="new-pitch" class="new-system">
-      <strong>Add tuning</strong>
+      <strong>Add tuning</strong><p class="subtle">Adds a guide. Tap an existing tuning to change it. Show displays the lines, Snap guides new notes, and Bind links pitch to future tuning changes.</p>
       <div class="families">
         <button data-family="equal">Equal division</button>
         <button data-family="just">Just intonation</button>
@@ -590,7 +628,7 @@ fifth 3/2</textarea></label>
 
     </div>
     <div popover id="new-beat" class="new-system">
-      <strong>Add rhythm</strong>
+      <strong>Add rhythm</strong><p class="subtle">Adds a lane. Tap the current metre to change it.</p>
       <div><button data-beats="3">3/4</button><button data-beats="4">4/4</button><button data-beats="5">5/4</button><button data-beats="7">7/4</button></div>
       <form id="new-metre"><input aria-label="Beats per bar" required type="number" min="1" max="32" value="7"> /
         <select aria-label="Beat unit"><option>1</option><option>2</option><option>4</option><option selected>8</option><option>16</option></select>
@@ -599,17 +637,18 @@ fifth 3/2</textarea></label>
       <button id="more-beat" aria-controls="rhythm-rail-body">Advanced</button>
     </div>
     <footer class="roll-controls" aria-label="Playback and editing">
+      <button id="monitor" popovertarget="monitor-panel" aria-label="Master volume and follow">Audio</button>
       <div class="transport-buttons" role="group" aria-label="Playback controls">
           <button id="play" type="button" class="transport-button" aria-label="Play" title="Play · Space toggles play/pause"><svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true" focusable="false" fill="currentColor"><path d="M7 4v16l14-8z"/></svg></button>
           <button id="pause" type="button" disabled class="transport-button" aria-label="Pause" title="Pause · Space toggles play/pause"><svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true" focusable="false" fill="currentColor"><path d="M6 4h4v16H6zm8 0h4v16h-4z"/></svg></button>
           <button id="stop" type="button" class="transport-button" aria-label="Stop" title="Stop and return to beginning · Home"><svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true" focusable="false" fill="currentColor"><rect x="5" y="5" width="14" height="14" rx="1"/></svg></button>
-          <button id="loop" type="button" class="transport-button" aria-label="Loop project" aria-pressed="false" title="Loop project · L"><svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m15 3 4 4-4 4M19 7H7a4 4 0 0 0-4 4v2m6 8-4-4 4-4M5 17h12a4 4 0 0 0 4-4v-2"/></svg></button>
+          <button id="loop" type="button" class="transport-button" aria-label="Loop whole project" aria-pressed="false" title="Loop whole project · L"><svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m15 3 4 4-4 4M19 7H7a4 4 0 0 0-4 4v2m6 8-4-4 4-4M5 17h12a4 4 0 0 0 4-4v-2"/></svg></button>
           <button id="mic" type="button" class="transport-button" popovertarget="mic-panel" title="Microphone and recordings" aria-label="Microphone and recordings">
             <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><rect x="9" y="2" width="6" height="13" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v4M9 22h6"/></svg>
           </button>
         </div>
       <div class="buttons tool-modes" role="group" aria-label="Drawing tool">
-        <button type="button" id="draw-tool" aria-controls="draw-choices" aria-expanded="false" aria-pressed="true" data-help="Tap or hold and slide to choose Note, Curve or Select"><svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 12h18M3 9v6M21 9v6"/></svg><span>Draw<small>Note</small></span><i aria-hidden="true"></i></button>
+        <button type="button" id="draw-tool" aria-controls="draw-choices" aria-expanded="false" aria-pressed="true" data-help="Tap or hold and slide to choose Note, Curve or Select"><svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 12h18M3 9v6M21 9v6"/></svg><span><small>Note</small></span><i aria-hidden="true"></i></button>
         <button type="button" id="erase" aria-label="Erase" aria-pressed="false" data-help="Tap or sweep across notes on the active track · E"><svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 14 14 3l7 7-10 11H8zM8 9l7 7M11 21h10"/></svg><span>Erase</span></button>
       </div>
       <div class="history-buttons" role="group" aria-label="Edit history">
@@ -621,6 +660,11 @@ fifth 3/2</textarea></label>
     <span id="playback-status" class="sr-only" role="status">Stopped.</span>
     <p id="status" role="status" aria-live="polite">Loading workstation…</p>
   </main>
+  <div id="monitor-panel" popover>
+    <label>Master <input type="range" id="monitor-level" min="0" max="1" step=".01" value="1"><output id="monitor-value">100%</output></label>
+    <label><input type="checkbox" id="monitor-follow"> Follow playhead</label>
+    <p class="subtle">Track mutes and levels affect WAV export for this session.</p>
+  </div>
   <div id="draw-choices" popover="manual" role="group" aria-label="Choose a drawing tool">
     <button type="button" data-tool="note"><svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 12h18M3 9v6M21 9v6"/></svg><span>Note</span><kbd>N</kbd></button>
     <button type="button" data-tool="curve"><svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 18C12 18 12 6 22 6"/></svg><span>Curve</span><kbd>C</kbd></button>

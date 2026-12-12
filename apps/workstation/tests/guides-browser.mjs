@@ -1,3 +1,4 @@
+import {saveProject} from './reveal-helper.mjs';
 // Guides panel: a blank piano roll by default, grid lines on request, and
 // colour, opacity, line style and visibility for each rhythm lane (from its
 // swatch in the Rhythm rail, B.07.7d) and each tuning, several drawn together. Styles are saved with the project and
@@ -10,7 +11,7 @@ export async function verifyGuides(browser,url){
  page.on('pageerror',e=>errors.push(e.message));page.on('dialog',d=>d.accept());
  const q=id=>page.locator('#'+id),row=(k,id)=>page.locator('.guide-row[data-guide-kind="'+k+'"][data-guide-id="'+id+'"]');
  const field=(k,id,f)=>row(k,id).locator('[data-guide-field="'+f+'"]');
- async function save(){const d=page.waitForEvent('download');await q('save').click();return JSON.parse(await readFile(await (await d).path(),'utf8'));}
+ async function save(){const d=page.waitForEvent('download');await saveProject(page);return JSON.parse(await readFile(await (await d).path(),'utf8'));}
  async function load(doc){await q('file').setInputFiles({name:'g.json',mimeType:'application/json',buffer:Buffer.from(JSON.stringify(doc))});await q('status').filter({hasText:'Project loaded.'}).waitFor();}
  const setColor=(loc,v)=>loc.evaluate((e,v)=>{e.value=v;e.dispatchEvent(new Event('change',{bubbles:true}));},v);
  const setRange=(loc,v)=>loc.evaluate((e,v)=>{e.value=v;e.dispatchEvent(new Event('change',{bubbles:true}));},String(v));

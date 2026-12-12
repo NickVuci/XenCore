@@ -15,6 +15,7 @@ import * as M from '../../packages/xen-math/index.mjs';
 import {toAudioEvents} from '../../packages/xen-music/index.mjs';
 import * as D from './sound-document.mjs';
 import * as L from './instrument-library.mjs';
+import {eventsOf,readTracks} from './tracks-document.mjs';
 import {projectEventIds} from './pitch-document.mjs';
 import {readRail, ratioText} from './tuning-rail-model.mjs';
 
@@ -204,15 +205,52 @@ export const FACTORY_ENTRIES = Object.freeze([...hybridEntries, ...legacyEntries
 
 function storage() { try { return globalThis.localStorage ?? null; } catch { return null; } }
 
-export function createInstrumentPanel({audio, document: getDocument, selection, commit, notice, uniqueId, generatedSample}) {
-  const picker = $('sound-picker'), body = picker.querySelector('.sound-picker-body'), choice = $('sound-choice');
+export function createInstrumentPanel({audio, document: getDocument, selection, commit, notice, uniqueId, generatedSample, targetTrack, commitTrack, music}) {
+  const picker = $('sound-picker'), body = picker.querySelector('.sound-picker-body'), target = $('sound-target');
   const panes = {browse: $('instrument-browse'), play: $('instrument-play'), edit: $('instrument-edit'), library: $('instrument-library'), mix: $('instrument-mix')};
   const previewMode = $('instrument-preview-mode'), sharedBox = $('instrument-shared');
   let {library, problems} = L.readLibrary(storage());
   if (problems.length) queueMicrotask(() => notice('Instrument library: ' + problems.join(' '), true));
   let tab = 'browse', editTab = 'sources', sourceTab = 'a', working = null, slots = {A: null, B: null}, active = 'A';
   let browse = {query: '', family: '', scope: 'all', active: 0, auto: false}, previewRevision = 0, draftTimer = null, lastSync = null;
-  let sharedMode = 'update';
+  let sharedMode = 'new', choice = 'default', preferred = '', lastTrack = '', initialized = false;
+  const track = () => targetTrack() ?? readTracks(getDocument().tracks)[0];
+  const trackNotes = () => eventsOf(getDocument().tracks,track().id,projectEventIds(getDocument().project));
+  const fallbackNotes = () => projectEventIds(getDocument().project).filter(id=>!current()?.events[id]?.instrument);
+  function targets(){
+    const selected=ids(), t=track(), notes=trackNotes(), fallback=fallbackNotes();
+    const scope=preferred || target.value;
+    const options=[['track',t.name+' · '+notes.length+' existing + new'],['future',t.name+' · new notes only'],
+      ['project','Project fallback · '+fallback.length+' notes']];
+    if(selected.length)options.unshift(['selection','Selection · '+selected.length+' notes']);
+    target.replaceChildren(...options.map(([key,label])=>new Option(label,key)));
+    if(options.some(([key])=>key===scope))target.value=scope;
+    preferred='';
+    const affected=target.value==='selection'?selected:target.value==='project'?fallback:notes;
+    const assigned=new Set(affected.map(id=>D.instrumentFor(current(),id)?.name??BASIC));
+    const future=current()?.instruments[t.instrument]?.name??D.instrumentFor(current(),null)?.name??BASIC;
+    const name=target.value==='future'?future:target.value==='project'?(D.instrumentFor(current(),null)?.name??BASIC):
+      assigned.size>1?'Mixed sounds':assigned.values().next().value??future;
+    $('sound-assignment').textContent='Current · '+name+(target.value==='track'&&future!==name?' · New notes use '+future:'');
+    previewMode.querySelector('[value=selection]').textContent=target.value==='selection'?'Selected phrase':t.name+' phrase';
+  }
+  function initialChoice(){
+    const selected=ids(), sound=current();
+    const a=target.value==='selection'?D.instrumentFor(sound,selected[0]):target.value==='project'?D.instrumentFor(sound,null):sound?.instruments[track().instrument];
+    return a?'instance:'+a.instanceId:'default';
+  }
+  function initialize(scope){
+    initialized=true;
+    preferred=scope;
+    lastTrack=track().id;
+    targets();
+    if(!dirty())load(initialChoice(),{quiet:true});
+    selectTab('browse');refreshBar();body.scrollTop=0;
+  }
+  function open(scope){
+    picker.open=true;
+    initialize(scope);
+  }
 
   const current = () => getDocument().sound;
   const ids = () => [...selection()];
@@ -226,7 +264,7 @@ export function createInstrumentPanel({audio, document: getDocument, selection, 
 
   // ---- Choice and working patch ----------------------------------------------------------------------
   function resolveChoice(value) {
-    const [kind, id] = value.split(/:(.*)/s), sound = current(), selected = ids();
+    const [kind, id] = value.split(/:(.*)/s), sound = current();
     if (kind === 'preset') { const preset = presetById(id); if (!preset) throw new Error('Unknown preset ' + id + '.'); return {kind, id, preset, name: preset.name, definition: preset.definition, values: preset.values, presetId: id}; }
     if (kind === 'instance') {
       const inst = sound?.instruments[id];
@@ -234,12 +272,15 @@ export function createInstrumentPanel({audio, document: getDocument, selection, 
       return {kind, id, instance: inst, name: inst.name, definition: inst.definition, values: inst.values, presetId: inst.presetOrigin?.presetId ?? null};
     }
     if (kind === 'draft') { const d = library.draft; return {kind, id: 'draft', name: d.name, definition: d.definition, values: d.values, presetId: d.basePresetId, draftOf: d}; }
-    const inst = selected.length ? null : D.instrumentFor(sound, null);
+    const inst = target.value==='project'?null:D.instrumentFor(sound, null);
     return {kind: 'default', id: null, instance: inst, name: inst?.name ?? BASIC, definition: inst?.definition ?? null, values: inst?.values ?? null, presetId: inst?.presetOrigin?.presetId ?? null};
   }
   function load(value, {quiet = false} = {}) {
+    if(dirty()&&!quiet)storeDraft();
     if (dirty() && !quiet) notice('Unsaved edits to ' + working.name + ' are kept as a draft (Library › Restore draft).');
     const r = resolveChoice(value);
+    if(choice!==value)stopPreview();
+    choice=value;sharedMode='new';
     const available = r.definition && D.definitionAvailable(r.definition);
     working = available ? {...r, baseValues: r.values} : r.values ? {...r, unavailable: true, values: null, baseValues: null} : {...r, values: null, baseValues: null};
     if (working.values === null) working.definition = available ? r.definition : working.definition;
@@ -271,13 +312,15 @@ export function createInstrumentPanel({audio, document: getDocument, selection, 
   }
   function scheduleDraft() {
     clearTimeout(draftTimer);
-    draftTimer = setTimeout(() => {
+    draftTimer=setTimeout(storeDraft,400);
+  }
+  function storeDraft(){
+      clearTimeout(draftTimer);
       if (!working?.values) return;
       library = dirty() ? L.setDraft(library, {basePresetId: working.presetId, instanceId: working.kind === 'instance' ? working.id : null,
         name: working.name, definition: working.definition, values: working.values, savedAt: Date.now()}) : library;
       saveLibrary();
-      if (tab === 'library') renderPane();
-    }, 400);
+      // A delayed autosave must never replace an in-progress patch name.
   }
 
   // ---- Sync with the project (assignment, choices) -----------------------------------------------------
@@ -285,37 +328,26 @@ export function createInstrumentPanel({audio, document: getDocument, selection, 
     return projectEventIds(getDocument().project).filter(id => D.instrumentFor(sound, id)?.instanceId === instanceId);
   }
   function sync(sound, selected) {
-    const previous = choice.value;
-    const options = [new Option(selected.length ? 'Use project default' : BASIC, 'default')];
-    const group = (label, items) => { const g = h('optgroup', {label}); g.append(...items); return g; };
-    const instances = Object.values(sound?.instruments ?? {});
-    if (instances.length) options.push(group('Project instruments', instances.map(i => new Option(i.name, 'instance:' + i.instanceId))));
-    if (library.draft) options.push(group('Draft', [new Option('Draft: ' + library.draft.name, 'draft')]));
-    if (library.user.length) options.push(group('My patches', library.user.map(p => new Option(p.name, 'preset:' + p.presetId))));
-    const families = new Map();
-    for (const e of FACTORY_ENTRIES) { if (!families.has(e.family)) families.set(e.family, []); families.get(e.family).push(new Option(e.preset.name, 'preset:' + e.preset.presetId)); }
-    for (const [family, items] of families) options.push(group(family, items));
-    choice.replaceChildren(...options);
-    const keep = [...choice.options].some(o => o.value === previous);
-    choice.value = keep ? previous : 'default';
-    const instance = selected.length ? (new Set(selected.map(id => D.instrumentFor(sound, id))).size === 1 ? D.instrumentFor(sound, selected[0]) : null) : D.instrumentFor(sound, null);
-    const distinct = new Set(selected.map(id => D.instrumentFor(sound, id)));
-    const assignment = distinct.size > 1 ? 'Mixed instruments (' + distinct.size + ')' : instance?.name ?? BASIC;
-    const defaultName = D.instrumentFor(sound, null)?.name ?? BASIC;
-    $('sound-assignment').textContent = selected.length ? 'Selection (' + selected.length + '): ' + assignment + ' · Default: ' + defaultName : 'Project default: ' + assignment;
+    if(picker.open){
+      if(lastTrack!==track().id)preferred='track';
+      targets();
+      lastTrack=track().id;
+    }
     // Reload the working patch only when it is clean (never discard edits because the project changed).
-    const key = choice.value + '|' + JSON.stringify(selected);
+    const key = choice + '|' + JSON.stringify(selected);
     if (!working || (!dirty() && (lastSync !== key || working.kind === 'instance' || working.kind === 'default'))) {
-      try { load(choice.value, {quiet: true}); } catch { load('default', {quiet: true}); }
+      try { load(choice, {quiet: true}); } catch { load('default', {quiet: true}); }
     } else if (working.kind === 'instance' && !sound?.instruments[working.id]) load('default', {quiet: true});
     lastSync = key;
     refreshBar();
   }
 
   // ---- Apply --------------------------------------------------------------------------------------------
-  function applyPlan(asDefault = false) {
-    const sound = current(), selected = asDefault ? [] : ids();
-    if (!working || working.values === null) {
+  function applyPlan() {
+    const sound=current(), selected=target.value==='selection'?ids():target.value==='track'?trackNotes():[];
+    if(working?.kind==='default'&&!dirty())return {selected,reuse:null,label:target.value==='project'?BASIC:'Project fallback'};
+    if(!working)throw new Error('Choose a sound first.');
+    if (working.values === null) {
       if (working?.kind === 'instance') return {selected, reuse: working.id, label: working.name};
       if (working?.unavailable) throw new Error(working.name + ' is unavailable in this build.');
       return {selected, reuse: null, label: selected.length ? 'project default' : BASIC};
@@ -323,18 +355,21 @@ export function createInstrumentPanel({audio, document: getDocument, selection, 
     if (working.kind === 'instance') {
       if (!dirty()) return {selected, reuse: working.id, label: working.name};
       const users = usersOf(sound, working.id), others = users.filter(id => !selected.includes(id));
-      if (sharedMode === 'update' || !selected.length) return {selected, update: working.id, label: working.name, others: others.length};
+      if (sharedMode === 'update' && target.value!=='future') return {selected, update: working.id, label: working.name, others: others.length};
     }
     return {selected, add: true, label: working.name};
   }
-  async function apply(asDefault = false) {
-    const before = getDocument();
-    const plan = applyPlan(asDefault);
+  async function apply() {
+    const selectionKey=JSON.stringify(ids());
+    const before = getDocument(), destination=target.value, channel=track(), candidate=working;
+    const onTrack=['track','future'].includes(destination);
+    const plan = applyPlan();
     const sample = working?.presetId === 'xs.sample-reference' && plan.add ? await generatedSample() : null;
-    if (before !== getDocument()) throw new Error('The project changed. Choose the instrument again.');
+    if (before !== getDocument()||selectionKey!==JSON.stringify(ids())||candidate!==working||target.value!==destination||track().id!==channel.id||!picker.open) throw new Error('The project changed. Choose the instrument again.');
     const values = working?.values, definition = working?.definition, base = working?.preset ?? presetById(working?.presetId);
-    commit(sound => {
-      let next = sound, assigned = plan.reuse ?? plan.update ?? null;
+    let assigned;
+    const transform=sound => {
+      let next = sound; assigned = plan.reuse ?? plan.update ?? null;
       if (plan.update) next = D.editInstrument(next, plan.update, values);
       if (plan.add) {
         assigned = uniqueId(sound);
@@ -344,9 +379,19 @@ export function createInstrumentPanel({audio, document: getDocument, selection, 
         next = D.addInstrument(next, S.instantiate(source, {instanceId: assigned, name: working.name}));
       }
       if (!next && !assigned) return next;
-      return plan.selected.length ? D.assignInstrument(next, plan.selected, assigned) : D.setDefaultInstrument(next, assigned);
-    }, (plan.selected.length ? 'Assign ' : 'Set default: ') + plan.label + (plan.update ? ' (updated shared instrument)' : ''));
+      if(plan.selected.length)return D.assignInstrument(next,plan.selected,assigned);
+      return onTrack?next:D.setDefaultInstrument(next,assigned);
+    };
+    const label='Set '+target.selectedOptions[0].textContent+' · '+plan.label;
+    if(onTrack){
+      const sound=transform(before.sound);
+      commitTrack(channel.id,assigned,sound,label);
+    }else commit(transform,label);
+    stopPreview();
+    notice(label);
+    picker.open=false;
     if (plan.add || plan.update) {
+      clearTimeout(draftTimer);
       // The applied patch becomes the clean baseline; the draft is no longer needed.
       working.baseValues = working.values;
       if (library.draft) { library = L.setDraft(library, null); saveLibrary(); }
@@ -371,21 +416,23 @@ export function createInstrumentPanel({audio, document: getDocument, selection, 
     return [{hz: r, start: 0, duration: 1.2}];
   }
   function selectionNotes() {
-    const doc = getDocument(), selected = new Set(ids());
-    const events = doc.project.events.filter(e => selected.has(e.id)).sort((a, b) => a.start - b.start).slice(0, PREVIEW_LIMITS.events);
-    if (!events.length) throw new Error('Select events to preview them with this instrument.');
+    const doc=music(), selected=new Set(target.value==='selection'?ids():trackNotes());
+    const events = doc.events.filter(e => selected.has(e.id)).sort((a, b) => a.start - b.start).slice(0, PREVIEW_LIMITS.events);
+    if (!events.length) throw new Error('This track has no notes yet. Try Single note.');
     const from = events[0].start;
-    const audioEvents = toAudioEvents({...doc.project, events}, {fromSeconds: from});
+    const audioEvents = toAudioEvents({...doc, events}, {fromSeconds: from});
     return audioEvents.filter(e => e.onsetAudioSeconds < PREVIEW_LIMITS.seconds).map(e => ({start: e.onsetAudioSeconds, duration: Math.min(e.releaseAudioSeconds, PREVIEW_LIMITS.seconds) - e.onsetAudioSeconds,
       hz: e.frequencyHz ?? e.pitchCurve[0].hz, curve: e.pitchCurve?.filter(p => p.offsetSeconds <= Math.min(e.releaseAudioSeconds, PREVIEW_LIMITS.seconds) - e.onsetAudioSeconds), dynamic: e.gain}));
   }
+  let repeatTimer;
   async function preview(mode = previewMode.value, candidate = previewInstrument()) {
+    clearTimeout(repeatTimer);
     const request = ++previewRevision;
     await audio.prepare({retryResume: true});
     if (candidate && !D.definitionAvailable(candidate.definition)) throw new Error(candidate.name + ' is unavailable.');
     if (candidate?.definition.id === 'xs.sample') {
       if (working?.presetId === 'xs.sample-reference') await generatedSample();
-      else throw new Error('Preview sample instruments from Properties › Advanced sound.');
+      else throw new Error('Preview sample instruments from Mix.');
     }
     const notes = mode === 'selection' ? selectionNotes() : previewNotes(mode, 220);
     if (candidate) {
@@ -403,8 +450,15 @@ export function createInstrumentPanel({audio, document: getDocument, selection, 
     });
     if (candidate) audio.scheduleInstrumentVoices(events.map((e, i) => ({...e, instrument: candidate, dynamic: notes[i].dynamic ?? 0.14})), {groupId: 'sound-preview'});
     else audio.scheduleFrequencyVoices(events.map((e, i) => ({...e, gain: notes[i].dynamic ?? 0.14})), {groupId: 'sound-preview'});
+    if(mode==='selection'&&$('preview-repeat').checked){
+      const length=Math.max(.35,...notes.map(note=>note.start+note.duration));
+      repeatTimer=setTimeout(()=>{
+        if(request===previewRevision&&picker.open&&$('preview-repeat').checked)
+          void preview().catch(error=>notice(error.message,true));
+      },length*1000+80);
+    }
   }
-  function stopPreview() { previewRevision++; audio.cancelGroup('sound-preview'); }
+  function stopPreview() { clearTimeout(repeatTimer);previewRevision++; audio.cancelGroup('sound-preview'); }
 
   // ---- Tabs -----------------------------------------------------------------------------------------------
   function selectTab(next, focus = false) {
@@ -430,21 +484,18 @@ export function createInstrumentPanel({audio, document: getDocument, selection, 
   function live(node, update) { node.dataset.live = ''; node.addEventListener('refresh', () => update(node)); update(node); return node; }
 
   function refreshBar() {
-    const selected = ids(), sound = current();
-    const apply = $('sound-apply'), asDefault = $('instrument-apply-default');
-    const without = projectEventIds(getDocument().project).filter(id => !sound?.events[id]?.instrument).length;
-    apply.textContent = selected.length ? 'Assign to selection (' + selected.length + ')' : 'Set project default';
-    apply.title = selected.length ? 'Assign to the ' + selected.length + ' selected events' : 'Use for the ' + without + ' events without their own instrument';
-    asDefault.hidden = !selected.length;
-    asDefault.textContent = 'Set project default (' + without + ' events)';
-    const edited = working?.kind === 'instance' && dirty();
+    const sound = current();
+    const apply = $('sound-apply');
+    $('trying').textContent='Trying · '+(working?.kind==='default'?(target.value==='project'?BASIC:'Project fallback'):working?.name??BASIC);
+    apply.textContent='Apply to '+(target.selectedOptions[0]?.textContent??'track');
+    const edited = target.value!=='future' && working?.kind === 'instance' && dirty();
     sharedBox.hidden = !edited;
     if (edited) {
-      const users = usersOf(sound, working.id), others = users.filter(id => !selected.includes(id)).length;
-      if (!selected.length) sharedMode = 'update';
+      const users = usersOf(sound, working.id);
+
       sharedBox.replaceChildren(h('legend', {text: working.name + ' is shared by ' + users.length + ' event' + (users.length === 1 ? '' : 's') + '.'}),
-        ...[['update', 'Update shared instrument (' + users.length + ' events change)'], ['new', 'Apply to selection as new instance' + (others ? ' (' + others + ' other events keep it)' : '')]]
-          .filter(([v]) => v === 'update' || selected.length).map(([v, text]) => {
+        ...[['update', 'Update shared instrument (' + users.length + ' events change)'], ['new', 'Make a separate copy']]
+          .map(([v, text]) => {
             const id = nextId('shared');
             const input = h('input', {type: 'radio', name: 'instrument-shared', id, value: v, checked: sharedMode === v, onchange: () => { sharedMode = v; }});
             return h('div', {class: 'ip-radio'}, input, h('label', {for: id, text}));
@@ -456,6 +507,8 @@ export function createInstrumentPanel({audio, document: getDocument, selection, 
   // ---- Browse -------------------------------------------------------------------------------------------
   function renderBrowse() {
     const pane = panes.browse;
+    const priorScroll=($('instrument-search')?.value===browse.query?$('instrument-results')?.scrollTop:0)??0;
+    const refocus=globalThis.document.activeElement===$('instrument-results');
     const list = L.searchPresets(entries(), {...browse, library});
     browse.active = Math.max(0, Math.min(browse.active, list.length - 1));
     const listbox = h('ul', {role: 'listbox', id: 'instrument-results', class: 'ip-results', tabIndex: 0, 'aria-label': 'Presets (' + list.length + ')'});
@@ -466,7 +519,7 @@ export function createInstrumentPanel({audio, document: getDocument, selection, 
       listbox.append(h('li', {role: 'option', id: optionId(i), 'aria-selected': String(selected), class: i === browse.active ? 'ip-active' : '',
         'data-preset': e.preset.presetId, onclick: () => { browse.active = i; choose(e.preset.presetId); }},
         h('span', {class: 'ip-name', text: (fav ? '★ ' : '') + e.preset.name}),
-        h('span', {class: 'ip-meta subtle', text: e.family + (bank ? ' · ' + bank.costRating + ' · ' + fmt(bank.costOVE, 2) + ' OVE' : '')})));
+        h('span', {class: 'ip-meta subtle', text: e.family + (bank ? ' · ' + bank.costRating + ' load' : '')})));
     });
     if (list.length) listbox.setAttribute('aria-activedescendant', optionId(browse.active));
     const move = i => {
@@ -474,7 +527,7 @@ export function createInstrumentPanel({audio, document: getDocument, selection, 
       for (const li of listbox.children) li.classList.toggle('ip-active', li.id === optionId(browse.active));
       listbox.setAttribute('aria-activedescendant', optionId(browse.active));
       $(optionId(browse.active))?.scrollIntoView({block: 'nearest'});
-      if (browse.auto) void preview('note', S.instantiate(list[browse.active].preset, {instanceId: 'preview'})).catch(error => notice('Preview: ' + error.message, true));
+      if (browse.auto&&list[browse.active]) void preview('note', S.instantiate(list[browse.active].preset, {instanceId: 'preview'})).catch(error => notice('Preview: ' + error.message, true));
     };
     listbox.addEventListener('keydown', event => {
       const step = {ArrowDown: 1, ArrowUp: -1, PageDown: 8, PageUp: -8}[event.key];
@@ -498,21 +551,28 @@ export function createInstrumentPanel({audio, document: getDocument, selection, 
       h('div', {class: 'ip-row'}, h('label', {for: 'instrument-search', text: 'Search'}), search),
       h('div', {class: 'ip-row'}, h('label', {for: 'instrument-family', text: 'Family'}), family),
       scopes,
-      h('p', {class: 'subtle', 'aria-live': 'polite', text: list.length + ' presets · ↑↓ move · Enter choose · Space play'}),
+      h('p', {class: 'subtle', 'aria-live': 'polite', text: list.length+(list.length===1?' preset':' presets')+(matchMedia('(pointer: fine)').matches?' · ↑↓ move · Enter choose · Space play':'')}),
       listbox,
+      h('details',{class:'ip-project'},h('summary',{text:'Project sounds and fallback'}),
+        h('div',{class:'buttons'},[...Object.values(current()?.instruments??{}).map(i=>[i.name,'instance:'+i.instanceId]),
+          [target.value==='project'?BASIC:'Use project fallback','default']].map(([name,value])=>h('button',{type:'button',text:name,onclick:()=>load(value)})))),
       h('div', {class: 'buttons'}, h('button', {type: 'button', id: 'instrument-play-active', text: 'Play highlighted', onclick: playActive}),
-        h('span', {class: 'ip-check'}, auto, h('label', {for: 'instrument-auto', text: 'Auto-audition while browsing'}))));
+        h('span', {class: 'ip-check'}, auto, h('label', {for: 'instrument-auto', text: 'Auto-preview'}))));
+    if(refocus)listbox.focus({preventScroll:true});
+    listbox.scrollTop=priorScroll;
+    if(!list.length)listbox.append(h('li',{text:'No matches. Try another family or search.'}));
   }
   function choose(presetId) {
-    choice.value = 'preset:' + presetId;
-    load(choice.value);
+    load('preset:'+presetId);
+    if(browse.auto)void preview().catch(error=>notice(error.message,true));
   }
 
   // ---- Play -----------------------------------------------------------------------------------------------
+  function browseAction(){return h('button',{type:'button',text:'Browse presets',onclick:()=>{selectTab('browse');$('instrument-search').focus();}});}
   function renderPlay() {
     const pane = panes.play;
     if (!working?.values) {
-      pane.replaceChildren(h('p', {text: working?.unavailable ? working.name + ' is unavailable in this build; it plays the default where possible.' : 'The built-in oscillator has no controls. Choose a preset in Browse.'}));
+      pane.replaceChildren(h('p', {text: working?.unavailable ? working.name + ' is unavailable in this build; it plays the default where possible.' : 'The built-in oscillator has no controls. Choose a preset in Browse.'}),browseAction());
       return;
     }
     const spec = path => S.getDefinition(working.definition.id, working.definition.version).parameters.find(p => p.path === path);
@@ -581,10 +641,10 @@ export function createInstrumentPanel({audio, document: getDocument, selection, 
   }
   function renderEdit() {
     const pane = panes.edit;
-    if (!working?.values) { pane.replaceChildren(h('p', {text: working?.unavailable ? working.name + ' is unavailable in this build.' : 'The built-in oscillator has no parameters. Choose a preset in Browse, or Init patch in Play.'})); return; }
+    if (!working?.values) { pane.replaceChildren(h('p', {text: working?.unavailable ? working.name + ' is unavailable in this build.' : 'The built-in oscillator has no parameters. Choose a preset to edit it.'}),browseAction()); return; }
     if (!isHybrid()) {
       const def = S.getDefinition(working.definition.id, working.definition.version);
-      pane.replaceChildren(h('p', {class: 'subtle', text: 'Parameters of ' + def.name + '. Spectra, samples and data are edited in Properties › Advanced sound.'}),
+      pane.replaceChildren(h('p', {class: 'subtle', text: 'Parameters of ' + def.name + '. Spectra, samples and data are edited in Mix.'}),
         ...def.parameters.filter(p => p.range || p.enumValues).map(p => control(p.path)));
       return;
     }
@@ -898,8 +958,8 @@ export function createInstrumentPanel({audio, document: getDocument, selection, 
         h('button', {type: 'button', text: 'Duplicate', onclick: run(() => { const r = L.duplicatePatch(library, own); library = r.library; saveLibrary(); sync(current(), ids()); choose(r.preset.presetId); })}),
         h('button', {type: 'button', text: 'Delete from My patches', onclick: run(() => {
           if (!globalThis.confirm('Delete ' + own.name + ' from My patches? Projects that use it keep their own copy.')) return;
-          library = L.deletePatch(library, own.presetId); saveLibrary(); sync(current(), ids()); choice.value = 'default'; load('default', {quiet: true});
-        })})) ) : null,
+          library = L.deletePatch(library, own.presetId); saveLibrary(); sync(current(), ids()); choice = 'default'; load('default', {quiet: true});
+        })})) ) : globalThis.document.createDocumentFragment(),
       group('Files', h('div', {class: 'buttons'},
         h('button', {type: 'button', id: 'instrument-export', text: 'Export patch file', disabled: !values, onclick: run(() => {
           const preset = L.userPreset({presetId: 'export', name: working.name, category: category.value, tags: working.preset?.tags ?? [], description: working.preset?.description ?? '', definition: working.definition, values});
@@ -908,7 +968,7 @@ export function createInstrumentPanel({audio, document: getDocument, selection, 
         h('button', {type: 'button', id: 'instrument-import', text: 'Import patch file…', onclick: () => file.click()}), file),
         h('p', {class: 'subtle', text: 'Patch files (' + L.PATCH_FORMAT + ') hold one instrument and are validated before they join My patches. My patches stay in this browser (' + library.user.length + ' of ' + L.LIBRARY_LIMITS.user + ').'})),
       group('Draft', draft ? [h('p', {text: 'Unsaved edits of ' + draft.name + (draft.savedAt ? ' from ' + new Date(draft.savedAt).toLocaleString() : '') + '.'}),
-        h('div', {class: 'buttons'}, h('button', {type: 'button', id: 'instrument-restore-draft', text: 'Restore draft', onclick: () => { sync(current(), ids()); choice.value = 'draft'; load('draft', {quiet: true}); selectTab('play'); }}),
+        h('div', {class: 'buttons'}, h('button', {type: 'button', id: 'instrument-restore-draft', text: 'Restore draft', onclick: () => { sync(current(), ids()); choice = 'draft'; load('draft', {quiet: true}); selectTab('play'); }}),
           h('button', {type: 'button', text: 'Discard draft', onclick: () => { library = L.setDraft(library, null); saveLibrary(); sync(current(), ids()); renderLibrary(); }}))]
         : h('p', {class: 'subtle', text: 'Edits that are not applied or saved are kept here automatically.'})));
   }
@@ -946,14 +1006,25 @@ export function createInstrumentPanel({audio, document: getDocument, selection, 
     });
   }
   previewMode.replaceChildren(...PREVIEW_MODES.map(([v, text]) => new Option(text, v)));
-  choice.addEventListener('change', run(() => load(choice.value)));
-  $('sound-apply').addEventListener('click', run(() => apply(false)));
-  $('instrument-apply-default').addEventListener('click', run(() => apply(true)));
+  target.onchange=()=>{
+    stopPreview();preferred='';targets();
+    if(choice==='default'&&!dirty())load('default',{quiet:true});
+    else refreshBar();
+  };
+  $('sound-close').onclick=()=>{picker.open=false;picker.querySelector('summary').focus();};
+  $('sound-apply').addEventListener('click', run(() => apply()));
+
   $('sound-preview').addEventListener('click', run(() => preview()));
   $('instrument-stop').addEventListener('click', stopPreview);
-  picker.addEventListener('toggle', () => { if (picker.open) render(); else stopPreview(); });
+  previewMode.onchange=()=>{
+    stopPreview();
+    $('repeat-choice').hidden=previewMode.value!=='selection';
+  };
+  picker.addEventListener('toggle', () => { if(picker.open){
+    if(!initialized)initialize(ids().length?'selection':'track');
+  }else{initialized=false;stopPreview();} });
   picker.addEventListener('keydown', event => { if (event.key === 'Escape' && picker.open) { picker.open = false; picker.querySelector('summary').focus(); } });
   selectTab('browse');
 
-  return {sync, stopPreview, working: () => working};
+  return {sync, open, stopPreview, working: () => working};
 }

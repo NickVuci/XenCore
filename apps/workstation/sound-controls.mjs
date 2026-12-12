@@ -36,14 +36,14 @@ async function assetPCM(file, manifest) {
   return decoded.getChannelData(0);
 }
 
-export function createSoundControls({audio, document, selection, commit, notice}) {
+export function createSoundControls({audio, document, selection, commit, notice, targetTrack, commitTrack, music}) {
   let key, loss, assetRevision = 0, storedSound, storedProject;
   const level = $('sound-level'), assetChoice = $('sound-locate-choice');
   const current = () => document().sound;
   const ids = () => [...selection()];
   const defaultInstance = sound => D.instrumentFor(sound, null);
   const editor = createSoundEditor({audio, document, selection, commit, notice, uniqueId});
-  const panel = createInstrumentPanel({audio, document, selection, commit, notice, uniqueId, generatedSample});
+  const panel = createInstrumentPanel({audio, document, selection, commit, notice, uniqueId, generatedSample, targetTrack, commitTrack, music});
 
   function updateCost() { editor.updateCost(); }
   function action(fn) {
@@ -100,7 +100,7 @@ export function createSoundControls({audio, document, selection, commit, notice}
 
   function sync({assets = false} = {}) {
     const doc = document(), sound = doc.sound, selected = ids();
-    const nextKey = JSON.stringify(selected);
+    const nextKey = JSON.stringify([targetTrack()?.id, selected]);
     if (key !== nextKey || storedSound !== sound || storedProject !== doc.project || assets) {
       if (storedSound !== sound) {
         const expected = sound?.assets['xs.reference-tone'];
@@ -190,5 +190,5 @@ export function createSoundControls({audio, document, selection, commit, notice}
     return {release, finish, retuneHz(next) { target = next; voice?.retuneHz(next); }};
   }
   function stopPreview() { panel.stopPreview(); }
-  return {sync, updateCost, startDraw, stopPreview};
+  return {sync, updateCost, startDraw, stopPreview, open:panel.open};
 }

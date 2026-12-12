@@ -10,7 +10,7 @@ import * as music from '../../../packages/xen-music/index.mjs';
 import * as rhythm from '../../../packages/xen-rhythm/index.mjs';
 import {createPitchDocument,encodePitchDocument} from '../pitch-document.mjs';
 import {proposeTonalContext} from '../tonal-reference.mjs';
-import {reveal,editCommand,muteDrawing} from './reveal-helper.mjs';
+import {reveal,editCommand,muteDrawing,saveProject,exactRange} from './reveal-helper.mjs';
 const cents=f=>1200*Math.log2(f),near=(a,b,tol=1e-9)=>assert.ok(Math.abs(a-b)<=tol,a+' != '+b);
 // Independent wire pitch: root + exact monzo key (+ period power) + displacement + offset.
 const keyCents=k=>k===''?0:k.split(';').reduce((c,t)=>{const [p,e]=t.split(':'),[n,d]=e.split('/').map(Number);return c+n/d*1200*Math.log2(Number(p));},0);
@@ -25,7 +25,7 @@ export async function verifyIntegratedWorkflows(browser,url){
  const page=await browser.newPage({viewport:{width:1100,height:850},acceptDownloads:true}),errors=[];
  page.on('pageerror',e=>errors.push(e.message));page.on('dialog',d=>d.accept());
  const q=id=>page.locator('#'+id),menu=async id=>{await reveal(page,id);if(id!=='selection-menu'&&await q(id).evaluate(el=>!!el.closest('#selection-menu'))&&!await q('selection-menu').evaluate(el=>el.open))await menu('selection-menu');if(!await q(id).evaluate(e=>e.open))await q(id).locator(':scope > summary').click();};
- async function save(){const d=page.waitForEvent('download');await q('save').click();return JSON.parse(await readFile(await (await d).path(),'utf8'));}
+ async function save(){const d=page.waitForEvent('download');await saveProject(page);return JSON.parse(await readFile(await (await d).path(),'utf8'));}
  async function select(id){if(await q('selection-menu').evaluate(el=>el.open))await q('selection-menu').locator(':scope > summary').click();await page.locator('#draw-tool').click();await page.locator('[data-tool=select]').click();await q('canvas').scrollIntoViewIfNeeded();const hit=await page.locator('[data-event-id="'+id+'"]').evaluate(el=>{const p=el.getPointAtLength(el.getTotalLength()/2).matrixTransform(el.getScreenCTM());return {x:p.x,y:p.y};});await page.mouse.click(hit.x,hit.y);await menu('selection-menu');}
  const choice=(id,v)=>q('transform-'+id).selectOption(v),fill=(id,v)=>q('transform-'+id).fill(v);
  async function transform(){await q('transform-prepare').click();assert.ok(await q('transform-preview').isVisible(),'preview: '+await q('transform-error').textContent());await q('transform-apply').click();await q('transform-preview').waitFor({state:'hidden'});}
@@ -39,6 +39,7 @@ export async function verifyIntegratedWorkflows(browser,url){
   const initial=JSON.parse(encodePitchDocument(createPitchDocument({project:music.createPitchContourProject({context:c,tempoMap,events:[glide,free]}),rhythm:rhythm.createReferenceCollection([{id:'main',grid:rhythm.createReferenceGrid({period:2,levels:[{id:'pulse',role:'pulse',steps:['1/3','2/3','1/3','2/3']}]})}])})));
   await page.goto(url);await q('status').filter({hasText:'Ready.'}).waitFor();await muteDrawing(page);
   await q('file').setInputFiles({name:'workflows.json',mimeType:'application/json',buffer:Buffer.from(JSON.stringify(initial))});await q('status').filter({hasText:'Project loaded.'}).waitFor();
+  await exactRange(page);
   await q('view-low').fill('100');await q('view-high').fill('1000');await q('apply-view').click();
   // (4) Tonal snap source with no target selected: quantization refuses, nothing changes.
   await menu('tonal-panel');await q('tonal-snap-source').selectOption('tonal');assert.match(await q('tonal-state').textContent(),/0 targets/);
