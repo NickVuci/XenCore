@@ -970,16 +970,27 @@ main.canvas-focus #plot-shell .viewport-apply{display:none}
 .track-channel .track-title:hover span{text-decoration:underline}
 .track-channel .track-number{min-width:30px;color:var(--accent);font-weight:650}
 .mixer-row,#clipboard-tools{display:flex;align-items:center;gap:4px;min-width:0}
-#clipboard-tools[hidden]{display:none}
-#clipboard-tools{flex:none;margin-inline-start:auto}
-#clipboard-tools button,#quick-track{padding:0 8px;min-height:38px;font-size:12px;font-weight:600}
+#clipboard-tools[hidden],#clipboard-tools [hidden]{display:none}
+#clipboard-tools{flex:none;margin-inline-start:auto;gap:3px}
+#clipboard-tools button,#quick-track{padding:0 8px;min-height:36px;font-size:12px;font-weight:600}
+#quick-count{padding:0 6px;font-size:12px;font-weight:600;font-variant-numeric:tabular-nums;color:var(--accent)}
+#quick-delete{color:var(--cursor)}
+#deselect svg{display:none}
 #quick-track{font-size:19px;color:var(--accent);flex:none}
 #loop[aria-pressed=true]{background:var(--accent);color:var(--panel)}
-@media(max-width:540px){
- #clipboard-tools button{padding-inline:4px;font-size:11px}
+main.canvas-focus .roll-controls{position:relative}
+.canvas-focus #clipboard-tools{position:absolute;bottom:calc(100% + 4px);left:50%;transform:translateX(-50%);width:max-content;max-width:calc(100vw - 8px);justify-content:center;background:var(--panel);border:1px solid var(--border);border-radius:9px;box-shadow:0 2px 8px #15244220;padding:3px}
+@media(max-width:760px){
  .mixer-row:has(#clipboard-tools:not([hidden])){flex-wrap:wrap}
- #clipboard-tools{flex:1 0 160px}
- #clipboard-tools button{flex:1;min-height:32px}
+ #clipboard-tools{flex:1 0 100%;justify-content:center}
+ #clipboard-tools button{flex:1;max-width:110px;min-height:34px;font-size:12px;padding:0 5px}
+ #clipboard-tools #deselect{max-width:40px}
+ #deselect svg{display:block;margin:auto}
+ #deselect span{display:none}
+ #quick-count{white-space:nowrap;padding:0 4px}
+}
+@media(max-width:375px){
+ #clipboard-tools button,#quick-count{padding-inline:2px;font-size:11px}
 }
 @media(max-width:375px){.roll-controls .tool-modes button{font-size:10px;padding:0}.roll-controls .transport-button,.roll-controls .history-buttons button{width:25px}}
 .track-channel span,.track-channel small{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
@@ -1003,6 +1014,18 @@ main.canvas-focus #plot-shell .viewport-apply{display:none}
  .app-link{padding-inline:2px}
 }
 
+/* Keep both mixer channels usable beside quick actions on landscape phones. */
+@media(min-width:761px) and (max-width:960px){
+ #clipboard-tools button{padding-inline:5px}
+ #clipboard-tools #deselect{width:34px}
+ #deselect svg{display:block;margin:auto}
+ #deselect span{display:none}
+ .track-channel input{width:clamp(65px,calc(50vw - 321px),105px)}
+ .track-channel .track-title{width:60px}
+}
+@media(max-width:360px){
+ .track-channel:not(:focus-within):not(:active) .track-title small{display:none}
+}
 /* Two full channels alongside the add button on a phone. */
 @media(max-width:540px){
  .mixer-row #track-strip{max-width:calc(100% - 38px)}

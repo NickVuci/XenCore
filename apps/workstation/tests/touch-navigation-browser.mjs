@@ -155,6 +155,35 @@ export async function verifyTouchNavigation(browser,url){
   assert.equal(await q('.event').count(),2);
   await q('#erase').tap();
   assert.equal(await q('[data-tool=curve]').getAttribute('aria-pressed'),'true');
+  // Selection is additive on touch without a mode checkbox, even in Focus.
+  await q('#draw-tool').tap();await q('[data-tool=select]').tap();
+  const paths=()=>q('.event').evaluateAll(els=>els.map(el=>el.getAttribute('d')));
+  const tap=(x,y)=>page.touchscreen.tap(x,y);
+  const drag=async(a,b)=>{await send('touchStart',a);await send('touchMove',b);await send('touchEnd');};
+  await tap(185,350);await tap(185,450);
+  assert.equal(await q('#quick-count').textContent(),'2 selected');
+  await tap(185,450);
+  assert.equal(await q('.event.selected').count(),1);
+  await drag(at(95,390),at(260,510));
+  assert.equal(await q('.event.selected').count(),2,'box adds to the previous selection');
+  const pairBefore=await paths();
+  await drag(at(185,350),at(205,365));
+  assert.equal(await q('.event.selected').count(),2);
+  assert.ok((await paths()).every((d,i)=>d!==pairBefore[i]),'both selected events moved');
+  await q('#undo').tap();assert.deepEqual(await paths(),pairBefore);
+  await tap(280,225);assert.equal(await q('.event.selected').count(),0);
+  await tap(185,350);
+  const grip=await centre('[data-resize-id]');
+  await drag(grip,{...grip,x:grip.x+24});
+  assert.notDeepEqual(await paths(),pairBefore,'endpoint drag resizes the note');
+  await q('#undo').tap();await tap(280,225);
+  await q('#quick-select').tap();
+  assert.ok(await q('#paste-notes').isHidden());
+  await q('#copy-notes').tap();assert.ok(await q('#paste-notes').isVisible());
+  await q('#deselect').tap();assert.equal(await q('.event.selected').count(),0);
+  await q('#quick-select').tap();
+  await q('#quick-delete').tap();assert.equal(await q('.event').count(),0);
+  await q('#undo').tap();assert.equal(await q('.event').count(),2);
   assert.deepEqual(errors,[]);
   console.log('Two-finger pan and zoom passed in every tool and Focus, including draft cancellation and single-touch recovery.');
  }finally{await page.close();}

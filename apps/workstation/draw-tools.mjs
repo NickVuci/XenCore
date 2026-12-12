@@ -1,6 +1,8 @@
 // A tap immediately after a touch stroke may never produce a click. Handle
 // pointer release once and keep native mouse and keyboard activation.
 export function onToolTap(button,action){
+ // Touch release can hide the button and expose another action under it.
+ button.addEventListener("touchend",e=>{if(e.cancelable)e.preventDefault();},{passive:false});
  let touch=null,handled=false;
  button.addEventListener('pointerdown',e=>{
   handled=false;

@@ -30,7 +30,6 @@ const help={
  'select-all':'Select every event, including offscreen events · Ctrl/Cmd+A',
  delete:'Delete the selected events in one undoable edit · Delete or Backspace',
  'cycle-selection':'Cycle through overlapping events at the last selection point.',
- 'add-selection':'Touch selection: tap to toggle an event or drag to extend the selection. On desktop, hold Shift.',
  audition:'Listen to pitches while drawing or moving a single event.',
  fit:'Fit every event in both time and pitch · F',
  'fit-selection':'Fit the complete selected events in time and pitch.',

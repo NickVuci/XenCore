@@ -28,7 +28,6 @@
     </div>
     <section class="toolbar editing-strip" aria-label="Editing">
 
-      <label id="add-option" hidden title="Touch selection: tap to toggle or drag to extend"><input id="add-selection" type="checkbox" disabled> Extend</label>
       <details id="sound-picker" class="sound-picker">
         <summary>Instrument</summary>
         <div class="sound-picker-body" role="region" aria-label="Instrument panel">
@@ -155,7 +154,7 @@
               <label id="recovery-source-label" hidden>Recovery copy <select id="recovery-source"></select></label><button id="restore-recovery" type="button" hidden>Restore working copy</button><button id="discard-recovery" type="button" hidden>Discard recovery</button><button id="export-recovery-raw" type="button" hidden>Export captured raw records</button><button id="reopen-recovery" type="button" hidden>Reconnect recovery</button>
             </div>
           </details>
-          <details name="more-options" id="shortcuts" class="shortcuts"><summary>Shortcuts</summary><div class="shortcut-panel"><dl><dt>Play / Pause</dt><dd>Space</dd><dt>Loop project</dt><dd>L</dd><dt>Copy / Paste at playhead / Duplicate</dt><dd>Ctrl or Cmd+C / V / D</dd><dt>Stop / beginning</dt><dd>Home</dd><dt>Note / Curve / Select / Erase / Pan</dt><dd>N / C / V / E / H</dd><dt>Extend selection</dt><dd>Shift + click or drag</dd><dt>Select all / delete</dt><dd>Ctrl or Cmd+A / Delete</dd><dt>Undo / redo</dt><dd>Ctrl or Cmd+Z / Shift+Z</dd><dt>Fit all / focus canvas</dt><dd>F / Shift+F</dd><dt>Tuning panel</dt><dd>T</dd><dt>Rhythm panel</dt><dd>R</dd><dt>Pan / zoom</dt><dd>Arrow keys / Ctrl or Cmd+wheel</dd><dt>Touch navigation</dt><dd>Slide two fingers to pan or pinch to zoom in any tool, including Focus.</dd><dt>Apply / cancel numeric edits</dt><dd>Enter / Escape</dd></dl></div></details>
+          <details name="more-options" id="shortcuts" class="shortcuts"><summary>Shortcuts</summary><div class="shortcut-panel"><dl><dt>Play / Pause</dt><dd>Space</dd><dt>Loop project</dt><dd>L</dd><dt>Copy / Paste at playhead / Duplicate</dt><dd>Ctrl or Cmd+C / V / D</dd><dt>Stop / beginning</dt><dd>Home</dd><dt>Note / Curve / Select / Erase / Pan</dt><dd>N / C / V / E / H</dd><dt>Extend selection</dt><dd>Tap notes or drag a box on touch. Hold Shift with a mouse.</dd><dt>Select all / delete</dt><dd>Ctrl or Cmd+A / Delete</dd><dt>Undo / redo</dt><dd>Ctrl or Cmd+Z / Shift+Z</dd><dt>Fit all / focus canvas</dt><dd>F / Shift+F</dd><dt>Tuning panel</dt><dd>T</dd><dt>Rhythm panel</dt><dd>R</dd><dt>Pan / zoom</dt><dd>Arrow keys / Ctrl or Cmd+wheel</dd><dt>Touch navigation</dt><dd>Slide two fingers to pan or pinch to zoom in any tool, including Focus.</dd><dt>Apply / cancel numeric edits</dt><dd>Enter / Escape</dd></dl></div></details>
           <div id="evaluation-links" class="evaluation-links" aria-label="Evaluation tools" hidden>
       <a id="open-test-mode" target="_blank" rel="noopener">Test Mode</a>
       <button id="report-feedback" type="button">Report feedback</button>
@@ -170,10 +169,14 @@
     <div class="mixer-row">
       <div id="track-strip" role="group" aria-label="Track mixer"></div>
       <button id="quick-track" type="button" aria-label="Add track" title="Add track with current defaults">+</button>
-      <div id="clipboard-tools" role="group" aria-label="Note clipboard" hidden>
+      <div id="clipboard-tools" role="group" aria-label="Quick editing" hidden>
+        <span id="quick-count" aria-live="polite"></span>
+        <button id="quick-select" type="button">Select all</button>
         <button id="copy-notes" type="button" title="Copy selected notes · Ctrl/Cmd+C">Copy</button>
         <button id="paste-notes" type="button" title="Paste at playhead on this track · Ctrl/Cmd+V">Paste</button>
         <button id="duplicate-notes" type="button" title="Duplicate after selection · Ctrl/Cmd+D">Duplicate</button>
+        <button id="quick-delete" type="button">Delete</button>
+        <button id="deselect" type="button" aria-label="Deselect" title="Deselect · Escape"><span>Deselect</span><svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true"><path d="m3 3 10 10M13 3 3 13" stroke="currentColor" stroke-width="1.6"/></svg></button>
       </div>
     </div>
     <section id="track-settings" popover aria-label="Track settings">

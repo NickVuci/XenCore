@@ -925,8 +925,8 @@ try{
   await touch.locator('#undo').tap();assert.equal(await touch.locator('#events .event:not(.draft)').count(),2);
   await stroke(await pointsFor([[.95,.98],[.03,.03]]));
   assert.equal(await touch.locator('.event.selected').count(),2);
-  assert.equal(await touch.locator('#add-option').isVisible(),true);
-  await touch.locator('#add-selection').check();
+  assert.equal(await touch.locator('#add-option').count(),0);
+  assert.equal(await touch.locator('#quick-count').textContent(),'2 selected');
   const removeTarget=touch.locator('.event.selected').first();
   const removeId=await removeTarget.getAttribute('data-event-id'),removePos=await eventCenter(removeTarget);
   const toggleTarget=await inspectPoint(removePos);
@@ -934,7 +934,8 @@ try{
   await touch.touchscreen.tap(removePos.x,removePos.y);
   assert.equal(await touch.locator('.event.selected').evaluateAll((es,id)=>es.some(e=>e.dataset.eventId===id),removeId),false);
   assert.equal(await touch.locator('.event.selected').count(),1);
-  await touch.locator('#add-selection').uncheck();
+  await touch.touchscreen.tap(removePos.x,removePos.y);
+  assert.equal(await touch.locator('.event.selected').count(),2);
   console.log('PASS touch select all, group delete/undo, marquee and additive selection.');
   await touch.locator('#canvas').press('h');
   const panBefore=await touch.locator('#view').textContent();
