@@ -68,7 +68,6 @@ function propose(c,old,values){
   if(+large + +small>64||+largeWeight<=+smallWeight)throw Error('Choose at most 64 steps and a larger L than s.');
   spec={...root,referenceId:id,kind:'mos',large,small,largeWeight,smallWeight,rotation,period:T.specText(period)};
  }else {
-  if(family==='temperament')values.mappingKey=T.presetMappingKey(values.preset);
   spec=T.tuningSpec(values,period,root,id);
  }
  const plan=proposeTonalContext(context,old?{kind:'replace',spec,continuity:true}:{kind:'create',spec});
@@ -85,6 +84,9 @@ export function createGuideEditor({host,commit,onDone,onAdvanced}){
   close();
   if(!families[family])return;
   const info=describeSystem(old)??{};
+  // The saved mapping is independent of generator-chain bounds. Legacy
+  // generators can match a preset without having a mapping at all.
+  let mappingKey=info.mappingKey??'';
   editing=old;
   form.hidden=false;panel.classList.add('simple-tuning');panel.classList.toggle('creating',!old);
   const title=document.createElement('strong');title.textContent=families[family];form.append(title);
@@ -111,8 +113,10 @@ export function createGuideEditor({host,commit,onDone,onAdvanced}){
    const select=field('Preset','preset',info.preset||(!old?presets[0].id:'custom'),{tag:'select',items:[['custom','Custom'],...presets.map(p=>[p.id,p.label])]});
    const fields=family==='just'?[field('Ratios','ratios',info.ratios??presets[0].ratios,{tag:'textarea'})]:
     [field('Generator','generator',info.generator??presets[0].generator),number('Notes','count',info.count??12),number('Below root','down',info.down??3,0,511)];
-   for(const el of fields)el.oninput=()=>{select.value='custom';};
+   if(!old&&family==='temperament')mappingKey=T.presetMappingKey(select.value);
+   fields[0].oninput=()=>{select.value='custom';mappingKey='';};
    select.onchange=()=>{
+    if(family==='temperament')mappingKey=T.presetMappingKey(select.value);
     const preset=presets.find(p=>p.id===select.value);
     if(!preset)return;
     for(const el of fields)el.value=preset[el.name];
@@ -143,7 +147,7 @@ export function createGuideEditor({host,commit,onDone,onAdvanced}){
    try{
     const d=host.snapshot().value;
     if(old&&!d.project.context?.collection.references.includes(old))throw Error('This reference changed. Reopen it before editing.');
-    const {plan,id}=propose(d.project.context,old,{family,...Object.fromEntries(new FormData(form))});
+    const {plan,id}=propose(d.project.context,old,{family,mappingKey,...Object.fromEntries(new FormData(form))});
     if(affectedDependencies(d.project,plan).length)throw Error('Bound notes need a retuning choice. Use Advanced references.');
     commit(plan,id,!!old);
     close();onDone(id);

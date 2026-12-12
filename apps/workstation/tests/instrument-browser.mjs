@@ -1,4 +1,4 @@
-import {editCommand} from './reveal-helper.mjs';
+import {editCommand,seekTo} from './reveal-helper.mjs';
 // XenSound Studio — Instrument panel in a real browser: Browse (search, filters, keyboard, explicit play,
 // auto-audition off), Play (macros, A/B, level), Edit (signal flow, sources, modulation matrix, effects),
 // apply semantics (one undo step, shared-instance choice), Library (Save As, export/import, drafts),
@@ -188,8 +188,7 @@ export async function verifyStudioProjects(browser, url) {
       await page.locator('#save').click();
       const saved = JSON.parse(await readFile(await (await download).path(), 'utf8'));
       assert.deepEqual(saved.sound, JSON.parse(project.wire).sound, project.name + ' sound round trip');
-      await page.locator('#seek').fill('2.5');
-      await page.locator('#seek').press('Enter');
+      await seekTo(page, 2.5);
       await page.locator('#play').click();
       await page.locator('#playback-status').filter({hasText: 'Playing.'}).waitFor();
       await page.waitForTimeout(1500);

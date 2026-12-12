@@ -1,4 +1,4 @@
-import {editCommand,openCommands,muteDrawing} from './reveal-helper.mjs';
+import {editCommand,openCommands,muteDrawing,seekTo} from './reveal-helper.mjs';
 import {verifyTouchNavigation} from './touch-navigation-browser.mjs';
 import {verifySystems} from './systems-browser.mjs';
 import assert from 'node:assert/strict';
@@ -1321,7 +1321,7 @@ try{
     assert.ok(trace.some(v=>v.hz===770),'second independent voice scheduled');
     const aa=trace.find(v=>v.hz===660),bb=trace.find(v=>v.hz===770);close(aa.at,bb.at,1e-9);
     await q('pause').click();await q('playback-status').filter({hasText:'Paused.'}).waitFor();
-    await q('seek').fill('0.5');await q('seek').press('Enter');await q('playback-status').filter({hasText:'Position set.'}).waitFor();
+    await seekTo(p,.5);await q('playback-status').filter({hasText:'Position set.'}).waitFor();
     close(Number.parseFloat(await q('position').textContent()),.5,.02);
     await q('play').click();await q('playback-status').filter({hasText:'Playing.'}).waitFor();
     await p.waitForFunction(()=>Number.parseFloat(document.querySelector('#position').textContent)>.5);
@@ -1388,7 +1388,7 @@ try{
     await q('play').click();await q('playback-status').filter({hasText:'Playing.'}).waitFor();
     await p.waitForFunction(()=>window.__rhythmStarts.some(v=>v.hz===660));
     await q('pause').click();await q('playback-status').filter({hasText:'Paused.'}).waitFor();
-    await q('seek').fill('0.5');await q('seek').press('Enter');await q('playback-status').filter({hasText:'Position set.'}).waitFor();
+    await seekTo(p,.5);await q('playback-status').filter({hasText:'Position set.'}).waitFor();
     await q('play').click();await q('playback-status').filter({hasText:'Playing.'}).waitFor();await q('stop').click();
     assert.equal(await q('position').textContent(),'0.00 s');
     assert.ok((await p.evaluate(()=>window.__rhythmStarts.slice())).every(v=>[660,770].includes(v.hz)));
