@@ -215,7 +215,7 @@ try{
   assert.ok(p.events[0].start+p.events[0].duration>p.events[1].start);
   assert.ok(await page.evaluate(()=>__trace.some(x=>x.method==='start')));
   // Freeform curve is one event, with multiple pitch points, not retriggered notes.
-  await page.locator('[data-tool=curve]').click();
+  await page.locator('#draw-tool').click();await page.locator('[data-tool=curve]').click();
   const before=await page.evaluate(()=>__trace.length);
   const a=await pt(.18,.35),b=await pt(.32,.18),c=await pt(.54,.45);
   await page.mouse.move(a.x,a.y);await page.mouse.down();
@@ -228,7 +228,7 @@ try{
   assert.ok(trace.some(x=>x.method==='setTargetAtTime'),'live pitch audition');
   assert.equal(trace.filter(x=>x.method==='start').length,1,'one oscillator for curve audition');
   // Select and move a note. Resize by dragging selected end grip.
-  await page.locator('[data-tool=select]').click();
+  await page.locator('#draw-tool').click();await page.locator('[data-tool=select]').click();
   await drag(await pt(.15,.48),await pt(.20,.42));
   let q=await save();const moved=q.events[0];close(moved.start-p.events[0].start,.4,.04);
   close(moved.duration,p.events[0].duration,.0001);
@@ -396,7 +396,7 @@ try{
   await load(fixture);
   // Undo/redo and recovery exercise actual UI and persisted project envelopes.
   await load(fixture);
-  await page.locator('[data-tool=note]').click();
+  await page.locator('#draw-tool').click();await page.locator('[data-tool=note]').click();
   await muteDrawing(page);
   await drag(await pt(.15,.35),await pt(.28,.35));
   assert.equal(await paths.count(),3);
@@ -434,7 +434,7 @@ try{
     {id:'one',start:1,duration:2,amplitude:.14,pitchCurve:[{offsetSeconds:0,pitch:1200*Math.log2(330)}]},
     {id:'two',start:1,duration:2,amplitude:.14,pitchCurve:[{offsetSeconds:0,pitch:1200*Math.log2(330)}]},
     {id:'third',start:4,duration:1,amplitude:.14,pitchCurve:[{offsetSeconds:0,pitch:1200*Math.log2(440)}]}]};
-  await load(precisionProject);await page.locator('[data-tool=select]').click();
+  await load(precisionProject);await page.locator('#draw-tool').click();await page.locator('[data-tool=select]').click();
   const overlap=page.locator('[data-event-id="one"]');
   let d=await overlap.getAttribute('d');
   const [ax,ay,bx,by]=d.match(/-?\d+(?:\.\d+)?(?:e[+-]?\d+)?/gi).map(Number);
@@ -492,7 +492,7 @@ try{
     {id:'a',start:1,duration:1,amplitude:.14,pitchCurve:[{offsetSeconds:0,pitch:1200*Math.log2(330)}]},
     {id:'b',start:2,duration:1,amplitude:.14,pitchCurve:[{offsetSeconds:0,pitch:1200*Math.log2(440)},{offsetSeconds:.7,pitch:1200*Math.log2(495)}]},
     {id:'c',start:5,duration:1,amplitude:.14,pitchCurve:[{offsetSeconds:0,pitch:1200*Math.log2(330)}]}]};
-  await load(groupFixture);await page.locator('[data-tool=select]').click();
+  await load(groupFixture);await page.locator('#draw-tool').click();await page.locator('[data-tool=select]').click();
   await muteDrawing(page);
   const selectedIds=()=>page.locator('.event.selected').evaluateAll(es=>es.map(e=>e.dataset.eventId).sort());
   // The fitted viewport spans 0–8 s. Start below/after A and B, end above/before.
@@ -604,7 +604,7 @@ try{
     await page.locator('#status[data-error=true]').filter({hasText:'Pitch range'}).waitFor();
     assert.equal(await page.locator('#view').textContent(),rangeBefore);
     await page.locator('#reset-view').click();close(await input('view-low'),500,1e-8);
-    await page.locator('[data-tool=select]').click();
+    await page.locator('#draw-tool').click();await page.locator('[data-tool=select]').click();
     await page.locator('#canvas').scrollIntoViewIfNeeded();
     const far=page.locator('[data-event-id="far"]'),d=await far.getAttribute('d');
     const [ax,ay,bx,by]=d.match(/-?\d+(?:\.\d+)?(?:e[+-]?\d+)?/gi).map(Number);
@@ -741,7 +741,7 @@ try{
     await page.locator('#view-start').fill('3');await page.locator('#view-start').press('Escape');
     assert.equal(Number(await page.locator('#view-start').inputValue()),0);
     await editCommand(page,'select-all');
-    await page.locator('[data-tool=note]').click();
+    await page.locator('#draw-tool').click();await page.locator('[data-tool=note]').click();
     assert.equal(await page.locator('.event.selected').count(),2);
     const a=await pt(.3,.4),b=await pt(.5,.4);
     await page.mouse.move(a.x,a.y);await page.mouse.down();await page.mouse.move(b.x,b.y,{steps:4});
@@ -749,7 +749,7 @@ try{
     assert.equal(await page.locator('.event.selected').count(),2);
     assert.deepEqual(await saveDocument(),before);
     await page.locator('#stop').click();
-    await page.locator('[data-tool=select]').click();
+    await page.locator('#draw-tool').click();await page.locator('[data-tool=select]').click();
     await page.locator('#play').click();await page.locator('#playback-status').filter({hasText:'Playing.'}).waitFor();
     await page.locator('#canvas').scrollIntoViewIfNeeded();
     const r=await box(),d=await page.locator('[data-event-id="near"]').getAttribute('d');
@@ -768,7 +768,7 @@ try{
   // B.01.9e live grid coordinates and non-intercepting contextual help.
   {
     await load(distant);await page.locator('#stop').click();
-    await page.locator('[data-tool=note]').click();
+    await page.locator('#draw-tool').click();await page.locator('[data-tool=note]').click();
     await page.locator('#canvas').scrollIntoViewIfNeeded();
     const before=await saveDocument();
     const read=async id=>Number(await page.locator('#'+id).inputValue());
@@ -790,7 +790,7 @@ try{
     assert.match(await page.locator('#control-tooltip').textContent(),/Play or resume.*Space/);
     await page.locator('#stop').hover();
     await page.locator('#control-tooltip').filter({hasText:'Home'}).waitFor();
-    await page.locator('[data-tool=select]').hover();
+    await page.locator('#draw-tool').click();await page.locator('[data-tool=select]').hover();
     await page.locator('#control-tooltip').filter({hasText:'Shift'}).waitFor();
     await page.keyboard.press('Escape');await page.locator('#control-tooltip').waitFor({state:'hidden'});
     // Keyboard-accessible descriptions, without changing the control's name.
@@ -846,13 +846,13 @@ try{
     await client.send('Input.dispatchTouchEvent',{type:cancel?'touchCancel':'touchEnd',touchPoints:[]});
   }
   await stroke(await pointsFor([[.1,.4],[.2,.4],[.4,.4]]));
-  await touch.locator('[data-tool=curve]').tap();
+  await touch.locator('#draw-tool').tap();await touch.locator('[data-tool=curve]').tap();
   await stroke(await pointsFor([[.2,.6],[.3,.3],[.5,.5]]));
   assert.equal(await touch.locator('#events .event:not(.draft)').count(),2);
   await stroke(await pointsFor([[.5,.3],[.7,.2]]),true);
   assert.equal(await touch.locator('#events .event:not(.draft)').count(),2);
   assert.equal(await touch.locator('.draft').count(),0);
-  await touch.locator('[data-tool=select]').tap();
+  await touch.locator('#draw-tool').tap();await touch.locator('[data-tool=select]').tap();
   const notePath=touch.locator('#events .event:not(.draft)').first();
   const noteId=await notePath.getAttribute('data-event-id');
   const geometryBefore=await touch.locator('#events .event:not(.draft)').evaluateAll(es=>es.map(e=>[e.dataset.eventId,e.getAttribute('d')]));
@@ -879,7 +879,7 @@ try{
   await touch.locator('#play').tap();
   await touch.locator('#playback-status').filter({hasText:'Playing.'}).waitFor();
   await touch.locator('#stop').tap();
-  await touch.locator('[data-tool=note]').tap();
+  await touch.locator('#draw-tool').tap();await touch.locator('[data-tool=note]').tap();
   const tb2=await freshBox();
   const touchPoint=t=>({x:tb2.x+(tb2.plotLeft+t*tb2.plotWidth)*tb2.width/1000,y:tb2.y+212*tb2.height/440});
   await stroke([touchPoint(.5),touchPoint(.6),touchPoint(.7)]);
@@ -1018,7 +1018,7 @@ try{
   await rhythmPage.locator('#file').setInputFiles({name:'one-grid.json',mimeType:'application/json',buffer:Buffer.from(JSON.stringify(wire(rf)))});
   await rhythmPage.locator('#status').filter({hasText:'Project loaded.'}).waitFor();
   await rhythmPage.locator('#rhythm-snap').check();await rhythmPage.locator('#view-menu').click();await rhythmPage.locator('#reset-camera').click();
-  await rhythmPage.locator('[data-tool=note]').click();
+  await rhythmPage.locator('#draw-tool').click();await rhythmPage.locator('[data-tool=note]').click();
   await rhythmPage.locator('#canvas').scrollIntoViewIfNeeded();
   const rb=await rhythmPage.locator('#canvas').boundingBox(),rp=await rhythmPage.locator('#plot-clip rect').evaluate(el=>({left:Number(el.getAttribute('x')),width:Number(el.getAttribute('width'))}));
   const vs=Number(await rhythmPage.locator('#view-start').inputValue()),ve=Number(await rhythmPage.locator('#view-end').inputValue());
@@ -1041,7 +1041,7 @@ try{
   // guide at or before the pointer, so an earlier snapped onset must not
   // prepend a hold, and the curve fills the cells it covers.
   await rhythmPage.locator('#rhythm-new-anchor').selectOption('seconds');
-  await rhythmPage.locator('[data-tool=curve]').click();
+  await rhythmPage.locator('#draw-tool').click();await rhythmPage.locator('[data-tool=curve]').click();
   let expectedEventCount=3;
   for(const [rawStart,rawEnd,expectedStart] of [[2.08,2.53,2],[2.42,2.95,2.25]]){
     await rhythmPage.locator('#canvas').scrollIntoViewIfNeeded();
@@ -1120,7 +1120,7 @@ try{
   await selectTripleSnap();
   await rhythmPage.locator('[data-rhythm-section=editing]').click();
   await rhythmPage.locator('#rhythm-new-anchor').selectOption('beats');
-  await rhythmPage.locator('#view-menu').click();await rhythmPage.locator('#reset-camera').click();await rhythmPage.locator('[data-tool=note]').click();
+  await rhythmPage.locator('#view-menu').click();await rhythmPage.locator('#reset-camera').click();await rhythmPage.locator('#draw-tool').click();await rhythmPage.locator('[data-tool=note]').click();
   let xy=await coordinates();
   await rhythmPage.mouse.move(xy.x(4.08),xy.y(.47));await rhythmPage.mouse.down();await rhythmPage.mouse.move(xy.x(4.62),xy.y(.47),{steps:6});
   assert.equal(await rhythmPage.locator('#events .draft').count(),1);
@@ -1132,7 +1132,7 @@ try{
   assert.equal(fresh.anchor,'beats');assert.equal(fresh.startBeat,'8/1');assert.equal(fresh.durationBeats,'4/3');
   const eventPath=()=>rhythmPage.locator('[data-event-id="'+fresh.id+'"]');
   assert.equal(await eventPath().getAttribute('d'),draftPath);
-  await rhythmPage.locator('[data-tool=select]').click();xy=await coordinates();
+  await rhythmPage.locator('#draw-tool').click();await rhythmPage.locator('[data-tool=select]').click();xy=await coordinates();
   const grip=await rhythmPage.locator('[data-resize-id="'+fresh.id+'"]').boundingBox();
   assert.ok(grip,'new beat note must remain selected for resize');
   const beforeResize=await eventPath().getAttribute('d');
@@ -1151,7 +1151,7 @@ try{
   ]}};
   await rhythmPage.locator('#file').setInputFiles({name:'nonlinear.json',mimeType:'application/json',buffer:Buffer.from(JSON.stringify(wire(fixture)))});
   await rhythmPage.locator('#status').filter({hasText:'Project loaded.'}).waitFor();
-  await selectTripleSnap();await rhythmPage.locator('[data-tool=select]').click();await editCommand(rhythmPage,'select-all');
+  await selectTripleSnap();await rhythmPage.locator('#draw-tool').click();await rhythmPage.locator('[data-tool=select]').click();await editCommand(rhythmPage,'select-all');
   await rhythmPage.locator('#view-menu').click();await rhythmPage.locator('#reset-camera').click();xy=await coordinates();
   const firstPath=rhythmPage.locator('[data-event-id="move-a"]'),secondPath=rhythmPage.locator('[data-event-id="move-b"]');
   const fbox=await firstPath.boundingBox(),oldSecond=await secondPath.getAttribute('d');
@@ -1249,12 +1249,12 @@ try{
     assert.equal(await target('triples','pulse','snap').isChecked(),true);assert.equal(await target('triples','pulse','click').isChecked(),true);log(3,'independent visibility');
     await section('editing');
     await q('rhythm-snap').uncheck();await q('rhythm-new-anchor').selectOption('seconds');await q('view-menu').click();await q('reset-camera').click();
-    await p.locator('[data-tool=note]').click();
+    await p.locator('#draw-tool').click();await p.locator('[data-tool=note]').click();
     let pos=await xy();
     for(const [a,b,y] of [[.17,.49,.55],[.91,1.27,.4]]){
       await p.mouse.move(pos.x(a),pos.y(y));await p.mouse.down();await p.mouse.move(pos.x(b),pos.y(y),{steps:6});await p.mouse.up();
     }
-    await p.locator('[data-tool=curve]').click();pos=await xy();
+    await p.locator('#draw-tool').click();await p.locator('[data-tool=curve]').click();pos=await xy();
     await p.mouse.move(pos.x(1.43),pos.y(.65));await p.mouse.down();await p.mouse.move(pos.x(1.79),pos.y(.3),{steps:8});await p.mouse.up();
     const free=await save();assert.equal(free.music.events.length,3);
     assert.ok(free.music.events.every(e=>e.anchor==='seconds'));
@@ -1262,7 +1262,7 @@ try{
     assert.ok(free.music.events[2].event.pitchCurve.length>2);log(1,'freeform notes and curves');
     await only('snap',[['triples','pulse']]);await q('rhythm-snap').check();
     await section('editing');
-    await p.locator('[data-tool=select]').click();await editCommand(p,'select-all');await q('rhythm-quantize').click();
+    await p.locator('#draw-tool').click();await p.locator('[data-tool=select]').click();await editCommand(p,'select-all');await q('rhythm-quantize').click();
     const quantized=await save(),delta=free.music.events[0].event.start;
     assert.equal(quantized.music.events[0].event.start,0);
     for(let i=0;i<free.music.events.length;i++){
@@ -1270,7 +1270,7 @@ try{
       close(b.start,a.start-delta,1e-10);assert.equal(b.duration,a.duration);assert.deepEqual(b.pitchCurve,a.pitchCurve);
     }
     log(11,'native group quantization preserves spacing and curves');
-    await q('rhythm-new-anchor').selectOption('beats');await p.locator('[data-tool=curve]').click();pos=await xy();
+    await q('rhythm-new-anchor').selectOption('beats');await p.locator('#draw-tool').click();await p.locator('[data-tool=curve]').click();pos=await xy();
     await p.mouse.move(pos.x(2.08),pos.y(.7));await p.mouse.down();
     await p.mouse.move(pos.x(2.13),pos.y(.62));await p.mouse.move(pos.x(2.62),pos.y(.3),{steps:8});await frame();
     const preview=await p.locator('#events .draft').getAttribute('d');
@@ -1282,7 +1282,7 @@ try{
     assert.equal(await p.locator('[data-event-id="'+curve.id+'"]').getAttribute('d'),preview);
     assert.equal(await p.locator('.rhythm-guide[data-grid-ids~="triples"]').count(),0);
     log(4,'snap to hidden qualified pulse only');log(8,'beat-anchored curve and exact preview');
-    await p.locator('[data-tool=select]').click();pos=await xy();
+    await p.locator('#draw-tool').click();await p.locator('[data-tool=select]').click();pos=await xy();
     const grip=await p.locator('[data-left-resize-id="'+curve.id+'"]').boundingBox();
     assert.ok(grip,'left handle for new curve');
     await p.mouse.move(grip.x+grip.width/2,grip.y+grip.height/2);await p.mouse.down();
@@ -1351,7 +1351,7 @@ try{
     assert.deepEqual(mapped.music.tempoMap.points.map(v=>v.interpolation),['linear-period','linear-bpm','step']);
     assert.equal(await fixed.getAttribute('d'),oldFixed);assert.notEqual(await warp.getAttribute('d'),oldWarp);
     const probe=await warp.evaluate(el=>{const pt=el.getPointAtLength(el.getTotalLength()/2),v=pt.matrixTransform(el.getScreenCTM());return {x:v.x,y:v.y};});
-    await p.locator('[data-tool=select]').click();await p.mouse.click(probe.x,probe.y);
+    await p.locator('#draw-tool').click();await p.locator('[data-tool=select]').click();await p.mouse.click(probe.x,probe.y);
     close(Number(await q('event-start').inputValue()),.875,1e-5);
     close(Number(await q('event-duration').inputValue()),1.5+2*Math.log(4/3)-.875,1e-5);
     await q('rhythm-tempo-points').fill('0 60 step\n0 120 step');await q('rhythm-map-apply').click();

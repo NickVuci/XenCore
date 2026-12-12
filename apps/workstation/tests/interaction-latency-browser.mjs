@@ -61,7 +61,7 @@ export async function measureInteractionLatency(browser,url,engine){
   await page.evaluate(()=>new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r))));
   await phase(null);await q('fit').click();
   // Native drag gestures through the coordinator (plan per move, commit on release).
-  await page.locator('[data-tool=select]').click();
+  await page.locator('#draw-tool').click();await page.locator('[data-tool=select]').click();
   for(let i=0;i<5;i++){
    const id='e'+(101+i*2),path=page.locator(`[data-event-id="${id}"]`),before=await path.getAttribute('d');
    // Neighbouring events' hit areas overlap in this dense fixture; press where

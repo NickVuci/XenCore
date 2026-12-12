@@ -46,7 +46,7 @@ export async function verifyTouchNavigation(browser,url){
   const send=(type,...touchPoints)=>client.send('Input.dispatchTouchEvent',{type,touchPoints});
   for(const tool of ['note','curve','select','pan']){
    if(tool==='pan')await q('#canvas').press('h');
-   else await q('[data-tool='+tool+']').tap();
+   else {await q('#draw-tool').tap();await q('[data-tool='+tool+']').tap();}
    for(const focus of [false,true]){
     if(focus)await q('#focus-canvas').tap();
     const box=await q('#canvas').boundingBox();
@@ -76,7 +76,7 @@ export async function verifyTouchNavigation(browser,url){
    }
   }
   assert.equal(await page.evaluate(()=>__drawStarts.length),0,'simultaneous pinch must stay silent');
-  await q('[data-tool=note]').tap();
+  await q('#draw-tool').tap();await q('[data-tool=note]').tap();
   await q('#focus-canvas').tap();
   const a={x:150,y:360,id:1},b={x:240,y:450,id:2};
   await page.touchscreen.tap(a.x,a.y);
@@ -108,12 +108,53 @@ export async function verifyTouchNavigation(browser,url){
    const bar=await q('.roll-controls').boundingBox();
    assert.ok(bar&&bar.y+bar.height===height);
    assert.deepEqual(await q('#canvas').boundingBox(),{x:0,y:0,width,height:bar.y});
-   await q('[data-tool=select]').tap();
+   await q('#draw-tool').tap();await q('[data-tool=select]').tap();
    await q('#stop').tap();
   }
   await q('#exit-focus').tap();
   await q('#undo').tap();
   assert.equal(await q('.event').count(),0);
+  await page.setViewportSize({width:390,height:844});
+  await q('#focus-canvas').tap();
+  const centre=async selector=>{
+   const rect=await q(selector).boundingBox();
+   return {id:1,x:Math.round(rect.x+rect.width/2),y:Math.round(rect.y+rect.height/2)};
+  };
+  for(const mode of ['curve','select','note']){
+   await send('touchStart',await centre('#draw-tool'));
+   await q('#draw-choices').waitFor({timeout:2000});
+   await send('touchMove',await centre('[data-tool='+mode+']'));
+   await send('touchEnd');
+   assert.equal(await q('[data-tool='+mode+']').getAttribute('aria-pressed'),'true');
+   assert.ok(await q('#draw-choices').isHidden());
+  }
+  const at=(x,y)=>({id:1,x,y});
+  for(const y of [250,350]){
+   await send('touchStart',at(125,y));
+   await send('touchMove',at(245,y));
+   await send('touchEnd');
+  }
+  await q('#draw-tool').tap();await q('[data-tool=curve]').tap();
+  await send('touchStart',at(125,410));
+  await send('touchMove',at(245,490));
+  await send('touchEnd');
+  assert.equal(await q('.event').count(),3);
+  await q('#erase').tap();
+  await send('touchStart',at(185,250));
+  await send('touchMove',at(185,490));
+  await q('.event.erasing').first().waitFor({state:'attached',timeout:1500});
+  await send('touchCancel');
+  assert.equal(await q('.event').count(),3,'cancelled swipe keeps notes');
+  await send('touchStart',at(185,250));
+  await send('touchMove',at(185,490));
+  await send('touchEnd');
+  assert.equal(await q('.event').count(),0,'one sweep hits notes and curves between touch samples');
+  await q('#undo').tap();
+  assert.equal(await q('.event').count(),3,'a single undo restores the whole stroke');
+  await page.touchscreen.tap(185,250);
+  assert.equal(await q('.event').count(),2);
+  await q('#erase').tap();
+  assert.equal(await q('[data-tool=curve]').getAttribute('aria-pressed'),'true');
   assert.deepEqual(errors,[]);
   console.log('Two-finger pan and zoom passed in every tool and Focus, including draft cancellation and single-touch recovery.');
  }finally{await page.close();}

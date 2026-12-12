@@ -42,7 +42,7 @@ export async function verifyTracks(browser,url){
   await page.getByLabel('Mute Bass', {exact:true}).click();
   assert.equal(await page.getByLabel('Volume of Bass').inputValue(),'35');
   // A note drawn now is on Bass, in one undo step.
-  await page.locator('[data-tool=note]').click();
+  await page.locator('#draw-tool').click();await page.locator('[data-tool=note]').click();
   const box=await q('canvas').boundingBox(),y=box.y+box.height*.5;
   await page.mouse.move(box.x+box.width*.3,y);await page.mouse.down();await page.mouse.move(box.x+box.width*.4,y,{steps:3});await page.mouse.up();
   const drawn=await save(),id=drawn.music.events[0].id;
@@ -66,11 +66,17 @@ export async function verifyTracks(browser,url){
   assert.equal(await page.locator('.tonal-guide[data-tonal-key=tuning]').count(),0,'redo reapplies it');
   await q('undo').click();await page.locator('.tonal-guide[data-tonal-key=tuning]').first().waitFor({state:'attached'});
   // Clicking or dragging Bass's faded note from Track 1 neither selects nor moves it.
-  await page.locator('[data-tool=select]').click();
+  await page.locator('#draw-tool').click();await page.locator('[data-tool=select]').click();
   const before=(await save()).music.events[0];
   await page.mouse.move(box.x+box.width*.35,y);await page.mouse.down();await page.mouse.move(box.x+box.width*.45,y+20,{steps:3});await page.mouse.up();
   assert.equal(await page.locator('.event.selected').count(),0,'another track\'s note cannot be picked');
   assert.deepEqual((await save()).music.events[0],before,'another track\'s note cannot be dragged');
+  const faded=await page.locator('.event.other-track').evaluate(el=>{
+   const point=el.getPointAtLength(el.getTotalLength()/2).matrixTransform(el.getScreenCTM());
+   return {x:point.x,y:point.y};
+  });
+  await page.mouse.click(faded.x,faded.y,{button:'right'});
+  assert.deepEqual((await save()).music.events[0],before,'quick erase leaves other tracks intact');
   await menu(true);
   // Moving the note to Track 1, then save and reload.
   await menu(false);await editCommand(page,'select-all');

@@ -36,7 +36,7 @@ export async function verifyRhythmSnap(browser,url){
   const x1=box.x+box.width*.237,x2=box.x+box.width*.411,y=box.y+box.height*.533;
   // ---- Draw --------------------------------------------------------------
   const drawn={};
-  await page.locator('[data-tool=note]').click();
+  await page.locator('#draw-tool').click();await page.locator('[data-tool=note]').click();
   for(const [time,pitch] of COMBOS){
    await set(time,pitch);
    await page.mouse.move(x1,y);await page.mouse.down();await page.mouse.move(x2,y,{steps:4});await page.mouse.up();
@@ -72,7 +72,7 @@ export async function verifyRhythmSnap(browser,url){
   await set(false,false);
   await page.mouse.move(x1,y);await page.mouse.down();await page.mouse.move(x2,y,{steps:4});await page.mouse.up();
   const original=read(await save())[0];
-  await page.locator('[data-tool=select]').click();
+  await page.locator('#draw-tool').click();await page.locator('[data-tool=select]').click();
   const moved={};
   for(const [time,pitch] of COMBOS){
    await set(time,pitch);

@@ -47,7 +47,7 @@ export async function verifyGuides(browser,url){
   for(const s of await strokes('.rhythm-guide[data-grid-ids~="main"]'))assert.equal(s.dash,'1.5px, 3px');
   assert.deepEqual((await save()).guides.rhythm,{main:{color:'#c0392b',line:'dotted',opacity:.5}});
   // Hiding a grid stops drawing it, but snapping is unchanged.
-  await page.locator('[data-tool=note]').click();
+  await page.locator('#draw-tool').click();await page.locator('[data-tool=note]').click();
   const box=await q('canvas').boundingBox(),y=box.y+box.height*.5,x1=box.x+box.width*.35,x2=box.x+box.width*.45;
   const drawAt=async()=>{await page.mouse.move(x1,y);await page.mouse.down();await page.mouse.move(x2,y,{steps:3});await page.mouse.up();const e=(await save()).music.events[0];await q('undo').click();return e.time;};
   const shown=await drawAt();

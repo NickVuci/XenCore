@@ -90,7 +90,7 @@ export async function verifyRhythmRail(browser,url){
   await q('canvas').focus();await page.keyboard.press('r');assert.equal(await q('rhythm-panel').getAttribute('data-expanded'),'false');
   // R-014: a layout change during a canvas drag aborts the gesture without a commit.
   const undoBefore=await q('undo').getAttribute('aria-label'),c=await q('canvas').boundingBox();
-  await page.locator('[data-tool=note]').click();await page.mouse.move(c.x+c.width*.3,c.y+c.height*.5);await page.mouse.down();await page.mouse.move(c.x+c.width*.5,c.y+c.height*.5,{steps:5});
+  await page.locator('#draw-tool').click();await page.locator('[data-tool=note]').click();await page.mouse.move(c.x+c.width*.3,c.y+c.height*.5);await page.mouse.down();await page.mouse.move(c.x+c.width*.5,c.y+c.height*.5,{steps:5});
   await page.keyboard.press('r');await page.mouse.move(c.x+c.width*.6,c.y+c.height*.5);await page.mouse.up();
   assert.equal(await q('undo').getAttribute('aria-label'),undoBefore);assert.equal(JSON.parse(await save()).music.events.length,0);
   // R-017/B07-D21: replacing a variable map needs confirmation; cancel keeps it.

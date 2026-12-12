@@ -91,7 +91,7 @@ for(const name of engines){
     assert.equal(refDoc.pitchContext.references[0].source.period,'3:1/1');assert.equal(refDoc.pitchContext.references[0].source.members.length,13);
     assert.deepEqual(refDoc.music,data.music);assert.deepEqual(errors,[]);assert.deepEqual(network,[]);
     console.log('PASS portable offline tonal reference authoring: '+name);
-    await page.locator('[data-tool=select]').click();
+    await page.locator('#draw-tool').click();await page.locator('[data-tool=select]').click();
     await page.locator('#select-all').click();
     if(!await page.locator('#selection-menu').evaluate(el=>el.open))await page.locator('#selection-menu > summary').click();
     await page.locator('#identity-controls > summary').click();

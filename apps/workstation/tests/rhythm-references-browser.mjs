@@ -311,7 +311,7 @@ async function verifyLaneReview(browser,url){
   await q('undo').click();assert.equal(await page.locator('.rhythm-guide-share[data-grid-id="lane-4"]').count(),0);
   // Selecting a note opens nothing under the piano roll, so the roll never shifts.
   const canvasBefore=await q('canvas').boundingBox(),box0=canvasBefore;
-  await page.locator('[data-tool=note]').click();
+  await page.locator('#draw-tool').click();await page.locator('[data-tool=note]').click();
   await page.mouse.move(box0.x+box0.width*.3,box0.y+box0.height*.5);await page.mouse.down();await page.mouse.move(box0.x+box0.width*.4,box0.y+box0.height*.5,{steps:3});await page.mouse.up();
   assert.deepEqual(await q('canvas').boundingBox(),canvasBefore,'drawing and selecting a note does not move the piano roll');
   assert.equal(await page.locator('#instrument-mix #sound-expression').count(),1,'the expression editor lives in the Instrument panel');

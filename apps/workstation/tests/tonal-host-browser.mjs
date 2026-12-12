@@ -43,7 +43,7 @@ export async function verifyTonalHost(browser,url){
   await draw(.2,302);let first=await save();assert.equal(first.music.events.length,1);
   assert.equal(first.music.events[0].pitch.kind,'absolute');near(first.music.events[0].pitch.knots[0].pitch,cents(240*2**(7/22)));
   // Native curve points snap to the same exact tuning, but remain absolute.
-  await page.locator('[data-tool=curve]').click();
+  await page.locator('#draw-tool').click();await page.locator('[data-tool=curve]').click();
   await q('canvas').scrollIntoViewIfNeeded();const rect=await q('canvas').boundingBox(),plot=await page.locator('#plot-clip rect').evaluate(e=>({left:Number(e.getAttribute('x')),width:Number(e.getAttribute('width'))}));
   const low=Number(await q('view-low').inputValue()),high=Number(await q('view-high').inputValue());
   const point=(a,hz)=>({x:rect.x+(plot.left+a*plot.width)*rect.width/1000,y:rect.y+(418-390*(Math.log2(hz/low)/Math.log2(high/low)))*rect.height/440});
@@ -53,13 +53,13 @@ export async function verifyTonalHost(browser,url){
   const curve=first.music.events[1];assert.equal(curve.pitch.kind,'absolute');assert.ok(curve.pitch.knots.length>2);
   for(const k of curve.pitch.knots){const steps=(k.pitch-cents(240))*22/1200;near(steps,Math.round(steps),1e-8);}
   // Pitch-only group movement preserves the contour and both absolute identities.
-  await page.locator('[data-tool=select]').click();await editCommand(page,'select-all');await q('canvas').scrollIntoViewIfNeeded();
+  await page.locator('#draw-tool').click();await page.locator('[data-tool=select]').click();await editCommand(page,'select-all');await q('canvas').scrollIntoViewIfNeeded();
   const hit=await page.locator('[data-event-id="'+first.music.events[0].id+'"]').evaluate(el=>{const p=el.getPointAtLength(el.getTotalLength()/2).matrixTransform(el.getScreenCTM());return {x:p.x,y:p.y};});
   await page.mouse.move(hit.x,hit.y);await page.mouse.down();await page.mouse.move(hit.x,hit.y-22,{steps:8});await page.mouse.up();
   const moved=await save(),delta=moved.music.events[0].pitch.knots[0].pitch-first.music.events[0].pitch.knots[0].pitch;
   assert.ok(Math.abs(delta)>1);near(delta*22/1200,Math.round(delta*22/1200),1e-8);
   moved.music.events.forEach((event,i)=>{assert.equal(event.pitch.kind,'absolute');assert.deepEqual(event.time,first.music.events[i].time);event.pitch.knots.forEach((k,j)=>near(k.pitch-first.music.events[i].pitch.knots[j].pitch,delta));});
-  first=moved;await page.locator('[data-tool=note]').click();
+  first=moved;await page.locator('#draw-tool').click();await page.locator('[data-tool=note]').click();
   await box('edo22','pitchVisible').check();await box('edo22','pitchTargets').uncheck();
   assert.match(await q('document-state').textContent(),/No changes/);assert.ok(await page.locator('.tonal-guide').count()>0);
   await add('tritave','equal',{'root-choice':'R','ed-preset':'13'});

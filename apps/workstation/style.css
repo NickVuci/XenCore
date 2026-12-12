@@ -1009,3 +1009,29 @@ main.canvas-focus #plot-shell .viewport-apply{display:none}
  .track-title small{flex:none;font-size:9px;color:var(--muted)}
  .track-channel input{grid-column:2;width:100%;min-width:0;height:23px;min-height:0}
 }
+
+/* Draw and Erase stay beside the transport in both normal and focus views. */
+#draw-tool,#draw-choices{-webkit-touch-callout:none;user-select:none;-webkit-user-select:none;touch-action:none}
+.roll-controls #draw-tool{gap:6px;min-width:87px}
+#draw-tool span{display:grid;line-height:1.08;text-align:left}
+#draw-tool small{font-size:10px;font-weight:450;opacity:.9}
+#draw-tool i{width:6px;height:6px;border-left:1.5px solid;border-top:1.5px solid;transform:rotate(45deg) translateY(2px)}
+#draw-tool[aria-pressed=true]{color:var(--panel)}
+#erase[aria-pressed=true]{background:var(--cursor);color:var(--panel);border-color:var(--cursor);box-shadow:none}
+#draw-choices{position:fixed;inset:auto;margin:0;padding:5px;width:156px;background:var(--panel);color:var(--text);border:1px solid var(--border);border-radius:12px;box-shadow:0 6px 24px #14233832}
+#draw-choices button{display:flex;align-items:center;width:100%;gap:10px;min-height:44px;padding:0 11px;border-color:transparent;box-shadow:none;border-radius:7px}
+#draw-choices kbd{margin-left:auto;font-size:11px;opacity:.7}
+#draw-choices [aria-pressed=true]{background:color-mix(in srgb,var(--accent) 12%,var(--panel))}
+#draw-choices button:is(.aim,:hover,:focus-visible){background:var(--accent);color:var(--panel)}
+#canvas.erase{cursor:cell}
+#events .event.erasing{opacity:.25;stroke:var(--cursor);stroke-dasharray:4 3}
+@media(max-width:580px){
+ .roll-controls #draw-tool{min-width:0;flex:1.7;gap:4px}
+ .roll-controls #erase{max-width:48px}
+ #erase span{display:none}
+}
+@media(max-width:400px){
+ #draw-tool>svg{display:none}
+ .roll-controls #draw-tool{font-size:11px}
+ #draw-tool small{font-size:10px}
+}

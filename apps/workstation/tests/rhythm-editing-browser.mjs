@@ -35,7 +35,7 @@ export async function verifyRhythmEditing(browser,url){
   await q('rhythm-new-anchor').selectOption('seconds');
   const base=await save();
   // R-030: one beat note shows its stored beats exactly; the seconds field stays the edit path.
-  await page.locator('[data-tool=select]').click();await pick('beat');
+  await page.locator('#draw-tool').click();await page.locator('[data-tool=select]').click();await pick('beat');
   assert.equal(await text('event-stored'),'Stored: beat 3 + 1/2, length 1 beat. Follows the tempo; the seconds above are evaluated from the tempo map.');
   assert.equal(Number(await q('event-start').inputValue()),3.5);
   assert.equal(await text('rhythm-anchor-state'),'1 note · beats: follows the tempo. Stored: beat 3 + 1/2, length 1 beat');

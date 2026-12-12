@@ -57,7 +57,7 @@ export async function verifyEvaluation(browser, url, {portable = false, listenin
     await start('FREE-GLIDE');
     const canvas = l('canvas');
     await muteDrawing(lab);
-    await lab.locator('[data-tool=curve]').click();
+    await lab.locator('#draw-tool').click();await lab.locator('[data-tool=curve]').click();
     await canvas.scrollIntoViewIfNeeded();
     const rect = await canvas.boundingBox();
     const point = (x,y) => [rect.x + x*rect.width,rect.y + y*rect.height];

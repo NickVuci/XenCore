@@ -25,7 +25,7 @@ async function download(p,id='save'){const d=p.waitForEvent('download');await q(
 async function openMenu(p,id){if(id==='recovery-menu')await openCommands(p);const menu=q(p,id);if(!await menu.evaluate(el=>el.open))await menu.locator(':scope > summary').click();}
 async function readSlot(p){return p.evaluate(async()=>{const {openRecoveryDatabase,createIndexedRecoveryStore}=await import('/apps/workstation/indexed-recovery-store.mjs');const store=createIndexedRecoveryStore(await openRecoveryDatabase());try{return JSON.parse(await store.read());}finally{store.close();}});}
 async function selectBound(p){
- await p.locator('[data-tool=select]').click();await q(p,'canvas').scrollIntoViewIfNeeded();
+ await p.locator('#draw-tool').click();await p.locator('[data-tool=select]').click();await q(p,'canvas').scrollIntoViewIfNeeded();
  const xy=await p.locator('[data-event-id="bound"]').evaluate(el=>{const t=el.getPointAtLength(el.getTotalLength()/2).matrixTransform(el.getScreenCTM());return {x:t.x,y:t.y};});
  await p.mouse.click(xy.x,xy.y);
  // The inspector lives in Properties, collapsed by default since eb6a367.

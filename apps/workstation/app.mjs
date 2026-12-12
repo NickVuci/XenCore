@@ -1,3 +1,4 @@
+import {installDrawTools,onToolTap} from './draw-tools.mjs';
 import {tonnetzDocument} from './tonnetz.mjs';
 import {lessonKey,lessonDocument,lessonNotes} from './lesson.mjs';
 import {createMicrophone} from './microphone.mjs';
@@ -538,6 +539,8 @@ function drawEvents(){
     if(entry.active!==active){entry.path.classList.toggle('selected',active);entry.active=active;}
     const other=!!trackList&&trackList.length>1&&trackOf(trackList,e.id).id!==activeTrackId;
     if(entry.other!==other){entry.path.classList.toggle('other-track',other);entry.group.classList.toggle('other-track',other);entry.other=other;}
+    const erasing=gesture?.erased?.has(e.id)??false;
+    if(entry.erasing!==erasing){entry.path.classList.toggle('erasing',erasing);entry.erasing=erasing;}
     if(entry.tool!==tool){entry.hit.style.display=tool==='select'?'':'none';entry.tool=tool;}
     const next=previous?previous.nextSibling:events.firstChild;
     if(next!==entry.group)events.insertBefore(entry.group,next??handles);
@@ -581,7 +584,7 @@ function drawEvents(){
   syncAddSelection();
   syncInspector();
 }
-function hitCandidates(p){
+function hitCandidates(p,radius=12){
   const rect=svg.getBoundingClientRect(),sx=rect.width/1000,sy=rect.height/440;
   const px=p.x*sx,py=p.y*sy,candidates=[];
   for(const [id,entry] of rendered){
@@ -593,10 +596,27 @@ function hitCandidates(p){
         by=y(point?.pitch??points.at(-1).pitch)*sy;
       dist=Math.min(dist,segmentDistance(px,py,ax,ay,bx,by));ax=bx;ay=by;
     }
-    if(dist<=12)candidates.push({id,dist});
+    if(dist<=radius)candidates.push({id,dist});
   }
   candidates.sort((a,b)=>a.dist-b.dist||(Number(selectedIds.has(b.id))-Number(selectedIds.has(a.id))));
   return candidates.map(c=>c.id);
+}
+// Sample in display pixels so fast strokes still cross short notes and curves.
+// Defer the single deletion command until release. Pinch, Escape and pointer
+// cancellation only discard the preview. Hit testing excludes other tracks.
+function eraseTo(g,e){
+  const from=g.lastPointer??e;
+  const length=Math.hypot(e.clientX-from.clientX,e.clientY-from.clientY);
+  const count=Math.max(1,Math.ceil(length/5));
+  for(let i=1;i<=count;i++){
+    const t=i/count;
+    const p=point({clientX:from.clientX+(e.clientX-from.clientX)*t,clientY:from.clientY+(e.clientY-from.clientY)*t});
+    if(!insidePlot(p))continue;
+    const id=hitCandidates(p,g.radius)[0];
+    if(id)g.erased.add(id);
+  }
+  g.lastPointer={x:e.clientX,y:e.clientY,clientX:e.clientX,clientY:e.clientY};
+  queueEvents();
 }
 function insidePlot(p){return p.x>=plot.left&&p.x<=plot.right&&p.y>=plot.top&&p.y<=plot.bottom;}
 function effectivePitch(raw){const g=gesture;const current=g?.tool==='note'?g.startPitch:(g?.previewEvents?.get(g.id)?.pitchCurve[0].pitch??g?.previewEvent?.pitchCurve[0].pitch);
@@ -806,6 +826,7 @@ function prepareGesture(g){
 function updateGesture(e){
   const g=gesture;if(!g||e.pointerId!==g.pointer)return;
   const p=point(e),t=timeAt(p.x),rawPitch=pitchAtY(p.y);
+  if(g.tool==='erase'){eraseTo(g,e);return;}
   if(g.tool==='seek'){g.target=t;position=t;drawCursor();return;}
   try{
     if(g.prepared)host.cancel(g.prepared);g.prepared=null;g.moveCommand=null;g.lastPointer={x:e.clientX,y:e.clientY};if(g.guideBeats){const onset=g.guideBeats.get(g.startTime);g.guideBeats.clear();if(onset!==undefined)g.guideBeats.set(g.startTime,onset);}
@@ -853,8 +874,9 @@ function startTouch(g){
   beginStroke(g.contact);
   if(gesture)gesture.touchPoint=g.touchPoint;
 }
+svg.addEventListener('contextmenu',e=>{if(insidePlot(point(e)))e.preventDefault();});
 svg.addEventListener('pointerdown',e=>{
-  if(e.button!==0)return;
+  if(e.button!==0&&!(e.button===2&&e.pointerType==='mouse'&&insidePlot(point(e))))return;
   if(e.pointerType==='touch'){
     if(gesture?.touchPoint){
       const {pointer,touchPoint}=gesture;
@@ -893,12 +915,15 @@ function beginStroke(e){
     if(e.pointerType!=='touch')svg.setPointerCapture(e.pointerId);
     position=gesture.target;drawCursor();playbackStatus('Seeking…');return;
   }
-  if(tool==='pan'){beginPan(e);return;}
+  if(tool==='pan'&&e.button!==2){beginPan(e);return;}
   if(p.x<plot.left||p.x>plot.right||p.y>plot.bottom)return;
   e.preventDefault();svg.focus({preventScroll:true});
   if(p.y<plot.top)return;
   const t=timeAt(p.x),pitch=pitchAtY(p.y);
-  if(tool==='select'){
+  if(tool==='erase'||e.button===2){
+    gesture={pointer:e.pointerId,tool:'erase',erased:new Set(),radius:e.pointerType==='touch'?10:6};
+    eraseTo(gesture,e);
+  }else if(tool==='select'){
     const selectionBefore=[...selectedIds],overlapBefore=overlapIds.slice();
     const additive=e.shiftKey||(touchSelection.matches&&e.pointerType!=='mouse'&&$('add-selection').checked);
     const left=e.target.closest('[data-left-resize-id]')?.dataset.leftResizeId;
@@ -976,7 +1001,8 @@ svg.addEventListener('pointerup',e=>{
   }
   try{
     if(g.error)throw g.error;
-    if(g.draft){if(!g.prepared)throw Error('Missing validated draw preview.');assignPrepared(g.prepared,'Draw event');setSelection([g.id]);editNotice('Event added.');}
+    if(g.tool==='erase')deleteEvents([...g.erased]);
+    else if(g.draft){if(!g.prepared)throw Error('Missing validated draw preview.');assignPrepared(g.prepared,'Draw event');setSelection([g.id]);editNotice('Event added.');}
     else if(g.tool==='toggle'){
       const ids=new Set(g.selectionBefore);if(!ids.delete(g.id))ids.add(g.id);setSelection(ids);
     }else if(g.tool==='move'){
@@ -997,13 +1023,15 @@ function syncAddSelection(){
 }
 touchSelection.addEventListener('change',()=>{syncAddSelection();updateToolHint();});
 function updateToolHint(){
- $('hint').textContent=tool==='note'?'Drag to draw a note.':tool==='curve'?'Draw a curve from left to right.':tool==='pan'?'Drag to pan; pinch to zoom.':touchSelection.matches?'Drag to select; Extend adds or toggles notes.':'Drag to select; Shift extends or toggles.';$('hint').title=$('hint').textContent;
+ $('hint').textContent=tool==='note'?'Drag to draw a note.':tool==='curve'?'Draw a curve from left to right.':tool==='erase'?'Tap or swipe to erase notes on this track.':tool==='pan'?'Drag to pan; pinch to zoom.':touchSelection.matches?'Drag to select; Extend adds or toggles notes.':'Drag to select; Shift extends or toggles.';$('hint').title=$('hint').textContent;
 }
+const syncDrawTool=installDrawTools(setTool);
 function setTool(next){
+  syncDrawTool(next);
   hideSnapCell();
   if(next===tool)return;
   endNavigator(false);abortGesture();clearPan();tool=next;overlapIds=[];svg.classList.toggle('select',tool==='select');svg.classList.toggle('pan',tool==='pan');
-  for(const button of document.querySelectorAll('[data-tool]'))button.setAttribute('aria-pressed',String(button.dataset.tool===tool));
+  svg.classList.toggle('erase',tool==='erase');
   updateToolHint();
   drawEvents();refreshGridTooltip();
 }
@@ -1036,18 +1064,21 @@ function pasteNotes(duplicate=false){
 $('copy-notes').onclick=copyNotes;
 $('paste-notes').onclick=()=>pasteNotes();
 $('duplicate-notes').onclick=()=>pasteNotes(true);
+function deleteEvents(ids){
+  if(!ids.length)return;
+  stopPlayback();
+  applyCommand({kind:'delete',ids},'Delete '+eventCount(ids.length));overlapIds=[];
+  editNotice(ids.length===1?'Event deleted.':'Deleted '+ids.length+' events.');
+}
 function deleteSelected(){
   abortGesture();if(!selectedIds.size)return;
-  stopPlayback();const n=selectedIds.size;
-  applyCommand({kind:'delete',ids:[...selectedIds]},'Delete '+eventCount(n));setSelection([]);overlapIds=[];
-  editNotice(n===1?'Event deleted.':'Deleted '+n+' events.');render();
+  deleteEvents([...selectedIds]);render();
 }
-for(const b of document.querySelectorAll('[data-tool]'))b.addEventListener('click',()=>setTool(b.dataset.tool));
 $('delete').addEventListener('click',deleteSelected);
 function selectAll(){abortGesture();clearPan();setTool('select');setSelection(project.events.map(e=>e.id));overlapIds=[];drawEvents();}
 $('select-all').addEventListener('click',selectAll);
-$('undo').addEventListener('click',()=>changeHistory('undo'));
-$('redo').addEventListener('click',()=>changeHistory('redo'));
+onToolTap($('undo'),()=>changeHistory('undo'));
+onToolTap($('redo'),()=>changeHistory('redo'));
 $('play').addEventListener('click',()=>{abortGesture();clearPan();void play();});
 $('pause').addEventListener('click',()=>{abortGesture();clearPan();pausePlayback();});
 function stopAndReset(){seekDraft=false;endNavigator(false);abortGesture();clearPan();stopPlayback(true);soundControls?.stopPreview();audio.stopAll();lesson?.silence();playbackStatus('Stopped.');}
@@ -1103,7 +1134,7 @@ document.addEventListener('keydown',e=>{
   if(e.key==='Escape'){e.preventDefault();if(navGesture){endNavigator(true);return;}if(gesture||panPointers.size){abortGesture();clearPan();}else{setSelection([]);overlapIds=[];drawEvents();}return;}
   if(!e.ctrlKey&&!e.metaKey&&!e.altKey){
     if(e.key.toLowerCase()==='l'){e.preventDefault();if(!e.repeat)setLoop(!looping);return;}
-    const shortcuts={n:'note',c:'curve',v:'select',h:'pan'};
+    const shortcuts={n:'note',c:'curve',v:'select',e:'erase',h:'pan'};
     if(shortcuts[e.key.toLowerCase()]){e.preventDefault();setTool(shortcuts[e.key.toLowerCase()]);}
     else if(e.code==='Space'||e.key===' '){e.preventDefault();if(!e.repeat){abortGesture();clearPan();togglePlayback();}}
     else if(e.key==='Home'){e.preventDefault();if(!e.repeat)stopAndReset();}
@@ -1636,7 +1667,7 @@ if (!testing && !lessonId && typeof __XENCORE_BUILD__ !== 'undefined') {
     if (!r.available || r.conflict || r.pending || r.current) return null;
     return {view,tool};
   }, saved => {
-    if (['note','curve','select','pan'].includes(saved.tool)) setTool(saved.tool);
+    if (['note','curve','select','erase','pan'].includes(saved.tool)) setTool(saved.tool);
     if (['start','span','low','range'].every(k => Number.isFinite(saved.view?.[k]))) {
       setView(saved.view,{explicit:true});
     }

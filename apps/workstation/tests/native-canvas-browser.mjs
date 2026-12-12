@@ -23,7 +23,7 @@ export async function verifyNativeCanvas(browser,url){
   await q('file').setInputFiles({name:'native-v5.json',mimeType:'application/json',buffer:Buffer.from(JSON.stringify(initial))});
   await q('status').filter({hasText:'Project loaded.'}).waitFor();
   assert.deepEqual(await save(),initial);
-  await q('canvas').scrollIntoViewIfNeeded();await page.locator('[data-tool=select]').click();
+  await q('canvas').scrollIntoViewIfNeeded();await page.locator('#draw-tool').click();await page.locator('[data-tool=select]').click();
   const hit=await path().evaluate(el=>{const p=el.getPointAtLength(el.getTotalLength()/2).matrixTransform(el.getScreenCTM());return {x:p.x,y:p.y};});
   await page.mouse.click(hit.x,hit.y);
   await q('selection-menu').locator(':scope > summary').click();
