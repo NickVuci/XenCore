@@ -980,3 +980,17 @@ main.canvas-focus #plot-shell .viewport-apply{display:none}
 #commands #selection-menu .identity-panel>details:not([open]){margin:0}
 #commands .more-panel .sync-panel button{margin-top:6px}
 #tuning-rail-panel .rail-foot:has(#rail-others:empty){display:none}
+
+/* Independent track controls stay reachable while the command bar scrolls. */
+#track-strip{display:flex;gap:5px;min-width:0;overflow-x:auto;scrollbar-width:thin;overscroll-behavior-x:contain}
+.track-channel{flex:none;display:flex;align-items:center;gap:4px;padding:2px 6px 2px 2px;border:1px solid var(--border);background:var(--panel);border-radius:8px}
+.track-channel:has(button:first-child[aria-pressed=true]){border-color:var(--accent)}
+.track-channel button{font-size:12px;line-height:1.15;min-height:36px;min-width:34px;padding:2px 4px;border-color:transparent}
+.track-channel button:first-child{width:clamp(64px,10vw,132px);text-align:left;padding-inline:7px}
+.track-channel span,.track-channel small{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.track-channel small{font-size:10px;font-weight:500;font-variant-numeric:tabular-nums}
+.track-channel button[aria-pressed=true]{background:var(--accent);color:var(--panel);box-shadow:none}
+.track-channel button:nth-child(2){background:var(--bg);border-color:var(--border);font-weight:650}
+.track-channel button:nth-child(2)[aria-pressed=true]{background:#b52d39;border-color:#b52d39;color:white}
+.track-channel input{width:clamp(64px,10vw,130px);height:36px;margin:0;accent-color:var(--accent);touch-action:pan-y}
+@media(pointer:coarse){.track-channel button,.track-channel input{min-height:40px}}

@@ -22,7 +22,7 @@ export function stereoWav(buffer,start,end){
  return bytes;
 }
 
-export async function renderSong(project,doc,volume,takes=[]){
+export async function renderSong(project,doc,volume,takes=[],trackMix){
  const end=Math.max(projectDuration(project),takeEnd(takes)),rate=48000;
  if(!end)throw Error('Draw a note or curve before exporting.');
  if(end>300||project.events.length>4096)throw Error('WAV export supports up to 5 minutes and 4096 notes per render.');
@@ -34,11 +34,11 @@ export async function renderSong(project,doc,volume,takes=[]){
   audio.setMasterVolume(volume);
   await audio.prepare();
   const events=toAudioEvents(project);
-  run=await soundPlayback(audio,()=>doc)(events,{project,fromSeconds:0,musicalEnd:end,isCurrent:()=>true});
+  run=await soundPlayback(audio,()=>doc,undefined,trackMix)(events,{project,fromSeconds:0,musicalEnd:end,isCurrent:()=>true});
   const groupId='export',options={groupId,revision:audio.groupRevision(groupId)};
   const tokens=run?run.schedule(run.events,options):audio.scheduleFrequencyVoices(events,options);
   if(tokens.length!==events.length)throw Error('The mix exceeded the offline voice budget.');
-  if(takes.length)playTakes(audio.getMixInput(),takes,run?.latencySeconds??0,0);
+  if(takes.length)playTakes(audio.getMixInput(),takes,run?.latencySeconds??0,0,trackMix);
   const pcm=await ctx.startRendering();
   if(errors.length)throw errors[0];
   const start=Math.round((run?.latencySeconds??0)*rate),stop=start+Math.ceil((end+(run?.tailSeconds??0.06))*rate);

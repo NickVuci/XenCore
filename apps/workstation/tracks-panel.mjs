@@ -22,7 +22,7 @@ export function tuningPairs(context,key){
  return ref?ref.members.map(m=>({referenceId:ref.id,memberId:m.id})):null;
 }
 
-export function createTracksPanel({host,selectedIds,onEdit,onActive,recording=()=>null,onError=()=>{}}){
+export function createTracksPanel({host,trackMix,selectedIds,onEdit,onActive,recording=()=>null,onError=()=>{}}){
  let activeId=T.readTracks(host.snapshot().value.tracks)[0].id,key=null,applied=null;
  const doc=()=>host.snapshot().value;
  const message=(text,error=false)=>{$('tracks-message').textContent=text;$('tracks-message').dataset.error=String(error);if(error&&text)onError(text);};
@@ -42,6 +42,46 @@ export function createTracksPanel({host,selectedIds,onEdit,onActive,recording=()
   if(id===activeId)return;
   activeId=id;render(true);apply();
  }
+ // Keep controls mounted during edits so dragging, focus and scrolling survive renders.
+ const strip=$('track-strip');
+ let stripKey='',shown=null;
+ function syncStrip(list){
+  const next=JSON.stringify(list.map(t=>[t.id,t.name]));
+  if(next!==stripKey){
+   stripKey=next;
+   trackMix.retain(new Set(list.map(t=>t.id)));
+   strip.replaceChildren(...list.map(t=>{
+    const group=el('div',null,{class:'track-channel',role:'group','aria-label':t.name});
+    const pick=el('button',null,{type:'button',title:'Edit on '+t.name,'aria-label':'Switch to '+t.name});
+    const value=el('small');
+    pick.append(el('span',t.name),value);
+    pick.onclick=()=>activate(t.id);
+    const mute=el('button','M',{type:'button','aria-label':'Mute '+t.name});
+    const volume=el('input',null,{type:'range',min:0,max:100,'aria-label':'Volume of '+t.name});
+    function refresh(){
+     const state=trackMix.read(t.id);
+     mute.setAttribute('aria-pressed',String(state.muted));
+     mute.title=(state.muted?'Unmute ':'Mute ')+t.name;
+     volume.value=state.volume;
+     volume.setAttribute('aria-valuetext',state.volume+'%');
+     value.textContent=state.muted?'Muted':state.volume+'%';
+    }
+    mute.onclick=()=>{trackMix.set(t.id,{muted:!trackMix.read(t.id).muted});refresh();};
+    volume.oninput=()=>{trackMix.set(t.id,{volume:volume.valueAsNumber});refresh();};
+    refresh();
+    group.append(pick,mute,volume);
+    return group;
+   }));
+   shown=null;
+  }
+  if(shown===activeId)return;
+  shown=activeId;
+  list.forEach((t,i)=>{
+   const group=strip.children[i],selected=t.id===activeId;
+   group.firstChild.setAttribute('aria-pressed',String(selected));
+   if(selected)group.scrollIntoView({block:'nearest',inline:'nearest'});
+  });
+ }
  function select(label,value,options,onPick){
   const s=el('select',null,{'aria-label':label});
   for(const [v,t] of options)s.append(el('option',t,{value:v}));
@@ -60,6 +100,7 @@ export function createTracksPanel({host,selectedIds,onEdit,onActive,recording=()
   const tunings=[['','All tunings'],...tonalStyleKeys(c).map(k=>[k,(describeSystem(c.collection.references.find(r=>r.id===k))?.label??k)+(k===RAIL_TUNING?' (main)':'')])];
   const lanes=[['','All rhythms'],...(d.rhythm?.grids??[]).map(g=>[g.id,(readLane(g.grid)?signatureLabel(readLane(g.grid)):'Lane')+' · '+g.id])];
   const instruments=[['','Project default'],...Object.values(d.sound?.instruments??{}).map(i=>[i.instanceId,i.name??i.instanceId]),...presets.map((p,i)=>['+preset:'+i,'+ '+p.name])];
+  syncStrip(list);
   $('tracks-active').textContent=active().name;
   $('tracks-list').replaceChildren(...list.map((t,i)=>{
    const row=el('div',null,{class:'track-row','data-track-id':t.id,'data-active':String(t.id===activeId)});
@@ -101,7 +142,7 @@ export function createTracksPanel({host,selectedIds,onEdit,onActive,recording=()
    const remove=el('button','Remove',{type:'button','aria-label':'Remove '+t.name,title:'Its notes move to the first track'});remove.disabled=list.length===1;
    remove.addEventListener('click',()=>change({kind:'remove',id:t.id},'Remove track '+t.name));
    if(take){
-    const mute=el('button',take.muted?'Unmute':'Mute',{type:'button'});
+    const mute=el('button',take.muted?'Unmute take':'Mute take',{type:'button'});
     mute.onclick=()=>{take.toggle();render(true);};
     tools.append(mute);
    }
@@ -131,5 +172,5 @@ export function createTracksPanel({host,selectedIds,onEdit,onActive,recording=()
  });
  render(true);
  return Object.freeze({sync:()=>render(),render:()=>render(true),active,add,
-  reset:()=>{activeId=T.readTracks(doc().tracks)[0].id;render(true);apply();}});
+  reset:()=>{trackMix.reset();stripKey='';activeId=T.readTracks(doc().tracks)[0].id;render(true);apply();}});
 }

@@ -452,7 +452,7 @@ export function createXenAudioEngine({
   }
 
   // A window shares one admission decision and rollback across both voice paths.
-  function scheduleVoiceWindow(frequencyEvents, instrumentEvents, {groupId, revision: wanted, direct} = {}) {
+  function scheduleVoiceWindow(frequencyEvents, instrumentEvents, {groupId, revision: wanted, direct, voiceInput} = {}) {
     checkGroup(groupId);
     if (!context || context.state !== 'running')
       throw new Error('Audio is not ready; call prepare() from a user gesture first.');
@@ -482,12 +482,14 @@ export function createXenAudioEngine({
       for (const event of live) {
         const at = Math.max(event.onset, now);
         const {hz, points} = remainingCurve(event.curve, at - event.onset);
+        // Optional session fader before any shared inserts and bus processing.
+        const input = voiceInput && (node => voiceInput(event.voiceId, node));
         const voice = event.definition
-          ? createInstrumentVoice({...event, hz, points, at, direct,
+          ? createInstrumentVoice({...event, hz, points, at, direct, inputForVoice: input,
             expressionElapsed: event.expressionElapsed + (at - event.onset),
             timing: event.timing && {...event.timing, age: event.timing.age + (at - event.onset)}}, groupId, group.revision)
           : createVoiceHz(hz, event.wave, at, event.gain, LIVE_ATTACK, event.release - at,
-            groupId, group.revision, points, true, direct);
+            groupId, group.revision, points, true, input ? input(direct ?? output) : direct);
         if (voice === SILENT) { tokens.push({voiceId: event.voiceId, silent: true, cancel() {}}); continue; }
         if (voice) {
           created.push(voice);
@@ -556,7 +558,7 @@ export function createXenAudioEngine({
 
   /** Build one instrument voice through the shared shell. `release` null = held voice. */
   function createInstrumentVoice({hz, points, at, release, definition, values, dynamic, seed, expression, expressionElapsed = 0, busId, direct,
-    timing = null, instanceId = null}, group, voiceRevision) {
+    timing = null, instanceId = null, inputForVoice}, group, voiceRevision) {
     if (disposed || !context) throw Error('Audio engine is unavailable.');
     let destination = routeOf(busId, direct);
     if (definition.engine === 'basic-oscillator' && !expression) {
@@ -564,7 +566,7 @@ export function createXenAudioEngine({
       if (usedBudget() + costPerVoice(definition, values) > budget) throw new RangeError('Audio cost budget exceeded (' + budget + ' OVE).');
       // The original code path, so the result is sample-identical to scheduleFrequencyVoices/startVoiceHz.
       return createVoiceHz(hz, values['osc.wave'], at, dynamic * values['output.level'], LIVE_ATTACK,
-        release === null ? undefined : release - at, group, voiceRevision, points, true, destination);
+        release === null ? undefined : release - at, group, voiceRevision, points, true, inputForVoice ? inputForVoice(destination) : destination);
     }
     const registered = definition.engine === 'subtractive' ? null : findEngine(definition.engine);
     if (definition.engine !== 'subtractive' && !registered)
@@ -577,6 +579,10 @@ export function createXenAudioEngine({
     const insert = registered?.insert ? registered.insert({context, resources: resourcesFor(context), values, instanceId, destination, timing,
       reserve: reserveAudioCost}) : null;
     if (insert) destination = insert.node;
+    if (inputForVoice) {
+      try { destination = inputForVoice(destination); }
+      catch (error) { insert?.release(); throw error; }
+    }
     const gate = context.createGain();
     gate.gain.value = 1;
     // Expression (B.05.6) inserts one modulation gain between the engine and the gate; without

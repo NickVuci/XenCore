@@ -1,3 +1,4 @@
+import {createTrackMix} from '../track-mix.mjs';
 import assert from 'node:assert/strict';
 import {test} from 'node:test';
 import {createXenTransport} from '../../../packages/xen-transport/index.mjs';
@@ -89,4 +90,38 @@ test('an unresolved asset refuses playback before the anchor and Stop invalidate
   assert.equal(await play, false);
   assert.equal(pending.transport.snapshot().state, 'idle');
   assert.equal(pending.windows.length, 0);
+});
+
+test('track faders follow live notes and keep metronome, bus inputs and export independent', async () => {
+  const mix = createTrackMix();
+  const context = {currentTime: 1, createGain() {
+    return {context, connect() {}, gain: {setTargetAtTime(value) { this.value = value; }}};
+  }};
+  const output = {context}, bus = {context};
+  const audio = {
+    prepareInstruments() {},
+    getInstrumentInfo: () => ({tailSeconds: 0}),
+    scheduleVoiceWindow: (plain, assigned, options) => options.voiceInput
+  };
+  const tracks = [{id: 'a'}, {id: 'b', events: ['assigned']}];
+  const run = await soundPlayback(audio, () => ({project, sound, tracks}), undefined, mix)(
+    toAudioEvents(project), {project, fromSeconds: 0, musicalEnd: .3, isCurrent: () => true});
+  const input = run.schedule(run.events, {});
+  const a = input('plain', output), b = input('assigned', output), wet = input('assigned', bus);
+  assert.equal(input('click', output), output);
+  assert.notEqual(b, wet);
+  mix.set('b', {volume: 35});
+  const snapshot = mix.snapshot();
+  mix.set('b', {muted: true});
+  assert.equal(snapshot.level('b'), .35);
+  assert.equal(a.gain.value, 1);
+  assert.equal(b.gain.value, 0);
+  assert.equal(wet.gain.value, 0);
+  mix.set('b', {muted: false});
+  assert.equal(b.gain.value, .35);
+  run.dispose({fade: true});
+  mix.set('b', {volume: 70});
+  assert.equal(b.gain.value, .35);
+  mix.retain(new Set(['a']));
+  assert.equal(mix.level('b'), 1);
 });

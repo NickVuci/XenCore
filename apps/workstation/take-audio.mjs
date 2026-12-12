@@ -56,9 +56,11 @@ export function takeEnd(takes) {
   return takes.reduce((end,t)=>Math.max(end,t.start+t.samples.length/t.rate),0);
 }
 
-export function playTakes({context,node},takes,anchor,from) {
+export function playTakes({context,node},takes,anchor,from,trackMix) {
+  const route = trackMix?.open();
   const sources = [];
   const release = () => {
+    route?.close();
     for (const src of sources) { src.stop(); src.disconnect(); }
   };
   try {
@@ -69,7 +71,7 @@ export function playTakes({context,node},takes,anchor,from) {
       buffer.copyToChannel(t.samples,0);
       const source = context.createBufferSource();
       source.buffer = buffer;
-      source.connect(node);
+      source.connect(route ? route.input(t.track,node) : node);
       source.start(anchor+Math.max(0,t.start-from),offset);
       sources.push(source);
     }

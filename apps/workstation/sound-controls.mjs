@@ -147,7 +147,7 @@ export function createSoundControls({audio, document, selection, commit, notice}
   $('sound-advanced').addEventListener('toggle', () => editor.sync());
   $('sound-expression').addEventListener('toggle', () => editor.sync());
 
-  function startDraw(hz, eventId, trackInstrument) {
+  function startDraw(hz, eventId, trackInstrument, level = 1) {
     const sound = current();
     const assigned = !eventId && trackInstrument ? sound?.instruments[trackInstrument] : null;
     const instrument = assigned && D.definitionAvailable(assigned.definition) ? assigned : playableInstrument(sound, eventId);
@@ -171,8 +171,8 @@ export function createSoundControls({audio, document, selection, commit, notice}
     function begin() {
       // Discard stale taps if the browser waited on audio permission.
       if (!isCurrent() || (finishedAt !== null && performance.now() - finishedAt > 120)) return;
-      voice = instrument ? audio.startInstrumentVoice(target, instrument, {groupId, dynamic: .10})
-        : audio.startVoiceHz(target, {groupId, gain: .10});
+      voice = instrument ? audio.startInstrumentVoice(target, instrument, {groupId, dynamic: .10 * level})
+        : audio.startVoiceHz(target, {groupId, gain: .10 * level});
       started = performance.now();
       if (finishedAt !== null) finish();
     }

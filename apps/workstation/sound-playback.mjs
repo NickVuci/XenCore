@@ -69,11 +69,11 @@ export function resolveSound(audioEvents, sound, {project, fromSeconds = 0, temp
   return {events, report};
 }
 
-export function soundPlayback(audio, getDocument, onReport = () => {}) {
+export function soundPlayback(audio, getDocument, onReport = () => {}, trackMix) {
   return async (audioEvents, {project, fromSeconds, musicalEnd, isCurrent}) => {
     const doc = getDocument();
     const sound = doc.sound;
-    if (!sound) return null;
+    if (!sound && !trackMix) return null;
     const {events, report} = resolveSound(audioEvents, sound, {project, fromSeconds, tempoMap: doc.project.tempoMap ?? defaultTempoMap});
     onReport(report);
     const instruments = [...new Set(events.flatMap(event => event.instrument ? [event.instrument] : []))];
@@ -82,14 +82,14 @@ export function soundPlayback(audio, getDocument, onReport = () => {}) {
         ? instrument.values.zones.map(zone => zone.assetId) : []));
     const missing = [...requiredAssets].filter(id => !hasProjectAsset(sound, id));
     if (missing.length) throw new Error('Locate the missing sample assets or use the built-in oscillator for the affected events: ' + missing.join(', '));
-    if (!instruments.length && !sound.mix) return null;
+    if (!instruments.length && !sound?.mix && !trackMix) return null;
 
     await audio.prepareInstruments(instruments);
     if (!isCurrent()) return null;
-    const releaseCost = sound.mix ? audio.reserveAudioCost(mixReport(sound.mix).costOVE) : null;
+    const releaseCost = sound?.mix ? audio.reserveAudioCost(mixReport(sound.mix).costOVE) : null;
     let mixer;
     try {
-      if (sound.mix) mixer = createMixer(audio, sound.mix, {compensate: true});
+      if (sound?.mix) mixer = createMixer(audio, sound.mix, {compensate: true});
       const tails = new Map(instruments.map(instrument => [instrument, audio.getInstrumentInfo(instrument).tailSeconds]));
       let tailSeconds = 0;
       for (const event of events) {
@@ -97,14 +97,25 @@ export function soundPlayback(audio, getDocument, onReport = () => {}) {
         tailSeconds = Math.max(tailSeconds, event.releaseAudioSeconds + fromSeconds - musicalEnd +
           tail + (mixer?.tailFor(event.busId) ?? 0));
       }
+      const route = trackMix?.open();
+      const owners = new Map();
+      if (route) {
+        // Click events are appended later by transport and bypass track levels.
+        for (const event of events) owners.set(event.voiceId, doc.tracks?.[0]?.id ?? 't1');
+        for (const track of doc.tracks ?? []) {
+          for (const id of track.events ?? []) owners.set(id, track.id);
+        }
+      }
+      const voiceInput = route && ((id, node) => route.input(owners.get(id), node));
       return {
         events, tailSeconds: Math.min(tailSeconds, MAX_TAIL_SECONDS), latencySeconds: mixer?.latencySeconds() ?? 0,
         schedule(batch, options) {
           const frequency = [], instrument = [];
           for (const event of batch) (event.instrument ? instrument : frequency).push(event);
-          return audio.scheduleVoiceWindow(frequency, instrument, {...options, direct: mixer?.directInput()});
+          return audio.scheduleVoiceWindow(frequency, instrument, {...options, direct: mixer?.directInput(), voiceInput});
         },
         dispose({fade}) {
+          route?.close();
           try { mixer?.dispose({fade}); } finally { releaseCost?.(); }
         }
       };

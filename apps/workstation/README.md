@@ -237,7 +237,7 @@ Test sessions save locally when browser storage is available. Resuming a task th
 
 ## Generalized Tonnetz
 
-Select **Progression** on the [Generalized Tonnetz](https://generalizedtonnetz.nickvuci.com/), tap the triangles in order, then choose **XenRoll**. In the new tab press **Play**. Use the **Bass** menu to switch between Bass and Chords. Both tracks play together. Save the project in XenRoll to keep further edits. The link always opens the original sequence. Tonnetz sessions use a separate recovery database from the standalone editor.
+Select **Progression** on the [Generalized Tonnetz](https://generalizedtonnetz.nickvuci.com/), tap the triangles in order, then choose **XenRoll**. In the new tab press **Play**. Tap **Bass** or **Chords** above the roll to switch editing tracks. Both play together. Tap **M** to mute either part or drag its slider to adjust volume without switching. Swipe the strip sideways for more tracks. The mix applies to playback and stereo WAV downloads. Loading a project resets these session controls. Save the project in XenRoll to keep further edits. The link always opens the original sequence. Tonnetz sessions use a separate recovery database from the standalone editor.
 
 The initial top-level URL fragment `#tonnetz=` contains URI-encoded JSON `[1, edo, referenceHz, bpm, rows]`. Each row is `[rootDegree, diagonalSteps, rightSteps, bassVertex, eighthNotes]`. The three pitches are root, root + diagonal and root + right. The zero-based bass vertex selects a pitch class two octaves below the reference octave. All notes have degree and beat anchors. The link is an import format only. Standard project files use the existing schema.
 

@@ -304,11 +304,11 @@ export function createMicrophone({audio,host,panelTracks,track,transport,positio
       if (draft&&transport.snapshot().state!=='playing') finish();
     } catch(e) {draft=null;if (autoOff) disconnect();update();note(e.message,true);}
   }
-  function start(anchor,from) {
+  function start(anchor,from,trackMix) {
     if (!draft&&!takes.length) return null;
     const mix=audio.getMixInput();
     if (draft) draft.frame=Math.round(anchor*draft.rate);
-    return playTakes(mix,active(),anchor,from);
+    return playTakes(mix,active(),anchor,from,trackMix);
   }
   function retarget() {
     const key=target.value, amount=Number(strength.value)/100;

@@ -29,6 +29,14 @@ export async function verifyTracks(browser,url){
   assert.ok(await page.locator('.tonal-guide[data-tonal-key=edo22]').count()>0);
   assert.equal(await page.locator('.tonal-guide[data-tonal-key=tuning]').count(),0,'only the active track\'s tuning is drawn');
   await menu(false);
+  await page.getByLabel('Switch to Track 1', {exact:true}).click();
+  await page.getByLabel('Mute Bass', {exact:true}).click();
+  await page.getByLabel('Volume of Bass').fill('35');
+  assert.equal(await q('tracks-active').textContent(),'Track 1');
+  await page.getByLabel('Switch to Bass').click();
+  assert.equal(await page.getByLabel('Mute Bass', {exact:true}).getAttribute('aria-pressed'),'true');
+  await page.getByLabel('Mute Bass', {exact:true}).click();
+  assert.equal(await page.getByLabel('Volume of Bass').inputValue(),'35');
   // A note drawn now is on Bass, in one undo step.
   await page.locator('[data-tool=note]').click();
   const box=await q('canvas').boundingBox(),y=box.y+box.height*.5;
@@ -67,7 +75,9 @@ export async function verifyTracks(browser,url){
   const saved=await save();
   assert.deepEqual(saved.tracks,[{id:'t1',name:'Track 1',tuning:'tuning'},{id:'t2',name:'Bass',tuning:'edo22'}]);
   await load({...saved,tracks:undefined});assert.equal(await page.locator('.track-row').count(),1);
-  await load(saved);assert.equal(await page.locator('.track-row').count(),2);
+  await load(saved);
+  assert.equal(await page.getByLabel('Volume of Bass').inputValue(),'100');
+  assert.equal(await page.locator('.track-row').count(),2);
   await menu(true);
   await page.locator('.track-row[data-track-id=t2]').getByRole('button',{name:'Remove Bass'}).click();
   assert.equal(await page.locator('.track-row').count(),1);

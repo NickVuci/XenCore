@@ -14,6 +14,7 @@ import {formatTempoEditor,parseTempoEditor} from './tempo-editor.mjs';
 import {createPitchDocument,decodePitchDocument,encodePitchDocument,projectEventIds} from './pitch-document.mjs';
 import {createPitchWorkstationSession} from './pitch-workstation-session.mjs';
 import {nativeEventId} from './native-canvas-edit.mjs';
+import {createTrackMix} from './track-mix.mjs';
 import {soundPlayback} from './sound-playback.mjs';
 import {createSoundControls} from './sound-controls.mjs';
 import {createTonalEditor} from './tonal-editor.mjs';
@@ -181,6 +182,7 @@ function allowReplacement(){
   if(mic?.hasTakes())return window.confirm('Replace this project and discard its audio takes? Save their WAV files first to keep them.');
   return !history.snapshot().dirty||window.confirm('Replace the current unsaved project? Export it first if you want to keep it.');
 }
+const trackMix=createTrackMix();
 const audio=createXenAudioEngine({onError:e=>status('Audio: '+e.message,true)});
 function clickOnlyEnabled(){const v=rhythmView();return v.click&&v.clickOnly;}
 function clickEnd(){
@@ -196,8 +198,8 @@ function metronomeConfig(){
  const selection=rhythmSelection('click');
  return {collection:d.rhythm,tempoMap:d.anchored.tempoMap,...standalone,options:{coincidence:rhythmView().coincidence,streams:d.rhythm.grids.map((e,i)=>({id:e.id,selection:selection.filter(s=>s.gridId===e.id),frequencyHz:Math.min(3000,660+i*110),accentHz:Math.min(4500,990+i*165)}))}};
 }
-const transport=createXenTransport({audio,getMediaEnd:()=>mic?.end()??0,startMedia:(at,from)=>mic?.start(at,from),
-  prepareRun:soundPlayback(audio,canonical,()=>soundControls?.sync()),groupId:'transport',getMetronome:metronomeConfig,onChange:transportChanged,
+const transport=createXenTransport({audio,getMediaEnd:()=>mic?.end()??0,startMedia:(at,from)=>mic?.start(at,from,trackMix),
+  prepareRun:soundPlayback(audio,canonical,()=>soundControls?.sync(),trackMix),groupId:'transport',getMetronome:metronomeConfig,onChange:transportChanged,
   onNotice:()=>status('Playback timing warning: late note resumed at its current pitch.',true)});
 const clamp=(x,a,b)=>Math.max(a,Math.min(b,x));
 const ns='http://www.w3.org/2000/svg';
@@ -735,7 +737,7 @@ function abortGesture(keepCapture=false){
 }
 function beginAudition(g,p){
   if(!$('audition').checked)return;
-  try{g.voice=soundControls.startDraw(hz(p),g.tool==='move'?g.id:null,tracksPanel?.active().instrument);}
+  try{g.voice=soundControls.startDraw(hz(p),g.tool==='move'?g.id:null,tracksPanel?.active().instrument,trackMix.level(tracksPanel?.active().id));}
   catch(e){status('Audition: '+e.message,true);}
 }
 function retune(g,p){
@@ -1397,7 +1399,7 @@ guidesPanel=createGuidesPanel({host,
  openLanes:()=>{rhythmRail.open('references');$('rhythm-section-references').focus({preventScroll:false});},
  onError:message=>status(message,true)});
 let sharedPitch=null;
-tracksPanel=createTracksPanel({host,selectedIds:()=>selectedIds,recording:id=>mic?.recordingOn(id),
+tracksPanel=createTracksPanel({host,trackMix,selectedIds:()=>selectedIds,recording:id=>mic?.recordingOn(id),
  onEdit:label=>{applyHistory();render();editNotice(label+'.');},
  onActive:track=>{
   // A track's tuning is what is drawn and snapped to while it is active.
@@ -1629,7 +1631,7 @@ $('export-audio').onclick=async()=>{
  button.disabled=true;button.textContent='Rendering…';
  try{
   const exported=canonical();
-  const wav=await renderSong(project,canonical(),$('master-volume').valueAsNumber,mic.active());
+  const wav=await renderSong(project,canonical(),$('master-volume').valueAsNumber,mic.active(),trackMix.snapshot());
   downloadBytes(wav,'XenCore.wav','audio/wav');status('Exported stereo WAV · 48 kHz');
   if(exported===canonical())lesson?.wav();
  }catch(e){status('Export: '+e.message,true);}
