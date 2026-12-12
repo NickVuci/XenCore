@@ -1,3 +1,4 @@
+import {tonnetzDocument} from './tonnetz.mjs';
 import {lessonKey,lessonDocument,lessonNotes} from './lesson.mjs';
 import {installIntervals} from './intervals.mjs';
 import {createMicrophone} from './microphone.mjs';
@@ -68,7 +69,8 @@ const scratchKey=evaluationParams.get('xen-recovery-sandbox');
 const recoveryOnly=testing&&/^[a-zA-Z0-9-]{12,80}$/.test(scratchKey??'');
 const lessonId=testing?null:lessonKey(evaluationParams.get('xen-lesson'),window.frameElement);
 let lesson=null;
-const recoveryName=lessonId?'xen-lesson-'+lessonId:recoveryOnly?'xen-evaluation-recovery-'+scratchKey:'xen-workstation-recovery';
+const tonnetzLink=!testing&&window.top===window&&location.hash.startsWith('#tonnetz=')?location.hash:null;
+const recoveryName=tonnetzLink?'xen-tonnetz-recovery':lessonId?'xen-lesson-'+lessonId:recoveryOnly?'xen-evaluation-recovery-'+scratchKey:'xen-workstation-recovery';
 let evaluation,refreshSystems;
 const host=createPitchWorkstationSession(createPitchDocument({project:createPitchContourProject()}),{
  onChange({kind}){if(refreshSystems)queueMicrotask(refreshSystems);evaluation?.observe(kind);}
@@ -1724,4 +1726,23 @@ if(lessonId){
    }
   });
  };
+}
+
+// Only the initial navigation can import a progression. No hashchange or
+// message handler can replace an open composition. Use the native Play gesture
+// (including on iOS) and keep all ordinary editing and export controls.
+if(tonnetzLink){
+ try{
+  const doc=tonnetzDocument(tonnetzLink);
+  const token=host.beginLoad();
+  try{host.commitLoad(host.prepareValidatedLoad(token,doc,{dirty:false}),{discardDirty:false});}
+  catch(error){host.cancelLoad(token);throw error;}
+  loadingRevision++;
+  afterReplacement({queue:false});restoreGuideDisplay();
+  if(!$('rhythm-snap').checked)$('rhythm-snap').click();
+  setView({...fitAllMedia(),span:Math.max(.25,durationCache*1.07)},{explicit:true});
+  setTimeout(()=>status('Bass and Chords are ready. Press Play.'),0);
+ }catch(error){
+  setTimeout(()=>status('Tonnetz import failed. '+error.message,true),0);
+ }
 }

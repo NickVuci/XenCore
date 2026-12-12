@@ -234,3 +234,9 @@ Open **Test Mode** in the workstation header. The Testing Centre opens the same 
 Test sessions save locally when browser storage is available. Resuming a task that depends on transient history or audio restarts its fixture and keeps the prior attempt. Recovery exercises open a separate disposable recovery sandbox. Ordinary working copies use their own recovery slot.
 
 **Report feedback** is available in either mode. Review the included diagnostics. Attach the current project or screenshots only if you want them included in the individual defect export. The optional GitHub draft opens for review before posting. See [B.06](../../docs/B06_INTEGRATED_EVALUATION.md) for the acceptance matrix and listening method.
+
+## Generalized Tonnetz
+
+Select **Progression** on the [Generalized Tonnetz](https://generalizedtonnetz.nickvuci.com/), tap the triangles in order, then choose **XenRoll**. In the new tab press **Play**. Use the **Bass** menu to switch between Bass and Chords. Both tracks play together. Save the project in XenRoll to keep further edits. The link always opens the original sequence. Tonnetz sessions use a separate recovery database from the standalone editor.
+
+The initial top-level URL fragment `#tonnetz=` contains URI-encoded JSON `[1, edo, referenceHz, bpm, rows]`. Each row is `[rootDegree, diagonalSteps, rightSteps, bassVertex, eighthNotes]`. The three pitches are root, root + diagonal and root + right. The zero-based bass vertex selects a pitch class two octaves below the reference octave. All notes have degree and beat anchors. The link is an import format only. Standard project files use the existing schema.
