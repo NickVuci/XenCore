@@ -564,7 +564,7 @@ function syncInspector(force=false){
   const frequency=$('event-hz');
   const exact=frequency.value,short=String(Number(Number(exact).toPrecision(6)));
   if(document.activeElement!==frequency)frequency.value=short;
-  frequency.onfocus=()=>{if(frequency.value===short&&!frequency.dataset.changed)frequency.value=exact;};
+  frequency.onfocus=()=>{if(frequency.value===short&&!frequency.dataset.changed){frequency.value=exact;frequency.select();}};
   delete frequency.dataset.changed;
   frequency.oninput=()=>{frequency.dataset.changed='true';};
   frequency.onblur=()=>{if(frequency.value===exact){frequency.value=short;delete frequency.dataset.changed;}};
@@ -1425,10 +1425,11 @@ for(const b of document.querySelectorAll('[data-nav]'))b.onclick=()=>$(b.dataset
 const layout=document.querySelector('.canvas-layout');
 function displayPrefs(){
  layout.dataset.overview=$('overview').value;
+ layout.classList.toggle('show-links',$('show-links').checked);
  layout.classList.toggle('pitch-nav',$('pin-pitch').checked);
  document.querySelector('main').classList.toggle('compact',$('compact').checked);
 }
-for(const name of ['overview','pin-pitch','compact']){
+for(const name of ['overview','pin-pitch','compact','show-links','pin-edit']){
  const input=$(name),key='xenroll.ui.'+name;
  const prop=input.type==='checkbox'?'checked':'value';
  try{const value=localStorage.getItem(key);if(value!==null)input[prop]=JSON.parse(value);}catch{}
@@ -1718,6 +1719,7 @@ tracksPanel=createTracksPanel({host,trackMix,openSound:()=>soundControls.open("t
  onActive:track=>{
   if(lastActive!==track.id){
     lastActive=track.id;
+    $('editing-announcement').textContent='Active track · '+track.name;
     $('all-tracks').checked=false;
     overlapIds=[];
     // Keep explicit selections for Move to track. Always name the original owners.

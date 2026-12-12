@@ -43,7 +43,9 @@ export function installSystems({host,choice,commit,pitch,rhythm,lanes,focus,stat
   b.setAttribute('aria-label',(action==='show'?'Show ':'Snap to ')+label+' · '+id);
   b.setAttribute('aria-pressed',String(pressed));
   b.textContent=action==='show'?'Show':'Snap';
-  b.onclick=()=>{try{choice(kind,id,action,!pressed);refresh();}catch(err){status(err.message,true);}};
+  b.onclick=()=>{try{choice(kind,id,action,!pressed);refresh();
+    const current=[...$(kind+'-list').querySelectorAll('.guide-card')].find(c=>c.dataset.id===id);
+    if(current)$('editing-announcement').textContent=label+' · '+b.textContent+(current.querySelector('[data-action='+action+']').getAttribute('aria-pressed')==='true'?' on':' off');}catch(err){status(err.message,true);}};
   return b;
  }
  function list(kind,entries,active,open,rail){
@@ -157,13 +159,14 @@ export function installSystems({host,choice,commit,pitch,rhythm,lanes,focus,stat
   });
  }
  const menus=[...primary.querySelectorAll('.editing-strip>details')];
+ const pinned=menu=>menu.id==='selection-menu'&&$('pin-edit').checked&&matchMedia('(min-width:1100px)').matches;
  $('view-tools').addEventListener('beforetoggle',e=>{
   if(e.newState!=='open')return;
   for(const other of menus)other.open=false;
   const view=$('view-tools'),width=parseFloat(getComputedStyle(view).width);
   view.style.right=Math.max(8,Math.min(innerWidth-width-8,innerWidth-$('view-menu').getBoundingClientRect().right))+'px';
  });
- for(const id of ['select-all','delete'])$(id).addEventListener('click',()=>{$('selection-menu').open=false;});
+ for(const id of ['select-all','delete'])$(id).addEventListener('click',()=>{if(!pinned($('selection-menu')))$('selection-menu').open=false;});
  function align(menu){
   if(menu.id==='sound-picker')return;
   const x=menu.querySelector('summary').getBoundingClientRect().left;
@@ -177,7 +180,7 @@ export function installSystems({host,choice,commit,pitch,rhythm,lanes,focus,stat
   align(menu);
  });
  document.addEventListener('pointerdown',e=>{
-  for(const menu of menus)if(menu.open&&(menu.id!=='sound-picker'||primary.contains(e.target))&&!menu.contains(e.target)&&!e.target.closest('dialog,[popover]'))menu.open=false;
+  for(const menu of menus)if(menu.open&&!pinned(menu)&&(menu.id!=='sound-picker'||primary.contains(e.target))&&!menu.contains(e.target)&&!e.target.closest('dialog,[popover]'))menu.open=false;
  });
  document.addEventListener('keydown',e=>{
   if(e.key!=='Escape'||e.defaultPrevented||e.target.closest('input,select,textarea')||document.querySelector('dialog[open],[popover]:popover-open'))return;

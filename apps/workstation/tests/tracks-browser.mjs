@@ -159,5 +159,21 @@ async function verifyTrackScope(browser,url){
   const future=await save();
   assert.equal(future.sound.instruments[future.tracks[1].instrument].name,'Pure Interval');
   assert.deepEqual(future.sound.events,original.sound.events);
+  // A pinned inspector must stay outside the drawing area. An orientation
+  // change must preserve the draft, including the decimal point.
+  await p.setViewportSize({width:1280,height:800});
+  await click('#selection-menu>summary');
+  await p.locator('#pin-edit').check();
+  const panel=await p.locator('.property-body').boundingBox();
+  const canvas=await p.locator('#canvas').boundingBox();
+  assert.ok(canvas.x+canvas.width<=panel.x);
+  const point=await p.locator('.event:not(.other-track)').first().evaluate(el=>{
+   const {x,y}=el.getPointAtLength(el.getTotalLength()/2).matrixTransform(el.getScreenCTM());
+   return {x,y};
+  });
+  await p.mouse.click(point.x,point.y);
+  await p.locator('#event-hz').fill('198.25');
+  await p.setViewportSize({width:390,height:844});
+  assert.equal(await p.locator('#event-hz').inputValue(),'198.25');
  }finally{await p.close();}
 }

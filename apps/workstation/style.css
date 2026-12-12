@@ -1292,3 +1292,13 @@ main.canvas-focus .roll-controls #clipboard-tools{top:4px;bottom:auto;box-shadow
 #status.notice[data-error=true]:not(.quiet){z-index:130}
 #status.notice:not([data-error=true]):not(.quiet){z-index:23}
 #status.notice:not([data-error=true]):not(.quiet):is(body:has(.command-line details[open]) *){visibility:hidden}
+
+/* Keep pitch links available without covering close intervals. */
+.canvas-layout:not(.show-links) .event:not(.selected)~.binding-link{visibility:hidden}
+#commands #selection-menu .pin-editor{display:none}
+@media(min-width:1100px){
+ #commands #selection-menu .pin-editor{display:flex;gap:6px;min-height:32px;margin-bottom:6px}
+ main:not(.canvas-focus):has(#selection-menu[open] #pin-edit:checked){padding-right:342px}
+ #commands .editing-strip>details#selection-menu[open]:has(#pin-edit:checked)>.property-body:first-of-type{
+  inset:5px 5px 5px auto;width:330px;max-height:none;box-shadow:none}
+}
