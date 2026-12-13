@@ -39,6 +39,8 @@ jobs:
       - run: npm run release:workstation
       - name: Stage workstation, listening lab and acceptance projects
         run: bash apps/workstation/scripts/stage-pages.sh
+      - name: Publish XenCore and XenSound browser libraries under /lib/
+        run: npm run build:lib
       - uses: actions/upload-pages-artifact@v3
         with:
           path: dist/pages

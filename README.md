@@ -20,4 +20,21 @@ For editor development use the [XenStudio checkout](https://github.com/NickVuci/
 
 To promote a new build, update the commit URLs in [integration/package.json](integration/package.json), run `npm install --prefix integration --package-lock-only --ignore-scripts` and commit both integration manifests together. Use the same XenSound revision as the selected XenStudio checkout. Run `npm run integrate` again, then `npm run release:workstation` to build the offline editor or `npm run verify -- --unit` for the combined unit suites.
 
-Pages on master continues to serve the [editor](https://nickvuci.github.io/XenCore/workstation/), [browser library](https://nickvuci.github.io/XenCore/lib/xen-tune-core.browser.js) and [listening lab](https://nickvuci.github.io/XenCore/). This keeps lesson embeds, Tonnetz links and origin-bound browser storage working. Export project JSON for durable backups. Physical-device and listening acceptance remain outstanding.
+Pages on master continues to serve the [editor](https://nickvuci.github.io/XenCore/workstation/) and [listening lab](https://nickvuci.github.io/XenCore/).
+
+## Use XenCore and XenSound in an applet
+
+Pages publishes both libraries as ES modules under `/lib/`, built from this XenCore commit and the pinned XenSound revision (`npm run build:lib`). Applets and lessons import these instead of keeping their own math or audio:
+
+```js
+import * as X from 'https://nickvuci.github.io/XenCore/lib/xen-tune-core.browser.js';
+import { createXenAudioEngine } from 'https://nickvuci.github.io/XenCore/lib/xensound.browser.js';
+
+const fifth = X.parseFraction('3/2');
+const audio = createXenAudioEngine({ onError: console.error });
+// In a user gesture handler
+await audio.prepare();
+audio.startVoiceHz(220 * X.ratioToApproxNumber(fifth), { groupId: 'demo', wave: 'sine', gain: 0.1 }).release();
+```
+
+[`lib/version.json`](https://nickvuci.github.io/XenCore/lib/version.json) names the XenCore commit and XenSound pin that are live. The two files are built together, so load both from here rather than mixing sources. This keeps lesson embeds, Tonnetz links and origin-bound browser storage working. Export project JSON for durable backups. Physical-device and listening acceptance remain outstanding.

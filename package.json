@@ -19,6 +19,7 @@
     "test": "vitest run",
     "verify": "node scripts/verify.mjs",
     "release:workstation": "node apps/workstation/scripts/build-release.mjs",
+    "build:lib": "node scripts/build-library-site.mjs",
     "integrate": "npm ci --prefix integration --ignore-scripts && node integration/stage-dependencies.mjs"
   },
   "devDependencies": {
