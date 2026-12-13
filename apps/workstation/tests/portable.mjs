@@ -5,7 +5,7 @@ import {verifySoundUI} from './sound-browser.mjs';
 import {verifyInstrumentPanel,verifyStudioProjects} from './instrument-browser.mjs';
 import {readFile} from 'node:fs/promises';
 import {pathToFileURL,fileURLToPath} from 'node:url';
-import {reveal} from './reveal-helper.mjs';
+import {reveal,editCommand,openCommands} from './reveal-helper.mjs';
 const playwright=process.env.PLAYWRIGHT_MODULE?await import(pathToFileURL(process.env.PLAYWRIGHT_MODULE).href):await import('playwright');
 const url=new URL('../../../dist/workstation/index.html',import.meta.url).href;
 const engines=selectEngines();
@@ -92,8 +92,8 @@ for(const name of engines){
     assert.deepEqual(refDoc.music,data.music);assert.deepEqual(errors,[]);assert.deepEqual(network,[]);
     console.log('PASS portable offline tonal reference authoring: '+name);
     await page.locator('#draw-tool').click();await page.locator('[data-tool=select]').click();
-    await page.locator('#select-all').click();
-    if(!await page.locator('#selection-menu').evaluate(el=>el.open))await page.locator('#selection-menu > summary').click();
+    await editCommand(page,'select-all');
+    await openCommands(page,'selection-menu');
     await page.locator('#identity-controls > summary').click();
     await page.locator('#identity-target-kind').selectOption('degree');
     await page.locator('#identity-target-reference').selectOption('tritave');
@@ -105,6 +105,7 @@ for(const name of engines){
     assert.deepEqual(boundDoc.music.events[0].pitch.anchor,{kind:'degree',referenceId:'tritave',memberId:'step-7',periodIndex:'0'});
     assert.deepEqual(boundDoc.music.events[0].time,refDoc.music.events[0].time);
     assert.equal(boundDoc.music.events[0].pitch.knots.length,refDoc.music.events[0].pitch.knots.length);
+    await openCommands(page,'selection-menu');
     await page.locator('#identity-preview-detach').click();await page.locator('#identity-preview').waitFor();await page.locator('#identity-apply').click();
     const detachedDownload=page.waitForEvent('download');await page.locator('#save').click();
     const detached=JSON.parse(await readFile(await (await detachedDownload).path(),'utf8'));
@@ -112,6 +113,7 @@ for(const name of engines){
     for(let i=0;i<detached.music.events[0].pitch.knots.length;i++)assert.ok(Math.abs(detached.music.events[0].pitch.knots[i].pitch-refDoc.music.events[0].pitch.knots[i].pitch)<1e-8);
     assert.deepEqual(errors,[]);assert.deepEqual(network,[]);
     console.log('PASS portable offline identity bind/detach: '+name);
+    await openCommands(page,'selection-menu');
     await page.locator('#transform-controls > summary').click();await page.locator('#transform-kind').selectOption('ed');await page.locator('#transform-period').fill('3/1');await page.locator('#transform-divisions').fill('13');await page.locator('#transform-steps').fill('1');
     await page.locator('#transform-prepare').click();await page.locator('#transform-preview').waitFor();await page.locator('#transform-apply').click();
     const transDownload=page.waitForEvent('download');await page.locator('#save').click();const trans=JSON.parse(await readFile(await (await transDownload).path(),'utf8'));
