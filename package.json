@@ -3,13 +3,17 @@
   "version": "0.0.0",
   "private": true,
   "type": "module",
-  "main": "./dist/index.js",
+  "main": "./packages/xen-math/index.mjs",
   "types": "./dist/index.d.ts",
   "exports": {
     ".": {
       "types": "./dist/index.d.ts",
-      "default": "./dist/index.js"
-    }
+      "default": "./packages/xen-math/index.mjs"
+    },
+    "./music": "./packages/xen-music/index.mjs",
+    "./transport": "./packages/xen-transport/index.mjs",
+    "./rhythm": "./packages/xen-rhythm/index.mjs",
+    "./frequency": "./packages/xen-math/frequency.mjs"
   },
   "scripts": {
     "build": "tsc -p tsconfig.json",
@@ -30,7 +34,7 @@
     "vitest": "^2.1.1",
     "esbuild": "0.21.5"
   },
-  "description": "Exact and numerical xenharmonic mathematics with reusable music, audio and transport packages.",
+  "description": "XenCore provides xenharmonic math, musical models, rhythm and transport logic.",
   "directories": {
     "doc": "docs"
   },

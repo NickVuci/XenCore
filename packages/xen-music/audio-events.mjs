@@ -1,6 +1,6 @@
 // Boundary adapter: mathematical pitch -> direct Hz audio events. No live audio state.
 import {hzToPitch,pitchToHz} from '../xen-math/index.mjs';
-import {isAudibleFrequency,MIN_FREQUENCY,MAX_FREQUENCY} from '../xen-audio/index.mjs';
+import {isAudibleFrequency,MIN_FREQUENCY,MAX_FREQUENCY} from '../xen-math/frequency.mjs';
 import {validateProject,slicePitchCurve} from './model.mjs';
 
 function asHz(pitch) {

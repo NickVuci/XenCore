@@ -2,7 +2,7 @@
 // Existing absolute events, serializers and UI are deliberately unchanged.
 import {absolutePitchIdentity,intervalPitchIdentity,resolveMusicalPitch,composeIntervalValues,
  intervalValueKey,equalIntervalValues,divideIntervalValues,intervalValueToRational,BigRational,evaluateIntervalValueCents,hzToPitch,PITCH_IDENTITY_LIMITS} from '../xen-math/index.mjs';
-import {MIN_FREQUENCY,MAX_FREQUENCY} from '../xen-audio/index.mjs';
+import {MIN_FREQUENCY,MAX_FREQUENCY} from '../xen-math/frequency.mjs';
 import {rationalString} from './strict-json.mjs';
 import {MAX_EVENTS} from './model.mjs';
 import {createSecondsEvent,createBeatEvent,validateAnchoredEvent,createAnchoredProject,realizeAnchoredProject,numberToExactTime} from './anchored.mjs';
