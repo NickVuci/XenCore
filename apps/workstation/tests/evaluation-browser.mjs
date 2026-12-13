@@ -70,7 +70,7 @@ export async function verifyEvaluation(browser, url, {portable = false, listenin
     await editCommand(lab,'select-all');
     const selected=await lab.locator('.event.selected').count();
     assert.ok(selected>0,'a musical event is selected before opening feedback');
-    await l('report-feedback').press('Space');
+    await openCommands(lab);await l('report-feedback').press('Space');
     assert.equal(await l('feedback-dialog').isVisible(),true);
     await l('feedback-close').focus();
     await lab.keyboard.press('Delete');
@@ -119,8 +119,8 @@ export async function verifyEvaluation(browser, url, {portable = false, listenin
     await lab.setViewportSize({width:360,height:820});
     await start('UX-FIT');
     assert.ok(await lab.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
-    await l('fit').click();await completed();
-    await l('report-feedback').click();
+    await l('view-menu').click();await l('fit').click();await completed();
+    await openCommands(lab);await l('report-feedback').click();
     await l('feedback-actual').fill('Could not find viewport controls at first.');
     const defect = await l('feedback-dialog').locator('button[type=submit]').evaluate(el => el.textContent);
     assert.equal(defect,'Export defect');

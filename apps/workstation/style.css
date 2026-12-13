@@ -156,7 +156,7 @@ input[type=number],input[type=text],select{font:inherit;color:inherit;background
 .event.erasing~.binding-link{opacity:.25}
 .identity-preview-ghost{fill:none;stroke:var(--accent);stroke-width:2;stroke-dasharray:4 3;vector-effect:non-scaling-stroke;pointer-events:none}#identity-preview,#tonal-dependencies{border:1px solid var(--border);border-radius:4px;padding:5px;margin:5px 0}#identity-error[data-error=true]{color:var(--cursor)}@media(max-width:600px){.identity-panel button,.identity-panel select,.identity-target input,.identity-target select{min-height:40px}}
 
-.transform-panel input:not([type=checkbox]){width:100%;max-width:100%;min-width:0;padding:5px;background:var(--panel);border:1px solid var(--border);border-radius:4px;color:inherit;font:inherit}.transform-panel label{margin:4px 0;overflow-wrap:anywhere}.transform-panel [hidden]{display:none!important}#transform-preview{border:1px solid var(--border);padding:5px;border-radius:4px;margin:5px 0;overflow-wrap:anywhere}#transform-error[data-error=true]{color:var(--cursor)}.transform-preview-ghost{fill:none;stroke:var(--accent);stroke-width:2;stroke-dasharray:3 5;vector-effect:non-scaling-stroke;pointer-events:none}@media(max-width:600px){.transform-panel input:not([type=checkbox]),.transform-panel button,.transform-panel select{min-height:44px}}
+.transform-panel input:not([type=checkbox]){width:100%;max-width:100%;min-width:0;padding:5px;background:var(--panel);border:1px solid var(--border);border-radius:4px;color:inherit;font:inherit}.transform-panel label{margin:4px 0;overflow-wrap:anywhere}.transform-panel [hidden]{display:none!important}#transform-preview{border:1px solid var(--border);padding:5px;border-radius:4px;margin:5px 0;overflow-wrap:anywhere}#transform-error[data-error=true]{color:var(--cursor)}.transform-preview-ghost{fill:none;stroke:var(--accent);stroke-width:2;stroke-dasharray:3 5;vector-effect:non-scaling-stroke;pointer-events:none}@media(max-width:600px){#commands .transform-panel :is(input:not([type=checkbox]),button,select){min-height:44px}}
 
 /* XenSound controls share the workstation's native form styles. */
 .sound-picker { position: relative; }
@@ -730,7 +730,12 @@ main.canvas-focus>#exit-focus:not([hidden]){display:grid!important;place-items:c
 main.canvas-focus>#exit-focus:hover{opacity:1}
 .canvas-layout{grid-template-columns:auto auto 28px minmax(0,1fr)}
 .canvas-layout .time-axis-controls,.canvas-layout .plot-shell{grid-column:4}
-.canvas-layout .pitch-axis-controls{grid-column:3;grid-row:2/4;display:flex;flex-direction:column;gap:3px;padding:4px 2px}
+/* Align the drag track with the plotted pitch range. Let zoom-in use
+   the header space and reserve room for zoom-out on short screens. */
+.canvas-layout .pitch-axis-controls{grid-column:3;grid-row:3;position:relative;padding:var(--plot-top) 2px max(27px,var(--plot-bottom))}
+#axis-plus,#axis-minus{position:absolute;left:2px;right:2px;height:24px}
+#axis-plus{bottom:calc(100% - var(--plot-top) + 3px)}
+#axis-minus{top:calc(100% - max(27px,var(--plot-bottom)) + 3px)}
 #axis-plus,#axis-minus{min-width:0;padding:0;min-height:24px;font-size:14px}
 #pitch-stack{grid-column:1;grid-row:2/4;display:flex;flex-direction:column;align-items:stretch;padding:4px;width:42px;position:relative;border-right:1px solid var(--border);background:var(--panel);gap:5px;min-height:0}
 #pitch-stack .lane-label,#pitch-stack .system-tag,#pitch-density{writing-mode:vertical-rl;transform:rotate(180deg);align-self:center}

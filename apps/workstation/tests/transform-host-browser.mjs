@@ -11,9 +11,11 @@ export async function verifyTransformHost(browser,url){
  const page=await browser.newPage({viewport:{width:1100,height:850},acceptDownloads:true}),errors=[];
  page.on('pageerror',e=>errors.push(e.message));page.on('dialog',d=>d.accept());
  const q=id=>page.locator('#'+id),menu=async id=>{await reveal(page,id);if(id!=='selection-menu'&&await q(id).evaluate(el=>!!el.closest('#selection-menu'))&&!await q('selection-menu').evaluate(el=>el.open))await menu('selection-menu');if(!await q(id).evaluate(e=>e.open))await q(id).locator(':scope > summary').click();};
- const choice=(id,v)=>q('transform-'+id).selectOption(v),fill=(id,v)=>q('transform-'+id).fill(v);
+ // Saving or clicking the roll dismisses the selection menu.
+ async function choice(id,v){await menu('transform-controls');await q('transform-'+id).selectOption(v);}
+ const fill=(id,v)=>q('transform-'+id).fill(v);
  async function save(){const p=page.waitForEvent('download');await q('save').click();return JSON.parse(await readFile(await (await p).path(),'utf8'));}
- async function preview(){await q('transform-prepare').click();const error=await q('transform-error').textContent();assert.ok(await q('transform-preview').isVisible(),`Preview failed: ${error}; operation=${await q('transform-kind').inputValue()}; source=${await q('transform-source-state').textContent()}; event=${await q('transform-event').inputValue()}; knot=${await q('transform-knot').inputValue()}`);}
+ async function preview(){await menu('transform-controls');await q('transform-prepare').click();const error=await q('transform-error').textContent();assert.ok(await q('transform-preview').isVisible(),`Preview failed: ${error}; operation=${await q('transform-kind').inputValue()}; source=${await q('transform-source-state').textContent()}; event=${await q('transform-event').inputValue()}; knot=${await q('transform-knot').inputValue()}`);}
  async function apply(){await q('transform-apply').click();await q('transform-preview').waitFor({state:'hidden'});}
  try{
   const c=proposeTonalContext(null,{kind:'create',spec:{kind:'ratios',referenceId:'ji',rootId:'R',newRoot:true,rootHz:240,period:'2/1',members:'a 1/1\nb 5/4\nc 10/8'}}).context;
@@ -33,7 +35,7 @@ export async function verifyTransformHost(browser,url){
   await choice('kind','interval');await fill('interval','3/2');
   await q('transform-prepare').click();assert.match(await q('transform-error').textContent(),/explicit degree-to-interval/);
   await q('transform-convert').check();await preview();assert.equal(await page.locator('[data-transform-ghost]').count(),2);assert.deepEqual(await save(),initial);
-  await q('transform-cancel').click();assert.equal(await page.locator('[data-transform-ghost]').count(),0);
+  await menu('transform-controls');await q('transform-cancel').click();assert.equal(await page.locator('[data-transform-ghost]').count(),0);
   await preview();const ghost=await page.locator('[data-transform-ghost=glide]').getAttribute('d');await apply();assert.equal(await page.locator('[data-event-id=glide]').getAttribute('d'),ghost);
   const exact=await save();assert.equal(exact.music.events[0].pitch.anchor.kind,'interval');assert.equal(exact.music.events[0].pitch.anchor.interval,'2:-3/1;3:1/1;5:1/1');near(exact.music.events[1].pitch.knots[0].pitch,cents(450));assert.deepEqual(exact.rhythm,initial.rhythm);assert.deepEqual(exact.music.events.map(e=>e.time),initial.music.events.map(e=>e.time));
   await choice('kind','ed');await fill('period','3/1');await fill('divisions','13');await fill('steps','-7');await preview();await apply();

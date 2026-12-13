@@ -826,11 +826,11 @@ try{
   const toPoint=(b,t,p)=>({x:b.x+(b.plotLeft+t*b.plotWidth)*b.width/1000,y:b.y+(28+p*390)*b.height/440});
   const pointsFor=async pairs=>{const b=await freshBox();return pairs.map(([t,p])=>toPoint(b,t,p));};
   const initialBox=await freshBox();
-  const eventCenter=async locator=>{
+  const eventPoint=async (locator,fraction=.5)=>{
     const b=await freshBox();
     const d=await locator.getAttribute('d');
     const [ax,ay,bx,by]=d.match(/-?\d+(?:\.\d+)?(?:e[+-]?\d+)?/gi).map(Number);
-    return {x:b.x+(ax+bx)/2*b.width/1000,y:b.y+(ay+by)/2*b.height/440};
+    return {x:b.x+(ax+(bx-ax)*fraction)*b.width/1000,y:b.y+(ay+(by-ay)*fraction)*b.height/440};
   };
   const inspectPoint=pos=>touch.evaluate(({x,y})=>{
     const el=document.elementFromPoint(x,y);
@@ -858,7 +858,9 @@ try{
   const geometryBefore=await touch.locator('#events .event:not(.draft)').evaluateAll(es=>es.map(e=>[e.dataset.eventId,e.getAttribute('d')]));
   // Record the previous failed test's original coordinate against the live DOM.
   const stale=await inspectPoint(toPoint(initialBox,.18,.4));
-  const pos=await eventCenter(notePath),fresh=await inspectPoint(pos);
+  // The glide crosses the note near its midpoint. Tap the unobscured
+  // first quarter, before the glide starts, in the current canvas bounds.
+  const pos=await eventPoint(notePath,.25),fresh=await inspectPoint(pos);
   console.log('Touch coordinate diagnostic: '+JSON.stringify({initialBox,stale,fresh,expected:noteId}));
   assert.ok(fresh.inCanvas,'fresh touch target must be on canvas');
   assert.equal(fresh.hit,noteId,'fresh touch target must be the actual note hit path');
@@ -873,6 +875,7 @@ try{
   assert.ok(await touch.locator('[data-transform-ghost]').count()>0);await touch.locator('#transform-cancel').tap();assert.equal(await touch.locator('[data-transform-ghost]').count(),0);
   await touch.locator('#transform-prepare').tap();await touch.locator('#transform-apply').tap();assert.notDeepEqual(await touch.locator('#events .event:not(.draft)').evaluateAll(es=>es.map(e=>[e.dataset.eventId,e.getAttribute('d')])),geometryBefore);
   await touch.locator('#undo').tap();assert.deepEqual(await touch.locator('#events .event:not(.draft)').evaluateAll(es=>es.map(e=>[e.dataset.eventId,e.getAttribute('d')])),geometryBefore);
+  if(!await touch.locator('#selection-menu').evaluate(el=>el.open))await touch.locator('#selection-menu > summary').tap();
   await touch.locator('#transform-controls > summary').tap();await touch.locator('#selection-menu > summary').tap();console.log('PASS touch transformation preview, cancel, apply and undo.');
   await editCommand(touch,'delete',true);
   assert.equal(await touch.locator('#events .event:not(.draft)').count(),1);
@@ -928,7 +931,7 @@ try{
   assert.equal(await touch.locator('#add-option').count(),0);
   assert.equal(await touch.locator('#quick-count').textContent(),'2 selected');
   const removeTarget=touch.locator('.event.selected').first();
-  const removeId=await removeTarget.getAttribute('data-event-id'),removePos=await eventCenter(removeTarget);
+  const removeId=await removeTarget.getAttribute('data-event-id'),removePos=await eventPoint(removeTarget);
   const toggleTarget=await inspectPoint(removePos);
   assert.equal(toggleTarget.hit,removeId,'additive tap must hit selected event');
   await touch.touchscreen.tap(removePos.x,removePos.y);
