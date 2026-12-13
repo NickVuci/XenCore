@@ -40,7 +40,7 @@ await build({
 });
 
 const pins = JSON.parse(readFileSync(resolve(root, 'integration/package.json'), 'utf8')).devDependencies;
-const commitOf = url => (/\/tar\.gz\/([0-9a-f]{40})$/.exec(url ?? '') ?? [])[1] ?? null;
+const commitOf = url => (/(?:#|\/tar\.gz\/)([0-9a-f]{40})$/.exec(url ?? '') ?? [])[1] ?? null;
 const version = {
   xencore: execFileSync('git', ['rev-parse', 'HEAD'], { cwd: root, encoding: 'utf8' }).trim(),
   xensound: commitOf(pins['@nickvuci/xensound']),

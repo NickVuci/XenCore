@@ -16,9 +16,9 @@ With Node.js 22 or later run `npm ci`, `npm run build` and `npm test`. The packa
 
 ## Integration and deployment
 
-For editor development use the [XenStudio checkout](https://github.com/NickVuci/XenStudio#run-locally). For cross-repository tests in XenCore, run `npm ci` then `npm run integrate`. This separate step installs the exact archives in [integration/package-lock.json](integration/package-lock.json) with dependency scripts disabled. It stages source under ignored paths in `apps/workstation` and `packages/xen-audio`. The integration build always uses the local XenCore implementation. Make editor and sound changes upstream. The installer stops if staged files have local edits.
+For editor development use the [XenStudio checkout](https://github.com/NickVuci/XenStudio#run-locally). For cross-repository tests in XenCore, run `npm ci` then `npm run integrate`. This separate step installs the exact commits in [integration/package-lock.json](integration/package-lock.json) with dependency scripts disabled. It stages source under ignored paths in `apps/workstation` and `packages/xen-audio`. The integration build always uses the local XenCore implementation. Make editor and sound changes upstream. The installer stops if staged files have local edits.
 
-To promote a new build, update the commit URLs in [integration/package.json](integration/package.json), run `npm install --prefix integration --package-lock-only --ignore-scripts` and commit both integration manifests together. Use the same XenSound revision as the selected XenStudio checkout. Run `npm run integrate` again, then `npm run release:workstation` to build the offline editor or `npm run verify -- --unit` for the combined unit suites.
+To promote a new build, update the commit hashes in [integration/package.json](integration/package.json), run `npm install --prefix integration --package-lock-only --ignore-scripts` and commit both integration manifests together. Use the same XenSound revision as the selected XenStudio checkout. Run `npm run integrate` again, then `npm run release:workstation` to build the offline editor or `npm run verify -- --unit` for the combined unit suites.
 
 Pages on master continues to serve the [editor](https://nickvuci.github.io/XenCore/workstation/) and [listening lab](https://nickvuci.github.io/XenCore/).
 

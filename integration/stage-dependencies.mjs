@@ -1,5 +1,5 @@
 // Keep relative ESM imports usable in Node, esbuild and an unbundled browser.
-// npm verifies the archives against package-lock.json before this runs.
+// package-lock.json fixes the exact Git commits before this runs.
 import { createHash } from 'node:crypto';
 import { cpSync, existsSync, lstatSync, mkdirSync, readdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
