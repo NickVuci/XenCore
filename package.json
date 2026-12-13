@@ -3,26 +3,23 @@
   "version": "0.0.0",
   "private": true,
   "type": "module",
-  "main": "./packages/xen-math/index.mjs",
+  "main": "./dist/index.js",
   "types": "./dist/index.d.ts",
   "exports": {
     ".": {
       "types": "./dist/index.d.ts",
-      "default": "./packages/xen-math/index.mjs"
-    },
-    "./music": "./packages/xen-music/index.mjs",
-    "./transport": "./packages/xen-transport/index.mjs",
-    "./rhythm": "./packages/xen-rhythm/index.mjs",
-    "./frequency": "./packages/xen-math/frequency.mjs"
+      "default": "./dist/index.js"
+    }
   },
   "scripts": {
-    "build": "tsc -p tsconfig.json",
+    "build": "tsc -p tsconfig.json && esbuild src/index.ts --bundle --format=esm --platform=neutral --sourcemap --outfile=dist/index.js",
     "build:web": "esbuild src/index.ts --bundle --format=esm --platform=browser --outfile=public/xen-tune-core.browser.js",
     "typecheck": "tsc -p tsconfig.json --noEmit",
     "lint": "eslint .",
     "test": "vitest run",
     "verify": "node scripts/verify.mjs",
-    "release:workstation": "node apps/workstation/scripts/build-release.mjs"
+    "release:workstation": "node apps/workstation/scripts/build-release.mjs",
+    "integrate": "npm ci --prefix integration --ignore-scripts && node integration/stage-dependencies.mjs"
   },
   "devDependencies": {
     "@typescript-eslint/eslint-plugin": "^7.18.0",

@@ -26,6 +26,7 @@ jobs:
             (
               cd "$dir"
               npm ci
+              npm run integrate
               npm run build
               npm run build:web
               npm run release:workstation

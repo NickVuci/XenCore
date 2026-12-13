@@ -1,6 +1,6 @@
 # XenCore roadmap and repository status
 
-Updated 2026-12-12. This file is XenCore's status under the platform [master plan](https://github.com/NickVuci/IntroToXen/blob/main/PROJECT_GUIDE.md), which owns the overall phases, decisions and order. XenCore is the platform's foundation and its workstation (XenRoll on screen) is the Studio. The milestones below are the engine track of that plan. The original library phase roadmap is kept at the end as history.
+Updated 2026-12-12. This file is XenCore's status under the platform [master plan](https://github.com/NickVuci/IntroToXen/blob/main/PROJECT_GUIDE.md), which owns the overall phases, decisions and order. XenCore provides the math and musical logic. [XenStudio](https://github.com/NickVuci/XenStudio) owns the workstation and [XenSound](https://github.com/NickVuci/XenSound) owns the sound engine. The milestones below are the engine track of that plan. The original library phase roadmap is kept at the end as history.
 
 ## Milestone status
 
@@ -37,7 +37,7 @@ No versioned release has been published. The MVP is unversioned on master and de
 
 ## Mathematics development
 
-[M.01–M.09](M01_09_MATHEMATICS.md) implements the exact interval, JI, ED, regular temperament and MOS work, construction persistence and XenRoll integration. This includes P-1 (the phase 8 catalog, notation, tuning and algebra port) and P-2 (Scala, KBM, TUN and MTS writers). The Reference Library integration lives in IntroToXen. Independent review and device acceptance remain separate.
+[M.01–M.09](M01_09_MATHEMATICS.md) implements the exact interval, JI, ED, regular temperament and MOS work, construction persistence and XenStudio integration. This includes P-1 (the phase 8 catalog, notation, tuning and algebra port) and P-2 (Scala, KBM, TUN and MTS writers). The Reference Library integration lives in IntroToXen. Independent review and device acceptance remain separate.
 
 ## Post-MVP backlog (not approved scope)
 

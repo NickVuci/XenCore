@@ -1,23 +1,23 @@
 # Xen shared architecture
 
-## Current architecture (master, audited in B.04.3)
+## Current architecture
 
 | Package | Public entry | Responsibility |
 |---|---|---|
 | Xen Math | `packages/xen-math/index.mjs` | Re-exports the generated bundle of `src/`: exact rationals, interval values, ED/JI/MOS/scales, tuning references, temperament mapping, continuous pitch |
 | Xen Rhythm | `packages/xen-rhythm/index.mjs` | Exact temporal arithmetic, reference grids and collections, phase, patterns, tempo maps, rhythmic editing |
 | Xen Music | `packages/xen-music/index.mjs` | Immutable projects, anchored and contour events, pitch identity and dependencies, history, strict JSON, audio event adapter |
-| Xen Audio | `packages/xen-audio/index.mjs` | Hz voices, envelopes, audible-range constants, output clock, lifecycle |
+| XenSound | `packages/xen-audio/index.mjs` | Hz voices, envelopes, output clock, lifecycle |
 | Xen Transport | `packages/xen-transport/index.mjs` | Bounded music and metronome scheduling, seek, transport state, audible position |
-| Workstation | `apps/workstation/` | UI host: canvas, editors, the single project file codec (`xen-workstation-project-v1`), recovery (IndexedDB), portable build |
+| XenStudio | `apps/workstation/` | UI host: canvas, editors, the single project file codec (`xen-workstation-project-v1`), recovery (IndexedDB), portable build |
 
-Dependency direction, from static imports, with no cycles:
+XenCore owns Math, Rhythm, Music and Transport. Music and the voice shell use the same bounds in `packages/xen-math/frequency.mjs`. Transport takes an injected playback interface.
 
-```
-Math ← Rhythm ← Music → Audio (constants only) ← Transport (→ Music, Rhythm; Audio injected) ← Workstation
-```
+- [XenSound](https://github.com/NickVuci/XenSound) uses XenCore math for spectra, tuning and the frequency contract.
+- [XenStudio](https://github.com/NickVuci/XenStudio) imports both libraries and connects transport to the audio engine.
+- No runtime module in XenCore imports an editor or renderer. The integration tests and compatibility deployment assemble all three repositories using [pinned source archives](../integration/package.json).
 
-Xen Audio imports nothing. No shared package depends on the DOM. Packages are private, source-relative ES modules, so the app is hosted locally with no build step. The committed browser bundle is generated from `src/` and guarded by `bundle.sync.test.ts`. XenSound (B.05) extends Xen Audio on `feature/xen-sound` and does not change this direction.
+The source paths in the table are relative to the owning repository. Run `npm run integrate` in XenCore for the assembled paths used by the original tests. The checked-in browser bundle is generated from `src/` and guarded by `bundle.sync.test.ts`.
 
 The sections below record each milestone's boundary decisions as history.
 
@@ -27,7 +27,7 @@ The sections below record each milestone's boundary decisions as history.
 |---|---|---|
 | Xen Math | packages/xen-math/index.mjs | Exact interval expressions and numerical pitch conversions; reexports generated core |
 | Xen Music | packages/xen-music/index.mjs | Immutable musical projects, edit history, audio event adapter |
-| Xen Audio | packages/xen-audio/index.mjs | Hz voices, envelopes, frequency capabilities, output clock and lifecycle |
+| XenSound | packages/xen-audio/index.mjs | Hz voices, envelopes, frequency capabilities, output clock and lifecycle |
 | Xen Transport | packages/xen-transport/index.mjs | Bounded scheduling, seeking, transport state and audible position |
 
 Dependency direction: Music model -> Math; Music audio adapter -> Math and Audio frequency predicate; Transport -> Music plus injected Audio; Workstation -> all four. No DOM dependency in shared libraries. The root TypeScript package and public browser bundle are preserved. Packages remain private and source-relative ES modules to support no-build local hosting; no npm publication or monorepo migration. Existing JSON schema is unchanged. Exact symbolic identity metadata is postponed; no project schema extension.

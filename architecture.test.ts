@@ -90,3 +90,19 @@ describe('temperament exactness', () => {
     }
   });
 });
+
+describe('XenCore module boundary', () => {
+  it('keeps editor and sound engine imports out of the logic modules', () => {
+    const packages = ['xen-math', 'xen-music', 'xen-rhythm', 'xen-transport'];
+    for (const pkg of packages) {
+      const dir = path.join(rootDir, 'packages', pkg);
+      for (const file of fs.readdirSync(dir, { recursive: true, encoding: 'utf8' })) {
+        if (!file.endsWith('.mjs') || file.startsWith('tests' + path.sep)) continue;
+        const code = fs.readFileSync(path.join(dir, file), 'utf8');
+        for (const spec of getImports(code)) {
+          expect(spec, file).not.toMatch(/xen-audio|xenstudio|xensound|apps\/workstation/i);
+        }
+      }
+    }
+  });
+});

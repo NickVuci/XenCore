@@ -27,7 +27,7 @@ jobs:
         with:
           node-version: '22'
           cache: npm
-      - run: npm ci
+      - run: npm ci && npm run integrate
       - name: Cache Playwright browsers
         uses: actions/cache@v4
         with:

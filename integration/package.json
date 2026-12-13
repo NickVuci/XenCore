@@ -1,0 +1,8 @@
+{
+  "name": "xencore-integration",
+  "private": true,
+  "devDependencies": {
+    "@nickvuci/xensound": "https://codeload.github.com/NickVuci/XenSound/tar.gz/0258abaf81ef5f917c33c373cf7f1bc1f4a2a598",
+    "@nickvuci/xenstudio": "https://codeload.github.com/NickVuci/XenStudio/tar.gz/34fecce999dd5de8161c8a431eaa7b963219e35a"
+  }
+}

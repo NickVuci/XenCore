@@ -17,6 +17,7 @@ jobs:
       - name: Build current candidate and fixtures
         run: |
           npm ci
+          npm run integrate
           npm run build
           npm run build:web
           npm run release:workstation

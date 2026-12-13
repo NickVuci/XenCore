@@ -2,7 +2,7 @@
 
 ## Using the tools
 
-Open XenRoll's tuning rail with **T** and expand **Scale analysis & tuning files**. Select a reference to inspect it. **Use diamond** puts an odd-limit collection in the rail. To hear a mapped scale, choose Meantone, keep the exact generator `5^(1/4)`, and press **Add mapped scale**. The new reference becomes available for guides and snapping. The mapping sends both 5/4 and 81/64 to the same pitch because it tempers out 81/80. The project retains both source identities.
+Open XenStudio's tuning rail with **T** and expand **Scale analysis & tuning files**. Select a reference to inspect it. **Use diamond** puts an odd-limit collection in the rail. To hear a mapped scale, choose Meantone, keep the exact generator `5^(1/4)`, and press **Add mapped scale**. The new reference becomes available for guides and snapping. The mapping sends both 5/4 and 81/64 to the same pitch because it tempers out 81/80. The project retains both source identities.
 
 The companion IntroToXen Reference Library uses the same browser build. Open an interval's details to compare nearest steps and patent-val steps, see MOS sizes for that generator and find catalog mappings that temper the interval out.
 
@@ -43,7 +43,7 @@ The reader reconstructs divisions with family, direction, span and repetition. I
 Choose a periodic reference and a MIDI root key. Download both Scala files using the same settings. The first sounding pitch anchors the key, including any origin offset. Coincident aliases use one key. The period closes the scale. Finite references need an explicit period before keyboard export.
 
 - `mapKeyboard` supplies the same 128-key mapping to all writers. `exportScl` writes ratios where possible and cents otherwise. `exportKbm` writes the matching key map. `exportTun` writes AnaMark tuning data.
-- `exportMts` returns a 408-byte non-real-time MIDI Tuning Standard bulk dump with a checksum. By default an out-of-range pitch raises an error. XenRoll uses the explicit `unchanged` option, writes `7f 7f 7f` for each affected key and reports the count. If no pitch fits it cancels the download.
+- `exportMts` returns a 408-byte non-real-time MIDI Tuning Standard bulk dump with a checksum. By default an out-of-range pitch raises an error. XenStudio uses the explicit `unchanged` option, writes `7f 7f 7f` for each affected key and reports the count. If no pitch fits it cancels the download.
 - These downloads describe the resulting pitches. Save the project to keep exact construction history. The existing Notes + tuning files MIDI export remains separate.
 
 ## Regression coverage
