@@ -26,3 +26,12 @@ export async function muteDrawing(page){
  await page.locator('#audition').uncheck();
  await page.locator('#more-menu > summary').click();
 }
+
+// Seek lives in the View popover. Return to the roll after committing it.
+export async function seekTo(page,seconds){
+ const input=page.locator('#seek'),menu=page.locator('#view-menu');
+ if(!await input.isVisible())await menu.click();
+ await input.fill(String(seconds));
+ await input.press('Enter');
+ if(await input.isVisible())await menu.click();
+}

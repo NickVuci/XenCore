@@ -2,6 +2,8 @@
 
 XenCore provides exact and numerical xenharmonic mathematics, musical event models, rhythm, audio and transport, and a browser-based freeform polyphonic workstation. The first MVP (milestones B.01–B.04) merged to `master` on 2026-12-05. B.01–B.03 have integrated acceptance on executable `ff0037e`, and B.04 release consolidation is closed. Physical-device acceptance (B.04.2) is still open, and this is not a versioned release. XenSound (B.05), the instrument engine in `packages/xen-audio`, is integrated into the workstation; see [XenSound](docs/xensound/README.md). Later work (rhythm interface, tracks, MIDI export and the XenRoll piano roll) is listed in the [roadmap](docs/ROADMAP.md). XenCore is the foundation and Studio of the Nick Vuci xenharmonic platform; the platform's [master plan](https://github.com/NickVuci/IntroToXen/blob/main/PROJECT_GUIDE.md) sets the overall direction.
 
+See [M.01–M.09](docs/M01_09_MATHEMATICS.md) for exact interval notation, JI collections, equal divisions, MOS and temperament analysis, project compatibility, and Scala, KBM, TUN and MIDI tuning downloads in XenRoll.
+
 ## Run the workstation
 
 Install Node.js 22 and Python 3. From the repository root:

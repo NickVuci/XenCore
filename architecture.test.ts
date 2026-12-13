@@ -80,3 +80,13 @@ describe('architecture guards', () => {
     }
   });
 });
+
+describe('temperament exactness', () => {
+  it('keeps mapping and lattice operations independent of numerical tuning', () => {
+    for (const file of readAllTsFiles(path.join(srcDir, 'temperament'))) {
+      if (file.includes(path.sep + 'approx' + path.sep)) continue;
+      for (const spec of getImports(fs.readFileSync(file, 'utf8')))
+        expect(spec).not.toMatch(/\/(approx|eval)\//);
+    }
+  });
+});

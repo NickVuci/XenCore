@@ -59,7 +59,7 @@ export async function measureInteractionLatency(browser,url,engine){
    else await page.mouse.wheel(i%2?40:-40,i%2?100:-100);
   }
   await page.evaluate(()=>new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r))));
-  await phase(null);await q('fit').click();
+  await phase(null);await q('view-menu').click();await q('fit').click();
   // Native drag gestures through the coordinator (plan per move, commit on release).
   await page.locator('#draw-tool').click();await page.locator('[data-tool=select]').click();
   for(let i=0;i<5;i++){

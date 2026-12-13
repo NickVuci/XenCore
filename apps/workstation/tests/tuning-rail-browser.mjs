@@ -81,6 +81,25 @@ export async function verifyTuningRail(browser,url){
  await page.setViewportSize({width:390,height:800});await q('add-tuning').click();await q('pitch-settings').click();
  const narrow=await page.evaluate(()=>({overflow:document.documentElement.scrollWidth>innerWidth,panel:document.getElementById('tuning-rail-panel').getBoundingClientRect().width}));
  assert.ok(!narrow.overflow&&narrow.panel>200);
+ // Exercise all four file paths with real downloads and a mapped scale.
+ await page.locator('#math-tools summary').click();
+ assert.match(await q('math-comparison').textContent(),/81\/80/);
+ await q('math-map').click();
+ assert.match(await q('math-analysis').textContent(),/MOS 5L 2s/);
+ assert.equal(await q('math-reference').inputValue(),'mapped-1');
+ for(const ext of ['scl','kbm','tun','syx']){
+  await q('math-format').selectOption(ext);
+  const download=page.waitForEvent('download');
+  await q('math-export').click();
+  const file=await download;
+  assert.equal(file.suggestedFilename(),'mapped-1.'+ext);
+  const bytes=await readFile(await file.path());
+  if(ext==='syx')assert.equal(bytes.length,408);
+  else assert.ok(bytes.length>30);
+ }
+ await q('math-diamond').click();
+ assert.equal(await page.locator('#rail-degrees button').count(),49);
+ assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true);
  assert.deepEqual(errors,[]);await page.close();
  console.log('Tuning rail passed: collapsed default, T toggle, root note, period, equal/just/temperament, named/MOS/custom scales, carry on retune, gutter labels, undo, invalid input, save/load, narrow layout');
 }

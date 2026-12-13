@@ -3,6 +3,7 @@
 // undoable reference transaction; notes bound to the old tuning are never
 // moved without an explicit choice.
 import {affectedDependencies,dependencyOptions} from './event-identity.mjs';
+import {installTuningTools} from './tuning-tools.mjs';
 import * as R from './tuning-rail-model.mjs';
 const $=id=>document.getElementById(id);
 const el=(tag,text,attrs={})=>{const n=document.createElement(tag);if(text!==undefined)n.textContent=text;for(const [k,v] of Object.entries(attrs))n.setAttribute(k,v);return n;};
@@ -12,7 +13,7 @@ export function createTuningRail(host,{onBegin,onCommit,onSettings,onError,onTog
  const rail=$('tuning-rail'),panel=$('tuning-rail-panel'),addButton=$('add-tuning');
  let lastContext,lastSettings=-1,pending=null;
  const draft={rootHz:220,period:'2/1',customPeriod:false,family:'off',divisions:12,jiPreset:R.JI_PRESETS[0].id,ratios:R.JI_PRESETS[0].ratios,
-  temperamentPreset:R.TEMPERAMENT_PRESETS[0].id,generator:R.TEMPERAMENT_PRESETS[0].generator,count:R.TEMPERAMENT_PRESETS[0].count,down:R.TEMPERAMENT_PRESETS[0].down,scale:null};
+  mappingKey:'meantone',temperamentPreset:R.TEMPERAMENT_PRESETS[0].id,generator:R.TEMPERAMENT_PRESETS[0].generator,count:R.TEMPERAMENT_PRESETS[0].count,down:R.TEMPERAMENT_PRESETS[0].down,scale:null};
 
  function message(text,error=false){$('rail-message').textContent=text;$('rail-message').dataset.error=String(error);if(error&&text)onError(text);}
  function expanded(){return rail.dataset.expanded==='true';}
@@ -66,14 +67,14 @@ export function createTuningRail(host,{onBegin,onCommit,onSettings,onError,onTog
    draft.period=t.period;draft.customPeriod=!R.PERIOD_PRESETS.some(p=>p.ratio===t.period);draft.family=t.family;
    if(t.family==='equal')draft.divisions=t.divisions;
    if(t.family==='just'){draft.ratios=t.ratios;draft.jiPreset=t.preset;}
-   if(t.family==='temperament'){draft.generator=t.generator??'';draft.count=t.count;draft.down=t.down;draft.temperamentPreset=t.preset;}
+   if(t.family==='temperament'){draft.generator=t.generator??'';draft.count=t.count;draft.down=t.down;draft.temperamentPreset=t.preset;draft.mappingKey=t.mappingKey;}
    draft.scale=r.scale;
   }else{draft.family='off';draft.scale=null;}
   return r;
  }
  function target(){
   const tuning=draft.family==='off'?null:draft.family==='equal'?{family:'equal',divisions:draft.divisions}:
-   draft.family==='just'?{family:'just',ratios:draft.ratios}:{family:'temperament',generator:draft.generator,count:draft.count,down:draft.down};
+   draft.family==='just'?{family:'just',ratios:draft.ratios}:{family:'temperament',mappingKey:draft.mappingKey,generator:draft.generator,count:draft.count,down:draft.down};
   return {rootHz:draft.rootHz,period:draft.period,tuning,scale:draft.scale};
  }
 
@@ -154,10 +155,10 @@ export function createTuningRail(host,{onBegin,onCommit,onSettings,onError,onTog
  $('rail-temp-preset').addEventListener('change',()=>{
   const p=R.TEMPERAMENT_PRESETS.find(x=>x.id===$('rail-temp-preset').value);draft.temperamentPreset=p?.id??'';
   if(!p){render();$('rail-generator').focus();return;}
-  Object.assign(draft,{family:'temperament',generator:p.generator,count:p.count,down:p.down});apply(p.label);
+  Object.assign(draft,{family:'temperament',mappingKey:R.presetMappingKey(p.id),generator:p.generator,count:p.count,down:p.down});apply(p.label);
  });
  for(const [id,field] of [['rail-generator','generator'],['rail-temp-count','count'],['rail-temp-down','down']])
-  $(id).addEventListener('change',()=>{draft[field]=field==='generator'?$(id).value.trim():Math.round($(id).valueAsNumber);draft.family='temperament';draft.temperamentPreset='';apply('Generator chain');});
+  $(id).addEventListener('change',()=>{if(field==='generator')draft.mappingKey='';draft[field]=field==='generator'?$(id).value.trim():Math.round($(id).valueAsNumber);draft.family='temperament';draft.temperamentPreset='';apply('Generator chain');});
  $('rail-scale').addEventListener('change',()=>{
   const v=$('rail-scale').value,t=R.readRail(host.snapshot().value.project.context).tuning;
   if(v==='all')draft.scale=null;
@@ -235,6 +236,7 @@ export function createTuningRail(host,{onBegin,onCommit,onSettings,onError,onTog
   return r.tuning.label+(r.scale?' · '+R.scaleLabel(r.scale):'')+' · '+R.noteLabel(r.root?.hz??draft.rootHz);
  }
  function render(){
+  syncMath();
   const s=host.snapshot(),c=s.value.project.context,r=R.readRail(c);
   const summary=summaryText(r);
   $('tuning-rail-summary').textContent=summary;
@@ -288,6 +290,10 @@ export function createTuningRail(host,{onBegin,onCommit,onSettings,onError,onTog
   }else if(lastSettings!==s.settingsRevision)render();
   lastSettings=s.settingsRevision;
  }
+ const syncMath=installTuningTools({host,onBegin,onCommit,onSettings,applyDiamond:ratios=>{
+  Object.assign(draft,{family:'just',period:'2/1',customPeriod:false,jiPreset:'',ratios,scale:null});
+  apply('Odd-limit diamond');
+ }});
  setExpanded(false);sync(true);
  return Object.freeze({sync:()=>sync(),cancel:cancelPending,toggle:()=>setExpanded(!expanded(),{focus:true}),expanded,
   addOctave(divisions){

@@ -348,6 +348,9 @@ export function createInstrumentPanel({audio, document: getDocument, selection, 
     }, (plan.selected.length ? 'Assign ' : 'Set default: ') + plan.label + (plan.update ? ' (updated shared instrument)' : ''));
     if (plan.add || plan.update) {
       // The applied patch becomes the clean baseline; the draft is no longer needed.
+      // A delayed draft refresh would rebuild Library and erase a name
+      // entered immediately after Apply.
+      clearTimeout(draftTimer);
       working.baseValues = working.values;
       if (library.draft) { library = L.setDraft(library, null); saveLibrary(); }
     }

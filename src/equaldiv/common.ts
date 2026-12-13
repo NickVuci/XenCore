@@ -140,7 +140,8 @@ export function createIntervalDivisionTuning(spec: IntervalDivisionTuningSpec): 
  const members=(periodic?points.slice(0,-1):points).map(p=>({
   id:'step-'+p.index,interval:periodic&&s.direction==='descending'&&p.index!==0?composeIntervalValues(p.interval,s.span):p.interval
  }));
- return createTuningReference({id:spec.id,rootHz:spec.rootHz,period:periodic?s.span:null,members});
+ const tuning=createTuningReference({id:spec.id,rootHz:spec.rootHz,period:periodic?s.span:null,members});
+ divisionsByTuning.set(tuning,Object.freeze({division:s,repetition:spec.repetition}));return tuning;
 }
 function dvRationalTuning(spec: RationalDivisionTuningSpec,family: 'OD'|'UD'): TuningReference{
  dvRecord(spec,['id','rootHz','span','divisions','direction','repetition']);
@@ -149,3 +150,7 @@ function dvRationalTuning(spec: RationalDivisionTuningSpec,family: 'OD'|'UD'): T
 }
 export function createOtonalDivisionTuning(spec: RationalDivisionTuningSpec): TuningReference{return dvRationalTuning(spec,'OD');}
 export function createUtonalDivisionTuning(spec: RationalDivisionTuningSpec): TuningReference{return dvRationalTuning(spec,'UD');}
+
+// A project retains the exact recipe in addition to its audible inventory.
+const divisionsByTuning=new WeakMap<TuningReference,Readonly<Pick<IntervalDivisionTuningSpec,'division'|'repetition'>>>()
+export function divisionConstruction(tuning:TuningReference){return divisionsByTuning.get(tuning)}

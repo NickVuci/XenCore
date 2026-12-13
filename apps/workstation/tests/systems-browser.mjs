@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import {readFile} from 'node:fs/promises';
 
 export async function verifySystems(browser,url){
 
@@ -103,6 +104,23 @@ export async function verifySystems(browser,url){
    await q('#reference-editor .instrument-primary').click();
    await checkTuning();
    assert.equal(await q('#reference-editor output').textContent(),'');
+   if(type==='temperament'){
+    const savedChain=async()=>{
+     const download=page.waitForEvent('download');
+     await q('#save').click();
+     const doc=JSON.parse(await readFile(await (await download).path(),'utf8'));
+     return doc.pitchContext.references.find(r=>r.id==='temperament-1').source.construction;
+    };
+    const original=await savedChain();
+    assert.deepEqual(original.mapping.rows,[['1','1','0'],['0','1','4']]);
+    await q('#reference-editor [name=count]').fill('13');
+    await q('#reference-editor [name=down]').fill('4');
+    await q('#reference-editor .instrument-primary').click();
+    assert.deepEqual(await savedChain(),{...original,count:13,down:4});
+    await q('#reference-editor [name=generator]').fill('7\\12');
+    await q('#reference-editor .instrument-primary').click();
+    assert.equal((await savedChain()).mapping,null);
+   }
    await q('#tuning-rail-close').click();
   }
   assert.equal(await q('#pitch-list .system-tag').count(),5);

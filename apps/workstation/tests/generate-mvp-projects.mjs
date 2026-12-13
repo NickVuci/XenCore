@@ -20,11 +20,43 @@ const grids=rhythm.createReferenceCollection([
  {id:'triples',grid:rhythm.createReferenceGrid({period:4,origin:'1/3',levels:[rhythm.equalReferenceLevel(4,3)]})},
  {id:'quarters',grid:rhythm.createReferenceGrid({period:4,levels:[rhythm.equalReferenceLevel(4,4)]})}
 ]);
+// D-036 fixes these artifacts to the original B.04.1 inventory model.
+// Build that model through the public constructors, keeping the production
+// codec and the byte-for-byte comparison with 32c3257 unchanged.
+function mvpInventory(context){
+ const refs=context.collection.references.map(ref=>{
+  const {id,rootHz,period,source}=ref;
+  if(source.kind==='tuning'){
+   const t=source.tuning;
+   if(!m.divisionConstruction(t))return ref;
+   return m.createTuningPitchReference(id,m.createTuningReference({
+    id:t.id,rootHz,period,members:t.members
+   }),ref.origin);
+  }
+  assert.equal(id,'mos');
+  assert.ok(m.mosConstruction(source.scale));
+  const members=ref.members.map(({id,provenance})=>({id,interval:provenance.source}));
+  return m.createScalePitchReference(id,m.createExactScale({id,period,members}),rootHz);
+ });
+ return m.createPitchIdentityContext(context.roots,m.createPitchReferenceCollection(refs),context.bindings);
+}
 const cases=[];
 function project(name,description,events,{context=null,tempoMap=null,rhythmGrid=null}={}){
- const doc=createPitchDocument({project:music.createPitchContourProject({context,tempoMap,events}),rhythm:rhythmGrid});
- const wire=encodePitchDocument(doc);
- assert.equal(encodePitchDocument(decodePitchDocument(wire)),wire,name+' canonical roundtrip');
+ function roundTrip(context){
+  const doc=createPitchDocument({project:music.createPitchContourProject({context,tempoMap,events}),rhythm:rhythmGrid});
+  const wire=encodePitchDocument(doc);
+  assert.equal(encodePitchDocument(decodePitchDocument(wire)),wire,name+' canonical roundtrip');
+  return wire;
+ }
+ const current=roundTrip(context);
+ const wire=context?roundTrip(mvpInventory(context)):current;
+ if(context){
+  const legacy=JSON.parse(wire),modern=JSON.parse(current);
+  assert.equal(legacy.pitchContext.format,'xen-pitch-context-v1');
+  assert.deepEqual(legacy.music,modern.music);
+  if(name==='04-just-intonation')assert.equal(current,wire);
+  else assert.equal(modern.pitchContext.format,'xen-pitch-context-v2');
+ }
  cases.push({name,description,wire,events:events.length,knots:JSON.parse(wire).music.events.reduce((n,e)=>n+e.pitch.knots.length,0)});
 }
 function tunePhrase(n,period,steps){

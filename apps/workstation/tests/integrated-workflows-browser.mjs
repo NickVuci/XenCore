@@ -27,7 +27,9 @@ export async function verifyIntegratedWorkflows(browser,url){
  const q=id=>page.locator('#'+id),menu=async id=>{await reveal(page,id);if(id!=='selection-menu'&&await q(id).evaluate(el=>!!el.closest('#selection-menu'))&&!await q('selection-menu').evaluate(el=>el.open))await menu('selection-menu');if(!await q(id).evaluate(e=>e.open))await q(id).locator(':scope > summary').click();};
  async function save(){const d=page.waitForEvent('download');await q('save').click();return JSON.parse(await readFile(await (await d).path(),'utf8'));}
  async function select(id){if(await q('selection-menu').evaluate(el=>el.open))await q('selection-menu').locator(':scope > summary').click();await page.locator('#draw-tool').click();await page.locator('[data-tool=select]').click();await q('canvas').scrollIntoViewIfNeeded();const hit=await page.locator('[data-event-id="'+id+'"]').evaluate(el=>{const p=el.getPointAtLength(el.getTotalLength()/2).matrixTransform(el.getScreenCTM());return {x:p.x,y:p.y};});await page.mouse.click(hit.x,hit.y);await menu('selection-menu');}
- const choice=(id,v)=>q('transform-'+id).selectOption(v),fill=(id,v)=>q('transform-'+id).fill(v);
+ // Saving or clicking the roll dismisses the selection menu.
+ async function choice(id,v){await menu('transform-controls');await q('transform-'+id).selectOption(v);}
+ const fill=(id,v)=>q('transform-'+id).fill(v);
  async function transform(){await q('transform-prepare').click();assert.ok(await q('transform-preview').isVisible(),'preview: '+await q('transform-error').textContent());await q('transform-apply').click();await q('transform-preview').waitFor({state:'hidden'});}
  try{
   let c=proposeTonalContext(null,{kind:'create',spec:{kind:'ratios',referenceId:'ji',rootId:'R',newRoot:true,rootHz:240,period:'2/1',members:'a 1/1\nb 5/4\nc 10/8'}}).context;
@@ -80,7 +82,7 @@ export async function verifyIntegratedWorkflows(browser,url){
   await q('undo').click();assert.deepEqual(await save(),bound);await q('redo').click();assert.deepEqual(await save(),removed);
   // Narrow landscape and portrait: no horizontal overflow, 44 px transformation touch targets.
   for(const [width,height] of [[844,390],[390,844]]){
-   await page.setViewportSize({width,height});await editCommand(page,'select-all');await menu('transform-controls');await menu('tonal-panel');
+   await page.setViewportSize({width,height});await editCommand(page,'select-all');await menu('tonal-panel');await menu('transform-controls');
    assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),'overflow at '+width+'x'+height);
    if(width<=600)for(const id of ['transform-prepare','transform-kind'])assert.ok((await q(id).boundingBox()).height>=44,id+' touch target');
   }

@@ -2,7 +2,8 @@ import {BigRational} from '../../core/bigRational';
 import {InvariantViolationError} from '../../core/errors';
 import {makeRationalExpr} from '../../core/types';
 import {ExactIntervalValue,normalizeIntervalValue,compareIntervalValues,composeIntervalValues,powerIntervalValue,equalIntervalValues} from '../../core/intervalValue';
-import {ExactScale,createExactScale} from '../exactScale';
+import type {TuningReference} from '../../tuning/reference';
+import {ExactScale,createExactScale,createScaleFromTuning} from '../exactScale';
 // Abstract balanced cyclic words; nominal identities survive acoustic degeneracy.
  export type MosLetter='L'|'s';
 export interface MosDegree {readonly id:string;readonly outgoing:MosLetter;}
@@ -52,7 +53,12 @@ export function recoverMosGenerators(pattern : MosPattern ) : readonly MosGenera
  const p=mosCheck(pattern),m=p.primitiveLength,word=p.degrees.slice(0,m),result : MosGenerator[] =[];
  for(let d=1;d<m;d++){
   if(mosGcd(d,m)!==1)continue;
-  const counts=word.map((_,i)=>{let a=0;for(let j=0;j<d;j++)if(word[(i+j)%m] ! .outgoing==='L')a++;return a;});
+  let count=word.slice(0,d).filter(x=>x.outgoing==='L').length;
+  const counts=word.map((x,i)=>{
+   const current=count;
+   count+=Number(word[(i+d)%m]!.outgoing==='L')-Number(x.outgoing==='L');
+   return current;
+  });
   for(const a of new Set(counts)){
    if(counts.filter(x=>x===a).length!==m-1)continue;
    const exceptional=counts.findIndex(x=>x!==a),start=(exceptional+d)%m;
@@ -75,6 +81,7 @@ export function realizeMosSteps(pattern : MosPattern ,id : string ,large : Exact
  const members=p.degrees.map(d=>{const value=position;position=composeIntervalValues(position,d.outgoing==='L'?large:small);return {id:d.id,interval:value};});
  if(!equalIntervalValues(position,period))mosFail('period closure failure.');
  const scale=createExactScale({id,period,members});
+ constructions.set(scale.degrees[0]!,Object.freeze({pattern:p,large,small}));
  const bySource=new Map <string,{id:string;periodIndex:bigint}> ();
  for(const d of scale.degrees)for(const q of d.provenance)bySource.set(q.id,{id:d.id,periodIndex:q.periodIndex});
  const nominalDegrees=members.map(d=>{const target=bySource.get(d.id);if(!target)mosFail('missing nominal identity.');return Object.freeze({...d,acousticDegreeId:target.id,periodIndex:target.periodIndex});});
@@ -92,8 +99,36 @@ export function realizeMosWeights(pattern : MosPattern ,id : string ,period : Ex
  const total=largeWeight.mul(BigRational.from(BigInt(p.largeCount))).add(smallWeight.mul(BigRational.from(BigInt(p.smallCount))));
  const r=realizeMosSteps(p,id,powerIntervalValue(period,largeWeight.div(total)),powerIntervalValue(period,smallWeight.div(total)));
  if(!equalIntervalValues(r.period,period))mosFail('requested period closure failure.');
+ constructions.set(r.scale.degrees[0]!,Object.freeze({pattern:p,large:r.large,small:r.small,weights:Object.freeze([largeWeight.toFractionString(),smallWeight.toFractionString()])}));
  return r;
 }
 export function realizeMosHardness(pattern : MosPattern ,id : string ,period : ExactIntervalValue ,hardness : BigRational ) : MosRealization {
  return realizeMosWeights(pattern,id,period,hardness,BigRational.from(1n));
+}
+
+// Transposition shares immutable degrees, and modal views retain the base.
+// This keeps the recipe attached without making the acoustic scale cyclic.
+export interface MosConstruction {
+ readonly pattern:MosPattern
+ readonly large:ExactIntervalValue
+ readonly small:ExactIntervalValue
+ readonly weights?:readonly string[]
+}
+const constructions=new WeakMap<object,MosConstruction>()
+export function mosConstruction(s:ExactScale){return constructions.get(s.degrees[0]!)}
+
+// Retain BOTH the historical tuning selection and its nominal MOS. Only
+// exact agreement can establish this link. Each call creates fresh degrees.
+export function createMosSelection(
+ id:string,tuning:TuningReference,memberIds:readonly string[],pattern:MosPattern,
+ largeWeight:BigRational,smallWeight:BigRational,
+):ExactScale{
+ if(!tuning.period)mosFail('a MOS selection requires a periodic tuning.')
+ const s=createScaleFromTuning(id,tuning,memberIds)
+ const r=realizeMosWeights(pattern,id,tuning.period,largeWeight,smallWeight)
+ if(r.form!=='distinct'||memberIds.length!==r.scale.degrees.length||
+    s.degrees.length!==memberIds.length||s.degrees.some((d,i)=>!equalIntervalValues(d.interval,r.scale.degrees[i]!.interval)))
+   mosFail('selection differs from the nominal MOS.')
+ constructions.set(s.degrees[0]!,mosConstruction(r.scale)!)
+ return s
 }

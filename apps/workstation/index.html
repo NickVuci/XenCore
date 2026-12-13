@@ -354,6 +354,29 @@
               <label class="rail-snap"><input id="rail-snap" type="checkbox"> Snap notes to <span id="rail-snap-target">tuning</span></label>
               <p id="rail-message" class="rail-message" role="status"></p>
               <p class="rail-foot"><span id="rail-others" class="rail-hint"></span></p>
+              <details class="rail-advanced" id="math-tools">
+                <summary>Scale analysis &amp; tuning files</summary>
+                <section class="rail-section">
+                  <label>Reference <select id="math-reference"></select></label>
+                  <output id="math-analysis"></output>
+                  <div class="rail-row">
+                    <label>Root key <input id="math-root-key" type="number" min="0" max="127" value="60"></label>
+                    <select aria-label="Tuning format" id="math-format"><option value="scl">Scala .scl</option><option value="kbm">Key map .kbm</option><option value="tun">AnaMark .tun</option><option value="syx">MIDI .syx</option></select>
+                    <button type="button" id="math-export">Export</button>
+                  </div>
+                  <p class="rail-hint">The first pitch anchors the keyboard. Download both Scala files for a matching scale and key map.</p>
+                  <h3>Just intonation</h3>
+                  <div class="rail-row"><label>Odd limit <input type="number" id="math-odd" min="1" max="43" step="2" value="15"></label><button type="button" id="math-diamond">Use diamond</button></div>
+                  <h3>Temperament library</h3>
+                  <select aria-label="Temperament mapping" id="math-catalog"></select>
+                  <output id="math-comparison"></output>
+                  <p class="rail-hint">Estimated period / generator in cents. Enter an exact generator below to map ratios within the selected subgroup.</p>
+                  <label>Generator <input id="math-generator" value="5^(1/4)" placeholder="e.g. 7&#92;12" maxlength="512"></label>
+                  <label>Source ratios <textarea id="math-ratios" rows="2" maxlength="8192">1/1 9/8 5/4 4/3 3/2 5/3 15/8</textarea></label>
+                  <button type="button" id="math-map">Add mapped scale</button>
+                  <output id="math-result" role="status"></output>
+                </section>
+              </details>
           <details class="rail-advanced tonal-panel" id="tonal-panel">
             <summary>Tonal references</summary>
             <p id="tonal-state" class="subtle"></p>

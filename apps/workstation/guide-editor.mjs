@@ -1,5 +1,6 @@
 // Each added guide is a real stored reference. Edits use the same dependency
 // checks and exact interval constructors as the main rail.
+import * as math from '../../packages/xen-math/index.mjs';
 import * as T from './tuning-rail-model.mjs';
 import {proposeTonalContext} from './tonal-reference.mjs';
 import {affectedDependencies} from './event-identity.mjs';
@@ -18,6 +19,18 @@ export function describeSystem(ref){
 // Native MOS scales retain exact intervals. Recover the reduced step ratio
 // and rotation only for the small integer patterns offered by this editor.
 function readMos(ref){
+ const base=ref.source.scale;
+ const recipe=math.mosConstruction(base.scale??base);
+ if(recipe){
+  if(base.scale||!recipe.weights||base.origin.terms.length)return null;
+  const {largeCount:large,smallCount:small,degrees}=recipe.pattern;
+  const [L,s]=recipe.weights.map(w=>math.parseFraction(w));
+  const rotation=Number(degrees[0].id.slice(2));
+  if(large+small>64||L.den!==1n||s.den!==1n||L.num>64n||s.num<1n||L.num<=s.num)return null;
+  const mode=T.mosModes(large,small).find(x=>x.rotation===rotation);
+  if(mode?.steps!==degrees.map(d=>d.outgoing).join(''))return null;
+  return {family:'mos',large,small,largeWeight:Number(L.num),smallWeight:Number(s.num),rotation,period:T.periodText(ref.period),label:recipe.pattern.notation};
+ }
  const n=ref.members.length;
  if(n<2||n>64)return null;
  const p=T.centsOf(ref.period),points=ref.members.map(m=>T.centsOf(m.interval));
@@ -54,7 +67,9 @@ function propose(c,old,values){
   const {large,small,largeWeight,smallWeight,rotation}=values;
   if(+large + +small>64||+largeWeight<=+smallWeight)throw Error('Choose at most 64 steps and a larger L than s.');
   spec={...root,referenceId:id,kind:'mos',large,small,largeWeight,smallWeight,rotation,period:T.specText(period)};
- }else spec=T.tuningSpec(values,period,root,id);
+ }else {
+  spec=T.tuningSpec(values,period,root,id);
+ }
  const plan=proposeTonalContext(context,old?{kind:'replace',spec,continuity:true}:{kind:'create',spec});
  return {plan,id};
 }
@@ -69,6 +84,9 @@ export function createGuideEditor({host,commit,onDone,onAdvanced}){
   close();
   if(!families[family])return;
   const info=describeSystem(old)??{};
+  // The saved mapping is independent of generator-chain bounds. Legacy
+  // generators can match a preset without having a mapping at all.
+  let mappingKey=info.mappingKey??'';
   editing=old;
   form.hidden=false;panel.classList.add('simple-tuning');panel.classList.toggle('creating',!old);
   const title=document.createElement('strong');title.textContent=families[family];form.append(title);
@@ -95,8 +113,10 @@ export function createGuideEditor({host,commit,onDone,onAdvanced}){
    const select=field('Preset','preset',info.preset||(!old?presets[0].id:'custom'),{tag:'select',items:[['custom','Custom'],...presets.map(p=>[p.id,p.label])]});
    const fields=family==='just'?[field('Ratios','ratios',info.ratios??presets[0].ratios,{tag:'textarea'})]:
     [field('Generator','generator',info.generator??presets[0].generator),number('Notes','count',info.count??12),number('Below root','down',info.down??3,0,511)];
-   for(const el of fields)el.oninput=()=>{select.value='custom';};
+   if(!old&&family==='temperament')mappingKey=T.presetMappingKey(select.value);
+   fields[0].oninput=()=>{select.value='custom';mappingKey='';};
    select.onchange=()=>{
+    if(family==='temperament')mappingKey=T.presetMappingKey(select.value);
     const preset=presets.find(p=>p.id===select.value);
     if(!preset)return;
     for(const el of fields)el.value=preset[el.name];
@@ -127,7 +147,7 @@ export function createGuideEditor({host,commit,onDone,onAdvanced}){
    try{
     const d=host.snapshot().value;
     if(old&&!d.project.context?.collection.references.includes(old))throw Error('This reference changed. Reopen it before editing.');
-    const {plan,id}=propose(d.project.context,old,{family,...Object.fromEntries(new FormData(form))});
+    const {plan,id}=propose(d.project.context,old,{family,mappingKey,...Object.fromEntries(new FormData(form))});
     if(affectedDependencies(d.project,plan).length)throw Error('Bound notes need a retuning choice. Use Advanced references.');
     commit(plan,id,!!old);
     close();onDone(id);

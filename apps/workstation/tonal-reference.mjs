@@ -54,15 +54,23 @@ export function trackCollection(collection,hz){
 }
 function reRoot(ref,newHz,newId=ref.id){
  if(ref.source.kind==='scale')return m.createScalePitchReference(newId,ref.source.scale,newHz);
- const t=ref.source.tuning;
- return m.createTuningPitchReference(newId,m.createTuningReference({id:t.id,rootHz:newHz,period:t.period,members:t.members}),ref.origin);
+ const t=ref.source.tuning,d=m.divisionConstruction(t),chain=m.chainConstruction(t);
+ const next=d?m.createIntervalDivisionTuning({...d,id:t.id,rootHz:newHz}):chain?m.createChainTuning(t.id,newHz,chain):m.createTuningReference({id:t.id,rootHz:newHz,period:t.period,members:t.members});
+ return m.createTuningPitchReference(newId,next,ref.origin);
 }
 function construct(spec,root,c){
  const {referenceId,kind}=spec,rootHz=root.hz;
  if(kind==='equal'){
   const p=period(spec.period);if(!p)fail('equal division requires a period.');
-  const tuning=m.createEqualDivisionTuning({id:referenceId,rootHz,period:p,divisions:int(spec.divisions,1,512)});
+  const tuning=m.createIntervalDivisionTuning({id:referenceId,rootHz,repetition:'periodic',division:{span:p,divisions:int(spec.divisions,1,512),family:'ED',direction:'ascending'}});
   return {ref:m.createTuningPitchReference(referenceId,tuning),summary:'Equal division of exact period'};
+ }
+ if(kind==='chain'){
+  const p=period(spec.period);if(!p)fail('chain requires a period.');
+  const generator=parseTonalInterval(spec.generator);
+  const mapping=spec.mappingKey?m.catalogMapping(spec.mappingKey):undefined;
+  const tuning=m.createChainTuning(referenceId,rootHz,{period:p,generator,count:int(spec.count,1,512),down:int(spec.down,0,511),mapping});
+  return {ref:m.createTuningPitchReference(referenceId,tuning),summary:mapping?'Mapped generator chain':'Generator chain'};
  }
  if(kind==='ratios'){
   const tuning=m.createTuningReference({id:referenceId,rootHz,period:period(spec.period),members:rows(spec.members)});
@@ -72,12 +80,18 @@ function construct(spec,root,c){
   const from=byId(c.collection.references,id(spec.source));return {ref:reRoot(from,rootHz,referenceId),summary:'Duplicate exact source; new reference identity'};
  }
  let scale,summary;
- if(kind==='scale'){
+ if(kind==='mapped'){
+  scale=mappedScale(spec);
+  summary='Mapped JI scale · '+spec.mappingKey;
+ }else if(kind==='scale'||kind==='mos-selection'){
   const ref=byId(c.collection.references,id(spec.source));
   if(ref.source.kind!=='tuning')fail('choose a tuning source.');
   const ids=string(spec.memberIds,32768,'$.memberIds').trim().split(/[\s,]+/).filter(Boolean).map(id);
   if(ids.length>512)fail('scale member limit exceeded.');
-  scale=m.createScaleFromTuning(referenceId,ref.source.tuning,ids);
+  if(kind==='mos-selection'){
+   const pattern=m.rotateMosPattern(m.createMosPattern(int(spec.large,1,256),int(spec.small,1,256)),int(spec.rotation,-1000000,1000000));
+   scale=m.createMosSelection(referenceId,ref.source.tuning,ids,pattern,parseTonalRatio(spec.largeWeight),parseTonalRatio(spec.smallWeight));
+  }else scale=m.createScaleFromTuning(referenceId,ref.source.tuning,ids);
   // Preserve tuning reference origin, not just the underlying inventory.
   if(m.intervalValueKey(ref.origin))scale=m.transposeExactScale(scale,ref.origin);
   summary='Scale from selected nominal tuning members';
@@ -88,7 +102,7 @@ function construct(spec,root,c){
   const p=period(spec.period);if(!p)fail('MOS requires a period.');
   const pattern=m.rotateMosPattern(m.createMosPattern(int(spec.large,1,256),int(spec.small,1,256)),int(spec.rotation,-1000000,1000000));
   const realized=m.realizeMosWeights(pattern,referenceId,p,parseTonalRatio(spec.largeWeight),parseTonalRatio(spec.smallWeight,{nonnegative:true}));
-  scale=realized.scale;summary=pattern.notation+' · '+spec.largeWeight+':'+spec.smallWeight+' · '+realized.form+' · '+realized.nominalDegrees.length+' nominal degrees. Saved as exact interval scale; MOS draft parameters are not persisted.';
+  scale=realized.scale;summary=pattern.notation+' · '+spec.largeWeight+':'+spec.smallWeight+' · '+realized.form+' · '+realized.nominalDegrees.length+' nominal degrees. The MOS recipe is saved with the scale.';
  }else fail('unknown construction.');
  if(spec.transpose&&spec.transpose!=='1/1')scale=m.transposeExactScale(scale,parseTonalInterval(spec.transpose));
  if(spec.mode!==undefined&&spec.mode!==''){
@@ -133,7 +147,7 @@ export function proposeTonalContext(context,command){
    case 'replace':
    case 'create':{
     const spec=command.spec;
-    record(spec,['referenceId','kind','newRoot','rootId'],['rootHz','period','divisions','members','source','memberIds','generator','seed','start','count','large','small','largeWeight','smallWeight','rotation','transpose','mode'],'$.spec');
+    record(spec,['referenceId','kind','newRoot','rootId'],['rootHz','period','divisions','members','source','memberIds','generator','seed','start','count','large','small','largeWeight','smallWeight','rotation','transpose','mode','mappingKey','down'],'$.spec');
     if(typeof spec.newRoot!=='boolean')fail('root choice must be explicit.');const refId=id(spec.referenceId);
     const old=references.find(r=>r.id===refId),replacing=command.kind==='replace';
     if(replacing?!old:!!old)fail(replacing?'unknown reference to replace.':'reference ID already exists; choose a new identity.');
@@ -165,4 +179,14 @@ export function exactIntervalLabel(interval){
  if(!key)return '1/1';
  // Avoid expanding arbitrary exact values just for a label.
  return key.length>160?key.slice(0,157)+'…':key;
+}
+
+function mappedScale(spec){
+ const map=m.catalogMapping(spec.mappingKey),period=m.parseExactInterval('2');
+ const generator=m.parseExactInterval(spec.generator);
+ const tuning=m.createTemperamentGeneratorTuning(map,[m.powerIntervalValue(period,m.BigRational.from(1n,map.matrix[0][0])),generator]);
+ const ratios=spec.members.trim().split(/\s+/);
+ if(!ratios.length||ratios.length>512)throw Error('Expected 1–512 source ratios.');
+ const members=ratios.map((r,i)=>({id:'ji-'+i,interval:m.parseExactInterval(r)}));
+ return m.createScaleFromTemperament({id:spec.referenceId,period,tuning,members});
 }

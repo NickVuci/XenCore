@@ -12,6 +12,13 @@ var gcd = (a, b) => {
   }
   return x;
 };
+var lcm = (a, b) => {
+  if (a === 0n || b === 0n) {
+    return 0n;
+  }
+  const divisor = gcd(a, b);
+  return abs(a / divisor * b);
+};
 var normalizeSign = (num, den) => {
   if (den < 0n) {
     return { num: -num, den: -den };
@@ -47,8 +54,8 @@ function withRationalDocumentBudget(operation) {
     rationalDocumentWork = null;
   }
 }
-function rdBits(n) {
-  return (n < 0n ? -n : n).toString(2).length;
+function rdBits(n2) {
+  return (n2 < 0n ? -n2 : n2).toString(2).length;
 }
 function rdCharge(cost) {
   if (rationalDocumentWork === null) return;
@@ -58,7 +65,7 @@ function rdCharge(cost) {
 function rdSize(...values) {
   if (rationalDocumentWork === null) return;
   const bits = values.map(rdBits);
-  if (bits.some((n) => n > RATIONAL_DOCUMENT_LIMITS.intermediateBits)) throw new InvariantViolationError("Rational document intermediate size limit exceeded.");
+  if (bits.some((n2) => n2 > RATIONAL_DOCUMENT_LIMITS.intermediateBits)) throw new InvariantViolationError("Rational document intermediate size limit exceeded.");
   rdCharge(bits.reduce((a, b) => a + b, 0));
 }
 function rdBinary(a, b) {
@@ -453,6 +460,256 @@ function canonicalizeExactIntervalSet(intervals, order = "structural") {
   return normalized;
 }
 
+// src/core/intervalValue.ts
+var INTERVAL_VALUE_LIMITS = Object.freeze({ inputBits: 4096, exponentBits: 256, depth: 64, nodes: 2048, terms: 256, factorWork: 1e5, expandedBits: 65536 });
+var ivValues = /* @__PURE__ */ new WeakSet();
+var SYMBOLIC_DOCUMENT_LIMITS = Object.freeze({ keys: 16384, terms: 131072, keyChars: 8388608, factorWork: 2e6, comparisons: 1e6, expandedBits: 134217728, latticeWork: 4e6, termWork: 4e6 });
+var symbolicBudget = null;
+function withSymbolicDocumentBudget(operation) {
+  if (symbolicBudget || typeof operation !== "function") ivFail("invalid or nested document budget.");
+  symbolicBudget = { work: { factorWork: 0, comparisons: 0, expandedBits: 0, latticeWork: 0, termWork: 0 }, keys: /* @__PURE__ */ new Set(), terms: 0, chars: 0, proven: /* @__PURE__ */ new Set() };
+  try {
+    const result = operation();
+    if (result && typeof result.then === "function") ivFail("document budget must be synchronous.");
+    return result;
+  } finally {
+    symbolicBudget = null;
+  }
+}
+function chargeSymbolicDocumentWork(kind, cost) {
+  if (!symbolicBudget) return;
+  if (!Number.isSafeInteger(cost) || cost < 0 || !Object.prototype.hasOwnProperty.call(symbolicBudget.work, kind)) ivFail("invalid document work charge.");
+  if ((symbolicBudget.work[kind] += cost) > SYMBOLIC_DOCUMENT_LIMITS[kind]) ivFail("document " + kind + " budget exceeded.");
+}
+function ivDocumentKey(key, count) {
+  const b = symbolicBudget;
+  if (!b || b.keys.has(key)) return;
+  if (b.keys.size >= SYMBOLIC_DOCUMENT_LIMITS.keys || (b.terms += count) > SYMBOLIC_DOCUMENT_LIMITS.terms || (b.chars += key.length) > SYMBOLIC_DOCUMENT_LIMITS.keyChars) ivFail("document interval key budget exceeded.");
+  b.keys.add(key);
+}
+function ivFail(message) {
+  throw new InvariantViolationError("Interval value: " + message);
+}
+function ivBits(n2) {
+  return (n2 < 0n ? -n2 : n2).toString(2).length;
+}
+function ivInt(n2, limit) {
+  if (typeof n2 !== "bigint" || ivBits(n2) > limit) ivFail("integer size limit exceeded or invalid integer.");
+}
+function ivRat(r, limit) {
+  if (!(r instanceof BigRational)) ivFail("expected BigRational.");
+  ivInt(r.num, limit);
+  ivInt(r.den, limit);
+  if (r.den <= 0n) ivFail("invalid denominator.");
+}
+function ivExponent(e) {
+  ivRat(e, INTERVAL_VALUE_LIMITS.exponentBits);
+  return e;
+}
+function ivPut(out, p, e) {
+  chargeSymbolicDocumentWork("termWork", 1);
+  const sum = ivExponent((out.get(p) ?? BigRational.from(0n)).add(e));
+  if (sum.num === 0n) out.delete(p);
+  else out.set(p, sum);
+  if (out.size > INTERVAL_VALUE_LIMITS.terms) ivFail("term limit exceeded.");
+}
+function ivFinish(out) {
+  const terms = Array.from(out, ([prime, exponent]) => {
+    const e = BigRational.from(exponent.num, exponent.den);
+    Object.freeze(e);
+    return Object.freeze({ prime, exponent: e });
+  }).sort((a, b) => a.prime < b.prime ? -1 : a.prime > b.prime ? 1 : 0);
+  const result = Object.freeze({ terms: Object.freeze(terms) });
+  ivValues.add(result);
+  return result;
+}
+function ivCheck(v) {
+  if (!ivValues.has(v)) ivFail("expected a normalized value from this module.");
+  return v;
+}
+function ivFactor(n2, weight, out, budget) {
+  const tick = () => {
+    chargeSymbolicDocumentWork("factorWork", 1);
+    if (++budget.work > INTERVAL_VALUE_LIMITS.factorWork) ivFail("factorization work limit exceeded.");
+  };
+  let d = 2n;
+  while (d * d <= n2) {
+    tick();
+    let k = 0n;
+    while (n2 % d === 0n) {
+      tick();
+      n2 /= d;
+      k++;
+    }
+    if (k) ivPut(out, d, ivExponent(weight.mul(BigRational.from(k))));
+    d = d === 2n ? 3n : d + 2n;
+  }
+  if (n2 > 1n) ivPut(out, n2, weight);
+}
+function ivVisit(expr, weight, out, budget, depth) {
+  if (depth > INTERVAL_VALUE_LIMITS.depth || ++budget.nodes > INTERVAL_VALUE_LIMITS.nodes) ivFail("expression depth or node limit exceeded.");
+  if (!expr || typeof expr !== "object") ivFail("invalid expression.");
+  if (expr.kind === "rational" || expr.kind === "edStep") {
+    const r = expr.kind === "rational" ? expr.value : expr.period;
+    ivRat(r, INTERVAL_VALUE_LIMITS.inputBits);
+    if (r.num <= 0n) ivFail("ratio must be positive.");
+    let w = weight;
+    if (expr.kind === "edStep") {
+      ivInt(expr.steps, INTERVAL_VALUE_LIMITS.exponentBits);
+      ivInt(expr.divisions, INTERVAL_VALUE_LIMITS.exponentBits);
+      if (expr.divisions <= 0n || r.num === r.den) ivFail("invalid ED expression.");
+      w = ivExponent(weight.mul(BigRational.from(expr.steps, expr.divisions)));
+    }
+    if (w.num !== 0n) {
+      ivFactor(r.num, w, out, budget);
+      ivFactor(r.den, w.neg(), out, budget);
+    }
+  } else if (expr.kind === "mul") {
+    if (!Array.isArray(expr.factors) || !expr.factors.length || expr.factors.length > INTERVAL_VALUE_LIMITS.nodes - budget.nodes) ivFail("invalid product or node limit exceeded.");
+    for (const f of expr.factors) ivVisit(f, weight, out, budget, depth + 1);
+  } else if (expr.kind === "pow") {
+    ivInt(expr.exponent, INTERVAL_VALUE_LIMITS.exponentBits);
+    if (expr.exponent === 0n) ivFail("expression power must be nonzero.");
+    ivVisit(expr.base, ivExponent(weight.mul(BigRational.from(expr.exponent))), out, budget, depth + 1);
+  } else ivFail("unsupported expression kind.");
+}
+function normalizeIntervalValue(expr) {
+  const out = /* @__PURE__ */ new Map();
+  ivVisit(expr, BigRational.from(1n), out, { work: 0, nodes: 0 }, 0);
+  return ivFinish(out);
+}
+function intervalValueKey(value) {
+  const terms = ivCheck(value).terms;
+  chargeSymbolicDocumentWork("termWork", terms.length);
+  return terms.map((t) => t.prime.toString() + ":" + t.exponent.toFractionString()).join(";");
+}
+function equalIntervalValues(a, b) {
+  return intervalValueKey(a) === intervalValueKey(b);
+}
+function composeIntervalValues(a, b) {
+  const out = /* @__PURE__ */ new Map();
+  for (const v of [ivCheck(a), ivCheck(b)]) for (const t of v.terms) ivPut(out, t.prime, t.exponent);
+  return ivFinish(out);
+}
+function powerIntervalValue(value, exponent) {
+  ivExponent(exponent);
+  const out = /* @__PURE__ */ new Map();
+  for (const t of ivCheck(value).terms) ivPut(out, t.prime, ivExponent(t.exponent.mul(exponent)));
+  return ivFinish(out);
+}
+function invertIntervalValue(value) {
+  return powerIntervalValue(value, BigRational.from(-1n));
+}
+function divideIntervalValues(a, b) {
+  return composeIntervalValues(a, invertIntervalValue(b));
+}
+function ivExpand(value, denominator) {
+  let bits = 0n;
+  const powers = ivCheck(value).terms.map((t) => {
+    const e = t.exponent;
+    if (denominator % e.den !== 0n) throw new NonExactOperationError("Interval value is not rational.");
+    const k = e.num * (denominator / e.den);
+    bits += BigInt(ivBits(t.prime)) * (k < 0n ? -k : k);
+    if (bits > BigInt(INTERVAL_VALUE_LIMITS.expandedBits)) ivFail("expanded integer size limit exceeded.");
+    return { prime: t.prime, k };
+  });
+  chargeSymbolicDocumentWork("expandedBits", Number(bits));
+  let num = 1n, den = 1n;
+  for (const { prime, k } of powers) {
+    if (k > 0n) num *= prime ** k;
+    else den *= prime ** -k;
+  }
+  return BigRational.from(num, den);
+}
+function intervalValueToRational(value) {
+  return ivExpand(value, 1n);
+}
+function ivGcd(a, b) {
+  while (b) {
+    const r = a % b;
+    a = b;
+    b = r;
+  }
+  return a;
+}
+function compareIntervalValues(a, b) {
+  chargeSymbolicDocumentWork("comparisons", 1);
+  if (equalIntervalValues(a, b)) return 0;
+  const q2 = divideIntervalValues(a, b);
+  let common = 1n;
+  for (const t of q2.terms) {
+    common = common / ivGcd(common, t.exponent.den) * t.exponent.den;
+    ivInt(common, INTERVAL_VALUE_LIMITS.exponentBits);
+  }
+  return ivExpand(q2, common).cmp(BigRational.from(1n));
+}
+function evaluateIntervalValueCents(value) {
+  let sum = 0, correction = 0, magnitude = 0;
+  const v = ivCheck(value);
+  chargeSymbolicDocumentWork("termWork", v.terms.length);
+  for (const t of v.terms) {
+    const term = Number(t.exponent.num) / Number(t.exponent.den) * Math.log2(Number(t.prime));
+    const next = sum + term;
+    correction += Math.abs(sum) >= Math.abs(term) ? sum - next + term : term - next + sum;
+    sum = next;
+    magnitude += Math.abs(term);
+  }
+  const log = sum + correction, cents = 1200 * log;
+  if (!Number.isFinite(cents) || v.terms.length && Math.abs(log) <= 64 * Number.EPSILON * magnitude) ivFail("numerical evaluation loses precision.");
+  return cents === 0 ? 0 : cents;
+}
+function evaluateIntervalValueRatio(value) {
+  const cents = evaluateIntervalValueCents(value), ratio = 2 ** (cents / 1200);
+  if (!Number.isFinite(ratio) || ratio <= 0 || ratio === 1 && cents !== 0) ivFail("ratio outside numerical range or precision.");
+  return ratio;
+}
+function parseIntervalValueKeys(keys) {
+  if (!Array.isArray(keys) || keys.length > 513) ivFail("value key batch limit exceeded.");
+  const budget = { work: 0, nodes: 0 }, proven = symbolicBudget?.proven ?? /* @__PURE__ */ new Set(), values = [];
+  let total = 0, chars = 0;
+  for (const key of keys) {
+    if (typeof key !== "string" || (chars += key.length) > 1048576) ivFail("value key text limit exceeded.");
+    const out = /* @__PURE__ */ new Map();
+    const parts = key === "" ? [] : key.split(";");
+    if (parts.length > INTERVAL_VALUE_LIMITS.terms || (total += parts.length) > 4096) ivFail("value key term limit exceeded.");
+    ivDocumentKey(key, parts.length);
+    let previous = 1n;
+    for (const part of parts) {
+      const match = /^([1-9][0-9]{0,1233}):(-?[1-9][0-9]{0,77})\/([1-9][0-9]{0,77})$/.exec(part);
+      if (!match) ivFail("invalid canonical value key.");
+      const p = BigInt(match[1]), n2 = BigInt(match[2]), d = BigInt(match[3]);
+      ivInt(p, INTERVAL_VALUE_LIMITS.inputBits);
+      const e = ivExponent(BigRational.from(n2, d));
+      if (p <= previous || e.num !== n2 || e.den !== d) ivFail("noncanonical value key.");
+      previous = p;
+      if (!proven.has(p)) {
+        const proof = /* @__PURE__ */ new Map();
+        ivFactor(p, BigRational.from(1n), proof, budget);
+        if (proof.size !== 1 || proof.get(p)?.num !== 1n) ivFail("value key base is not prime.");
+        proven.add(p);
+      }
+      ivPut(out, p, e);
+    }
+    values.push(ivFinish(out));
+  }
+  return Object.freeze(values);
+}
+function parseIntervalValueKey(key) {
+  return parseIntervalValueKeys([key])[0];
+}
+function normalizeIntervalValues(expressions) {
+  if (!Array.isArray(expressions) || expressions.length > 513) ivFail("normalization batch limit exceeded.");
+  const budget = { work: 0, nodes: 0 };
+  let total = 0;
+  const values = Array.from(expressions, (expr) => {
+    const out = /* @__PURE__ */ new Map();
+    ivVisit(expr, BigRational.from(1n), out, budget, 0);
+    if ((total += out.size) > 4096) ivFail("normalization batch term limit exceeded.");
+    return ivFinish(out);
+  });
+  return Object.freeze(values);
+}
+
 // src/convert/exact/edstep.ts
 function absBigInt(value) {
   return value < 0n ? -value : value;
@@ -496,8 +753,9 @@ function integerNthRootExact(value, degree) {
   if (value === 1n || degree === 1n) {
     return value;
   }
+  if (degree >= BigInt(value.toString(2).length)) return null;
   let low = 1n;
-  let high = value;
+  let high = 1n << (BigInt(value.toString(2).length) + degree - 1n) / degree;
   while (low <= high) {
     const mid = (low + high) / 2n;
     const powered = powBigInt(mid, degree);
@@ -568,6 +826,14 @@ function powRationalInteger2(base, exponent) {
   return exponent > 0n ? result : result.inv();
 }
 function evaluateIntervalExprExactly(expr) {
+  try {
+    return evaluateRationalTree(expr);
+  } catch (error) {
+    if (!(error instanceof NonExactOperationError) || expr.kind === "edStep") throw error;
+    return intervalValueToRational(normalizeIntervalValue(expr));
+  }
+}
+function evaluateRationalTree(expr) {
   if (expr.kind === "rational") {
     return expr.value;
   }
@@ -582,7 +848,7 @@ function evaluateIntervalExprExactly(expr) {
     }
     let result = BigRational.from(1n, 1n);
     for (const factor of expr.factors) {
-      result = result.mul(evaluateIntervalExprExactly(factor));
+      result = result.mul(evaluateRationalTree(factor));
     }
     return result;
   }
@@ -591,7 +857,7 @@ function evaluateIntervalExprExactly(expr) {
       "Exact interval evaluation rejects zero-power symbolic expressions."
     );
   }
-  return powRationalInteger2(evaluateIntervalExprExactly(expr.base), expr.exponent);
+  return powRationalInteger2(evaluateRationalTree(expr.base), expr.exponent);
 }
 function isIntervalExprExactlyEvaluable(expr) {
   try {
@@ -743,21 +1009,21 @@ function ratioToApproxNumber(value) {
     assertFinitePositive(numeric2, "Ratio value");
     return numeric2;
   }
-  const n = value.num, d = value.den;
-  if (n <= 0n) throw new InvariantViolationError("Ratio value must be positive.");
-  let exponent = n.toString(2).length - d.toString(2).length;
+  const n2 = value.num, d = value.den;
+  if (n2 <= 0n) throw new InvariantViolationError("Ratio value must be positive.");
+  let exponent = n2.toString(2).length - d.toString(2).length;
   if (exponent > 1024 || exponent < -1075)
     throw new InvariantViolationError("Ratio value is outside numerical range.");
-  if (exponent >= 0 ? n < d << BigInt(exponent) : n << BigInt(-exponent) < d) exponent--;
+  if (exponent >= 0 ? n2 < d << BigInt(exponent) : n2 << BigInt(-exponent) < d) exponent--;
   if (exponent > 1023 || exponent < -1075)
     throw new InvariantViolationError("Ratio value is outside numerical range.");
   const shift = Math.max(-971, Math.min(1074, 52 - exponent));
-  const scaledN = shift >= 0 ? n << BigInt(shift) : n;
+  const scaledN = shift >= 0 ? n2 << BigInt(shift) : n2;
   const scaledD = shift < 0 ? d << BigInt(-shift) : d;
-  let q = scaledN / scaledD;
+  let q2 = scaledN / scaledD;
   const twiceRemainder = 2n * (scaledN % scaledD);
-  if (twiceRemainder > scaledD || twiceRemainder === scaledD && q % 2n !== 0n) q++;
-  const numeric = Number(q) * 2 ** -shift;
+  if (twiceRemainder > scaledD || twiceRemainder === scaledD && q2 % 2n !== 0n) q2++;
+  const numeric = Number(q2) * 2 ** -shift;
   assertFinitePositive(numeric, "Ratio value");
   return numeric;
 }
@@ -801,18 +1067,18 @@ function formatApproxNumber(value, options) {
 }
 
 // src/basis/primes.ts
-function isPrimeBigInt(n) {
-  if (n < 2n) {
+function isPrimeBigInt(n2) {
+  if (n2 < 2n) {
     return false;
   }
-  if (n === 2n) {
+  if (n2 === 2n) {
     return true;
   }
-  if (n % 2n === 0n) {
+  if (n2 % 2n === 0n) {
     return false;
   }
-  for (let divisor = 3n; divisor * divisor <= n; divisor += 2n) {
-    if (n % divisor === 0n) {
+  for (let divisor = 3n; divisor * divisor <= n2; divisor += 2n) {
+    if (n2 % divisor === 0n) {
       return false;
     }
   }
@@ -830,11 +1096,11 @@ function primesUpTo(limit) {
   }
   return primes;
 }
-function nextPrimeAfter(n) {
-  if (n < 1n) {
+function nextPrimeAfter(n2) {
+  if (n2 < 1n) {
     return 2n;
   }
-  let candidate = n + 1n;
+  let candidate = n2 + 1n;
   if (candidate % 2n === 0n) {
     if (candidate === 2n) {
       return 2n;
@@ -916,20 +1182,20 @@ function extendPrimeBasis(basis, extraPrimes) {
 }
 
 // src/basis/factor.ts
-function factorInteger(n) {
-  if (n <= 0n) {
+function factorInteger(n2) {
+  if (n2 <= 0n) {
     throw new InvariantViolationError(
       "Factorization input must be a strictly positive integer."
     );
   }
-  if (n === 1n) {
+  if (n2 === 1n) {
     return {
       input: 1n,
       factors: []
     };
   }
   const factors = [];
-  let remainder = n;
+  let remainder = n2;
   let exponentOfTwo = 0n;
   while (remainder % 2n === 0n) {
     exponentOfTwo += 1n;
@@ -952,7 +1218,7 @@ function factorInteger(n) {
     factors.push({ prime: remainder, exponent: 1n });
   }
   return {
-    input: n,
+    input: n2,
     factors
   };
 }
@@ -994,22 +1260,22 @@ function toSparseMonzo(monzo) {
 function fromSparseMonzo(basis, entries) {
   createPrimeBasis(basis.primes);
   const exponents = new Array(basis.primes.length).fill(0n);
-  for (const entry of entries) {
-    if (!hasPrimeInBasis(basis, entry.prime)) {
+  for (const entry2 of entries) {
+    if (!hasPrimeInBasis(basis, entry2.prime)) {
       throw new InvariantViolationError(
-        `Sparse monzo contains prime outside basis: ${entry.prime.toString()}.`
+        `Sparse monzo contains prime outside basis: ${entry2.prime.toString()}.`
       );
     }
-    const index = indexOfPrimeInBasis(basis, entry.prime);
+    const index = indexOfPrimeInBasis(basis, entry2.prime);
     if (index < 0) {
       throw new InvariantViolationError("Sparse monzo basis lookup failed.");
     }
     if (exponents[index] !== 0n) {
       throw new InvariantViolationError(
-        `Sparse monzo contains duplicate prime entry: ${entry.prime.toString()}.`
+        `Sparse monzo contains duplicate prime entry: ${entry2.prime.toString()}.`
       );
     }
-    exponents[index] = entry.exponent;
+    exponents[index] = entry2.exponent;
   }
   return createMonzo(basis, exponents);
 }
@@ -1018,8 +1284,8 @@ function hashMonzo(monzo) {
 }
 
 // src/convert/exact/rational.ts
-function factorExponentMap(n) {
-  const factorization = factorInteger(n);
+function factorExponentMap(n2) {
+  const factorization = factorInteger(n2);
   const map = /* @__PURE__ */ new Map();
   for (const factor of factorization.factors) {
     map.set(factor.prime, factor.exponent);
@@ -1732,6 +1998,696 @@ function formatNotationDetailed(input, target, options) {
   return convertIntervalNotation(input, target, options);
 }
 
+// src/temperament/linalg.ts
+function floorDiv(a, b) {
+  const q2 = a / b;
+  return a % b !== 0n && a < 0n !== b < 0n ? q2 - 1n : q2;
+}
+function absBig(value) {
+  return value < 0n ? -value : value;
+}
+function at(matrix, row, col) {
+  const value = matrix[row]?.[col];
+  if (value === void 0) {
+    throw new InvariantViolationError("Matrix access out of range.");
+  }
+  return value;
+}
+function assertRectangular(matrix, columnCount) {
+  const width = columnCount ?? matrix[0]?.length ?? 0;
+  if (matrix.length > 64 || width > 96 || matrix.some((row) => row.some((x) => typeof x !== "bigint" || x.toString(2).length > 513)))
+    throw new InvariantViolationError("Matrix size limit.");
+  for (const row of matrix) {
+    if (row.length !== width) {
+      throw new InvariantViolationError("Matrix rows must all have the same length.");
+    }
+  }
+  return width;
+}
+function subtractMultiple(target, source, factor) {
+  if (factor === 0n) {
+    return;
+  }
+  for (let i = 0; i < target.length; i += 1) {
+    target[i] = (target[i] ?? 0n) - factor * (source[i] ?? 0n);
+    if (absBig(target[i]).toString(2).length > 512)
+      throw new InvariantViolationError("HNF intermediate limit.");
+  }
+}
+function hermiteNormalForm(matrix) {
+  const width = assertRectangular(matrix);
+  const rows = matrix.map((row) => [...row]);
+  let pivotRow = 0;
+  for (let col = 0; col < width && pivotRow < rows.length; col += 1) {
+    for (; ; ) {
+      let best = -1;
+      for (let i = pivotRow; i < rows.length; i += 1) {
+        const value = at(rows, i, col);
+        if (value !== 0n && (best < 0 || absBig(value) < absBig(at(rows, best, col)))) {
+          best = i;
+        }
+      }
+      if (best < 0) {
+        break;
+      }
+      const swap = rows[pivotRow];
+      rows[pivotRow] = rows[best];
+      rows[best] = swap;
+      const pivot2 = at(rows, pivotRow, col);
+      let clear = true;
+      for (let i = pivotRow + 1; i < rows.length; i += 1) {
+        subtractMultiple(rows[i], rows[pivotRow], at(rows, i, col) / pivot2);
+        if (at(rows, i, col) !== 0n) {
+          clear = false;
+        }
+      }
+      if (clear) {
+        break;
+      }
+    }
+    if (pivotRow >= rows.length || at(rows, pivotRow, col) === 0n) {
+      continue;
+    }
+    if (at(rows, pivotRow, col) < 0n) {
+      rows[pivotRow] = rows[pivotRow].map((value) => -value);
+    }
+    const pivot = at(rows, pivotRow, col);
+    for (let i = 0; i < pivotRow; i += 1) {
+      subtractMultiple(rows[i], rows[pivotRow], floorDiv(at(rows, i, col), pivot));
+    }
+    pivotRow += 1;
+  }
+  return rows.filter((row) => row.some((value) => value !== 0n));
+}
+function matrixRank(matrix) {
+  return hermiteNormalForm(matrix).length;
+}
+function integerNullspace(matrix, columnCount) {
+  if (!Number.isInteger(columnCount) || columnCount < 1 || columnCount > 32) {
+    throw new InvariantViolationError("Nullspace column count must be a positive integer.");
+  }
+  assertRectangular(matrix, columnCount);
+  const height = matrix.length;
+  const augmented = [];
+  for (let j = 0; j < columnCount; j += 1) {
+    const left = matrix.map((row) => row[j] ?? 0n);
+    const right = Array.from({ length: columnCount }, (_, k) => k === j ? 1n : 0n);
+    augmented.push([...left, ...right]);
+  }
+  const reduced = hermiteNormalForm(augmented);
+  const kernel = reduced.filter((row) => row.slice(0, height).every((value) => value === 0n)).map((row) => row.slice(height));
+  return hermiteNormalForm(kernel);
+}
+function dotInteger(a, b) {
+  if (a.length !== b.length) {
+    throw new InvariantViolationError("Vectors must have the same length.");
+  }
+  return a.reduce((sum, value, i) => sum + value * (b[i] ?? 0n), 0n);
+}
+
+// src/temperament/mapping.ts
+var TEMPERAMENT_LIMITS = Object.freeze({ dimension: 16, ambientPrimes: 32, inputBits: 128, intermediateBits: 512, work: 2e5, members: 512 });
+function rtFail(message) {
+  throw new InvariantViolationError("Temperament: " + message);
+}
+function rtInt(x, bits = TEMPERAMENT_LIMITS.inputBits) {
+  if (typeof x !== "bigint" || (x < 0n ? -x : x).toString(2).length > bits) rtFail("integer size limit exceeded or invalid integer.");
+  return x;
+}
+function rtTick(b, cost = 1) {
+  chargeSymbolicDocumentWork("latticeWork", cost);
+  b.work += cost;
+  if (b.work > TEMPERAMENT_LIMITS.work) rtFail("integer lattice work limit exceeded.");
+}
+function rtIntermediate(x, b) {
+  rtTick(b);
+  return rtInt(x, TEMPERAMENT_LIMITS.intermediateBits);
+}
+function rtIdentity(n2) {
+  return Array.from({ length: n2 }, (_, i) => Array.from({ length: n2 }, (_2, j) => i === j ? 1n : 0n));
+}
+function rtFreezeMatrix(m) {
+  return Object.freeze(m.map((row) => Object.freeze([...row])));
+}
+function rtVector(v, n2) {
+  if (!Array.isArray(v) || v.length !== n2) rtFail("coordinate dimension mismatch.");
+  return Object.freeze(Array.from(v, (x) => rtInt(x)));
+}
+function rtMultiply(m, v, b) {
+  return m.map((row) => row.reduce((sum, x, i) => rtIntermediate(sum + rtIntermediate(x * v[i], b), b), 0n));
+}
+function rtDiagonalize(input, n2, b) {
+  const a = input.map((row) => [...row]), m = a.length, u = rtIdentity(m), v = rtIdentity(n2), vi = rtIdentity(n2);
+  const swapRows = (x, y) => {
+    if (x === y) return;
+    rtTick(b, n2 + m);
+    for (const z of [a, u]) {
+      const tmp = z[x];
+      z[x] = z[y];
+      z[y] = tmp;
+    }
+  };
+  const swapCols = (x, y) => {
+    if (x === y) return;
+    rtTick(b, m + 2 * n2);
+    for (const z of [a, v]) for (const row of z) {
+      const tmp2 = row[x];
+      row[x] = row[y];
+      row[y] = tmp2;
+    }
+    const tmp = vi[x];
+    vi[x] = vi[y];
+    vi[y] = tmp;
+  };
+  const rowAdd = (x, y, q2) => {
+    for (const z of [a, u]) for (let j = 0; j < z[x].length; j++) z[x][j] = rtIntermediate(z[x][j] + rtIntermediate(q2 * z[y][j], b), b);
+  };
+  const colAdd = (x, y, q2) => {
+    for (const z of [a, v]) for (const row of z) row[x] = rtIntermediate(row[x] + rtIntermediate(q2 * row[y], b), b);
+    for (let j = 0; j < n2; j++) vi[y][j] = rtIntermediate(vi[y][j] - rtIntermediate(q2 * vi[x][j], b), b);
+  };
+  let k = 0;
+  for (; k < Math.min(m, n2); k++) {
+    let pivotRow = -1, pivotCol = -1;
+    for (let i = k; i < m && pivotRow < 0; i++) for (let j = k; j < n2; j++) {
+      rtTick(b);
+      if (a[i][j] !== 0n) {
+        pivotRow = i;
+        pivotCol = j;
+        break;
+      }
+    }
+    if (pivotRow < 0) break;
+    swapRows(k, pivotRow);
+    swapCols(k, pivotCol);
+    while (true) {
+      rtTick(b);
+      let restart = false;
+      for (let i = k + 1; i < m; i++) if (a[i][k] !== 0n) {
+        rowAdd(i, k, -(a[i][k] / a[k][k]));
+        if (a[i][k] !== 0n) {
+          swapRows(i, k);
+          restart = true;
+          break;
+        }
+      }
+      if (restart) continue;
+      for (let j = k + 1; j < n2; j++) if (a[k][j] !== 0n) {
+        colAdd(j, k, -(a[k][j] / a[k][k]));
+        if (a[k][j] !== 0n) {
+          swapCols(j, k);
+          restart = true;
+          break;
+        }
+      }
+      if (!restart) break;
+    }
+    if (a[k][k] < 0n) {
+      for (const z of [a, u]) for (let j = 0; j < z[k].length; j++) z[k][j] = rtIntermediate(-z[k][j], b);
+    }
+  }
+  return { diagonal: a, left: u, right: v, rightInverse: vi, rank: k };
+}
+function rtSolve(d, target, b) {
+  const y = rtMultiply(d.left, target, b), z = Array(d.right.length).fill(0n);
+  for (let i = 0; i < y.length; i++) {
+    if (i >= d.rank) {
+      if (y[i] !== 0n) return null;
+    } else {
+      const p = d.diagonal[i][i];
+      if (y[i] % p !== 0n) return null;
+      z[i] = y[i] / p;
+    }
+  }
+  return Object.freeze(rtMultiply(d.right, z, b).map((x) => rtInt(x)));
+}
+function rtIndex(d, b) {
+  let result = 1n;
+  for (let i = 0; i < d.rank; i++) result = rtIntermediate(result * d.diagonal[i][i], b);
+  return result;
+}
+var rtSubgroups = /* @__PURE__ */ new WeakMap();
+var rtMappings = /* @__PURE__ */ new WeakMap();
+var rtTunings = /* @__PURE__ */ new WeakSet();
+function rtSubgroupData(s) {
+  const d = rtSubgroups.get(s);
+  if (!d) rtFail("expected validated subgroup.");
+  return d;
+}
+function rtMappingData(m) {
+  const d = rtMappings.get(m);
+  if (!d) rtFail("expected validated mapping.");
+  return d;
+}
+function rtMonzo(value, primes) {
+  intervalValueKey(value);
+  const out = Array(primes.length).fill(0n);
+  for (const t of value.terms) {
+    if (t.exponent.den !== 1n) return null;
+    const i = primes.indexOf(t.prime);
+    if (i < 0) return null;
+    out[i] = rtInt(t.exponent.num);
+  }
+  return out;
+}
+function createTemperamentSubgroup(basis) {
+  if (!Array.isArray(basis) || !basis.length || basis.length > TEMPERAMENT_LIMITS.dimension) rtFail("subgroup dimension limit or empty basis.");
+  const values = Array.from(basis, (v) => {
+    intervalValueKey(v);
+    if (v.terms.some((t) => t.exponent.den !== 1n)) rtFail("subgroup basis must be rational JI intervals.");
+    return v;
+  });
+  const primes = Array.from(new Set(values.flatMap((v) => v.terms.map((t) => t.prime)))).sort((a, b) => a < b ? -1 : a > b ? 1 : 0);
+  if (primes.length > TEMPERAMENT_LIMITS.ambientPrimes) rtFail("ambient prime dimension limit exceeded.");
+  const cols = values.map((v) => rtMonzo(v, primes)), embedding = primes.map((_, i) => cols.map((c) => c[i]));
+  const d = rtDiagonalize(embedding, values.length, { work: 0 });
+  if (d.rank !== values.length) rtFail("subgroup basis is multiplicatively dependent.");
+  const s = Object.freeze({ basis: Object.freeze(values), primes: Object.freeze(primes), embedding: rtFreezeMatrix(embedding), dimension: values.length });
+  rtSubgroups.set(s, d);
+  return s;
+}
+function createPrimeTemperamentSubgroup(primes) {
+  if (!Array.isArray(primes) || !primes.length || primes.length > TEMPERAMENT_LIMITS.dimension) rtFail("prime basis dimension limit.");
+  let previous = 1n;
+  const keys = Array.from(primes, (p) => {
+    rtInt(p);
+    if (p <= previous) rtFail("prime basis must be strictly ascending.");
+    previous = p;
+    return p + ":1/1";
+  });
+  return createTemperamentSubgroup(parseIntervalValueKeys(keys));
+}
+function subgroupCoordinates(s, value) {
+  const d = rtSubgroupData(s), v = rtMonzo(value, s.primes);
+  return v === null ? null : rtSolve(d, v, { work: 0 });
+}
+function rtCompose(basis, coordinates) {
+  let out = normalizeIntervalValue(makeRationalExpr(BigRational.from(1n)));
+  for (let i = 0; i < basis.length; i++) out = composeIntervalValues(out, powerIntervalValue(basis[i], BigRational.from(coordinates[i])));
+  return out;
+}
+function intervalFromSubgroupCoordinates(s, coordinates) {
+  rtSubgroupData(s);
+  return rtCompose(s.basis, rtVector(coordinates, s.dimension));
+}
+function createRegularTemperamentMapping(subgroup2, matrix) {
+  rtSubgroupData(subgroup2);
+  if (!Array.isArray(matrix) || !matrix.length || matrix.length > subgroup2.dimension) rtFail("mapping row count outside subgroup dimension.");
+  const rows = Array.from(matrix, (row) => rtVector(row, subgroup2.dimension));
+  const budget = { work: 0 }, d = rtDiagonalize(rows, subgroup2.dimension, budget);
+  if (d.rank !== rows.length) rtFail("mapping must have full row rank.");
+  const imageIndex = rtIndex(d, budget);
+  const result = Object.freeze({ subgroup: subgroup2, matrix: Object.freeze(rows), rank: d.rank, nullity: subgroup2.dimension - d.rank, imageIndex, primitive: imageIndex === 1n });
+  rtMappings.set(result, d);
+  return result;
+}
+function mapSubgroupCoordinates(mapping, coordinates) {
+  rtMappingData(mapping);
+  return Object.freeze(rtMultiply(mapping.matrix, rtVector(coordinates, mapping.subgroup.dimension), { work: 0 }).map((x) => rtInt(x)));
+}
+function mapTemperamentInterval(mapping, source) {
+  rtMappingData(mapping);
+  const coordinates = subgroupCoordinates(mapping.subgroup, source);
+  if (coordinates === null) rtFail("interval outside integer JI subgroup.");
+  return Object.freeze({ mapping, source, subgroupCoordinates: coordinates, generatorCoordinates: mapSubgroupCoordinates(mapping, coordinates) });
+}
+function temperamentKernelBasis(mapping) {
+  const d = rtMappingData(mapping);
+  return rtFreezeMatrix(Array.from({ length: mapping.nullity }, (_, i) => d.right.map((row) => rtInt(row[i + mapping.rank]))));
+}
+function isTemperedComma(mapping, interval) {
+  return mapTemperamentInterval(mapping, interval).generatorCoordinates.every((x) => x === 0n);
+}
+function validateTemperamentKernelBasis(mapping, commas) {
+  const d = rtMappingData(mapping);
+  if (!Array.isArray(commas) || commas.length > mapping.nullity) rtFail("comma basis count exceeds nullity.");
+  const b = { work: 0 };
+  const cols = Array.from(commas, (row) => {
+    const v = rtVector(row, mapping.subgroup.dimension), z = rtMultiply(d.rightInverse, v, b);
+    if (z.slice(0, mapping.rank).some((x) => x !== 0n)) rtFail("comma is not in mapping kernel.");
+    return z.slice(mapping.rank);
+  });
+  const k = rtDiagonalize(Array.from({ length: mapping.nullity }, (_, i) => cols.map((c) => c[i])), cols.length, b);
+  if (k.rank !== cols.length) rtFail("comma list is linearly dependent.");
+  const index = k.rank === mapping.nullity ? rtIndex(k, b) : null;
+  return Object.freeze({ complete: index === 1n, rank: k.rank, index });
+}
+function createTemperamentGeneratorTuning(mapping, generators) {
+  rtMappingData(mapping);
+  if (!Array.isArray(generators) || generators.length !== mapping.rank) rtFail("generator count must equal mapping rank.");
+  let terms = 0;
+  const g = Array.from(generators, (v) => {
+    intervalValueKey(v);
+    if ((terms += v.terms.length) > 4096) rtFail("aggregate generator term limit exceeded.");
+    return v;
+  });
+  const t = Object.freeze({ mapping, generators: Object.freeze(g) });
+  rtTunings.add(t);
+  return t;
+}
+function realizeTemperamentCoordinates(tuning, coordinates) {
+  if (!rtTunings.has(tuning)) rtFail("expected validated generator tuning.");
+  return rtCompose(tuning.generators, rtVector(coordinates, tuning.mapping.rank));
+}
+function realizeTemperamentInterval(tuning, source) {
+  if (!rtTunings.has(tuning)) rtFail("expected validated generator tuning.");
+  const mapped = mapTemperamentInterval(tuning.mapping, source);
+  return Object.freeze({ ...mapped, tuning, interval: realizeTemperamentCoordinates(tuning, mapped.generatorCoordinates) });
+}
+function commaLatticeInfo(subgroup2, rows) {
+  rtSubgroupData(subgroup2);
+  if (rows.length > 64) rtFail("comma list limit exceeded.");
+  const budget = { work: 0 }, d = rtDiagonalize(Array.from(rows, (row) => rtVector(row, subgroup2.dimension)), subgroup2.dimension, budget);
+  const index = rtIndex(d, budget);
+  return Object.freeze({ rank: d.rank, index, saturated: index === 1n });
+}
+function changeGeneratorBasis(t, transform) {
+  if (!rtTunings.has(t) || transform.length !== t.mapping.rank) rtFail("invalid generator basis.");
+  const n2 = t.mapping.rank, b = { work: 0 }, rows = Array.from(transform, (r) => rtVector(r, n2));
+  const d = rtDiagonalize(rows, n2, b);
+  if (d.rank !== n2 || rtIndex(d, b) !== 1n) rtFail("generator basis must be unimodular.");
+  const matrix = rows.map((r) => t.mapping.matrix[0].map((_, i) => rtMultiply([r], t.mapping.matrix.map((row) => row[i]), b)[0]));
+  const generators = rtIdentity(n2).map((col) => rtCompose(t.generators, rtSolve(d, col, b)));
+  return createTemperamentGeneratorTuning(createRegularTemperamentMapping(t.mapping.subgroup, matrix), generators);
+}
+
+// src/temperament/catalog.ts
+var n = (values) => values.map((value) => BigInt(value));
+function entry(key, name, basis, rows, commas, source) {
+  return { key, name, basis: n(basis), mapping: rows.map(n), commas: [...commas], source, core: CORE_KEYS.has(key) };
+}
+var CORE_KEYS = /* @__PURE__ */ new Set(["magic", "magic7", "mavila", "meantone", "miracle7", "orwell", "pajara7", "porcupine", "porcupine7", "septimal", "superpyth"]);
+var TEMPERAMENT_CATALOG = [
+  entry("meantone", "Meantone", [2, 3, 5], [[1, 1, 0], [0, 1, 4]], ["81/80"], "https://en.xen.wiki/w/Meantone_family#Meantone"),
+  entry("dreamtone", "Dreamtone", [2, 3, 5, 11, 13], [[1, 1, 0, 4, 10], [0, 1, 4, -1, -11]], ["33/32", "55/54", "975/968"], "https://en.xen.wiki/w/Meantone_family#Dreamtone"),
+  entry("septimal", "Septimal meantone", [2, 3, 5, 7], [[1, 1, 0, -3], [0, 1, 4, 10]], ["81/80", "126/125"], "https://en.xen.wiki/w/Meantone_family#Septimal_meantone"),
+  entry("porcupine", "Porcupine (5-limit)", [2, 3, 5], [[1, 2, 3], [0, -3, -5]], ["250/243"], "https://en.xen.wiki/w/22edo#Porcupine_temperament"),
+  entry("magic", "Magic (5-limit)", [2, 3, 5], [[1, 0, 2], [0, 5, 1]], ["3125/3072"], "https://en.xen.wiki/w/5-limit#Magic"),
+  entry("hanson", "Hanson (5-limit)", [2, 3, 5], [[1, 0, 1], [0, 6, 5]], ["15625/15552"], "https://en.xen.wiki/w/5-limit#Kleismic"),
+  entry("porcupine11", "Porcupine (11-limit)", [2, 3, 5, 7, 11], [[1, 2, 3, 2, 4], [0, -3, -5, 6, -4]], ["55/54", "64/63", "100/99"], "https://en.xen.wiki/w/Porcupine_family#11-limit"),
+  entry("porcupine7", "Porcupine (7-limit)", [2, 3, 5, 7], [[1, 2, 3, 2], [0, -3, -5, 6]], ["64/63", "250/243"], "https://en.xen.wiki/w/Porcupine_family#Septimal_porcupine"),
+  entry("porkypine", "Porkypine (2.3.5.11)", [2, 3, 5, 11], [[1, 2, 3, 4], [0, -3, -5, -4]], ["55/54", "100/99"], "https://en.xen.wiki/w/Porcupine_family#2.3.5.11_subgroup_(porkypine)"),
+  entry("porcupinefowl", "Porcupinefowl (13-limit)", [2, 3, 5, 7, 11, 13], [[1, 2, 3, 2, 4, 4], [0, -3, -5, 6, -4, -2]], ["40/39", "55/54", "64/63", "66/65"], "https://en.xen.wiki/w/Porcupine_family#Porcupinefowl"),
+  entry("porcupinefish", "Porcupinefish (13-limit)", [2, 3, 5, 7, 11, 13], [[1, 2, 3, 2, 4, 6], [0, -3, -5, 6, -4, -17]], ["55/54", "64/63", "91/90", "100/99"], "https://en.xen.wiki/w/Porcupine_family#Porcupinefish"),
+  entry("magic7", "Magic (7-limit)", [2, 3, 5, 7], [[1, 0, 2, -1], [0, 5, 1, 12]], ["225/224", "245/243"], "https://en.xen.wiki/w/Magic_family#Septimal_magic"),
+  entry("magic11", "Magic (11-limit)", [2, 3, 5, 7, 11], [[1, 0, 2, -1, 6], [0, 5, 1, 12, -8]], ["100/99", "225/224", "245/243"], "https://en.xen.wiki/w/Magic_family#11-limit"),
+  entry("miracle7", "Miracle (7-limit)", [2, 3, 5, 7], [[1, 1, 3, 3], [0, 6, -7, -2]], ["225/224", "1029/1024"], "https://en.xen.wiki/w/Miracle"),
+  entry("miracle11", "Miracle (11-limit)", [2, 3, 5, 7, 11], [[1, 1, 3, 3, 2], [0, 6, -7, -2, 15]], ["225/224", "243/242", "385/384"], "https://en.xen.wiki/w/Miracle"),
+  entry("pajara7", "Pajara (7-limit)", [2, 3, 5, 7], [[2, 3, 5, 6], [0, 1, -2, -2]], ["50/49", "64/63"], "https://en.xen.wiki/w/Pajara"),
+  entry("pajara11", "Pajara (11-limit)", [2, 3, 5, 7, 11], [[2, 3, 5, 6, 8], [0, 1, -2, -2, -6]], ["50/49", "64/63", "99/98"], "https://en.xen.wiki/w/Pajara"),
+  entry("diaschismic", "Diaschismic (5-limit)", [2, 3, 5], [[2, 3, 5], [0, 1, -2]], ["2048/2025"], "https://en.xen.wiki/w/Diaschismic_family#Diaschismic"),
+  entry("schismic", "Schismic (5-limit)", [2, 3, 5], [[1, 1, 7], [0, 1, -8]], ["32805/32768"], "https://en.xen.wiki/w/5-limit#Schismic"),
+  entry("garibaldi", "Garibaldi (7-limit)", [2, 3, 5, 7], [[1, 1, 7, 11], [0, 1, -8, -14]], ["32805/32768", "225/224"], "https://en.xen.wiki/w/5-limit#Schismic"),
+  entry("meanpop", "Meanpop (11-limit)", [2, 3, 5, 7, 11], [[1, 1, 0, -3, 11], [0, 1, 4, 10, -13]], ["81/80", "126/125", "385/384"], "https://en.xen.wiki/w/Meantone_family#Meanpop"),
+  entry("huygens", "Huygens (11-limit)", [2, 3, 5, 7, 11], [[1, 1, 0, -3, -7], [0, 1, 4, 10, 18]], ["81/80", "99/98", "126/125"], "https://en.xen.wiki/w/Meantone_family#Huygens"),
+  entry("mohajira", "Mohajira (11-limit)", [2, 3, 5, 7, 11], [[1, 1, 0, 6, 2], [0, 2, 8, -11, 5]], ["81/80", "121/120", "176/175"], "https://en.xen.wiki/w/Mohajira"),
+  entry("rastmic", "Rastmic (2.3.11)", [2, 3, 11], [[1, 1, 2], [0, 2, 5]], ["243/242"], "https://en.xen.wiki/w/Rastmic_clan#Rastmic"),
+  entry("mavila", "Mavila (5-limit)", [2, 3, 5], [[1, 1, 4], [0, 1, -3]], ["135/128"], "https://en.xen.wiki/w/Mavila"),
+  entry("superpyth", "Superpyth (7-limit)", [2, 3, 5, 7], [[1, 1, -3, 4], [0, 1, 9, -2]], ["64/63", "245/243"], "https://en.xen.wiki/w/Superpyth"),
+  entry("archy", "Archy (2.3.7)", [2, 3, 7], [[1, 1, 4], [0, 1, -2]], ["64/63"], "https://en.xen.wiki/w/Archytas_clan#Archy"),
+  entry("augmented", "Augmented (5-limit)", [2, 3, 5], [[3, 4, 7], [0, 1, 0]], ["128/125"], "https://en.xen.wiki/w/Augmented_family#Augmented"),
+  entry("augene", "Augene (7-limit)", [2, 3, 5, 7], [[3, 4, 7, 10], [0, 1, 0, -2]], ["64/63", "126/125"], "https://en.xen.wiki/w/Augene"),
+  entry("diminished", "Diminished (5-limit)", [2, 3, 5], [[4, 6, 9], [0, 1, 1]], ["648/625"], "https://en.xen.wiki/w/Diminished_family"),
+  entry("diminished7", "Diminished (7-limit)", [2, 3, 5, 7], [[4, 6, 9, 11], [0, 1, 1, 1]], ["36/35", "50/49"], "https://en.xen.wiki/w/Diminished_family#Septimal_diminished"),
+  entry("blackwood", "Blackwood (5-limit)", [2, 3, 5], [[5, 8, 11], [0, 0, 1]], ["256/243"], "https://en.xen.wiki/w/Blackwood"),
+  entry("injera", "Injera (7-limit)", [2, 3, 5, 7], [[2, 3, 4, 5], [0, 1, 4, 4]], ["50/49", "81/80"], "https://en.xen.wiki/w/Injera"),
+  entry("hedgehog", "Hedgehog (7-limit)", [2, 3, 5, 7], [[2, 1, 1, 2], [0, 3, 5, 5]], ["50/49", "245/243"], "https://en.xen.wiki/w/Hedgehog"),
+  entry("catakleismic", "Catakleismic (7-limit)", [2, 3, 5, 7], [[1, 0, 1, -3], [0, 6, 5, 22]], ["225/224", "4375/4374"], "https://en.xen.wiki/w/Kleismic_family#Catakleismic"),
+  entry("orwell", "Orwell (7-limit)", [2, 3, 5, 7], [[1, 0, 3, 1], [0, 7, -3, 8]], ["225/224", "1728/1715"], "https://en.xen.wiki/w/Orwell"),
+  entry("orwell11", "Orwell (11-limit)", [2, 3, 5, 7, 11], [[1, 0, 3, 1, 3], [0, 7, -3, 8, 2]], ["99/98", "121/120", "176/175"], "https://en.xen.wiki/w/Orwell"),
+  entry("sensi", "Sensi (7-limit)", [2, 3, 5, 7], [[1, -1, -1, -2], [0, 7, 9, 13]], ["126/125", "245/243"], "https://en.xen.wiki/w/Sensipent_family#Sensi"),
+  entry("negri", "Negri (7-limit)", [2, 3, 5, 7], [[1, 2, 2, 3], [0, -4, 3, -2]], ["49/48", "225/224"], "https://en.xen.wiki/w/Negri"),
+  entry("semaphore", "Semaphore (2.3.7)", [2, 3, 7], [[1, 2, 3], [0, -2, -1]], ["49/48"], "https://en.xen.wiki/w/Semaphore"),
+  entry("slendric", "Slendric (2.3.7)", [2, 3, 7], [[1, 1, 3], [0, 3, -1]], ["1029/1024"], "https://en.xen.wiki/w/Slendric"),
+  entry("valentine", "Valentine (7-limit)", [2, 3, 5, 7], [[1, 1, 2, 3], [0, 9, 5, -3]], ["126/125", "1029/1024"], "https://en.xen.wiki/w/Valentine"),
+  entry("myna", "Myna (7-limit)", [2, 3, 5, 7], [[1, -1, 0, 1], [0, 10, 9, 7]], ["126/125", "1728/1715"], "https://en.xen.wiki/w/Myna"),
+  entry("wurschmidt", "W\xFCrschmidt (5-limit)", [2, 3, 5], [[1, -1, 2], [0, 8, 1]], ["393216/390625"], "https://en.xen.wiki/w/W\xFCrschmidt_family"),
+  entry("hemiwurschmidt", "Hemiw\xFCrschmidt (7-limit)", [2, 3, 5, 7], [[1, -1, 2, 2], [0, 16, 2, 5]], ["2401/2400", "3136/3125"], "https://en.xen.wiki/w/W\xFCrschmidt_family#Hemiw\xFCrschmidt"),
+  entry("ennealimmal", "Ennealimmal (7-limit)", [2, 3, 5, 7], [[9, 13, 19, 24], [0, 2, 3, 2]], ["2401/2400", "4375/4374"], "https://en.xen.wiki/w/Ennealimmal"),
+  entry("compton", "Compton (7-limit)", [2, 3, 5, 7], [[12, 19, 27, 32], [0, 0, 1, 2]], ["225/224", "250047/250000"], "https://en.xen.wiki/w/Compton_family")
+];
+function findCatalogTemperament(key) {
+  return TEMPERAMENT_CATALOG.find((temperament) => temperament.key === key);
+}
+
+// src/temperament/algebra.ts
+var rational = (x) => normalizeIntervalValue(makeRationalExpr(x));
+var one = rational(BigRational.from(1n));
+var octave = BigRational.from(2n);
+function check(ok, msg = "Incompatible ordered subgroup bases.") {
+  if (!ok) throw new InvariantViolationError(msg);
+}
+function subgroup(b) {
+  return "embedding" in b ? b : createPrimeTemperamentSubgroup(b.primes);
+}
+function same(a, b) {
+  return a.dimension === b.dimension && a.basis.every((v, i) => intervalValueKey(v) === intervalValueKey(b.basis[i]));
+}
+function createMapping(b, rows) {
+  return createRegularTemperamentMapping(subgroup(b), rows);
+}
+function catalogMapping(key) {
+  const item = findCatalogTemperament(key);
+  check(!!item, "Unknown temperament.");
+  return createMapping({ primes: item.basis }, item.mapping);
+}
+function createVal(b, entries) {
+  const mapping = createMapping(b, [entries]);
+  return Object.freeze({ subgroup: mapping.subgroup, entries: mapping.matrix[0] });
+}
+function nearestEdIndex(x, n2, period) {
+  check(
+    typeof n2 === "bigint" && n2 > 0n && n2 <= 4096n && compareIntervalValues(period, one) > 0,
+    "Invalid ED size or period."
+  );
+  const target = powerIntervalValue(x, BigRational.from(2n * n2));
+  const above = (k) => compareIntervalValues(target, powerIntervalValue(period, BigRational.from(2n * k - 1n))) >= 0;
+  let lo = -1n, hi = 1n;
+  while (above(hi)) {
+    lo = hi;
+    hi *= 2n;
+  }
+  while (!above(lo)) {
+    hi = lo;
+    lo *= 2n;
+  }
+  while (hi - lo > 1n) {
+    const mid = lo + (hi - lo) / 2n;
+    if (above(mid)) lo = mid;
+    else hi = mid;
+  }
+  return lo;
+}
+function patentVal(n2, b, equave = octave) {
+  const s = subgroup(b), period = equave instanceof BigRational ? rational(equave) : equave;
+  return createVal(
+    s,
+    s.basis.map((x) => nearestEdIndex(x, n2, period))
+  );
+}
+function valSteps(val, x) {
+  const coords = subgroupCoordinates(val.subgroup, x);
+  check(coords !== null, "Interval outside val subgroup.");
+  return dotInteger(val.entries, coords);
+}
+function mapMonzo(m, x) {
+  check(same(m.subgroup, subgroup(x.basis)));
+  return mapSubgroupCoordinates(m, x.exponents);
+}
+function tempersOut(m, x) {
+  return mapMonzo(m, x).every((y) => y === 0n);
+}
+function valTempersOut(v, x) {
+  check(same(v.subgroup, subgroup(x.basis)));
+  return dotInteger(v.entries, x.exponents) === 0n;
+}
+function commaBasis(m) {
+  const basis = { primes: m.subgroup.primes };
+  check(same(m.subgroup, subgroup(basis)), "Monzo output requires a prime basis.");
+  return hermiteNormalForm(temperamentKernelBasis(m)).map((row) => ({
+    basis,
+    exponents: compareIntervalValues(intervalFromSubgroupCoordinates(m.subgroup, row), one) < 0 ? row.map((x) => -x) : row
+  }));
+}
+function mappingFromCommas(b, commas) {
+  const s = subgroup(b);
+  check(commas.length <= 64, "Too many input commas.");
+  const rows = commas.map((c) => {
+    if ("terms" in c) {
+      const x = subgroupCoordinates(s, c);
+      check(x !== null, "Comma outside subgroup.");
+      return x;
+    }
+    if ("exponents" in c) {
+      check(same(s, subgroup(c.basis)));
+      return c.exponents;
+    }
+    return c;
+  });
+  return createMapping(s, integerNullspace(rows, s.dimension));
+}
+function canonicalMapping(m) {
+  return mappingFromCommas(m.subgroup, temperamentKernelBasis(m));
+}
+function mappingsEquivalent(a, b) {
+  if (!same(a.subgroup, b.subgroup) || a.rank !== b.rank) return false;
+  const rows = canonicalMapping(b).matrix;
+  return canonicalMapping(a).matrix.every((r, i) => r.every((x, j) => x === rows[i][j]));
+}
+function joinVals(vals) {
+  const v = vals[0];
+  check(
+    !!v && vals.length <= 64 && vals.every((x) => same(x.subgroup, v.subgroup)),
+    "Expected 1\u201364 vals on a common basis."
+  );
+  return mappingFromCommas(
+    v.subgroup,
+    integerNullspace(
+      vals.map((x) => x.entries),
+      v.subgroup.dimension
+    )
+  );
+}
+function joinTemperaments(a, b) {
+  check(same(a.subgroup, b.subgroup));
+  return mappingFromCommas(
+    a.subgroup,
+    integerNullspace([...a.matrix, ...b.matrix], a.subgroup.dimension)
+  );
+}
+function meetTemperaments(a, b) {
+  check(same(a.subgroup, b.subgroup));
+  return mappingFromCommas(a.subgroup, [
+    ...temperamentKernelBasis(a),
+    ...temperamentKernelBasis(b)
+  ]);
+}
+function supportingEdos(m, max, equave = octave) {
+  check(max > 0n && max <= 512n, "Search size must be 1\u2013512.");
+  const kernel = temperamentKernelBasis(m), result = [];
+  for (let n2 = 1n; n2 <= max; n2++) {
+    const val = patentVal(n2, m.subgroup, equave);
+    if (kernel.every((c) => dotInteger(val.entries, c) === 0n)) result.push(n2);
+  }
+  return result;
+}
+function rebaseTemperament(m, target) {
+  check(
+    m.subgroup.dimension === target.dimension && m.subgroup.basis.every((x) => subgroupCoordinates(target, x) !== null)
+  );
+  const cols = target.basis.map((x) => {
+    const v = subgroupCoordinates(m.subgroup, x);
+    check(v !== null);
+    return mapSubgroupCoordinates(m, v);
+  });
+  return createMapping(
+    target,
+    m.matrix.map((_, i) => cols.map((col) => col[i]))
+  );
+}
+function temperamentComplexity(m) {
+  const rows = canonicalMapping(m).matrix;
+  const gram = rows.map((r) => rows.map((c) => dotInteger(r, c)));
+  let previous = 1n;
+  for (let k = 0; k < rows.length - 1; k++) {
+    const pivot = gram[k][k];
+    for (let i = k + 1; i < rows.length; i++)
+      for (let j = k + 1; j < rows.length; j++) {
+        gram[i][j] = (gram[i][j] * pivot - gram[i][k] * gram[k][j]) / previous;
+      }
+    previous = pivot;
+  }
+  return {
+    rank: m.rank,
+    nullity: m.nullity,
+    imageIndex: m.imageIndex,
+    squaredCovolume: gram[m.rank - 1][m.rank - 1]
+  };
+}
+
+// src/notations/monzo.ts
+var join = (values) => values.map((value) => value.toString()).join(" ");
+function formatMonzo(monzo) {
+  return `[${join(monzo.exponents)}\u27E9`;
+}
+function formatVal(val) {
+  return `\u27E8${join(val.entries)}]`;
+}
+function formatMapping(mapping) {
+  return `[${("matrix" in mapping ? mapping.matrix : mapping.rows).map((row) => `\u27E8${join(row)}]`).join(" ")}}`;
+}
+function parseEntries(text, open, close, kind, basis) {
+  if (text.length > 4096) throw new InvariantViolationError("Vector notation length exceeded.");
+  const trimmed = text.trim();
+  if (!open.test(trimmed) || !close.test(trimmed)) {
+    throw new InvariantViolationError(`Not a ${kind}: "${text}".`);
+  }
+  const inner = trimmed.replace(open, "").replace(close, "").trim();
+  const tokens = inner.length === 0 ? [] : inner.split(/[\s,]+/);
+  if (tokens.some((token) => !/^[+-]?\d{1,39}$/.test(token))) {
+    throw new InvariantViolationError(`A ${kind} holds whole numbers only: "${text}".`);
+  }
+  if (tokens.length !== basis.primes.length) {
+    throw new InvariantViolationError(
+      `A ${kind} on this basis needs ${basis.primes.length} entries; got ${tokens.length}.`
+    );
+  }
+  return tokens.map((token) => BigInt(token));
+}
+function parseMonzo(text, basis) {
+  return createMonzo(basis, parseEntries(text, /^\[/, /[⟩>]$/, "monzo", basis));
+}
+function parseVal(text, basis) {
+  return createVal(basis, parseEntries(text, /^[⟨<]/, /\]$/, "val", basis));
+}
+function parseMapping(text, basis) {
+  const s = text.trim();
+  if (s.length > 65536 || !/^\[(?:\s*[⟨<][^\]]+\])+\s*\}$/.test(s))
+    throw new InvariantViolationError("Expected a bracketed mapping.");
+  const rows = s.match(/[⟨<][^\]]+\]/g);
+  if (rows.length > 16) throw new InvariantViolationError("Mapping row limit exceeded.");
+  return createMapping(
+    basis,
+    rows.map((row) => parseVal(row, basis).entries)
+  );
+}
+
+// src/notations/ed.ts
+function parseEdStep(input) {
+  const match = /^([+-]?\d{1,78})\\(\d{1,78})(?:<(\d{1,1024}(?:\/\d{1,1024})?)>)?$/.exec(
+    input.trim()
+  );
+  if (!match) throw new InvariantViolationError("Expected k\\N or k\\N<P>.");
+  return makeEdStepExpr(BigInt(match[1]), BigInt(match[2]), parseFraction(match[3] ?? "2"));
+}
+function formatEdStep(step) {
+  return step.steps + "\\" + step.divisions + (step.period.eq(BigRational.from(2n)) ? "" : "<" + step.period.toFractionString() + ">");
+}
+function parseExactInterval(text) {
+  const s = text.trim();
+  if (s.startsWith("key:")) return parseIntervalValueKey(s.slice(4));
+  if (!s || s.length > 8192) throw new InvariantViolationError("Invalid interval text length.");
+  if (s.includes("\\")) return normalizeIntervalValue(parseEdStep(s));
+  const parts = s.split(/[*·×]/).map((part) => {
+    const match = /^(\(\s*\d+(?:\s*\/\s*\d+)?\s*\)|\d+(?:\s*\/\s*\d+)?)(?:\s*\^\s*(\(\s*-?\d+(?:\s*\/\s*\d+)?\s*\)|-?\d+(?:\s*\/\s*\d+)?))?$/.exec(
+      part.trim()
+    );
+    if (!match)
+      throw new InvariantViolationError("Expected an exact ratio, ED step or rational power.");
+    const read = (x) => parseFraction(x.replace(/[()\s]/g, ""));
+    return { base: makeRationalExpr(read(match[1])), exponent: read(match[2] ?? "1") };
+  });
+  const values = normalizeIntervalValues(parts.map((x) => x.base));
+  return values.map((v, i) => powerIntervalValue(v, parts[i].exponent)).reduce(composeIntervalValues);
+}
+function formatExactInterval(v) {
+  if (v.terms.every((t) => t.exponent.den === 1n))
+    return intervalValueToRational(v).toFractionString();
+  return v.terms.map(
+    ({ prime, exponent: e }) => prime + "^(" + (e.den === 1n ? String(e.num) : e.toFractionString()) + ")"
+  ).join("\xB7");
+}
+
 // src/complexity/exact.ts
 function exactComplexityOfMonzo(monzo) {
   if (monzo.basis.primes.length !== monzo.exponents.length) {
@@ -1783,11 +2739,11 @@ function exactComplexityOfBigRational(ratio) {
 }
 
 // src/ji/classify.ts
-function removeFactorsOfTwo(n) {
-  while (n % 2n === 0n) {
-    n /= 2n;
+function removeFactorsOfTwo(n2) {
+  while (n2 % 2n === 0n) {
+    n2 /= 2n;
   }
-  return n;
+  return n2;
 }
 function oddLimitOfBigRational(x) {
   if (x.num <= 0n) {
@@ -1832,9 +2788,9 @@ function primeLimitOfBigRational(x) {
   }
   return largest;
 }
-function isInPrimeSubgroup(x, subgroup) {
+function isInPrimeSubgroup(x, subgroup2) {
   ensurePositiveInterval(x);
-  const canonicalSubgroup = createPrimeBasis(subgroup.primes);
+  const canonicalSubgroup = createPrimeBasis(subgroup2.primes);
   const usedPrimes = primesUsedByRatio(x);
   for (const prime of usedPrimes) {
     if (!hasPrimeInBasis(canonicalSubgroup, prime)) {
@@ -1851,11 +2807,11 @@ function classifyJiInterval(x) {
     complexity: exactComplexityOfBigRational(x)
   };
 }
-function classifyJiIntervalInSubgroup(x, subgroup) {
+function classifyJiIntervalInSubgroup(x, subgroup2) {
   const base = classifyJiInterval(x);
   return {
     ...base,
-    inSubgroup: isInPrimeSubgroup(x, subgroup)
+    inSubgroup: isInPrimeSubgroup(x, subgroup2)
   };
 }
 
@@ -1873,13 +2829,13 @@ function assertPositiveBound(name, value) {
     throw new InvariantViolationError(`${name} must be a strictly positive integer.`);
   }
 }
-function canonicalSubgroupOrUndefined(subgroup) {
-  if (subgroup === void 0) {
+function canonicalSubgroupOrUndefined(subgroup2) {
+  if (subgroup2 === void 0) {
     return void 0;
   }
-  return createPrimeBasis(subgroup.primes);
+  return createPrimeBasis(subgroup2.primes);
 }
-function passesConstraints(interval, constraints, subgroup) {
+function passesConstraints(interval, constraints, subgroup2) {
   if (constraints.maxNumerator !== void 0 && interval.num > constraints.maxNumerator) {
     return false;
   }
@@ -1896,7 +2852,7 @@ function passesConstraints(interval, constraints, subgroup) {
       return false;
     }
   }
-  if (subgroup !== void 0 && !isInPrimeSubgroup(interval, subgroup)) {
+  if (subgroup2 !== void 0 && !isInPrimeSubgroup(interval, subgroup2)) {
     return false;
   }
   return true;
@@ -1916,12 +2872,12 @@ function generateJiIntervals(constraints) {
   if (constraints.maxPrimeLimit !== void 0) {
     assertPositiveBound("maxPrimeLimit", constraints.maxPrimeLimit);
   }
-  const subgroup = canonicalSubgroupOrUndefined(constraints.subgroup);
+  const subgroup2 = canonicalSubgroupOrUndefined(constraints.subgroup);
   const candidates = [];
   for (let num = 1n; num <= constraints.searchMaxNumerator; num += 1n) {
     for (let den = 1n; den <= constraints.searchMaxDenominator; den += 1n) {
       const reduced = BigRational.from(num, den);
-      if (passesConstraints(reduced, constraints, subgroup)) {
+      if (passesConstraints(reduced, constraints, subgroup2)) {
         candidates.push(reduced);
       }
     }
@@ -2374,13 +3330,13 @@ function requireStepCount(counts, step, label) {
   return count;
 }
 function isBalancedTwoSizeCycle(pattern) {
-  const steps = pattern.cyclicSteps, n = steps.length;
-  if (n < 2 || pattern.distinctStepSizesDesc.length !== 2) return false;
+  const steps = pattern.cyclicSteps, n2 = steps.length;
+  if (n2 < 2 || pattern.distinctStepSizesDesc.length !== 2) return false;
   const large = pattern.distinctStepSizesDesc[0], bits = steps.map((s) => s.size.eq(large) ? 1 : 0);
-  for (let k = 1; k < n; k++) {
+  for (let k = 1; k < n2; k++) {
     let c = bits.slice(0, k).reduce((a, b) => a + b, 0), lo = c, hi = c;
-    for (let i = 1; i < n; i++) {
-      c += bits[(i + k - 1) % n] - bits[i - 1];
+    for (let i = 1; i < n2; i++) {
+      c += bits[(i + k - 1) % n2] - bits[i - 1];
       lo = Math.min(lo, c);
       hi = Math.max(hi, c);
       if (hi - lo > 1) return false;
@@ -2578,256 +3534,6 @@ function isConstantStructure(scale) {
   return analyzeConstantStructure(scale).isConstantStructure;
 }
 
-// src/core/intervalValue.ts
-var INTERVAL_VALUE_LIMITS = Object.freeze({ inputBits: 4096, exponentBits: 256, depth: 64, nodes: 2048, terms: 256, factorWork: 1e5, expandedBits: 65536 });
-var ivValues = /* @__PURE__ */ new WeakSet();
-var SYMBOLIC_DOCUMENT_LIMITS = Object.freeze({ keys: 16384, terms: 131072, keyChars: 8388608, factorWork: 2e6, comparisons: 1e6, expandedBits: 134217728, latticeWork: 4e6, termWork: 4e6 });
-var symbolicBudget = null;
-function withSymbolicDocumentBudget(operation) {
-  if (symbolicBudget || typeof operation !== "function") ivFail("invalid or nested document budget.");
-  symbolicBudget = { work: { factorWork: 0, comparisons: 0, expandedBits: 0, latticeWork: 0, termWork: 0 }, keys: /* @__PURE__ */ new Set(), terms: 0, chars: 0, proven: /* @__PURE__ */ new Set() };
-  try {
-    const result = operation();
-    if (result && typeof result.then === "function") ivFail("document budget must be synchronous.");
-    return result;
-  } finally {
-    symbolicBudget = null;
-  }
-}
-function chargeSymbolicDocumentWork(kind, cost) {
-  if (!symbolicBudget) return;
-  if (!Number.isSafeInteger(cost) || cost < 0 || !Object.prototype.hasOwnProperty.call(symbolicBudget.work, kind)) ivFail("invalid document work charge.");
-  if ((symbolicBudget.work[kind] += cost) > SYMBOLIC_DOCUMENT_LIMITS[kind]) ivFail("document " + kind + " budget exceeded.");
-}
-function ivDocumentKey(key, count) {
-  const b = symbolicBudget;
-  if (!b || b.keys.has(key)) return;
-  if (b.keys.size >= SYMBOLIC_DOCUMENT_LIMITS.keys || (b.terms += count) > SYMBOLIC_DOCUMENT_LIMITS.terms || (b.chars += key.length) > SYMBOLIC_DOCUMENT_LIMITS.keyChars) ivFail("document interval key budget exceeded.");
-  b.keys.add(key);
-}
-function ivFail(message) {
-  throw new InvariantViolationError("Interval value: " + message);
-}
-function ivBits(n) {
-  return (n < 0n ? -n : n).toString(2).length;
-}
-function ivInt(n, limit) {
-  if (typeof n !== "bigint" || ivBits(n) > limit) ivFail("integer size limit exceeded or invalid integer.");
-}
-function ivRat(r, limit) {
-  if (!(r instanceof BigRational)) ivFail("expected BigRational.");
-  ivInt(r.num, limit);
-  ivInt(r.den, limit);
-  if (r.den <= 0n) ivFail("invalid denominator.");
-}
-function ivExponent(e) {
-  ivRat(e, INTERVAL_VALUE_LIMITS.exponentBits);
-  return e;
-}
-function ivPut(out, p, e) {
-  chargeSymbolicDocumentWork("termWork", 1);
-  const sum = ivExponent((out.get(p) ?? BigRational.from(0n)).add(e));
-  if (sum.num === 0n) out.delete(p);
-  else out.set(p, sum);
-  if (out.size > INTERVAL_VALUE_LIMITS.terms) ivFail("term limit exceeded.");
-}
-function ivFinish(out) {
-  const terms = Array.from(out, ([prime, exponent]) => {
-    const e = BigRational.from(exponent.num, exponent.den);
-    Object.freeze(e);
-    return Object.freeze({ prime, exponent: e });
-  }).sort((a, b) => a.prime < b.prime ? -1 : a.prime > b.prime ? 1 : 0);
-  const result = Object.freeze({ terms: Object.freeze(terms) });
-  ivValues.add(result);
-  return result;
-}
-function ivCheck(v) {
-  if (!ivValues.has(v)) ivFail("expected a normalized value from this module.");
-  return v;
-}
-function ivFactor(n, weight, out, budget) {
-  const tick = () => {
-    chargeSymbolicDocumentWork("factorWork", 1);
-    if (++budget.work > INTERVAL_VALUE_LIMITS.factorWork) ivFail("factorization work limit exceeded.");
-  };
-  let d = 2n;
-  while (d * d <= n) {
-    tick();
-    let k = 0n;
-    while (n % d === 0n) {
-      tick();
-      n /= d;
-      k++;
-    }
-    if (k) ivPut(out, d, ivExponent(weight.mul(BigRational.from(k))));
-    d = d === 2n ? 3n : d + 2n;
-  }
-  if (n > 1n) ivPut(out, n, weight);
-}
-function ivVisit(expr, weight, out, budget, depth) {
-  if (depth > INTERVAL_VALUE_LIMITS.depth || ++budget.nodes > INTERVAL_VALUE_LIMITS.nodes) ivFail("expression depth or node limit exceeded.");
-  if (!expr || typeof expr !== "object") ivFail("invalid expression.");
-  if (expr.kind === "rational" || expr.kind === "edStep") {
-    const r = expr.kind === "rational" ? expr.value : expr.period;
-    ivRat(r, INTERVAL_VALUE_LIMITS.inputBits);
-    if (r.num <= 0n) ivFail("ratio must be positive.");
-    let w = weight;
-    if (expr.kind === "edStep") {
-      ivInt(expr.steps, INTERVAL_VALUE_LIMITS.exponentBits);
-      ivInt(expr.divisions, INTERVAL_VALUE_LIMITS.exponentBits);
-      if (expr.divisions <= 0n || r.num === r.den) ivFail("invalid ED expression.");
-      w = ivExponent(weight.mul(BigRational.from(expr.steps, expr.divisions)));
-    }
-    if (w.num !== 0n) {
-      ivFactor(r.num, w, out, budget);
-      ivFactor(r.den, w.neg(), out, budget);
-    }
-  } else if (expr.kind === "mul") {
-    if (!Array.isArray(expr.factors) || !expr.factors.length || expr.factors.length > INTERVAL_VALUE_LIMITS.nodes - budget.nodes) ivFail("invalid product or node limit exceeded.");
-    for (const f of expr.factors) ivVisit(f, weight, out, budget, depth + 1);
-  } else if (expr.kind === "pow") {
-    ivInt(expr.exponent, INTERVAL_VALUE_LIMITS.exponentBits);
-    if (expr.exponent === 0n) ivFail("expression power must be nonzero.");
-    ivVisit(expr.base, ivExponent(weight.mul(BigRational.from(expr.exponent))), out, budget, depth + 1);
-  } else ivFail("unsupported expression kind.");
-}
-function normalizeIntervalValue(expr) {
-  const out = /* @__PURE__ */ new Map();
-  ivVisit(expr, BigRational.from(1n), out, { work: 0, nodes: 0 }, 0);
-  return ivFinish(out);
-}
-function intervalValueKey(value) {
-  const terms = ivCheck(value).terms;
-  chargeSymbolicDocumentWork("termWork", terms.length);
-  return terms.map((t) => t.prime.toString() + ":" + t.exponent.toFractionString()).join(";");
-}
-function equalIntervalValues(a, b) {
-  return intervalValueKey(a) === intervalValueKey(b);
-}
-function composeIntervalValues(a, b) {
-  const out = /* @__PURE__ */ new Map();
-  for (const v of [ivCheck(a), ivCheck(b)]) for (const t of v.terms) ivPut(out, t.prime, t.exponent);
-  return ivFinish(out);
-}
-function powerIntervalValue(value, exponent) {
-  ivExponent(exponent);
-  const out = /* @__PURE__ */ new Map();
-  for (const t of ivCheck(value).terms) ivPut(out, t.prime, ivExponent(t.exponent.mul(exponent)));
-  return ivFinish(out);
-}
-function invertIntervalValue(value) {
-  return powerIntervalValue(value, BigRational.from(-1n));
-}
-function divideIntervalValues(a, b) {
-  return composeIntervalValues(a, invertIntervalValue(b));
-}
-function ivExpand(value, denominator) {
-  let bits = 0n;
-  const powers = ivCheck(value).terms.map((t) => {
-    const e = t.exponent;
-    if (denominator % e.den !== 0n) throw new NonExactOperationError("Interval value is not rational.");
-    const k = e.num * (denominator / e.den);
-    bits += BigInt(ivBits(t.prime)) * (k < 0n ? -k : k);
-    if (bits > BigInt(INTERVAL_VALUE_LIMITS.expandedBits)) ivFail("expanded integer size limit exceeded.");
-    return { prime: t.prime, k };
-  });
-  chargeSymbolicDocumentWork("expandedBits", Number(bits));
-  let num = 1n, den = 1n;
-  for (const { prime, k } of powers) {
-    if (k > 0n) num *= prime ** k;
-    else den *= prime ** -k;
-  }
-  return BigRational.from(num, den);
-}
-function intervalValueToRational(value) {
-  return ivExpand(value, 1n);
-}
-function ivGcd(a, b) {
-  while (b) {
-    const r = a % b;
-    a = b;
-    b = r;
-  }
-  return a;
-}
-function compareIntervalValues(a, b) {
-  chargeSymbolicDocumentWork("comparisons", 1);
-  if (equalIntervalValues(a, b)) return 0;
-  const q = divideIntervalValues(a, b);
-  let common = 1n;
-  for (const t of q.terms) {
-    common = common / ivGcd(common, t.exponent.den) * t.exponent.den;
-    ivInt(common, INTERVAL_VALUE_LIMITS.exponentBits);
-  }
-  return ivExpand(q, common).cmp(BigRational.from(1n));
-}
-function evaluateIntervalValueCents(value) {
-  let sum = 0, correction = 0, magnitude = 0;
-  const v = ivCheck(value);
-  chargeSymbolicDocumentWork("termWork", v.terms.length);
-  for (const t of v.terms) {
-    const term = Number(t.exponent.num) / Number(t.exponent.den) * Math.log2(Number(t.prime));
-    const next = sum + term;
-    correction += Math.abs(sum) >= Math.abs(term) ? sum - next + term : term - next + sum;
-    sum = next;
-    magnitude += Math.abs(term);
-  }
-  const log = sum + correction, cents = 1200 * log;
-  if (!Number.isFinite(cents) || v.terms.length && Math.abs(log) <= 64 * Number.EPSILON * magnitude) ivFail("numerical evaluation loses precision.");
-  return cents === 0 ? 0 : cents;
-}
-function evaluateIntervalValueRatio(value) {
-  const cents = evaluateIntervalValueCents(value), ratio = 2 ** (cents / 1200);
-  if (!Number.isFinite(ratio) || ratio <= 0 || ratio === 1 && cents !== 0) ivFail("ratio outside numerical range or precision.");
-  return ratio;
-}
-function parseIntervalValueKeys(keys) {
-  if (!Array.isArray(keys) || keys.length > 513) ivFail("value key batch limit exceeded.");
-  const budget = { work: 0, nodes: 0 }, proven = symbolicBudget?.proven ?? /* @__PURE__ */ new Set(), values = [];
-  let total = 0, chars = 0;
-  for (const key of keys) {
-    if (typeof key !== "string" || (chars += key.length) > 1048576) ivFail("value key text limit exceeded.");
-    const out = /* @__PURE__ */ new Map();
-    const parts = key === "" ? [] : key.split(";");
-    if (parts.length > INTERVAL_VALUE_LIMITS.terms || (total += parts.length) > 4096) ivFail("value key term limit exceeded.");
-    ivDocumentKey(key, parts.length);
-    let previous = 1n;
-    for (const part of parts) {
-      const match = /^([1-9][0-9]{0,1233}):(-?[1-9][0-9]{0,77})\/([1-9][0-9]{0,77})$/.exec(part);
-      if (!match) ivFail("invalid canonical value key.");
-      const p = BigInt(match[1]), n = BigInt(match[2]), d = BigInt(match[3]);
-      ivInt(p, INTERVAL_VALUE_LIMITS.inputBits);
-      const e = ivExponent(BigRational.from(n, d));
-      if (p <= previous || e.num !== n || e.den !== d) ivFail("noncanonical value key.");
-      previous = p;
-      if (!proven.has(p)) {
-        const proof = /* @__PURE__ */ new Map();
-        ivFactor(p, BigRational.from(1n), proof, budget);
-        if (proof.size !== 1 || proof.get(p)?.num !== 1n) ivFail("value key base is not prime.");
-        proven.add(p);
-      }
-      ivPut(out, p, e);
-    }
-    values.push(ivFinish(out));
-  }
-  return Object.freeze(values);
-}
-function parseIntervalValueKey(key) {
-  return parseIntervalValueKeys([key])[0];
-}
-function normalizeIntervalValues(expressions) {
-  if (!Array.isArray(expressions) || expressions.length > 513) ivFail("normalization batch limit exceeded.");
-  const budget = { work: 0, nodes: 0 };
-  let total = 0;
-  const values = Array.from(expressions, (expr) => {
-    const out = /* @__PURE__ */ new Map();
-    ivVisit(expr, BigRational.from(1n), out, budget, 0);
-    if ((total += out.size) > 4096) ivFail("normalization batch term limit exceeded.");
-    return ivFinish(out);
-  });
-  return Object.freeze(values);
-}
-
 // src/convert/continuousPitch.ts
 function continuousFinite(value, label) {
   if (!Number.isFinite(value)) {
@@ -2972,24 +3678,24 @@ function trProportional(value, period) {
   if (value.terms.length !== period.terms.length) return null;
   const first = period.terms[0], vfirst = value.terms[0];
   if (first.prime !== vfirst.prime) return null;
-  const q = vfirst.exponent.div(first.exponent);
+  const q2 = vfirst.exponent.div(first.exponent);
   for (let i = 0; i < period.terms.length; i++) {
     const p = period.terms[i], v = value.terms[i];
-    if (p.prime !== v.prime || !p.exponent.mul(q).eq(v.exponent)) return null;
+    if (p.prime !== v.prime || !p.exponent.mul(q2).eq(v.exponent)) return null;
   }
-  return q;
+  return q2;
 }
-function trFloor(q) {
-  const n = q.num / q.den;
-  return q.num < 0n && q.num % q.den !== 0n ? n - 1n : n;
+function trFloor(q2) {
+  const n2 = q2.num / q2.den;
+  return q2.num < 0n && q2.num % q2.den !== 0n ? n2 - 1n : n2;
 }
 function reduceIntervalValueToPeriod(value, period) {
   trPeriod(period);
   intervalValueKey(value);
-  const q = trProportional(value, period);
+  const q2 = trProportional(value, period);
   let index;
   const power = (i) => powerIntervalValue(period, BigRational.from(trIndex(i)));
-  if (q !== null) index = trIndex(trFloor(q));
+  if (q2 !== null) index = trIndex(trFloor(q2));
   else {
     const cmp = (i) => compareIntervalValues(value, power(i));
     let lo = 0n, hi = 0n;
@@ -3144,256 +3850,6 @@ function deserializeTuningReference(json) {
 }
 function isTuningReference(value) {
   return typeof value === "object" && value !== null && trKnown.has(value);
-}
-
-// src/temperament/mapping.ts
-var TEMPERAMENT_LIMITS = Object.freeze({ dimension: 16, ambientPrimes: 32, inputBits: 128, intermediateBits: 512, work: 2e5, members: 512 });
-function rtFail(message) {
-  throw new InvariantViolationError("Temperament: " + message);
-}
-function rtInt(x, bits = TEMPERAMENT_LIMITS.inputBits) {
-  if (typeof x !== "bigint" || (x < 0n ? -x : x).toString(2).length > bits) rtFail("integer size limit exceeded or invalid integer.");
-  return x;
-}
-function rtTick(b, cost = 1) {
-  chargeSymbolicDocumentWork("latticeWork", cost);
-  b.work += cost;
-  if (b.work > TEMPERAMENT_LIMITS.work) rtFail("integer lattice work limit exceeded.");
-}
-function rtIntermediate(x, b) {
-  rtTick(b);
-  return rtInt(x, TEMPERAMENT_LIMITS.intermediateBits);
-}
-function rtIdentity(n) {
-  return Array.from({ length: n }, (_, i) => Array.from({ length: n }, (_2, j) => i === j ? 1n : 0n));
-}
-function rtFreezeMatrix(m) {
-  return Object.freeze(m.map((row) => Object.freeze([...row])));
-}
-function rtVector(v, n) {
-  if (!Array.isArray(v) || v.length !== n) rtFail("coordinate dimension mismatch.");
-  return Object.freeze(Array.from(v, (x) => rtInt(x)));
-}
-function rtMultiply(m, v, b) {
-  return m.map((row) => row.reduce((sum, x, i) => rtIntermediate(sum + rtIntermediate(x * v[i], b), b), 0n));
-}
-function rtDiagonalize(input, n, b) {
-  const a = input.map((row) => [...row]), m = a.length, u = rtIdentity(m), v = rtIdentity(n), vi = rtIdentity(n);
-  const swapRows = (x, y) => {
-    if (x === y) return;
-    rtTick(b, n + m);
-    for (const z of [a, u]) {
-      const tmp = z[x];
-      z[x] = z[y];
-      z[y] = tmp;
-    }
-  };
-  const swapCols = (x, y) => {
-    if (x === y) return;
-    rtTick(b, m + 2 * n);
-    for (const z of [a, v]) for (const row of z) {
-      const tmp2 = row[x];
-      row[x] = row[y];
-      row[y] = tmp2;
-    }
-    const tmp = vi[x];
-    vi[x] = vi[y];
-    vi[y] = tmp;
-  };
-  const rowAdd = (x, y, q) => {
-    for (const z of [a, u]) for (let j = 0; j < z[x].length; j++) z[x][j] = rtIntermediate(z[x][j] + rtIntermediate(q * z[y][j], b), b);
-  };
-  const colAdd = (x, y, q) => {
-    for (const z of [a, v]) for (const row of z) row[x] = rtIntermediate(row[x] + rtIntermediate(q * row[y], b), b);
-    for (let j = 0; j < n; j++) vi[y][j] = rtIntermediate(vi[y][j] - rtIntermediate(q * vi[x][j], b), b);
-  };
-  let k = 0;
-  for (; k < Math.min(m, n); k++) {
-    let pivotRow = -1, pivotCol = -1;
-    for (let i = k; i < m && pivotRow < 0; i++) for (let j = k; j < n; j++) {
-      rtTick(b);
-      if (a[i][j] !== 0n) {
-        pivotRow = i;
-        pivotCol = j;
-        break;
-      }
-    }
-    if (pivotRow < 0) break;
-    swapRows(k, pivotRow);
-    swapCols(k, pivotCol);
-    while (true) {
-      rtTick(b);
-      let restart = false;
-      for (let i = k + 1; i < m; i++) if (a[i][k] !== 0n) {
-        rowAdd(i, k, -(a[i][k] / a[k][k]));
-        if (a[i][k] !== 0n) {
-          swapRows(i, k);
-          restart = true;
-          break;
-        }
-      }
-      if (restart) continue;
-      for (let j = k + 1; j < n; j++) if (a[k][j] !== 0n) {
-        colAdd(j, k, -(a[k][j] / a[k][k]));
-        if (a[k][j] !== 0n) {
-          swapCols(j, k);
-          restart = true;
-          break;
-        }
-      }
-      if (!restart) break;
-    }
-    if (a[k][k] < 0n) {
-      for (const z of [a, u]) for (let j = 0; j < z[k].length; j++) z[k][j] = rtIntermediate(-z[k][j], b);
-    }
-  }
-  return { diagonal: a, left: u, right: v, rightInverse: vi, rank: k };
-}
-function rtSolve(d, target, b) {
-  const y = rtMultiply(d.left, target, b), z = Array(d.right.length).fill(0n);
-  for (let i = 0; i < y.length; i++) {
-    if (i >= d.rank) {
-      if (y[i] !== 0n) return null;
-    } else {
-      const p = d.diagonal[i][i];
-      if (y[i] % p !== 0n) return null;
-      z[i] = y[i] / p;
-    }
-  }
-  return Object.freeze(rtMultiply(d.right, z, b).map((x) => rtInt(x)));
-}
-function rtIndex(d, b) {
-  let result = 1n;
-  for (let i = 0; i < d.rank; i++) result = rtIntermediate(result * d.diagonal[i][i], b);
-  return result;
-}
-var rtSubgroups = /* @__PURE__ */ new WeakMap();
-var rtMappings = /* @__PURE__ */ new WeakMap();
-var rtTunings = /* @__PURE__ */ new WeakSet();
-function rtSubgroupData(s) {
-  const d = rtSubgroups.get(s);
-  if (!d) rtFail("expected validated subgroup.");
-  return d;
-}
-function rtMappingData(m) {
-  const d = rtMappings.get(m);
-  if (!d) rtFail("expected validated mapping.");
-  return d;
-}
-function rtMonzo(value, primes) {
-  intervalValueKey(value);
-  const out = Array(primes.length).fill(0n);
-  for (const t of value.terms) {
-    if (t.exponent.den !== 1n) return null;
-    const i = primes.indexOf(t.prime);
-    if (i < 0) return null;
-    out[i] = rtInt(t.exponent.num);
-  }
-  return out;
-}
-function createTemperamentSubgroup(basis) {
-  if (!Array.isArray(basis) || !basis.length || basis.length > TEMPERAMENT_LIMITS.dimension) rtFail("subgroup dimension limit or empty basis.");
-  const values = Array.from(basis, (v) => {
-    intervalValueKey(v);
-    if (v.terms.some((t) => t.exponent.den !== 1n)) rtFail("subgroup basis must be rational JI intervals.");
-    return v;
-  });
-  const primes = Array.from(new Set(values.flatMap((v) => v.terms.map((t) => t.prime)))).sort((a, b) => a < b ? -1 : a > b ? 1 : 0);
-  if (primes.length > TEMPERAMENT_LIMITS.ambientPrimes) rtFail("ambient prime dimension limit exceeded.");
-  const cols = values.map((v) => rtMonzo(v, primes)), embedding = primes.map((_, i) => cols.map((c) => c[i]));
-  const d = rtDiagonalize(embedding, values.length, { work: 0 });
-  if (d.rank !== values.length) rtFail("subgroup basis is multiplicatively dependent.");
-  const s = Object.freeze({ basis: Object.freeze(values), primes: Object.freeze(primes), embedding: rtFreezeMatrix(embedding), dimension: values.length });
-  rtSubgroups.set(s, d);
-  return s;
-}
-function createPrimeTemperamentSubgroup(primes) {
-  if (!Array.isArray(primes) || !primes.length || primes.length > TEMPERAMENT_LIMITS.dimension) rtFail("prime basis dimension limit.");
-  let previous = 1n;
-  const keys = Array.from(primes, (p) => {
-    rtInt(p);
-    if (p <= previous) rtFail("prime basis must be strictly ascending.");
-    previous = p;
-    return p + ":1/1";
-  });
-  return createTemperamentSubgroup(parseIntervalValueKeys(keys));
-}
-function subgroupCoordinates(s, value) {
-  const d = rtSubgroupData(s), v = rtMonzo(value, s.primes);
-  return v === null ? null : rtSolve(d, v, { work: 0 });
-}
-function rtCompose(basis, coordinates) {
-  let out = normalizeIntervalValue(makeRationalExpr(BigRational.from(1n)));
-  for (let i = 0; i < basis.length; i++) out = composeIntervalValues(out, powerIntervalValue(basis[i], BigRational.from(coordinates[i])));
-  return out;
-}
-function intervalFromSubgroupCoordinates(s, coordinates) {
-  rtSubgroupData(s);
-  return rtCompose(s.basis, rtVector(coordinates, s.dimension));
-}
-function createRegularTemperamentMapping(subgroup, matrix) {
-  rtSubgroupData(subgroup);
-  if (!Array.isArray(matrix) || !matrix.length || matrix.length > subgroup.dimension) rtFail("mapping row count outside subgroup dimension.");
-  const rows = Array.from(matrix, (row) => rtVector(row, subgroup.dimension));
-  const budget = { work: 0 }, d = rtDiagonalize(rows, subgroup.dimension, budget);
-  if (d.rank !== rows.length) rtFail("mapping must have full row rank.");
-  const imageIndex = rtIndex(d, budget);
-  const result = Object.freeze({ subgroup, matrix: Object.freeze(rows), rank: d.rank, nullity: subgroup.dimension - d.rank, imageIndex, primitive: imageIndex === 1n });
-  rtMappings.set(result, d);
-  return result;
-}
-function mapSubgroupCoordinates(mapping, coordinates) {
-  rtMappingData(mapping);
-  return Object.freeze(rtMultiply(mapping.matrix, rtVector(coordinates, mapping.subgroup.dimension), { work: 0 }).map((x) => rtInt(x)));
-}
-function mapTemperamentInterval(mapping, source) {
-  rtMappingData(mapping);
-  const coordinates = subgroupCoordinates(mapping.subgroup, source);
-  if (coordinates === null) rtFail("interval outside integer JI subgroup.");
-  return Object.freeze({ mapping, source, subgroupCoordinates: coordinates, generatorCoordinates: mapSubgroupCoordinates(mapping, coordinates) });
-}
-function temperamentKernelBasis(mapping) {
-  const d = rtMappingData(mapping);
-  return rtFreezeMatrix(Array.from({ length: mapping.nullity }, (_, i) => d.right.map((row) => rtInt(row[i + mapping.rank]))));
-}
-function isTemperedComma(mapping, interval) {
-  return mapTemperamentInterval(mapping, interval).generatorCoordinates.every((x) => x === 0n);
-}
-function validateTemperamentKernelBasis(mapping, commas) {
-  const d = rtMappingData(mapping);
-  if (!Array.isArray(commas) || commas.length > mapping.nullity) rtFail("comma basis count exceeds nullity.");
-  const b = { work: 0 };
-  const cols = Array.from(commas, (row) => {
-    const v = rtVector(row, mapping.subgroup.dimension), z = rtMultiply(d.rightInverse, v, b);
-    if (z.slice(0, mapping.rank).some((x) => x !== 0n)) rtFail("comma is not in mapping kernel.");
-    return z.slice(mapping.rank);
-  });
-  const k = rtDiagonalize(Array.from({ length: mapping.nullity }, (_, i) => cols.map((c) => c[i])), cols.length, b);
-  if (k.rank !== cols.length) rtFail("comma list is linearly dependent.");
-  const index = k.rank === mapping.nullity ? rtIndex(k, b) : null;
-  return Object.freeze({ complete: index === 1n, rank: k.rank, index });
-}
-function createTemperamentGeneratorTuning(mapping, generators) {
-  rtMappingData(mapping);
-  if (!Array.isArray(generators) || generators.length !== mapping.rank) rtFail("generator count must equal mapping rank.");
-  let terms = 0;
-  const g = Array.from(generators, (v) => {
-    intervalValueKey(v);
-    if ((terms += v.terms.length) > 4096) rtFail("aggregate generator term limit exceeded.");
-    return v;
-  });
-  const t = Object.freeze({ mapping, generators: Object.freeze(g) });
-  rtTunings.add(t);
-  return t;
-}
-function realizeTemperamentCoordinates(tuning, coordinates) {
-  if (!rtTunings.has(tuning)) rtFail("expected validated generator tuning.");
-  return rtCompose(tuning.generators, rtVector(coordinates, tuning.mapping.rank));
-}
-function realizeTemperamentInterval(tuning, source) {
-  if (!rtTunings.has(tuning)) rtFail("expected validated generator tuning.");
-  const mapped = mapTemperamentInterval(tuning.mapping, source);
-  return Object.freeze({ ...mapped, tuning, interval: realizeTemperamentCoordinates(tuning, mapped.generatorCoordinates) });
 }
 
 // src/scales/exactScale.ts
@@ -3554,7 +4010,7 @@ function rotateExactScaleMode(mode, offset) {
   if (!scModes.has(mode)) scFail("expected validated mode.");
   if (mode.scale.period === null) scFail("finite scale has no cyclic rotation.");
   if (!Number.isSafeInteger(offset) || Math.abs(offset) > EXACT_SCALE_LIMITS.chainIndex) scFail("rotation offset limit exceeded.");
-  const n = mode.scale.degrees.length, i = mode.scale.degrees.findIndex((d) => d.id === mode.rootDegreeId), next = ((i + offset) % n + n) % n;
+  const n2 = mode.scale.degrees.length, i = mode.scale.degrees.findIndex((d) => d.id === mode.rootDegreeId), next = ((i + offset) % n2 + n2) % n2;
   return createExactScaleMode(mode.scale, mode.scale.degrees[next].id);
 }
 function transposeExactScaleMode(mode, interval) {
@@ -3601,16 +4057,16 @@ function saMinimal(keys) {
   return keys.length;
 }
 function exactGenericIntervalSpectra(s) {
-  const period = exactScalePeriod(s), n = s.degrees.length, cyclic = period !== null;
-  if ((cyclic ? n * (n - 1) : n * (n - 1) / 2) > SCALE_ANALYSIS_LIMITS.pairs) saFail("pair work limit exceeded.");
+  const period = exactScalePeriod(s), n2 = s.degrees.length, cyclic = period !== null;
+  if ((cyclic ? n2 * (n2 - 1) : n2 * (n2 - 1) / 2) > SCALE_ANALYSIS_LIMITS.pairs) saFail("pair work limit exceeded.");
   let terms = 0, comparisons = 0;
   const result = [];
-  for (let d = 1; d < n; d++) {
+  for (let d = 1; d < n2; d++) {
     const groups = /* @__PURE__ */ new Map();
-    for (let i = 0; i < (cyclic ? n : n - d); i++) {
+    for (let i = 0; i < (cyclic ? n2 : n2 - d); i++) {
       const j = i + d;
-      let interval = divideIntervalValues(s.degrees[j % n].interval, s.degrees[i].interval);
-      if (j >= n) interval = composeIntervalValues(interval, period);
+      let interval = divideIntervalValues(s.degrees[j % n2].interval, s.degrees[i].interval);
+      if (j >= n2) interval = composeIntervalValues(interval, period);
       if ((terms += interval.terms.length) > SCALE_ANALYSIS_LIMITS.terms) saFail("interval term work limit exceeded.");
       const key = intervalValueKey(interval), g = groups.get(key);
       if (g) g.starts.push(i);
@@ -3625,39 +4081,39 @@ function exactGenericIntervalSpectra(s) {
   return Object.freeze(result);
 }
 function saWitness(s, spectra, wellFormed) {
-  const n = s.degrees.length;
-  if (n < 2) return null;
+  const n2 = s.degrees.length;
+  if (n2 < 2) return null;
   const groups = /* @__PURE__ */ new Map();
   for (const row of spectra) for (const item of row.specific) {
-    if (wellFormed && (saGcd(row.distance, n) !== 1 || item.count < n - 1)) continue;
+    if (wellFormed && (saGcd(row.distance, n2) !== 1 || item.count < n2 - 1)) continue;
     const key = intervalValueKey(item.interval) + (wellFormed ? ":" + row.distance : "");
     let g = groups.get(key);
     if (!g) {
       g = { interval: item.interval, edges: [] };
       groups.set(key, g);
     }
-    for (const i of item.starts) g.edges.push([i, (i + row.distance) % n]);
+    for (const i of item.starts) g.edges.push([i, (i + row.distance) % n2]);
   }
   for (const g of groups.values()) {
-    if (g.edges.length < n - 1) continue;
+    if (g.edges.length < n2 - 1) continue;
     const next = new Map(g.edges), incoming = new Set(g.edges.map((e) => e[1]));
-    const start = g.edges.length === n ? 0 : Array.from({ length: n }, (_, i) => i).find((i) => !incoming.has(i));
+    const start = g.edges.length === n2 ? 0 : Array.from({ length: n2 }, (_, i) => i).find((i) => !incoming.has(i));
     if (start === void 0) continue;
     const order = [], seen = /* @__PURE__ */ new Set();
     let p = start;
-    while (p !== void 0 && !seen.has(p) && order.length < n) {
+    while (p !== void 0 && !seen.has(p) && order.length < n2) {
       seen.add(p);
       order.push(p);
       p = next.get(p);
     }
-    if (order.length !== n) continue;
-    const d = (order[1] - order[0] + n) % n;
-    return Object.freeze({ generator: g.interval, startDegreeId: s.degrees[start].id, degreeIds: Object.freeze(order.map((i) => s.degrees[i].id)), genericDistance: order.slice(1).every((j, i) => (j - order[i] + n) % n === d) ? d : null });
+    if (order.length !== n2) continue;
+    const d = (order[1] - order[0] + n2) % n2;
+    return Object.freeze({ generator: g.interval, startDegreeId: s.degrees[start].id, degreeIds: Object.freeze(order.map((i) => s.degrees[i].id)), genericDistance: order.slice(1).every((j, i) => (j - order[i] + n2) % n2 === d) ? d : null });
   }
   return null;
 }
 function analyzeExactScale(s) {
-  const period = exactScalePeriod(s), periodic = period !== null, n = s.degrees.length, spectra = exactGenericIntervalSpectra(s), steps = exactScaleSteps(s);
+  const period = exactScalePeriod(s), periodic = period !== null, n2 = s.degrees.length, spectra = exactGenericIntervalSpectra(s), steps = exactScaleSteps(s);
   const keys = steps.map((x) => intervalValueKey(x.interval)), adjacent = new Set(keys).size;
   let maximum = 0, total = 0, constant = true, proper = true, strict = true, previous;
   const seen = /* @__PURE__ */ new Set();
@@ -3677,8 +4133,8 @@ function analyzeExactScale(s) {
       seen.add(key);
     }
   }
-  const myhill = periodic ? n >= 2 && spectra.every((row) => row.specific.length === 2) : null;
-  const mos = periodic ? n >= 2 && adjacent === 2 && maximum === 2 : null;
+  const myhill = periodic ? n2 >= 2 && spectra.every((row) => row.specific.length === 2) : null;
+  const mos = periodic ? n2 >= 2 && adjacent === 2 && maximum === 2 : null;
   const word = periodic ? saMinimal(keys) : null;
   const generator = periodic ? saWitness(s, spectra, false) : null, well = periodic ? saWitness(s, spectra, true) : null;
   let notation = null;
@@ -3690,7 +4146,7 @@ function analyzeExactScale(s) {
   }
   const mean = BigRational.from(BigInt(total), BigInt(spectra.length || 1));
   Object.freeze(mean);
-  return Object.freeze({ cardinality: n, periodic, spectra, adjacentVariety: adjacent, maximumVariety: maximum, meanVariety: mean, isMyhill: myhill, isMos: mos, isStrictMos: myhill, isMultiMos: periodic ? mos === true && word !== null && word < n : null, isEqualStep: keys.length > 0 && adjacent === 1, isWellFormed: periodic ? n >= 2 && well !== null : null, generator, wellFormedGenerator: well, isConstantStructure: constant, isProper: proper, isStrictlyProper: strict, minimalWordLength: word, notation });
+  return Object.freeze({ cardinality: n2, periodic, spectra, adjacentVariety: adjacent, maximumVariety: maximum, meanVariety: mean, isMyhill: myhill, isMos: mos, isStrictMos: myhill, isMultiMos: periodic ? mos === true && word !== null && word < n2 : null, isEqualStep: keys.length > 0 && adjacent === 1, isWellFormed: periodic ? n2 >= 2 && well !== null : null, generator, wellFormedGenerator: well, isConstantStructure: constant, isProper: proper, isStrictlyProper: strict, minimalWordLength: word, notation });
 }
 function saReferenceKeys(s) {
   const period = exactScalePeriod(s);
@@ -3845,7 +4301,9 @@ function createIntervalDivisionTuning(spec) {
     id: "step-" + p.index,
     interval: periodic && s.direction === "descending" && p.index !== 0 ? composeIntervalValues(p.interval, s.span) : p.interval
   }));
-  return createTuningReference({ id: spec.id, rootHz: spec.rootHz, period: periodic ? s.span : null, members });
+  const tuning = createTuningReference({ id: spec.id, rootHz: spec.rootHz, period: periodic ? s.span : null, members });
+  divisionsByTuning.set(tuning, Object.freeze({ division: s, repetition: spec.repetition }));
+  return tuning;
 }
 function dvRationalTuning(spec, family) {
   dvRecord(spec, ["id", "rootHz", "span", "divisions", "direction", "repetition"]);
@@ -3858,120 +4316,66 @@ function createOtonalDivisionTuning(spec) {
 function createUtonalDivisionTuning(spec) {
   return dvRationalTuning(spec, "UD");
 }
+var divisionsByTuning = /* @__PURE__ */ new WeakMap();
+function divisionConstruction(tuning) {
+  return divisionsByTuning.get(tuning);
+}
 
-// src/scales/pattern/mos.ts
-var MOS_LIMITS = Object.freeze({ degrees: 256, rotation: 1e6, weightBits: 128 });
-var mosKnown = /* @__PURE__ */ new WeakSet();
-var mosOne = normalizeIntervalValue(makeRationalExpr(BigRational.from(1n)));
-function mosFail(message) {
-  throw new InvariantViolationError("MOS: " + message);
-}
-function mosGcd(a, b) {
-  while (b) {
-    const r = a % b;
-    a = b;
-    b = r;
-  }
-  return a;
-}
-function mosCheck(p) {
-  if (!mosKnown.has(p)) mosFail("expected validated pattern.");
-  return p;
-}
-function mosCounts(a, b) {
-  if (!Number.isSafeInteger(a) || !Number.isSafeInteger(b) || a < 1 || b < 1 || a + b > MOS_LIMITS.degrees) mosFail("positive integer counts and degree limit required.");
-}
-function mosStore(degrees, a, b) {
-  const repetitions = mosGcd(a, b), p = Object.freeze({ largeCount: a, smallCount: b, repetitions, primitiveLength: (a + b) / repetitions, degrees: Object.freeze([...degrees]), notation: a + "L " + b + "s" });
-  mosKnown.add(p);
-  return p;
-}
-function createMosPattern(largeCount, smallCount) {
-  mosCounts(largeCount, smallCount);
-  const n = largeCount + smallCount;
-  return mosStore(Array.from({ length: n }, (_, i) => Object.freeze({ id: "d-" + i, outgoing: Math.ceil((i + 1) * largeCount / n) > Math.ceil(i * largeCount / n) ? "L" : "s" })), largeCount, smallCount);
-}
-function parseMosPattern(word) {
-  if (typeof word !== "string" || word.length > MOS_LIMITS.degrees || !/^[Ls]+$/.test(word)) mosFail("expected compact L/s word.");
-  const a = Array.from(word).filter((x) => x === "L").length, n = word.length;
-  mosCounts(a, n - a);
-  for (let d = 1; d < n; d++) {
-    let count = 0;
-    for (let i = 0; i < d; i++) if (word[i] === "L") count++;
-    let lo = count, hi = count;
-    for (let i = 1; i < n; i++) {
-      count += Number(word[(i + d - 1) % n] === "L") - Number(word[i - 1] === "L");
-      lo = Math.min(lo, count);
-      hi = Math.max(hi, count);
-      if (hi - lo > 1) mosFail("word is not cyclically balanced.");
+// src/export/scl.ts
+function exportScl(map, { description = "XenCore scale" } = {}) {
+  const title = description.replace(/[\p{Cc}\p{Zl}\p{Zp}]/gu, " ").trim().replace(/^!+/, "").trim();
+  const rows = map.intervals.map((v) => {
+    if (v.terms.every((t) => t.exponent.den === 1n)) {
+      const r = intervalValueToRational(v);
+      if (r.num <= 2147483647n && r.den <= 2147483647n) return r.toFractionString();
     }
-  }
-  return mosStore(Array.from(word, (outgoing, i) => Object.freeze({ id: "d-" + i, outgoing })), a, n - a);
-}
-function rotateMosPattern(pattern, offset) {
-  const p = mosCheck(pattern), n = p.degrees.length;
-  if (!Number.isSafeInteger(offset) || Math.abs(offset) > MOS_LIMITS.rotation) mosFail("rotation limit exceeded.");
-  const k = (offset % n + n) % n;
-  return mosStore([...p.degrees.slice(k), ...p.degrees.slice(0, k)], p.largeCount, p.smallCount);
-}
-function recoverMosGenerators(pattern) {
-  const p = mosCheck(pattern), m = p.primitiveLength, word = p.degrees.slice(0, m), result = [];
-  for (let d = 1; d < m; d++) {
-    if (mosGcd(d, m) !== 1) continue;
-    const counts = word.map((_, i) => {
-      let a = 0;
-      for (let j = 0; j < d; j++) if (word[(i + j) % m].outgoing === "L") a++;
-      return a;
-    });
-    for (const a of new Set(counts)) {
-      if (counts.filter((x) => x === a).length !== m - 1) continue;
-      const exceptional = counts.findIndex((x) => x !== a), start = (exceptional + d) % m;
-      const indices = Array.from({ length: m }, (_, i) => (start + i * d) % m);
-      if (indices.slice(0, -1).some((i) => counts[i] !== a)) mosFail("invalid generator witness.");
-      result.push(Object.freeze({ genericDistance: d, largeSteps: a, smallSteps: d - a, startDegreeId: word[start].id, degreeIds: Object.freeze(indices.map((i) => word[i].id)) }));
-    }
-  }
-  return Object.freeze(result);
-}
-function mosPow(v, n) {
-  return powerIntervalValue(v, BigRational.from(BigInt(n)));
-}
-function realizeMosSteps(pattern, id, large, small) {
-  const p = mosCheck(pattern);
-  if (compareIntervalValues(small, mosOne) < 0 || compareIntervalValues(large, small) < 0 || compareIntervalValues(large, mosOne) <= 0) mosFail("require L >= s >= unison and L > unison.");
-  const period = composeIntervalValues(mosPow(large, p.largeCount), mosPow(small, p.smallCount));
-  const primitivePeriod = powerIntervalValue(period, BigRational.from(1n, BigInt(p.repetitions)));
-  let position = mosOne;
-  const members = p.degrees.map((d) => {
-    const value = position;
-    position = composeIntervalValues(position, d.outgoing === "L" ? large : small);
-    return { id: d.id, interval: value };
+    const c = evaluateIntervalValueCents(v).toFixed(10);
+    if (!(Number(c) > 0))
+      throw new InvariantViolationError("Scala precision would collapse a degree.");
+    return c;
   });
-  if (!equalIntervalValues(position, period)) mosFail("period closure failure.");
-  const scale = createExactScale({ id, period, members });
-  const bySource = /* @__PURE__ */ new Map();
-  for (const d of scale.degrees) for (const q of d.provenance) bySource.set(q.id, { id: d.id, periodIndex: q.periodIndex });
-  const nominalDegrees = members.map((d) => {
-    const target = bySource.get(d.id);
-    if (!target) mosFail("missing nominal identity.");
-    return Object.freeze({ ...d, acousticDegreeId: target.id, periodIndex: target.periodIndex });
-  });
-  const generators = recoverMosGenerators(p).map((nominal) => Object.freeze({ nominal, interval: composeIntervalValues(mosPow(large, nominal.largeSteps), mosPow(small, nominal.smallSteps)) }));
-  const form = equalIntervalValues(small, mosOne) ? "collapsed" : equalIntervalValues(large, small) ? "equalized" : "distinct";
-  return Object.freeze({ pattern: p, period, primitivePeriod, large, small, form, nominalDegrees: Object.freeze(nominalDegrees), scale, generators: Object.freeze(generators) });
+  if (new Set(rows).size !== rows.length)
+    throw new InvariantViolationError("Scala precision would merge degrees.");
+  return ["! XenCore", title || "XenCore scale", String(rows.length), "!", ...rows, ""].join("\n");
 }
-function realizeMosWeights(pattern, id, period, largeWeight, smallWeight) {
-  const p = mosCheck(pattern);
-  for (const w of [largeWeight, smallWeight]) if (!(w instanceof BigRational) || typeof w.num !== "bigint" || typeof w.den !== "bigint" || w.den <= 0n || (w.num < 0n ? -w.num : w.num).toString(2).length > MOS_LIMITS.weightBits || w.den.toString(2).length > MOS_LIMITS.weightBits) mosFail("invalid or oversized rational weight.");
-  if (smallWeight.num < 0n || largeWeight.num <= 0n || largeWeight.cmp(smallWeight) < 0) mosFail("require large weight >= small weight >= 0 and positive large weight.");
-  if (compareIntervalValues(period, mosOne) <= 0) mosFail("period must exceed unison.");
-  const total = largeWeight.mul(BigRational.from(BigInt(p.largeCount))).add(smallWeight.mul(BigRational.from(BigInt(p.smallCount))));
-  const r = realizeMosSteps(p, id, powerIntervalValue(period, largeWeight.div(total)), powerIntervalValue(period, smallWeight.div(total)));
-  if (!equalIntervalValues(r.period, period)) mosFail("requested period closure failure.");
-  return r;
+
+// src/export/kbm.ts
+function exportKbm(map) {
+  const n2 = map.intervals.length;
+  return [
+    "! XenCore linear keyboard mapping",
+    n2,
+    0,
+    127,
+    map.rootKey,
+    map.rootKey,
+    map.rootHz,
+    n2,
+    "!",
+    ...map.intervals.map((_, i) => i),
+    ""
+  ].join("\n");
 }
-function realizeMosHardness(pattern, id, period, hardness) {
-  return realizeMosWeights(pattern, id, period, hardness, BigRational.from(1n));
+
+// src/export/tun.ts
+function exportTun(map) {
+  const notes = (digits) => map.midiCents.map((c, i) => "note " + i + " = " + c.toFixed(digits));
+  return [
+    "[Scale Begin]",
+    'Format = "AnaMark-TUN"',
+    "FormatVersion = 200",
+    'FormatSpecs = "http://www.mark-henning.de/eternity/tuningspecs.html"',
+    "",
+    "[Tuning]",
+    ...notes(0),
+    "",
+    "[Exact Tuning]",
+    "BaseFreq = 8.175798915643707",
+    ...notes(10),
+    "",
+    "[Scale End]",
+    ""
+  ].join("\r\n");
 }
 
 // src/tuning/collection.ts
@@ -4118,6 +4522,188 @@ function resolvePitchReferencePositions(c, positions) {
     if ((terms += out.interval.terms.length) > PITCH_REFERENCE_COLLECTION_LIMITS.terms) pcFail("aggregate position term limit exceeded.");
     return out;
   }));
+}
+
+// src/export/keyboard.ts
+function midiByte(n2) {
+  if (!Number.isSafeInteger(n2) || n2 < 0 || n2 > 127)
+    throw new InvariantViolationError("Expected a MIDI value from 0 to 127.");
+  return n2;
+}
+function mapKeyboard(ref, rootKey = 60) {
+  createPitchReferenceCollection([ref]);
+  midiByte(rootKey);
+  if (!ref.period) throw new InvariantViolationError("Keyboard export requires a periodic scale.");
+  const degrees = ref.members.map((x) => x.interval).sort(compareIntervalValues).filter((x, i, a) => !i || compareIntervalValues(a[i - 1], x) !== 0);
+  const first = degrees[0], rootHz = ref.rootHz * evaluateIntervalValueRatio(composeIntervalValues(ref.origin, first));
+  if (!Number.isFinite(rootHz) || rootHz <= 0)
+    throw new InvariantViolationError("Invalid root frequency.");
+  const offsets = degrees.map((v) => divideIntervalValues(v, first)), n2 = offsets.length;
+  const cents = offsets.map(evaluateIntervalValueCents), span = evaluateIntervalValueCents(ref.period);
+  const base = 6900 + 1200 * (Math.log2(rootHz) - Math.log2(440));
+  const midiCents = Array.from({ length: 128 }, (_, i) => {
+    const k = i - rootKey, q2 = Math.floor(k / n2);
+    return base + q2 * span + cents[k - q2 * n2];
+  });
+  if (midiCents.some((c, i) => !Number.isFinite(c) || i > 0 && c <= midiCents[i - 1]))
+    throw new InvariantViolationError("Keyboard loses pitch resolution.");
+  return Object.freeze({
+    rootKey,
+    rootHz,
+    intervals: Object.freeze([...offsets.slice(1), ref.period]),
+    midiCents: Object.freeze(midiCents)
+  });
+}
+
+// src/export/mts.ts
+function exportMts(map, { device = 127, program = 0, name = "XenCore", outOfRange = "reject" } = {}) {
+  const bytes = [240, 126, midiByte(device), 8, 1, midiByte(program)];
+  for (const char of name.replace(/[^ -~]/g, "?").slice(0, 16).padEnd(16))
+    bytes.push(char.charCodeAt(0));
+  const unchanged = [];
+  if (map.midiCents.length !== 128) throw new InvariantViolationError("Expected 128 MIDI notes.");
+  map.midiCents.forEach((c, key) => {
+    const code = Math.round(c * 16384 / 100);
+    if (!Number.isSafeInteger(code) || code < 0 || code >= 2097151) {
+      if (outOfRange !== "unchanged")
+        throw new InvariantViolationError("Pitch outside MIDI tuning range at key " + key);
+      unchanged.push(key);
+      bytes.push(127, 127, 127);
+    } else bytes.push(code >> 14, code >> 7 & 127, code & 127);
+  });
+  bytes.push(bytes.slice(1).reduce((a, x) => a ^ x, 0) & 127, 247);
+  return { bytes: Uint8Array.from(bytes), unchanged };
+}
+
+// src/scales/pattern/mos.ts
+var MOS_LIMITS = Object.freeze({ degrees: 256, rotation: 1e6, weightBits: 128 });
+var mosKnown = /* @__PURE__ */ new WeakSet();
+var mosOne = normalizeIntervalValue(makeRationalExpr(BigRational.from(1n)));
+function mosFail(message) {
+  throw new InvariantViolationError("MOS: " + message);
+}
+function mosGcd(a, b) {
+  while (b) {
+    const r = a % b;
+    a = b;
+    b = r;
+  }
+  return a;
+}
+function mosCheck(p) {
+  if (!mosKnown.has(p)) mosFail("expected validated pattern.");
+  return p;
+}
+function mosCounts(a, b) {
+  if (!Number.isSafeInteger(a) || !Number.isSafeInteger(b) || a < 1 || b < 1 || a + b > MOS_LIMITS.degrees) mosFail("positive integer counts and degree limit required.");
+}
+function mosStore(degrees, a, b) {
+  const repetitions = mosGcd(a, b), p = Object.freeze({ largeCount: a, smallCount: b, repetitions, primitiveLength: (a + b) / repetitions, degrees: Object.freeze([...degrees]), notation: a + "L " + b + "s" });
+  mosKnown.add(p);
+  return p;
+}
+function createMosPattern(largeCount, smallCount) {
+  mosCounts(largeCount, smallCount);
+  const n2 = largeCount + smallCount;
+  return mosStore(Array.from({ length: n2 }, (_, i) => Object.freeze({ id: "d-" + i, outgoing: Math.ceil((i + 1) * largeCount / n2) > Math.ceil(i * largeCount / n2) ? "L" : "s" })), largeCount, smallCount);
+}
+function parseMosPattern(word) {
+  if (typeof word !== "string" || word.length > MOS_LIMITS.degrees || !/^[Ls]+$/.test(word)) mosFail("expected compact L/s word.");
+  const a = Array.from(word).filter((x) => x === "L").length, n2 = word.length;
+  mosCounts(a, n2 - a);
+  for (let d = 1; d < n2; d++) {
+    let count = 0;
+    for (let i = 0; i < d; i++) if (word[i] === "L") count++;
+    let lo = count, hi = count;
+    for (let i = 1; i < n2; i++) {
+      count += Number(word[(i + d - 1) % n2] === "L") - Number(word[i - 1] === "L");
+      lo = Math.min(lo, count);
+      hi = Math.max(hi, count);
+      if (hi - lo > 1) mosFail("word is not cyclically balanced.");
+    }
+  }
+  return mosStore(Array.from(word, (outgoing, i) => Object.freeze({ id: "d-" + i, outgoing })), a, n2 - a);
+}
+function rotateMosPattern(pattern, offset) {
+  const p = mosCheck(pattern), n2 = p.degrees.length;
+  if (!Number.isSafeInteger(offset) || Math.abs(offset) > MOS_LIMITS.rotation) mosFail("rotation limit exceeded.");
+  const k = (offset % n2 + n2) % n2;
+  return mosStore([...p.degrees.slice(k), ...p.degrees.slice(0, k)], p.largeCount, p.smallCount);
+}
+function recoverMosGenerators(pattern) {
+  const p = mosCheck(pattern), m = p.primitiveLength, word = p.degrees.slice(0, m), result = [];
+  for (let d = 1; d < m; d++) {
+    if (mosGcd(d, m) !== 1) continue;
+    let count = word.slice(0, d).filter((x) => x.outgoing === "L").length;
+    const counts = word.map((x, i) => {
+      const current = count;
+      count += Number(word[(i + d) % m].outgoing === "L") - Number(x.outgoing === "L");
+      return current;
+    });
+    for (const a of new Set(counts)) {
+      if (counts.filter((x) => x === a).length !== m - 1) continue;
+      const exceptional = counts.findIndex((x) => x !== a), start = (exceptional + d) % m;
+      const indices = Array.from({ length: m }, (_, i) => (start + i * d) % m);
+      if (indices.slice(0, -1).some((i) => counts[i] !== a)) mosFail("invalid generator witness.");
+      result.push(Object.freeze({ genericDistance: d, largeSteps: a, smallSteps: d - a, startDegreeId: word[start].id, degreeIds: Object.freeze(indices.map((i) => word[i].id)) }));
+    }
+  }
+  return Object.freeze(result);
+}
+function mosPow(v, n2) {
+  return powerIntervalValue(v, BigRational.from(BigInt(n2)));
+}
+function realizeMosSteps(pattern, id, large, small) {
+  const p = mosCheck(pattern);
+  if (compareIntervalValues(small, mosOne) < 0 || compareIntervalValues(large, small) < 0 || compareIntervalValues(large, mosOne) <= 0) mosFail("require L >= s >= unison and L > unison.");
+  const period = composeIntervalValues(mosPow(large, p.largeCount), mosPow(small, p.smallCount));
+  const primitivePeriod = powerIntervalValue(period, BigRational.from(1n, BigInt(p.repetitions)));
+  let position = mosOne;
+  const members = p.degrees.map((d) => {
+    const value = position;
+    position = composeIntervalValues(position, d.outgoing === "L" ? large : small);
+    return { id: d.id, interval: value };
+  });
+  if (!equalIntervalValues(position, period)) mosFail("period closure failure.");
+  const scale = createExactScale({ id, period, members });
+  constructions.set(scale.degrees[0], Object.freeze({ pattern: p, large, small }));
+  const bySource = /* @__PURE__ */ new Map();
+  for (const d of scale.degrees) for (const q2 of d.provenance) bySource.set(q2.id, { id: d.id, periodIndex: q2.periodIndex });
+  const nominalDegrees = members.map((d) => {
+    const target = bySource.get(d.id);
+    if (!target) mosFail("missing nominal identity.");
+    return Object.freeze({ ...d, acousticDegreeId: target.id, periodIndex: target.periodIndex });
+  });
+  const generators = recoverMosGenerators(p).map((nominal) => Object.freeze({ nominal, interval: composeIntervalValues(mosPow(large, nominal.largeSteps), mosPow(small, nominal.smallSteps)) }));
+  const form = equalIntervalValues(small, mosOne) ? "collapsed" : equalIntervalValues(large, small) ? "equalized" : "distinct";
+  return Object.freeze({ pattern: p, period, primitivePeriod, large, small, form, nominalDegrees: Object.freeze(nominalDegrees), scale, generators: Object.freeze(generators) });
+}
+function realizeMosWeights(pattern, id, period, largeWeight, smallWeight) {
+  const p = mosCheck(pattern);
+  for (const w of [largeWeight, smallWeight]) if (!(w instanceof BigRational) || typeof w.num !== "bigint" || typeof w.den !== "bigint" || w.den <= 0n || (w.num < 0n ? -w.num : w.num).toString(2).length > MOS_LIMITS.weightBits || w.den.toString(2).length > MOS_LIMITS.weightBits) mosFail("invalid or oversized rational weight.");
+  if (smallWeight.num < 0n || largeWeight.num <= 0n || largeWeight.cmp(smallWeight) < 0) mosFail("require large weight >= small weight >= 0 and positive large weight.");
+  if (compareIntervalValues(period, mosOne) <= 0) mosFail("period must exceed unison.");
+  const total = largeWeight.mul(BigRational.from(BigInt(p.largeCount))).add(smallWeight.mul(BigRational.from(BigInt(p.smallCount))));
+  const r = realizeMosSteps(p, id, powerIntervalValue(period, largeWeight.div(total)), powerIntervalValue(period, smallWeight.div(total)));
+  if (!equalIntervalValues(r.period, period)) mosFail("requested period closure failure.");
+  constructions.set(r.scale.degrees[0], Object.freeze({ pattern: p, large: r.large, small: r.small, weights: Object.freeze([largeWeight.toFractionString(), smallWeight.toFractionString()]) }));
+  return r;
+}
+function realizeMosHardness(pattern, id, period, hardness) {
+  return realizeMosWeights(pattern, id, period, hardness, BigRational.from(1n));
+}
+var constructions = /* @__PURE__ */ new WeakMap();
+function mosConstruction(s) {
+  return constructions.get(s.degrees[0]);
+}
+function createMosSelection(id, tuning, memberIds, pattern, largeWeight, smallWeight) {
+  if (!tuning.period) mosFail("a MOS selection requires a periodic tuning.");
+  const s = createScaleFromTuning(id, tuning, memberIds);
+  const r = realizeMosWeights(pattern, id, tuning.period, largeWeight, smallWeight);
+  if (r.form !== "distinct" || memberIds.length !== r.scale.degrees.length || s.degrees.length !== memberIds.length || s.degrees.some((d, i) => !equalIntervalValues(d.interval, r.scale.degrees[i].interval)))
+    mosFail("selection differs from the nominal MOS.");
+  constructions.set(s.degrees[0], mosConstruction(r.scale));
+  return s;
 }
 
 // src/tuning/projection.ts
@@ -4394,6 +4980,397 @@ function compareMusicalPitchExact(c, a, b) {
   const x = piExact(c, a), y = piExact(c, b);
   return x !== null && y !== null && x.root.id === y.root.id ? equalIntervalValues(x.interval, y.interval) : null;
 }
+
+// src/ji/collections.ts
+function check2(ok) {
+  if (!ok) throw new InvariantViolationError("Expected bounded positive JI inputs.");
+}
+function ratios(xs) {
+  check2(xs.length > 0 && xs.length <= 512);
+  return normalizeIntervalValues(xs.map(makeRationalExpr));
+}
+function harmonicSegment(first, last, kind = "harmonic") {
+  check2(
+    first > 0n && last >= first && last - first < 512n && last < 1n << 128n && (kind === "harmonic" || kind === "subharmonic")
+  );
+  const indices = Array.from(
+    { length: Number(last - first) + 1 },
+    (_, i) => kind === "harmonic" ? first + BigInt(i) : last - BigInt(i)
+  );
+  const values = ratios(
+    indices.map(
+      (i) => kind === "harmonic" ? BigRational.from(i, first) : BigRational.from(last, i)
+    )
+  );
+  return indices.map((partial, i) => ({ kind, partial, interval: values[i] }));
+}
+function tonalityDiamond(factors, period) {
+  check2(
+    factors.length > 0 && factors.length <= 32 && new Set(factors).size === factors.length && factors.every((f) => f > 0n && f < 1n << 64n)
+  );
+  const basis = ratios(factors.map((f) => BigRational.from(f)));
+  const classes = /* @__PURE__ */ new Map();
+  basis.forEach(
+    (a, i) => basis.forEach((b, j) => {
+      const { remainder, index } = reduceIntervalValueToPeriod(divideIntervalValues(a, b), period);
+      const key = intervalValueKey(remainder), item = classes.get(key) ?? { interval: remainder, pairs: [] };
+      item.pairs.push({ numerator: factors[i], denominator: factors[j], periodIndex: index });
+      classes.set(key, item);
+    })
+  );
+  return [...classes.values()].sort((a, b) => compareIntervalValues(a.interval, b.interval));
+}
+function oddLimitDiamond(limit) {
+  check2(Number.isSafeInteger(limit) && limit > 0 && limit <= 63 && limit % 2 === 1);
+  return tonalityDiamond(
+    Array.from({ length: (limit + 1) / 2 }, (_, i) => BigInt(2 * i + 1)),
+    ratios([BigRational.from(2n)])[0]
+  );
+}
+function jiLattice(subgroup2, bounds) {
+  check2(bounds.length === subgroup2.dimension);
+  let points = [[]];
+  for (const [lo, hi] of bounds) {
+    check2(
+      lo <= hi && abs(lo) <= 1000000n && abs(hi) <= 1000000n && BigInt(points.length) * (hi - lo + 1n) <= 512n
+    );
+    points = points.flatMap(
+      (p) => Array.from({ length: Number(hi - lo + 1n) }, (_, i) => [...p, lo + BigInt(i)])
+    );
+  }
+  return points.map((coordinates) => ({
+    coordinates,
+    interval: intervalFromSubgroupCoordinates(subgroup2, coordinates)
+  }));
+}
+function analyzeJiChord(values, subgroup2) {
+  check2(values.length > 0 && values.length <= 512);
+  const intervals = values.map(intervalValueToRational);
+  let numerator = 0n, denominator = 1n;
+  for (const r of intervals) {
+    numerator = gcd(numerator, r.num);
+    denominator = lcm(denominator, r.den);
+    check2(denominator.toString(2).length <= 65536);
+  }
+  const fundamental = BigRational.from(numerator, denominator);
+  return {
+    fundamental,
+    partials: intervals.map((r) => r.div(fundamental).num),
+    coordinates: subgroup2 ? values.map((x) => subgroupCoordinates(subgroup2, x)) : null
+  };
+}
+function jiDistance(a, b) {
+  const comma = divideIntervalValues(a, b), r = intervalValueToRational(comma);
+  const benedettiHeight = r.num * r.den;
+  const tenneyHeight = comma.terms.reduce(
+    (sum, t) => sum + Number(abs(t.exponent.num)) * Math.log2(Number(t.prime)),
+    0
+  );
+  return { comma, benedettiHeight, tenneyHeight };
+}
+
+// src/temperament/approx/tuning.ts
+function justPrimeCents(basis) {
+  return basis.primes.map((prime) => 1200 * Math.log2(Number(prime)));
+}
+function rowsAsNumbers(mapping) {
+  return mapping.matrix.map((row) => row.map((value) => Number(value)));
+}
+function assertTuningFits(mapping, tuning) {
+  if (!tuning.generatorsCents.every(Number.isFinite) || tuning.generatorsCents.length !== mapping.matrix.length) {
+    throw new InvariantViolationError("A tuning needs one generator size per mapping row.");
+  }
+}
+function tuningMapCents(mapping, tuning) {
+  assertTuningFits(mapping, tuning);
+  const rows = rowsAsNumbers(mapping);
+  return mapping.subgroup.basis.map(
+    (_, i) => rows.reduce((sum, row, a) => sum + (tuning.generatorsCents[a] ?? 0) * (row[i] ?? 0), 0)
+  );
+}
+function primeErrorsCents(mapping, tuning) {
+  const just = mapping.subgroup.basis.map(evaluateIntervalValueCents);
+  return tuningMapCents(mapping, tuning).map((cents, i) => cents - (just[i] ?? 0));
+}
+function temperedMonzoCents(mapping, tuning, monzo) {
+  assertTuningFits(mapping, tuning);
+  return mapMonzo(mapping, monzo).reduce(
+    (sum, count, a) => sum + Number(count) * (tuning.generatorsCents[a] ?? 0),
+    0
+  );
+}
+function solveLinear(matrix, rhs) {
+  const n2 = rhs.length;
+  const m = matrix.map((row, i) => [...row, rhs[i] ?? 0]);
+  for (let col = 0; col < n2; col += 1) {
+    let pivot = col;
+    for (let r = col + 1; r < n2; r += 1) {
+      if (Math.abs(m[r][col]) > Math.abs(m[pivot][col])) pivot = r;
+    }
+    if (!(Math.abs(m[pivot][col]) > 1e-12)) {
+      throw new InvariantViolationError("This mapping does not determine a unique tuning.");
+    }
+    [m[col], m[pivot]] = [m[pivot], m[col]];
+    for (let r = 0; r < n2; r += 1) {
+      if (r === col) continue;
+      const factor = m[r][col] / m[col][col];
+      for (let c = col; c <= n2; c += 1) m[r][c] -= factor * m[col][c];
+    }
+  }
+  const result = m.map((row, i) => row[n2] / row[i]);
+  if (!result.every(Number.isFinite))
+    throw new InvariantViolationError("Numerically unstable tuning.");
+  return result;
+}
+function solveTuning(mapping, problem) {
+  const rows = rowsAsNumbers(mapping);
+  const just = mapping.subgroup.basis.map(evaluateIntervalValueCents);
+  const d = just.length;
+  const r = rows.length;
+  const weighted = rows.map((row) => row.map((value, i) => value * (problem.weights[i] ?? 0)));
+  const target = just.map((value, i) => value * (problem.weights[i] ?? 0));
+  const inner = (x, y) => {
+    let total = 0;
+    for (let i = 0; i < d; i += 1) {
+      for (let k = 0; k < d; k += 1)
+        total += (x[i] ?? 0) * (problem.metric[i]?.[k] ?? 0) * (y[k] ?? 0);
+    }
+    return total;
+  };
+  const gram = weighted.map((a) => weighted.map((b) => inner(a, b)));
+  const rhs = weighted.map((a) => inner(a, target));
+  if (!problem.pureReference) {
+    return { generatorsCents: solveLinear(gram, rhs) };
+  }
+  const constraint = rows.map((row) => row[0] ?? 0);
+  const system = gram.map((row, a) => [...row, constraint[a] ?? 0]);
+  system.push([...constraint, 0]);
+  const solution = solveLinear(system, [...rhs, just[0] ?? 0]);
+  return { generatorsCents: solution.slice(0, r) };
+}
+function weilMetric(size) {
+  return Array.from(
+    { length: size },
+    (_, i) => Array.from({ length: size }, (_2, k) => (i === k ? 1 : 0) - 1 / (size + 1))
+  );
+}
+function weilWeights(mapping) {
+  return mapping.subgroup.basis.map(
+    (v) => 1 / v.terms.reduce((h, t) => h + Math.abs(Number(t.exponent.num)) * Math.log2(Number(t.prime)), 0)
+  );
+}
+function weilEuclideanTuning(mapping) {
+  const d = mapping.subgroup.basis.length;
+  return solveTuning(mapping, {
+    weights: weilWeights(mapping),
+    metric: weilMetric(d),
+    pureReference: false
+  });
+}
+function constrainedWeilEuclideanTuning(mapping) {
+  const d = mapping.subgroup.basis.length;
+  return solveTuning(mapping, {
+    weights: weilWeights(mapping),
+    metric: weilMetric(d),
+    pureReference: true
+  });
+}
+function primeLeastSquaresTuning(mapping) {
+  const d = mapping.subgroup.basis.length;
+  const weights = mapping.subgroup.basis.map((_, i) => i === 0 ? 0 : 1);
+  const identity = Array.from(
+    { length: d },
+    (_, i) => Array.from({ length: d }, (_2, k) => i === k ? 1 : 0)
+  );
+  return solveTuning(mapping, { weights, metric: identity, pureReference: true });
+}
+function minGeneratorForm(mapping, tuning) {
+  assertTuningFits(mapping, tuning);
+  const [periodRow, generatorRow] = mapping.matrix;
+  if (mapping.matrix.length !== 2 || periodRow === void 0 || generatorRow === void 0) {
+    throw new InvariantViolationError("Min-generator form applies to rank-2 mappings only.");
+  }
+  if (generatorRow[0] !== 0n) {
+    throw new InvariantViolationError(
+      "Put the mapping in period-generator form first (canonicalMapping)."
+    );
+  }
+  const period = tuning.generatorsCents[0] ?? Number.NaN;
+  let generator = tuning.generatorsCents[1] ?? Number.NaN;
+  if (!(period > 0) || !Number.isFinite(generator)) {
+    throw new InvariantViolationError(
+      "The tuning must give a positive period and a finite generator."
+    );
+  }
+  let first = [...periodRow];
+  let second = [...generatorRow];
+  const shift = Math.floor(generator / period);
+  generator -= shift * period;
+  first = first.map((value, i) => value + BigInt(shift) * (second[i] ?? 0n));
+  if (generator > period / 2) {
+    generator = period - generator;
+    first = first.map((value, i) => value + (second[i] ?? 0n));
+    second = second.map((value) => -value);
+  }
+  return {
+    mapping: createRegularTemperamentMapping(mapping.subgroup, [first, second]),
+    tuning: { generatorsCents: [period, generator] }
+  };
+}
+function compareGeneratorTunings(mapping, tunings) {
+  return tunings.map((tuning) => {
+    const errors = primeErrorsCents(mapping, tuning);
+    return {
+      tuning,
+      errors,
+      rmsError: Math.sqrt(errors.reduce((a, x) => a + x * x, 0) / errors.length),
+      maxError: Math.max(...errors.map(Math.abs))
+    };
+  }).sort((a, b) => a.rmsError - b.rmsError);
+}
+
+// src/equaldiv/analysis.ts
+function commonEd(a, b) {
+  if (a <= 0n || b <= 0n) throw new InvariantViolationError("Expected positive division counts.");
+  const divisions = lcm(a, b);
+  return { divisions, left: divisions / a, right: divisions / b };
+}
+function edValTuning(val, n2, period) {
+  if (n2 <= 0n || n2 > 4096n || valSteps(val, period) !== n2)
+    throw new InvariantViolationError(
+      "The val must map this period to the requested division count."
+    );
+  const mapping = createRegularTemperamentMapping(val.subgroup, [val.entries]);
+  return createTemperamentGeneratorTuning(mapping, [
+    powerIntervalValue(period, BigRational.from(1n, n2))
+  ]);
+}
+function analyzeEd(val, n2, period, intervals) {
+  if (!intervals.length || intervals.length > 512)
+    throw new InvariantViolationError("Expected 1\u2013512 test intervals.");
+  const points = intervals.map((interval) => {
+    const steps = valSteps(val, interval), nearest = nearestEdIndex(interval, n2, period);
+    const realized = powerIntervalValue(period, BigRational.from(steps, n2));
+    const centsError = evaluateIntervalValueCents(divideIntervalValues(realized, interval));
+    return {
+      interval,
+      steps,
+      nearest,
+      realized,
+      centsError,
+      absoluteError: Math.abs(centsError),
+      consistent: steps === nearest
+    };
+  });
+  const mapping = createRegularTemperamentMapping(val.subgroup, [val.entries]);
+  const periodSteps = valSteps(val, period);
+  return {
+    val,
+    divisions: n2,
+    periodSteps,
+    periodMatches: periodSteps === n2,
+    points,
+    kernel: temperamentKernelBasis(mapping),
+    consistent: periodSteps === n2 && points.every((p) => p.consistent),
+    maxError: Math.max(...points.map((x) => x.absoluteError)),
+    rmsError: Math.sqrt(points.reduce((a, x) => a + x.centsError ** 2, 0) / points.length)
+  };
+}
+function rankEqualDivisions(s, period, intervals, counts) {
+  if (!counts.length || counts.length > 512 || counts.length * intervals.length > 8192)
+    throw new InvariantViolationError("ED ranking work limit.");
+  return counts.map((n2) => analyzeEd(patentVal(n2, s, period), n2, period, intervals)).sort((a, b) => a.rmsError - b.rmsError || Number(a.divisions - b.divisions));
+}
+
+// src/scales/pattern/discovery.ts
+function mosEmbeddings(a, b, n2) {
+  createMosPattern(a, b);
+  if (!Number.isSafeInteger(n2) || n2 < 1 || n2 > 4096)
+    throw new InvariantViolationError("Expected 1\u20134096 divisions.");
+  const result = [];
+  for (let s = 1; s * (a + b) < n2; s++) {
+    const L = (n2 - b * s) / a;
+    if (Number.isInteger(L)) result.push({ a, b, L, s });
+  }
+  return result;
+}
+function mosBrightness(pattern) {
+  const p = rotateMosPattern(pattern, 0);
+  return Array.from({ length: p.primitiveLength }, (_, rotation) => {
+    const mode = rotateMosPattern(p, rotation);
+    const brightness = mode.degrees.reduce(
+      (h, d, i) => h + (d.outgoing === "L" ? mode.degrees.length - 1 - i : 0),
+      0
+    );
+    return { rotation, mode, brightness };
+  }).sort((a, b) => b.brightness - a.brightness);
+}
+function mosDaughters(pattern) {
+  const { largeCount: a, smallCount: b } = rotateMosPattern(pattern, 0);
+  return { hard: createMosPattern(a, a + b), soft: createMosPattern(a + b, a) };
+}
+function mosParent(pattern) {
+  const { largeCount: a, smallCount: b } = rotateMosPattern(pattern, 0);
+  return a === b ? null : createMosPattern(Math.min(a, b), Math.abs(a - b));
+}
+var pow = (x, k) => powerIntervalValue(x, BigRational.from(BigInt(k)));
+var q = (a, b) => BigRational.from(BigInt(a), BigInt(b));
+function discoverMos(generator, period, maxDegrees = 128) {
+  if (!Number.isSafeInteger(maxDegrees) || maxDegrees < 2 || maxDegrees > MOS_LIMITS.degrees)
+    throw new InvariantViolationError("Invalid MOS chain bound.");
+  const g = reduceIntervalValueToPeriod(generator, period).remainder;
+  if (!g.terms.length) return { levels: [], equalDivision: 1 };
+  let a = 0, b = 1, c = 1, d = 1;
+  const levels = [];
+  while (b + d <= maxDegrees) {
+    const left = divideIntervalValues(pow(g, b), pow(period, a));
+    const right = divideIntervalValues(pow(period, c), pow(g, d));
+    const cmp = compareIntervalValues(left, right);
+    if (cmp === 0) return { levels, equalDivision: b + d };
+    const upper = cmp > 0;
+    const large = upper ? left : right, small = upper ? right : left;
+    const boundary = q(a + c, b + d);
+    const pattern = createMosPattern(upper ? d : b, upper ? b : d);
+    levels.push({
+      cardinality: b + d,
+      pattern,
+      large,
+      small,
+      lower: upper ? boundary : q(a, b),
+      upper: upper ? q(c, d) : boundary,
+      hardnessVsTwo: compareIntervalValues(large, composeIntervalValues(small, small))
+    });
+    if (upper) {
+      a += c;
+      b += d;
+    } else {
+      c += a;
+      d += b;
+    }
+  }
+  return { levels, equalDivision: null };
+}
+
+// src/tuning/chain.ts
+var chains = /* @__PURE__ */ new WeakMap();
+function chainConstruction(t) {
+  return chains.get(t);
+}
+function createChainTuning(id, rootHz, recipe) {
+  const { period, generator, count, down, mapping } = recipe;
+  if (!Number.isSafeInteger(down) || down < 0 || down >= count)
+    throw new InvariantViolationError("Expected a generator chain including the root.");
+  if (mapping) createTemperamentGeneratorTuning(mapping, [period, generator]);
+  const chain = createGeneratorScale({ id, period, generator, start: -BigInt(down), count });
+  const t = createTuningReference({
+    id,
+    rootHz,
+    period,
+    members: chain.degrees.map((d) => ({ id: d.id, interval: d.interval }))
+  });
+  chains.set(t, Object.freeze({ period, generator, count, down, ...mapping ? { mapping } : {} }));
+  return t;
+}
 export {
   BigRational,
   EXACT_SCALE_LIMITS,
@@ -4409,12 +5386,15 @@ export {
   RATIONAL_DOCUMENT_LIMITS,
   SCALE_ANALYSIS_LIMITS,
   SYMBOLIC_DOCUMENT_LIMITS,
+  TEMPERAMENT_CATALOG,
   TEMPERAMENT_LIMITS,
   TUNING_REFERENCE_FORMAT,
   TUNING_REFERENCE_LIMITS,
   absolutePitchIdentity,
   analyzeConstantStructure,
+  analyzeEd,
   analyzeExactScale,
+  analyzeJiChord,
   analyzeMv2,
   analyzeMv3,
   applyPeriodShift,
@@ -4424,26 +5404,36 @@ export {
   buildIntervalDivisionPoints,
   buildScaleFromGenerator,
   buildScaleFromIntervals,
+  canonicalMapping,
   canonicalizeExactIntervalSet,
   canonicalizeIntervalExpr,
   canonicalizeJiIntervalSet,
   canonicalizeMv2NotationString,
   canonicalizeMv2StepCounts,
   canonicalizeSymbolicPeriodClass,
+  catalogMapping,
   centsToRatio,
+  chainConstruction,
+  changeGeneratorBasis,
   chargeSymbolicDocumentWork,
   classifyJiInterval,
   classifyJiIntervalInSubgroup,
+  commaBasis,
+  commaLatticeInfo,
+  commonEd,
   compareApproxRatios,
   compareExactScaleGeometry,
+  compareGeneratorTunings,
   compareIntervalExprStructural,
   compareIntervalValues,
   compareMusicalPitchExact,
   comparePitchReferenceValue,
   compareSymbolicPeriodClass,
   composeIntervalValues,
+  constrainedWeilEuclideanTuning,
   convertIntervalNotation,
   countStepSizes,
+  createChainTuning,
   createEqualDivisionTuning,
   createExactScale,
   createExactScaleMode,
@@ -4451,8 +5441,10 @@ export {
   createIntervalDivision,
   createIntervalDivisionTuning,
   createJustIntonationTuning,
+  createMapping,
   createMonzo,
   createMosPattern,
+  createMosSelection,
   createOtonalDivisionTuning,
   createPitchIdentityContext,
   createPitchReferenceCollection,
@@ -4468,11 +5460,16 @@ export {
   createTuningPitchReference,
   createTuningReference,
   createUtonalDivisionTuning,
+  createVal,
   degreePitchIdentity,
   deserializeTuningReference,
+  discoverMos,
   divideIntervalValues,
+  divisionConstruction,
+  dotInteger,
   dualIntervalDivision,
   edStepToRationalExact,
+  edValTuning,
   equalIntervalExpr,
   equalIntervalValues,
   evaluateIntervalExprApproximately,
@@ -4492,22 +5489,35 @@ export {
   exactScaleDegreeValue,
   exactScalePeriod,
   exactScaleSteps,
+  exportKbm,
+  exportMts,
+  exportScl,
+  exportTun,
   extendPrimeBasis,
   factorInteger,
+  findCatalogTemperament,
   fitNearestEdStep,
   fitRationalApproximation,
   formatApproxNumber,
   formatCanonicalMv2Notation,
+  formatEdStep,
+  formatExactInterval,
+  formatMapping,
+  formatMonzo,
   formatNotation,
   formatNotationDetailed,
+  formatVal,
   fromMonzoInBasis,
   fromSparseMonzo,
   generateJiIntervals,
+  harmonicSegment,
   hasPrimeInBasis,
   hashMonzo,
+  hermiteNormalForm,
   hzToPitch,
   hzToRelativePitch,
   indexOfPrimeInBasis,
+  integerNullspace,
   interpolatePitch,
   intervalAtDivisionCoordinate,
   intervalBetween,
@@ -4530,37 +5540,66 @@ export {
   isTemperedComma,
   isTuningReference,
   iterateGenerator,
+  jiDistance,
   jiIntervalStructuralKey,
+  jiLattice,
+  joinTemperaments,
+  joinVals,
+  justPrimeCents,
   makeEdStepExpr,
   makeMulExpr,
   makePowExpr,
   makeRationalExpr,
   mapIntervalDivisionCoordinate,
+  mapKeyboard,
+  mapMonzo,
   mapSubgroupCoordinates,
   mapTemperamentInterval,
+  mappingFromCommas,
+  mappingsEquivalent,
+  matrixRank,
+  meetTemperaments,
+  midiByte,
+  minGeneratorForm,
+  mosBrightness,
+  mosConstruction,
+  mosDaughters,
+  mosEmbeddings,
+  mosParent,
+  nearestEdIndex,
   nearestPeriodPitch,
   nextPrimeAfter,
   normalizeIntervalValue,
   normalizeIntervalValues,
+  oddLimitDiamond,
   oddLimitOfBigRational,
   parseCents,
   parseDecimalRatio,
+  parseEdStep,
+  parseExactInterval,
   parseFraction,
   parseIntervalValueKey,
   parseIntervalValueKeys,
+  parseMapping,
+  parseMonzo,
   parseMosPattern,
   parseMv2Notation,
   parseNotation,
   parseNotationAuto,
+  parseVal,
+  patentVal,
   periodGuidesInRange,
   periodPitch,
   pitchToHz,
   powerIntervalValue,
+  primeErrorsCents,
+  primeLeastSquaresTuning,
   primeLimitOfBigRational,
   primesUpTo,
   projectPitchReferenceGuides,
   qualifiedPitchMemberKey,
   qualifiedPitchPositionKey,
+  rankEqualDivisions,
   ratioToApproxNumber,
   ratioToCents,
   realizeMosHardness,
@@ -4568,6 +5607,7 @@ export {
   realizeMosWeights,
   realizeTemperamentCoordinates,
   realizeTemperamentInterval,
+  rebaseTemperament,
   recoverMosGenerators,
   reduceExactIntervalExprToPeriodClass,
   reduceIntervalValueToPeriod,
@@ -4588,16 +5628,25 @@ export {
   stableHashMonzoShape,
   stableHashString,
   subgroupCoordinates,
+  supportingEdos,
+  temperamentComplexity,
   temperamentKernelBasis,
+  temperedMonzoCents,
+  tempersOut,
   toMonzoAutoBasis,
   toMonzoInBasis,
   toMonzoWithExtendedBasis,
   toSparseMonzo,
+  tonalityDiamond,
   transpose,
   transposeExactScale,
   transposeExactScaleMode,
+  tuningMapCents,
+  valSteps,
+  valTempersOut,
   validateTemperamentKernelBasis,
   validateUniversalFormatOptions,
+  weilEuclideanTuning,
   withPitchReference,
   withRationalDocumentBudget,
   withSymbolicDocumentBudget
