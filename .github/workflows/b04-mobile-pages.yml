@@ -1,11 +1,11 @@
-name: Publish XenCore Workstation and Listening Lab
+name: Publish XenStudio, XenCore and Listening Lab
 on:
   push:
     branches:
       - master
     paths:
       - .github/workflows/b04-mobile-pages.yml
-      - apps/workstation/**
+      - integration/**
       - packages/**
       - src/**
       - public/xen-tune-core.browser.js
@@ -32,7 +32,7 @@ jobs:
         with:
           node-version: '22.23.5'
           cache: npm
-      - run: npm ci
+      - run: npm ci && npm run integrate
       - run: npm run build:web
       - run: node apps/workstation/tests/generate-mvp-projects.mjs
       - run: node apps/workstation/tests/build-mobile-listener.mjs

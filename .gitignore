@@ -30,3 +30,8 @@ Thumbs.db
 
 # TypeScript
 *.tsbuildinfo
+
+# Generated only by npm run integrate
+/apps/workstation/
+/packages/xen-audio/
+.xen-staged.json

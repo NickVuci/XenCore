@@ -1,5 +1,7 @@
 # XenCore development and CI policy
 
+Edit math and musical logic here, the editor in [XenStudio](https://github.com/NickVuci/XenStudio) and the engine in [XenSound](https://github.com/NickVuci/XenSound). Run `npm run integrate` after `npm ci` before cross-repository music, audio, workstation or release checks. The staged application and engine are generated dependencies.
+
 `master` is the default branch. Apply the highest level that fits the entire diff, including its effects on dependent packages and accepted behavior.
 
 | Level | Examples | Verification and delivery |

@@ -36,7 +36,7 @@ jobs:
             git archive HEAD | tar -x -C "$dir"
             (
               cd "$dir"
-              npm ci
+              npm ci && npm run integrate
               npm run build
               npm run build:web
               npm run release:workstation
@@ -70,7 +70,7 @@ jobs:
           echo "npm audit exit $result; report requires human triage, not an automatic pass."
       - name: Generate and canonical-roundtrip all musical projects
         run: |
-          npm ci
+          npm ci && npm run integrate
           npm run build:web
           node apps/workstation/tests/generate-mvp-projects.mjs
           node apps/workstation/tests/verify-mvp-projects.mjs
@@ -98,7 +98,7 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: '22.23.5'
-      - run: npm ci
+      - run: npm ci && npm run integrate
       - name: Cache Playwright browsers
         uses: actions/cache@v4
         with:
@@ -146,7 +146,7 @@ jobs:
           npm audit --omit=dev --json > dist/b04-dependency-candidate/audit-production.json
       - name: Test candidate tooling without modifying the release branch
         run: |
-          npm ci
+          npm ci && npm run integrate
           npm run verify -- --unit
           git diff --exit-code -- public/xen-tune-core.browser.js
       - uses: actions/upload-artifact@v4

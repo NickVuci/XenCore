@@ -12,13 +12,14 @@
     }
   },
   "scripts": {
-    "build": "tsc -p tsconfig.json",
+    "build": "tsc -p tsconfig.json && esbuild src/index.ts --bundle --format=esm --platform=neutral --sourcemap --outfile=dist/index.js",
     "build:web": "esbuild src/index.ts --bundle --format=esm --platform=browser --outfile=public/xen-tune-core.browser.js",
     "typecheck": "tsc -p tsconfig.json --noEmit",
     "lint": "eslint .",
     "test": "vitest run",
     "verify": "node scripts/verify.mjs",
-    "release:workstation": "node apps/workstation/scripts/build-release.mjs"
+    "release:workstation": "node apps/workstation/scripts/build-release.mjs",
+    "integrate": "npm ci --prefix integration --ignore-scripts && node integration/stage-dependencies.mjs"
   },
   "devDependencies": {
     "@typescript-eslint/eslint-plugin": "^7.18.0",
@@ -30,7 +31,7 @@
     "vitest": "^2.1.1",
     "esbuild": "0.21.5"
   },
-  "description": "Exact and numerical xenharmonic mathematics with reusable music, audio and transport packages.",
+  "description": "XenCore provides xenharmonic math, musical models, rhythm and transport logic.",
   "directories": {
     "doc": "docs"
   },

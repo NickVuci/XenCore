@@ -4,10 +4,12 @@ Start here. Documents are grouped by authority. When records conflict, a **curre
 
 ## Current
 
+[XenSound](https://github.com/NickVuci/XenSound) owns the engine and its current documentation. The local XenSound records preserve the original acceptance evidence.
+
 | Topic | Document |
 |---|---|
 | Repository overview, run instructions | [README](../README.md) |
-| Workstation user guide | [apps/workstation/README.md](../apps/workstation/README.md) (the opening sections describe the current workstation; later dated sections are milestone history) |
+| Workstation user guide | [apps/workstation/README.md](https://github.com/NickVuci/XenStudio/blob/main/apps/workstation/README.md) (the opening sections describe the current workstation; later dated sections are milestone history) |
 | Architecture: package boundaries and dependency direction | [WORKSTATION_ARCHITECTURE.md](WORKSTATION_ARCHITECTURE.md) (current summary first) |
 | M.01–M.09 | [Exact tuning, construction persistence and file export](M01_09_MATHEMATICS.md) |
 | Mathematical core principles | [ARCHITECTURE.md](ARCHITECTURE.md), [EXACTNESS.md](EXACTNESS.md), [DETERMINISM.md](DETERMINISM.md), [CONTINUOUS_PITCH.md](CONTINUOUS_PITCH.md) |

@@ -61,7 +61,7 @@ jobs:
         with:
           node-version: '22.23.5'
           cache: npm
-      - run: npm ci
+      - run: npm ci && npm run integrate
         id: install
       - run: npm run lint
         id: lint

@@ -1,5 +1,7 @@
 # XenCore development instructions
 
+Edit math and musical logic here, the editor in [XenStudio](https://github.com/NickVuci/XenStudio) and the engine in [XenSound](https://github.com/NickVuci/XenSound). Run `npm run integrate` after `npm ci` before cross-repository music, audio, workstation or release checks. The staged application and engine are generated dependencies.
+
 Read [the development and CI policy](docs/DEVELOPMENT_AND_CI_POLICY.md) and use the [documentation index](docs/README.md) to find current specifications and historical evidence.
 
 - For owner-requested routine edits, including piano-roll UI and bounded functionality, commit directly to master. Review the diff and use focused checks when useful. Do not wait for CI, require a PR or request another approval for routine work. Respect any explicit request for a branch or review.
