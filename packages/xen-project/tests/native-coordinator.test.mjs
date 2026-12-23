@@ -184,3 +184,17 @@ test('identical tempo map or rhythm replacement is a no-op: no history, revision
  act(h,{kind:'tempo',tempoMap:r.createTempoMap({points:[{beat:0,bpm:90,interpolation:'linear-bpm'},{beat:2,bpm:120,interpolation:'step'}]})});
  assert.equal(h.snapshot().canUndo,true);assert.equal(effects,1);assert.deepEqual(h.snapshot().value.project.events,before.value.project.events);
 });
+test('any number of views follow one session; one that fails or leaves does not disturb the others',()=>{
+ const seen=[],errors=[];
+ const h=createPitchWorkstationSession(fixture(),{onChange:c=>seen.push('owner '+c.kind),onEffectError:e=>errors.push(e.message)});
+ const stop=h.subscribe(c=>seen.push('roll '+c.kind+' '+(c.after.value===h.snapshot().value)));
+ h.subscribe(()=>{throw Error('broken view');});
+ const last=h.subscribe(c=>{seen.push('panel '+c.kind);last();});
+ act(h,{kind:'draw',event:abs('new',0,cents(222))});
+ assert.deepEqual(seen,['owner edit','roll edit true','panel edit']);assert.deepEqual(errors,['broken view']);
+ seen.length=0;h.configure({snapSource:'tonal'});h.undo();stop();h.redo();
+ assert.deepEqual(seen,['owner settings','roll settings true','owner undo','roll undo true','owner redo']);
+ assert.throws(()=>h.subscribe(null),{code:'TYPE'});
+ // The same function twice is two views; stopping one leaves the other.
+ let calls=0;const both=()=>calls++,one=h.subscribe(both);h.subscribe(both);one();one();h.undo();assert.equal(calls,1);
+});
