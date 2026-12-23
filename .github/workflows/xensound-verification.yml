@@ -47,11 +47,11 @@ jobs:
           echo "PULSE_SINK=xen_ci" >> "$GITHUB_ENV"
       - name: Build the portable lab
         run: node packages/xen-audio/scripts/build-lab.mjs
-      - name: Instrument PCM verification
+      - name: Converted presets against the retired engines' recorded renders
         env:
           PLAYWRIGHT_MODULE: ${{ runner.temp }}/xensound/node_modules/playwright/index.mjs
           XEN_BROWSERS: ${{ matrix.browser }}
-        run: node packages/xen-audio/tests/render-instruments.mjs
+        run: node packages/xen-audio/tests/render-convert.mjs
       - name: xensound layer PCM verification (additive, FM/PM, sample, modulation, mixer)
         env:
           PLAYWRIGHT_MODULE: ${{ runner.temp }}/xensound/node_modules/playwright/index.mjs
