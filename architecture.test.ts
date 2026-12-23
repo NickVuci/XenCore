@@ -96,7 +96,7 @@ describe('XenCore module boundary', () => {
   // test everything here. Relative paths, plus Node's own modules inside tests, are all it may import.
   it('imports nothing from XenSound, XenRoll, XenStudio or npm', () => {
     const packages = fs.readdirSync(path.join(rootDir, 'packages'));
-    expect(packages.sort()).toEqual(['xen-math', 'xen-music', 'xen-rhythm', 'xen-transport']);
+    expect(packages.sort()).toEqual(['xen-math', 'xen-music', 'xen-project', 'xen-rhythm', 'xen-transport']);
     for (const pkg of packages) {
       const dir = path.join(rootDir, 'packages', pkg);
       for (const file of fs.readdirSync(dir, { recursive: true, encoding: 'utf8' })) {
