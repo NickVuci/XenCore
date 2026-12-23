@@ -16,7 +16,7 @@ export {createTransactionalRecovery} from './transactional-recovery.mjs';
 export {queuePitchRecovery, restorePitchRecovery} from './pitch-recovery-session.mjs';
 
 // Tracks, and the choices a project saves about its guides.
-export {TRACK_LIMITS, readTracks, trackOf, eventsOf, withTrackChange, withNewEvents} from './tracks-document.mjs';
+export {TRACK_LIMITS, readTracks, trackOf, trackRootHz, eventsOf, withTrackChange, withNewEvents} from './tracks-document.mjs';
 export {readGuides, withGuideChange, tonalStyleKey, tonalStyleKeys} from './guides-document.mjs';
 
 // The sound section. A sound engine registers its rules with useSoundRules().

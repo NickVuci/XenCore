@@ -3,6 +3,8 @@ import assert from 'node:assert/strict';
 import * as T from '../tracks-document.mjs';
 import {createPitchDocument,encodePitchDocument,decodePitchDocument} from '../pitch-document.mjs';
 import {createPitchContourProject,createSecondsEvent} from '../../xen-music/index.mjs';
+import {planRail} from '../tuning-rail-model.mjs';
+import {proposeTonalContext} from '../tonal-reference.mjs';
 
 const ev=id=>createSecondsEvent({id,start:0,duration:1,amplitude:.5,pitchCurve:[{offsetSeconds:0,pitch:4800}]});
 const project=createPitchContourProject({events:['a','b','c'].map(ev)});
@@ -73,4 +75,13 @@ test('track roots inherit, diverge and copy without moving notes',()=>{
  assert.deepEqual(same[1].events,['a']);
  assert.equal(change(same,{kind:'set',field:'rootHz',value:null,id:'rec1'})[1].rootHz,undefined);
  for(const rootHz of [0,NaN,Infinity,16001,'440'])assert.throws(()=>T.validateTracks([{...start[0],rootHz}],ids));
+});
+
+test('a track counts pitches from its own root, else its tuning’s, else the project’s first root',()=>{
+ const other={kind:'ratios',newRoot:true,rootHz:330,rootId:'S',referenceId:'other',period:'2/1',members:'a 1/1\nb 3/2',mode:'',transpose:'1/1'};
+ const context=proposeTonalContext(planRail(null,{rootHz:220,period:'2/1',tuning:{family:'equal',divisions:'22'},scale:null}).context,{kind:'create',spec:other}).context;
+ const doc=createPitchDocument({project:createPitchContourProject({context,events:['a','b','c'].map(ev)}),
+  tracks:[{id:'t1',name:'Lead'},{id:'t2',name:'Bass',tuning:'other',events:['b']},{id:'t3',name:'Pad',tuning:'other',rootHz:111,events:['c']},{id:'t4',name:'Lost',tuning:'gone'}]});
+ assert.deepEqual(['t1','t2','t3','t4','nobody'].map(id=>T.trackRootHz(doc,id)),[220,330,111,220,220]);
+ assert.equal(T.trackRootHz(createPitchDocument({project}),'t1'),null);
 });

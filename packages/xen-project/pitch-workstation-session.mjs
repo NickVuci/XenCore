@@ -35,10 +35,24 @@ export function createPitchWorkstationSession(initial,{initiallyDirty=false,limi
  const session=createPitchDocumentSession(assertPitchDocument(initial),{initiallyDirty,limit});
  if(typeof onChange!=='function'||typeof onEffectError!=='function')fail('TYPE','Expected effect callbacks.');
  let settings=initialSettings(initial),settingsRevision=0,busy=false,newEventHook=null;
- const plans=new WeakMap();
+ const plans=new WeakMap(),views=new Set();
  const snapshot=()=>{const h=session.snapshot();return freeze({...h,settings,settingsRevision,realized:music.realizePitchContourProject(h.value.project)});};
  function guard(fn){if(busy)fail('REENTRANT','Reentrant workstation operation.');busy=true;try{return fn();}finally{busy=false;}}
- function notify(kind,before){const after=snapshot();try{onChange(freeze({kind,before,after}));}catch(e){try{onEffectError(e);}catch{}}return after;}
+ // One listener that fails never stops the others, and never undoes the change it was told about.
+ function notify(kind,before){
+  const after=snapshot(),change=freeze({kind,before,after});
+  for(const listener of [onChange,...views])try{listener(change);}catch(e){try{onEffectError(e);}catch{}}
+  return after;
+ }
+ /**
+  * Follow the session: `listener({kind,before,after})` runs after every change, whoever made it, so a piano
+  * roll and the panels around it can share one project. Returns a function that stops it.
+  */
+ function subscribe(listener){
+  if(typeof listener!=='function')fail('TYPE','Expected a function.');
+  const own=change=>listener(change);views.add(own);
+  return ()=>{views.delete(own);};
+ }
  function setSettings(next){if(same(next,settings))return false;settings=next;settingsRevision++;return true;}
  function configure(patch){
   return guard(()=>{record(patch,[],['trackRootHz','snapSource','pitchVisible','pitchTargets','rhythmTargets','rhythmVisible','rhythmClick'],'$.settings');
@@ -160,7 +174,7 @@ export function createPitchWorkstationSession(initial,{initiallyDirty=false,limi
   return freeze({...tonal,guides:freeze(tonal.guides.map(g=>stableGroups(g,c)))});
  }
  function snap(pitch,min,max){if(settings.snapSource==='off')return null;return snapGuide(session.snapshot().value,settings,pitch,min,max);}
- return freeze({snapshot,configure,prepare,prepareReference,commit,cancel,editSound,editGuides,editTracks,onNewEvents,guides,snap,
+ return freeze({snapshot,subscribe,configure,prepare,prepareReference,commit,cancel,editSound,editGuides,editTracks,onNewEvents,guides,snap,
   undo:()=>step('undo'),redo:()=>step('redo'),
   beginLoad:()=>guard(session.beginLoad),prepareLoad:(...a)=>guard(()=>session.prepareLoad(...a)),
   prepareValidatedLoad:(...a)=>guard(()=>session.prepareValidatedLoad(...a)),commitLoad,cancelLoad:t=>guard(()=>session.cancelLoad(t)),
