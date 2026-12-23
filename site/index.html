@@ -1,0 +1,129 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>XenCore — Nick Vuci</title>
+<script>try{var t=localStorage.getItem('theme');if(t==='light'||t==='dark')document.documentElement.dataset.theme=t}catch(e){}</script>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:wght@500;600&family=Montserrat:wght@400;500;600&family=IBM+Plex+Mono:wght@400&display=swap">
+<style>
+/* Nick Vuci design-system tokens (Ivory and Nocturne). */
+:root {
+  --ground-start: #f7f4ec; --ground-end: #f7f4ec; --surface: #f7f4ec; --surface-raised: #fffdf8; --surface-sunk: #ece7db;
+  --ink: #121933; --ink-muted: #565c70; --hairline: #dcd5c6; --blue: #1640c8; --brand-blue: #1640c8; --gold: #b8892b;
+  --gold-ink: #7a5a1c; --gold-soft: #efe4cb; --on-gold: #121933; --burgundy-ink: #6b1d34; --burgundy-soft: #f3e4e8;
+  --font-display: "Cormorant Garamond", "EB Garamond", Garamond, "Times New Roman", serif;
+  --font-sans: "Montserrat", "Helvetica Neue", Arial, system-ui, sans-serif;
+  --font-mono: "IBM Plex Mono", ui-monospace, "SF Mono", Menlo, monospace;
+  color-scheme: light;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --ground-start: #1e1f26; --ground-end: #283c63; --surface: #232d44; --surface-raised: #1e1f26; --surface-sunk: #181920;
+    --ink: #f0f0f0; --ink-muted: #a8dadc; --hairline: #e9c56a5b; --blue: #a8dadc; --gold: #e9c46a;
+    --gold-ink: #e9c46a; --gold-soft: #e9c46a33; --on-gold: #1e1f26; --burgundy-ink: #e9c46a; --burgundy-soft: #e9c56a5b;
+    color-scheme: dark;
+  }
+}
+:root[data-theme="dark"] {
+  --ground-start: #1e1f26; --ground-end: #283c63; --surface: #232d44; --surface-raised: #1e1f26; --surface-sunk: #181920;
+  --ink: #f0f0f0; --ink-muted: #a8dadc; --hairline: #e9c56a5b; --blue: #a8dadc; --gold: #e9c46a;
+  --gold-ink: #e9c46a; --gold-soft: #e9c46a33; --on-gold: #1e1f26; --burgundy-ink: #e9c46a; --burgundy-soft: #e9c56a5b;
+  color-scheme: dark;
+}
+* { box-sizing: border-box; }
+html, body { margin: 0; }
+body { min-height: 100vh; background: var(--surface); background-image: linear-gradient(135deg, var(--ground-start), var(--ground-end));
+  background-attachment: fixed; color: var(--ink); font: 400 15px/26px var(--font-sans); -webkit-font-smoothing: antialiased; }
+:focus-visible { outline: 2px solid var(--blue); outline-offset: 2px; }
+header { display: flex; align-items: center; gap: 14px; padding: 12px 16px; background: var(--surface-raised); border-bottom: 1px solid var(--burgundy-soft); }
+.home { display: flex; align-items: center; gap: 14px; text-decoration: none; flex: none; }
+.mark { display: block; }
+.wm { font: 400 18px/1 var(--font-sans); letter-spacing: .18em; white-space: nowrap; }
+.wm .n { color: var(--brand-blue); } .wm .v { color: var(--gold); }
+.name { padding-left: 14px; border-left: 1px solid var(--burgundy-soft); font: 400 18px/1 var(--font-sans); letter-spacing: .18em; }
+.theme-toggle { flex: none; display: grid; place-items: center; width: 36px; height: 36px; padding: 0; margin-left: auto; cursor: pointer;
+  color: var(--ink-muted); background: transparent; border: 1px solid var(--burgundy-soft); border-radius: 2px;
+  transition: color .2s ease, border-color .2s ease, background-color .2s ease; }
+.theme-toggle:hover { color: var(--gold); border-color: var(--gold); }
+.ti { grid-area: 1/1; fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; transition: opacity .3s ease, transform .3s ease; }
+.ti-sun { opacity: 0; transform: rotate(-45deg) scale(.8); }
+.theme-toggle.is-dark { color: var(--gold); background: var(--gold-soft); border-color: var(--gold); }
+.theme-toggle.is-dark:hover { color: var(--on-gold); background: var(--gold); }
+.theme-toggle.is-dark .ti-moon { opacity: 0; transform: rotate(45deg) scale(.8); }
+.theme-toggle.is-dark .ti-sun { opacity: 1; transform: none; }
+main { max-width: 680px; margin: 0 auto; padding: 40px 16px 64px; }
+.eyebrow { font: 600 12px/16px var(--font-sans); letter-spacing: .18em; text-transform: uppercase; color: var(--gold-ink); }
+h1 { font: 500 36px/42px var(--font-display); color: var(--burgundy-ink); margin: 8px 0 16px; padding-bottom: 16px; border-bottom: 1px solid var(--burgundy-soft); }
+h2 { font: 600 24px/30px var(--font-display); color: var(--burgundy-ink); margin: 40px 0 8px; }
+p { margin: 0 0 16px; }
+a { color: var(--blue); }
+dl { margin: 0; }
+dt { padding-top: 16px; border-top: 1px solid var(--hairline); font-weight: 600; }
+dd { margin: 0 0 16px; }
+code { font: 400 14px/22px var(--font-mono); }
+pre { margin: 0 0 16px; padding: 16px; overflow-x: auto; background: var(--surface-sunk); border: 1px solid var(--hairline); border-radius: 2px; }
+@media (max-width: 560px) {
+  header, .home { gap: 10px; }
+  .name { padding-left: 10px; font-size: 15px; letter-spacing: .1em; }
+  .theme-toggle { width: 32px; height: 32px; }
+  h1 { font-size: 30px; line-height: 36px; }
+}
+@media (prefers-reduced-motion: reduce) { .ti, .theme-toggle { transition: none; } }
+</style>
+</head>
+<body>
+<header>
+  <a class="home" href="https://nickvuci.com" target="_blank" rel="noopener" aria-label="Nick Vuci — nickvuci.com">
+    <svg class="mark" width="44" aria-hidden="true" viewBox="-9.89 0 209.79 80"><defs><clipPath id="nvc"><rect x="-29.89" y="0" width="249.79" height="80"/></clipPath><linearGradient id="nvg" gradientUnits="userSpaceOnUse" x1="110" y1="0" x2="118" y2="0"><stop offset="0" style="stop-color:var(--brand-blue)"/><stop offset="1" style="stop-color:var(--gold)"/></linearGradient></defs><polyline clip-path="url(#nvc)" points="-17.74,102.14 0,72.14 38,7.86 76,72.14 114,7.86 152,72.14 190,7.86 207.74,-22.14" fill="none" stroke="url(#nvg)" stroke-width="8" stroke-linejoin="miter" stroke-miterlimit="10"/></svg>
+    <span class="wm"><span class="n">Nick</span> <span class="v">Vuci</span></span>
+  </a>
+  <span class="name">XenCore</span>
+  <button type="button" id="theme" class="theme-toggle" aria-pressed="false" aria-label="Switch to dark theme" title="Switch to dark theme">
+    <svg class="ti ti-moon" viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path d="M19.5 14.2A7.5 7.5 0 0 1 9.8 4.5a7.5 7.5 0 1 0 9.7 9.7Z"/></svg>
+    <svg class="ti ti-sun" viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><circle cx="12" cy="12" r="3.6"/><path d="M12 2.8v2.4M12 18.8v2.4M2.8 12h2.4M18.8 12h2.4M5.5 5.5l1.7 1.7M16.8 16.8l1.7 1.7M5.5 18.5l1.7-1.7M16.8 7.2l1.7-1.7"/></svg>
+  </button>
+</header>
+<main>
+  <div class="eyebrow">Library</div>
+  <h1>XenCore</h1>
+  <p>The mathematics and musical logic behind the Nick Vuci tools: exact ratios, equal divisions, scales, temperaments, notes, rhythm and tempo. It has nothing to play by itself. These do:</p>
+  <dl>
+    <dt><a href="/XenStudio/">XenStudio</a></dt>
+    <dd>The piano roll and composition studio, in any tuning.</dd>
+    <dt><a href="/XenStudio/listening/">Listening Lab</a></dt>
+    <dd>Ten short test projects to hear on any device. It used to be on this page.</dd>
+    <dt><a href="/XenSound/">XenSound Lab</a></dt>
+    <dd>The instruments, at any frequency.</dd>
+    <dt><a href="/IntroToXen/">Intro to Xen</a></dt>
+    <dd>Lessons, practice and a reference library.</dd>
+  </dl>
+  <h2>Use it in a page</h2>
+  <p>The whole library is one ES module, always the latest version that passed every test.</p>
+  <pre><code>import * as X from 'https://nickvuci.github.io/XenCore/lib/xen-tune-core.browser.js';
+X.ratioToCents(3 / 2);   // 701.955…</code></pre>
+  <p><a href="lib/version.json">Version now live</a> · <a href="https://github.com/NickVuci/XenCore">Source on GitHub</a></p>
+</main>
+<script>
+  // Follows the device until pressed; the choice is kept under `theme`, as on every Nick Vuci page.
+  const button = document.getElementById('theme'), media = matchMedia('(prefers-color-scheme: dark)');
+  const isDark = () => document.documentElement.dataset.theme ? document.documentElement.dataset.theme === 'dark' : media.matches;
+  function show() {
+    const dark = isDark(), label = dark ? 'Switch to light theme' : 'Switch to dark theme';
+    button.classList.toggle('is-dark', dark);
+    button.setAttribute('aria-pressed', String(dark));
+    button.setAttribute('aria-label', label);
+    button.title = label;
+  }
+  button.addEventListener('click', () => {
+    const next = isDark() ? 'light' : 'dark';
+    document.documentElement.dataset.theme = next;
+    try { localStorage.setItem('theme', next); } catch { /* storage blocked */ }
+    show();
+  });
+  media.addEventListener('change', show);
+  show();
+</script>
+</body>
+</html>

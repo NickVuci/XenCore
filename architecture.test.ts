@@ -92,15 +92,21 @@ describe('temperament exactness', () => {
 });
 
 describe('XenCore module boundary', () => {
-  it('keeps editor and sound engine imports out of the logic modules', () => {
-    const packages = ['xen-math', 'xen-music', 'xen-rhythm', 'xen-transport'];
+  // XenCore uses nothing above it, in its modules or in their tests, so a clean checkout is enough to
+  // test everything here. Relative paths, plus Node's own modules inside tests, are all it may import.
+  it('imports nothing from XenSound, XenRoll, XenStudio or npm', () => {
+    const packages = fs.readdirSync(path.join(rootDir, 'packages'));
+    expect(packages.sort()).toEqual(['xen-math', 'xen-music', 'xen-rhythm', 'xen-transport']);
     for (const pkg of packages) {
       const dir = path.join(rootDir, 'packages', pkg);
       for (const file of fs.readdirSync(dir, { recursive: true, encoding: 'utf8' })) {
-        if (!file.endsWith('.mjs') || file.startsWith('tests' + path.sep)) continue;
+        if (!file.endsWith('.mjs')) continue;
         const code = fs.readFileSync(path.join(dir, file), 'utf8');
-        for (const spec of getImports(code)) {
-          expect(spec, file).not.toMatch(/xen-audio|xenstudio|xensound|apps\/workstation/i);
+        const isTest = file.startsWith('tests' + path.sep);
+        const specs = [...getImports(code), ...[...code.matchAll(/import\(\s*['"]([^'"]+)['"]/g)].map((m) => m[1] ?? '')];
+        for (const spec of specs) {
+          expect(spec, pkg + '/' + file).toMatch(isTest ? /^(\.|node:)/ : /^\./);
+          expect(spec, pkg + '/' + file).not.toMatch(/xen-?(audio|sound|roll|studio)|apps\//i);
         }
       }
     }

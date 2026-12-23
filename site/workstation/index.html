@@ -1,0 +1,21 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>XenStudio has moved</title>
+<link rel="canonical" href="https://nickvuci.github.io/XenStudio/">
+<script>
+  // XenStudio was published here until December 2026. Old links can carry a lesson, a Tonnetz
+  // progression or an audio setting, so the query and fragment go along. An open tab that came here
+  // for an update (xen-build) gets the current Studio.
+  var query = new URLSearchParams(location.search);
+  query.delete('xen-build');
+  location.replace('/XenStudio/' + (String(query) && '?' + query) + location.hash);
+</script>
+<noscript><meta http-equiv="refresh" content="0; url=/XenStudio/"></noscript>
+</head>
+<body>
+<p>XenStudio is now at <a href="/XenStudio/">nickvuci.github.io/XenStudio</a>.</p>
+</body>
+</html>

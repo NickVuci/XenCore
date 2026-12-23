@@ -20,7 +20,7 @@ Updated 2026-12-12. This file is XenCore's status under the platform [master pla
 | Tracks | Per-track tuning, root, rhythm and instrument; recordings on their own tracks | On master via #38, #41 ([TRACKS](TRACKS.md)) | Focused browser checks | Open |
 | XenRoll UX | Piano-roll redesign (bottom toolbar, guide strip, one Draw control, copy and paste, loop), microphone recording (#40), mixer, WAV export, JI lesson sessions, Generalized Tonnetz import ([audit](PIANO_ROLL_MVP_AUDIT.md)) | On master, 11–12 December 2026. Restored to `0387852` at `ab1e2a0`, so the two later redesign commits `d4d788c` and `1ee2d4f` are not in use | Focused Chromium checks at desktop and phone widths | Not performed |
 
-No versioned release has been published. The MVP is unversioned on master and deployed through GitHub Pages: the listening lab at the site root and the full workstation under `/workstation/`. IntroToXen lessons frame `/workstation/?xen-lesson=<id>`.
+No versioned release has been published. The MVP is unversioned on master and deployed through GitHub Pages by XenStudio itself: the full workstation at `https://nickvuci.github.io/XenStudio/`, which IntroToXen lessons frame with `?xen-lesson=<id>`, and the listening lab under `listening/`.
 
 ## Outstanding tasks
 
@@ -31,7 +31,7 @@ No versioned release has been published. The MVP is unversioned on master and de
 
 ### Work the master plan assigns to XenCore
 
-- **Phase 1:** P-1 in M.01–M.09 below, then agree one project format with IntroToXen. XenCore publishes the browser libraries itself (`npm run build:lib` in the Pages workflow): `https://nickvuci.github.io/XenCore/lib/xen-tune-core.browser.js` from 12 December 2026, and `lib/xensound.browser.js` (XenSound at its pinned revision, with this XenCore's math) from 13 December, with `lib/version.json`. New applets and lessons take their math and sound from these two files. On every input checked (32,972 cases through IntroToXen's `shared/xen/ji.js` and `tuning.js`), it gives the same results as IntroToXen's vendored copy, which can now point at it.
+- **Phase 1:** P-1 in M.01–M.09 below, then agree one project format with IntroToXen. XenCore publishes its browser library itself, at `https://nickvuci.github.io/XenCore/lib/xen-tune-core.browser.js` from 12 December 2026, with `lib/version.json`. XenSound publishes its own at `https://nickvuci.github.io/XenSound/lib/xensound.browser.js` (from XenCore until 23 December). New applets and lessons take their math and sound from these two files. On every input checked (32,972 cases through IntroToXen's `shared/xen/ji.js` and `tuning.js`), the math library gives the same results as IntroToXen's vendored copy, which can now point at it.
 - **Phase 3:** a lesson view any lesson can configure (preset scale, hidden panels, completion report); the 15-limit scale builder from IntroToXen's old Studio.
 - **Phase 6:** a shared `xen-device` package for the HexBoard; receive results from the Temperament Lab, Counterpoint and Versette.
 
