@@ -1,0 +1,56 @@
+name: Verify XenCore
+# Every pull request and every push to master runs all of XenCore's own tests, about a minute. On master
+# the library then goes live at https://nickvuci.github.io/XenCore/lib/, which lessons and applets load,
+# so nothing is published that did not pass.
+on:
+  pull_request:
+  push:
+    branches: [master]
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: verify-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+jobs:
+  check:
+    # The branch rule on master requires a check with exactly this name.
+    name: XenCore CI gate
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+      - run: npm ci
+      - run: npm run lint
+      - run: npm run typecheck
+      - run: npm run build
+      - name: The committed browser library matches the source
+        run: |
+          npm run build:web
+          git diff --exit-code --stat -- public/xen-tune-core.browser.js || { echo "::error::Run npm run build:web and commit public/xen-tune-core.browser.js."; exit 1; }
+      - run: npm test
+      - run: npm run build:site
+      - uses: actions/upload-pages-artifact@v3
+        if: github.ref == 'refs/heads/master'
+        with:
+          path: dist/pages/
+
+  publish:
+    needs: check
+    if: github.ref == 'refs/heads/master'
+    runs-on: ubuntu-24.04
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - id: deployment
+        uses: actions/deploy-pages@v4

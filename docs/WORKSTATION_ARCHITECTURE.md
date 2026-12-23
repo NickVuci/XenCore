@@ -15,9 +15,9 @@ XenCore owns Math, Rhythm, Music and Transport. Music and the voice shell use th
 
 - [XenSound](https://github.com/NickVuci/XenSound) uses XenCore math for spectra, tuning and the frequency contract.
 - [XenStudio](https://github.com/NickVuci/XenStudio) imports both libraries and connects transport to the audio engine.
-- No runtime module in XenCore imports an editor or renderer. The integration tests and compatibility deployment assemble all three repositories using [pinned source archives](../integration/package.json).
+- No module or test in XenCore imports an editor or renderer. Tests that need all three repositories live in XenStudio, which pins the other two by commit.
 
-The source paths in the table are relative to the owning repository. Run `npm run integrate` in XenCore for the assembled paths used by the original tests. The checked-in browser bundle is generated from `src/` and guarded by `bundle.sync.test.ts`.
+The source paths in the table are relative to the owning repository. The checked-in browser bundle is generated from `src/` and guarded by `bundle.sync.test.ts`.
 
 The sections below record each milestone's boundary decisions as history.
 

@@ -1,12 +1,47 @@
-# XenCore development instructions
+# Working on XenCore
 
-Edit math and musical logic here, the editor in [XenStudio](https://github.com/NickVuci/XenStudio) and the engine in [XenSound](https://github.com/NickVuci/XenSound). Run `npm run integrate` after `npm ci` before cross-repository music, audio, workstation or release checks. The staged application and engine are generated dependencies.
+For people and coding assistants. If something here stops being true, fix it in the same pull request.
 
-Read [the development and CI policy](docs/DEVELOPMENT_AND_CI_POLICY.md) and use the [documentation index](docs/README.md) to find current specifications and historical evidence.
+## What this repository owns
 
-- For owner-requested routine edits, including piano-roll UI and bounded functionality, commit directly to master. Review the diff and use focused checks when useful. Do not wait for CI, require a PR or request another approval for routine work. Respect any explicit request for a branch or review.
-- Use reviewed PRs for architectural changes unless the owner directs otherwise. Reserve full verification for requested checks and release milestones. Pages publishes independently of CI.
-- Keep local verification targeted. Run the specific unit and browser commands for the area you changed (for example `node --test apps/workstation/tests/navigator.test.mjs`) and leave cross-suite regression to CI. Do not run `npm run verify` or the full browser suite for a Level 0–2 change. When a browser script is needed locally, set `XEN_BROWSERS=chromium`; Firefox and WebKit run in CI's full and release-candidate scopes.
-- Preserve [mathematical exactness](docs/EXACTNESS.md), [determinism](docs/DETERMINISM.md), test assertions and acceptance criteria. Persistence schema changes require explicit owner approval. Keep published history intact.
-- Reserve full MVP acceptance for release milestones, material architectural changes and regressions that reopen accepted behavior. Reuse historical evidence where it still applies. Physical-device and listening acceptance require their own observations.
-- Report the verification that actually ran and the outcomes. Keep skipped, blocked and failed checks visible.
+The maths and the musical logic: exact ratios, equal divisions, scales, MOS, temperaments, notation and
+tuning files (`src/`), and pitch, notes, rhythm, tempo and playback position (`packages/`). If it is true of
+the tuning or the music whatever it looks or sounds like, it belongs here.
+
+Elsewhere: sound is in [XenSound](https://github.com/NickVuci/XenSound); the piano roll and the app around it
+are in [XenStudio](https://github.com/NickVuci/XenStudio). XenStudio still holds part of the musical model
+(the project file, undo, edits, tracks, MIDI export), which moves here next.
+
+## What it may import
+
+Nothing. No npm package at run time, no browser or audio API, and nothing from XenSound, XenRoll or
+XenStudio, not even in a test. `architecture.test.ts` enforces this, so a clean checkout is enough to test
+everything.
+
+## Rules
+
+- **Exact stays exact, and the same input gives the same output** ([exactness](docs/EXACTNESS.md),
+  [determinism](docs/DETERMINISM.md)).
+- **Tests are strict.** Don't weaken an assertion or an acceptance criterion to get a change through. Take
+  expected values from an independent calculation or a cited source, never from memory.
+- **Every export is public.** Lessons load the library live. `packages/xen-math/tests/api-surface.json` lists
+  every name; a change to that list is a deliberate API change, and the pull request says so.
+- **Changing a saved format needs Nick's explicit approval.**
+- After a change in `src/`, run `npm run build:web` and commit `public/xen-tune-core.browser.js` with it.
+- Keep published history intact. In the pull request, say which checks ran, and which were skipped or failed.
+
+## Test
+
+```sh
+npm ci
+npm run lint && npm run typecheck && npm run build
+npm test   # about half a minute
+```
+
+## Ship
+
+Work on a branch and open a pull request; don't push to `master`. Merge when `XenCore CI gate` is green (about
+a minute). Merging publishes the library at `https://nickvuci.github.io/XenCore/lib/`, after the same tests
+pass again on `master`, and live lessons use it straight away.
+
+XenSound and XenStudio keep the XenCore commit they are pinned to until their own `package.json` is changed.

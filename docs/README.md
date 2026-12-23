@@ -15,7 +15,7 @@ Start here. Documents are grouped by authority. When records conflict, a **curre
 | Mathematical core principles | [ARCHITECTURE.md](ARCHITECTURE.md), [EXACTNESS.md](EXACTNESS.md), [DETERMINISM.md](DETERMINISM.md), [CONTINUOUS_PITCH.md](CONTINUOUS_PITCH.md) |
 | Platform master plan (phases, decisions, order across all repos) | [IntroToXen PROJECT_GUIDE.md](https://github.com/NickVuci/IntroToXen/blob/main/PROJECT_GUIDE.md) |
 | Roadmap, milestone status, outstanding tasks | [ROADMAP.md](ROADMAP.md) |
-| Development, test selection and CI | [DEVELOPMENT_AND_CI_POLICY.md](DEVELOPMENT_AND_CI_POLICY.md) |
+| How to work here: scope, imports, tests, shipping | [AGENTS.md](../AGENTS.md), with repository settings in [DEVELOPMENT_AND_CI_POLICY.md](DEVELOPMENT_AND_CI_POLICY.md) |
 | Branches and the cleanup procedure | [BRANCHES.md](BRANCHES.md), [BRANCH_MANIFEST.tsv](BRANCH_MANIFEST.tsv) |
 | Latest audit and verification | [B04_3_REPOSITORY_RECONCILIATION.md](B04_3_REPOSITORY_RECONCILIATION.md) |
 | Open physical acceptance | [B04_2_MANUAL_ACCEPTANCE.md](B04_2_MANUAL_ACCEPTANCE.md) |
