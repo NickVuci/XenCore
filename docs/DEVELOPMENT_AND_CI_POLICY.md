@@ -1,20 +1,33 @@
-# XenCore development and CI policy
+# XenCore on GitHub
 
-The working rules are in [AGENTS.md](../AGENTS.md): what XenCore owns, what it may import, how to test and how to ship. This page keeps what does not fit there.
+How to work here is in [AGENTS.md](../AGENTS.md): what XenCore owns, what it may import, how to test and how to ship. This page has the settings and habits around it.
 
-## GitHub Actions
+## What runs by itself
 
-[Verify XenCore](../.github/workflows/verify.yml) runs on every pull request and on `master`: lint, type check, a check that the committed browser library matches the source, and every test. On `master` it then publishes the library and tags the version. There is no other way to publish, so a direct push that fails a test does not reach the lessons.
+- [Verify XenCore](../.github/workflows/verify.yml) runs on every pull request and on `master`: lint, type check, a check that the committed browser library matches the source, and every test. On `master` it then publishes the library and tags the version. There is no other way to publish, so a push that fails a test never reaches the lessons.
+- [Nightly](../.github/workflows/nightly.yml) runs the endurance tests. It reports and never blocks.
 
-[Nightly](../.github/workflows/nightly.yml) runs the endurance tests. It reports and never blocks.
+## Rules on `master`
 
-Until 23 December 2026 XenCore also assembled, tested and published XenStudio and XenSound from pinned copies, with a script that chose the checks for each change. Each repository now does this for itself. Three things ended with that arrangement and were not replaced: the check that two clean builds are identical, the B.04 and MVP evidence packages, and XenCore's own XenSound benchmark, which XenSound's nightly benchmark supersedes. Older records in this folder still describe them.
+Checked on 23 December 2026:
 
-## Repository settings
+- [Default branch safety](https://github.com/NickVuci/XenCore/settings/rules/28852572) stops anyone from deleting `master` or rewriting its history.
+- [Default branch review and CI](https://github.com/NickVuci/XenCore/settings/rules/28889074) asks for a pull request and a green `XenCore CI gate`. Repository admins and two connected apps, one of them the ChatGPT Codex Connector, can bypass it.
 
-- [Default branch safety](https://github.com/NickVuci/XenCore/settings/rules/28852572) blocks deletion and force pushes on `master` with no bypass.
-- [Default branch review and CI](https://github.com/NickVuci/XenCore/settings/rules/28889074) requires a pull request and the check named `XenCore CI gate`. Repository admins and the ChatGPT Codex Connector could bypass it when this was last checked, on 11 December 2026.
+## Branches
 
-## Acceptance records
+Work on a short-lived branch, merge it with a pull request and delete it. Never force-push `master` or rewrite what is published.
 
-Preserve earlier acceptance records and their artifact references. Reuse them where they still apply, and record new results with the commit or run they came from. Automated browsers do not certify a physical device or a listening result: those need their own observations, and any step that could not be performed stays open. The open list is the [physical-device and listening checklist](B04_2_MANUAL_ACCEPTANCE.md).
+58 branches from before 5 December 2026 live on as tags called `history/<branch>`. To bring one back:
+
+```sh
+git push origin 'history/<branch>^{commit}:refs/heads/<branch>'
+```
+
+## Records of finished work
+
+`docs/` holds what is true now, and how the maths, rhythm, pitch and file format were worked out. The records of finished stages of the Studio, its rhythm controls, the first releases and the sound engine left on 23 December 2026, along with their screenshots. [They are all in version v0.1.1](https://github.com/NickVuci/XenCore/tree/v0.1.1/docs). XenSound keeps its own in [docs/history](https://github.com/NickVuci/XenSound/tree/main/docs/history).
+
+Labels in comments and tests point there: `B.07.4` is the file that begins `B07_4`, and the rhythm decisions (`B07-D07`) and requirements (`R-023`) are in [B07_1](https://github.com/NickVuci/XenCore/blob/v0.1.1/docs/B07_1_XEN_RHYTHM_SPECIFICATION.md). The MIDI decisions (`B08-D01`) are in [MIDI_EXPORT.md](MIDI_EXPORT.md), and the sound decisions (`D-030`) in [XenSound](https://github.com/NickVuci/XenSound/blob/main/docs/history/DECISIONS.md).
+
+An automated browser doesn't stand in for a phone or a pair of ears. A check that needs one stays open until someone has done it, and is listed in [XenStudio's status](https://github.com/NickVuci/XenStudio/blob/main/docs/STATUS.md) and [XenSound's](https://github.com/NickVuci/XenSound/blob/main/docs/STATUS.md).

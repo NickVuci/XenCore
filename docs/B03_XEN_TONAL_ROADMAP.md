@@ -54,12 +54,12 @@ Source inspection and direct browser-bundle diagnostics completed. Exact executa
 - B.03.4c accepted at 9260021 (all three CI gates); B.03.4d session adapter implemented, CI pending. B.03.5 pitch identity and persistence decision next.
 
 - B.03.5 final integrated acceptance recorded at a3cd4a7 (executable aa8b9de): Core 47455208805, Music 47455208798, Workstation 47455208762 passed, actual capacity, native PCM and three-engine recovery/release logs reviewed. See [integrated audit](B03_5E_INTEGRATED_AUDIT.md).
-- B.03.6 [detailed workstation architecture and UX proposal](B03_6_WORKSTATION_INTEGRATION_PROPOSAL.md) — approved A–I on 2026-12-04. Staged 6a–6g.
+- B.03.6 [detailed workstation architecture and UX proposal](https://github.com/NickVuci/XenCore/blob/v0.1.1/docs/B03_6_WORKSTATION_INTEGRATION_PROPOSAL.md) — approved A–I on 2026-12-04. Staged 6a–6g.
 
-- B.03.6a finally accepted d1014ce; B.03.6b finally accepted 2922536 (corrected Firefox inspector precision and all three browser engines). B.03.6c [file and recovery integration](B03_6C_FILE_RECOVERY.md) finally accepted c41ca88 (corrected c6f5411; all three browser engines, recovered native PCM, portable storage-denied).
+- B.03.6a finally accepted d1014ce; B.03.6b finally accepted 2922536 (corrected Firefox inspector precision and all three browser engines). B.03.6c [file and recovery integration](https://github.com/NickVuci/XenCore/blob/v0.1.1/docs/B03_6C_FILE_RECOVERY.md) finally accepted c41ca88 (corrected c6f5411; all three browser engines, recovered native PCM, portable storage-denied).
 
-- B.03.6d [tonal reference controls](B03_6D_TONAL_REFERENCES.md) finally accepted (aa24cfb full CI, all three tonal and portable gates; see its final acceptance and the 6e record).
+- B.03.6d [tonal reference controls](https://github.com/NickVuci/XenCore/blob/v0.1.1/docs/B03_6D_TONAL_REFERENCES.md) finally accepted (aa24cfb full CI, all three tonal and portable gates; see its final acceptance and the 6e record).
 
-- B.03.6e [event identity and dependency interaction](B03_6E_EVENT_IDENTITY.md) finally accepted 5ebdc95 (a4d0960 full CI, three engines, portable and PCM).
-- B.03.6f [exact transformations](B03_6F_TRANSFORMATIONS.md) finally accepted on executable 4b4fb1a (group-quantization residual correction; Core, Music, Workstation full CI, three engines, touch, portable and PCM).
-- B.03.6g [full integrated workstation acceptance](B03_6G_INTEGRATED_ACCEPTANCE.md) recorded on executable ff0037e: decisions A–I and ten workflows traced, seeded 4000-operation oracle, three-engine host/workflow/latency/portable gates, native PCM; tempo/rhythm no-op history defect corrected. Release/master decision separate.
+- B.03.6e [event identity and dependency interaction](https://github.com/NickVuci/XenCore/blob/v0.1.1/docs/B03_6E_EVENT_IDENTITY.md) finally accepted 5ebdc95 (a4d0960 full CI, three engines, portable and PCM).
+- B.03.6f [exact transformations](https://github.com/NickVuci/XenCore/blob/v0.1.1/docs/B03_6F_TRANSFORMATIONS.md) finally accepted on executable 4b4fb1a (group-quantization residual correction; Core, Music, Workstation full CI, three engines, touch, portable and PCM).
+- B.03.6g [full integrated workstation acceptance](https://github.com/NickVuci/XenCore/blob/v0.1.1/docs/B03_6G_INTEGRATED_ACCEPTANCE.md) recorded on executable ff0037e: decisions A–I and ten workflows traced, seeded 4000-operation oracle, three-engine host/workflow/latency/portable gates, native PCM; tempo/rhythm no-op history defect corrected. Release/master decision separate.

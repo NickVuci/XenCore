@@ -48,4 +48,4 @@ Choose a periodic reference and a MIDI root key. Download both Scala files using
 
 ## Regression coverage
 
-See [source and browser examples](../test/math.integration.test.ts), [project round trips](../packages/xen-project/tests/tuning-constructions.test.mjs) and the [tuning rail browser flow](https://github.com/NickVuci/XenStudio/blob/main/apps/workstation/tests/tuning-rail-browser.mjs). The phase 8 catalog, algebra, notation and tuning tests are preserved alongside these cases. Hardware playback, listening and device import require separate observation.
+See [source and browser examples](../test/math.integration.test.ts), [project round trips](../packages/xen-project/tests/tuning-constructions.test.mjs) and the [tuning rail browser flow](https://github.com/NickVuci/XenStudio/blob/main/tests/tuning-rail-browser.mjs). The phase 8 catalog, algebra, notation and tuning tests are preserved alongside these cases. Hardware playback, listening and device import require separate observation.

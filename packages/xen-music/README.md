@@ -68,9 +68,9 @@ Resize means stretch, not crop. Direct curve edits use replaceEvent.
 ## Audio integration
 
 ```js
-import {hzToPitch} from '../../public/xen-tune-core.browser.js';
-import {createXenAudioEngine} from '../xen-audio/index.mjs';
-import {createNote,createEvent,createProject,toAudioEvents} from './index.mjs';
+import {hzToPitch} from 'xencore';
+import {createNote,createEvent,createProject,toAudioEvents} from 'xencore/music';
+import {createXenAudioEngine} from '@nickvuci/xensound/engine';
 
 const project = createProject([
   createNote({id:'n1',start:.1,duration:1,pitch:hzToPitch(317.25)}),
