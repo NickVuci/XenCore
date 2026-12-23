@@ -20,7 +20,7 @@ Updated 2026-12-12. This file is XenCore's status under the platform [master pla
 | Tracks | Per-track tuning, root, rhythm and instrument; recordings on their own tracks | On master via #38, #41 ([TRACKS](TRACKS.md)) | Focused browser checks | Open |
 | XenRoll UX | Piano-roll redesign (bottom toolbar, guide strip, one Draw control, copy and paste, loop), microphone recording (#40), mixer, WAV export, JI lesson sessions, Generalized Tonnetz import ([audit](PIANO_ROLL_MVP_AUDIT.md)) | On master, 11–12 December 2026. Restored to `0387852` at `ab1e2a0`, so the two later redesign commits `d4d788c` and `1ee2d4f` are not in use | Focused Chromium checks at desktop and phone widths | Not performed |
 
-No versioned release has been published. The MVP is unversioned on master and deployed through GitHub Pages by XenStudio itself: the full workstation at `https://nickvuci.github.io/XenStudio/`, which IntroToXen lessons frame with `?xen-lesson=<id>`, and the listening lab under `listening/`.
+Every change to the library gets a version tag, from `v0.1.0` on. XenStudio has no versions and deploys itself through GitHub Pages: the full workstation at `https://nickvuci.github.io/XenStudio/`, which IntroToXen lessons frame with `?xen-lesson=<id>`, and the listening lab under `listening/`.
 
 ## Outstanding tasks
 

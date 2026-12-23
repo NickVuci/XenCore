@@ -111,4 +111,17 @@ describe('XenCore module boundary', () => {
       }
     }
   });
+
+  // A page, a worker, a test and a server must all be able to use it.
+  it('uses no browser or audio API', () => {
+    const browser =
+      /\b(window|localStorage|sessionStorage|indexedDB|navigator|requestAnimationFrame|HTMLElement|CanvasRenderingContext2D|\w*AudioContext)\b|\bdocument\s*\.\s*(body|head|querySelector|getElementById|createElement|addEventListener)/;
+    for (const pkg of fs.readdirSync(path.join(rootDir, 'packages'))) {
+      const dir = path.join(rootDir, 'packages', pkg);
+      for (const file of fs.readdirSync(dir).filter((name) => name.endsWith('.mjs'))) {
+        const code = fs.readFileSync(path.join(dir, file), 'utf8').replace(/\/\*[\s\S]*?\*\/|(^|\s)\/\/.*$/gm, '');
+        expect(browser.exec(code)?.[0], pkg + '/' + file).toBeUndefined();
+      }
+    }
+  });
 });

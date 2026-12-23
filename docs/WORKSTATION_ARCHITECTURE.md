@@ -9,13 +9,15 @@
 | Xen Music | `packages/xen-music/index.mjs` | Immutable projects, anchored and contour events, pitch identity and dependencies, history, strict JSON, audio event adapter |
 | XenSound | `packages/xen-audio/index.mjs` | Hz voices, envelopes, output clock, lifecycle |
 | Xen Transport | `packages/xen-transport/index.mjs` | Bounded music and metronome scheduling, seek, transport state, audible position |
-| XenStudio | `apps/workstation/` | UI host: canvas, editors, the single project file codec (`xen-workstation-project-v1`), recovery (IndexedDB), portable build |
+| Project | `packages/xen-project/index.mjs` | The single project file codec (`xen-workstation-project-v1`), undo, edit commands, recovery logic, tracks, tuning and rhythm models, MIDI export |
+| XenSound, project | `packages/xen-audio/project.mjs` | Playing a project, rendering it to WAV, and the rules for its instruments |
+| XenStudio | `apps/workstation/` | UI host: canvas, panels, files, recovery store (IndexedDB), portable build |
 
-XenCore owns Math, Rhythm, Music and Transport. Music and the voice shell use the same bounds in `packages/xen-math/frequency.mjs`. Transport takes an injected playback interface.
+XenCore owns Math, Rhythm, Music, Transport and Project, and others import them as `xencore`, `xencore/rhythm`, `xencore/music`, `xencore/transport` and `xencore/project`. Music and the voice shell use the same bounds in `packages/xen-math/frequency.mjs`. Transport takes an injected playback interface, and Project takes a sound engine's rules through `useSoundRules()`.
 
-- [XenSound](https://github.com/NickVuci/XenSound) uses XenCore math for spectra, tuning and the frequency contract.
+- [XenSound](https://github.com/NickVuci/XenSound) uses XenCore for spectra, tuning, the frequency contract, and the projects it plays.
 - [XenStudio](https://github.com/NickVuci/XenStudio) imports both libraries and connects transport to the audio engine.
-- No module or test in XenCore imports an editor or renderer. Tests that need all three repositories live in XenStudio, which pins the other two by commit.
+- No module or test in XenCore imports an editor or renderer. Tests that need both XenCore and XenSound live in XenSound; tests that need all three live in XenStudio.
 
 The source paths in the table are relative to the owning repository. The checked-in browser bundle is generated from `src/` and guarded by `bundle.sync.test.ts`.
 

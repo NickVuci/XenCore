@@ -65,5 +65,5 @@ No new dependencies; no changes to the exact arithmetic contracts. No audio,
 UI, scale-template, temperament or composition implementation in this milestone.
 The new Vitest suite exercises conversions, signed intervals, interpolation,
 non-octave periods, negative indices, snapping, bounds, and invalid inputs.
-Run npm ci, npm run typecheck, npm run build, npm run build:web, npm test.
+Run npm ci, npm run typecheck, npm run build:web, npm test.
 The committed browser bundle must expose the same API as the TypeScript source.
