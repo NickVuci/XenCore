@@ -18,7 +18,7 @@ Every change to the library gets a version tag, from `v0.1.0` on.
 ## Next, from the master plan
 
 - Move Generalized Tonnetz's temperament catalog in here (phase 1).
-- Agree on one project format with IntroToXen's old Studio files (`.xenproj.json`), with a converter if saved lesson work needs one (phase 1).
+- Agree on one project format with IntroToXen's old Studio files (`.xenproj.json`), with a converter if saved lesson work needs one (phase 1). There is a first converter on XenStudio's branch `claude/import-xen-project`, written before the code moved here.
 
 ## Known problems
 
