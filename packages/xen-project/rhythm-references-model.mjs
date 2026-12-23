@@ -5,13 +5,11 @@ import * as r from '../xen-rhythm/index.mjs';
 import {exactNumberText} from './rhythm-rail-model.mjs';
 
 const ROLE_RANK=Object.freeze({cycle:0,meter:1,group:2,pulse:3,subdivision:4});
-export const ROLE_ORDER=Object.freeze(Object.keys(ROLE_RANK));
 export const ID_PATTERN=/^[A-Za-z][A-Za-z0-9_-]{0,63}$/;
-export const MAX_POLY_STREAMS=8, PREVIEW_MARKS=512;
+export const MAX_POLY_STREAMS=8;
 
 const collection=doc=>doc.rhythm??r.createReferenceCollection([]);
 const list=text=>String(text).trim().split(/[\s,]+/).filter(Boolean);
-const num=v=>{const [n,d='1']=String(v).split('/');return Number(n)/Number(d);};
 const rhythm=(c,label,extra={})=>({command:{kind:'rhythm',rhythm:c},label,...extra});
 function entry(doc,id){
  const e=collection(doc).grids.find(g=>g.id===id);
@@ -109,18 +107,6 @@ export function gridFromForm({period,origin,weights,groups,subweights}){
 }
 function divide(a,b){return r.canonicalBeat(r.scaleBeats(a,invert(b)));}
 function invert(b){const [n,d]=r.canonicalBeat(b).split('/');return d+'/'+n;}
-/** One exact cycle of boundary marks for a preview strip, by strongest role. */
-export function cyclePreview(grid,{maxMarks=PREVIEW_MARKS}={}){
- const phases=r.referencePhases(grid),period=num(grid.period);
- const marks=phases.map(p=>{const role=strongestRole(p.members.map(m=>m.role));return {phase:p.phase,position:num(p.phase)/period,role,levels:p.members.map(m=>m.levelId)};});
- if(marks.length<=maxMarks)return {marks,simplified:false};
- // Keep the coarsest roles that fit; never invent or move a boundary.
- for(let rank=ROLE_ORDER.length-1;rank>=0;rank--){
-  const kept=marks.filter(m=>ROLE_RANK[m.role]<rank);
-  if(kept.length<=maxMarks)return {marks:kept,simplified:true};
- }
- return {marks:marks.slice(0,1),simplified:true};
-}
 export function strongestRole(roles){return roles.reduce((a,b)=>ROLE_RANK[b]<ROLE_RANK[a]?b:a,'subdivision');}
 
 // ---- Edits ------------------------------------------------------------------
