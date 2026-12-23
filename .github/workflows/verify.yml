@@ -1,7 +1,7 @@
 name: Verify XenCore
 # Every pull request and every push to master runs all of XenCore's own tests, about a minute. On master
 # the library then goes live at https://nickvuci.github.io/XenCore/lib/, which lessons and applets load,
-# so nothing is published that did not pass.
+# and gets the version tag that XenSound and XenStudio install, so nothing is released that did not pass.
 on:
   pull_request:
   push:
@@ -29,7 +29,6 @@ jobs:
       - run: npm ci
       - run: npm run lint
       - run: npm run typecheck
-      - run: npm run build
       - name: The committed browser library matches the source
         run: |
           npm run build:web
@@ -54,3 +53,22 @@ jobs:
     steps:
       - id: deployment
         uses: actions/deploy-pages@v4
+
+  tag:
+    needs: publish
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Tag this version, if the library changed
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          tag=$(node scripts/next-tag.mjs)
+          if [ -z "$tag" ]; then echo "No change to the library since the last tag." >> "$GITHUB_STEP_SUMMARY"; exit 0; fi
+          gh api "repos/$GITHUB_REPOSITORY/git/refs" -f "ref=refs/tags/$tag" -f "sha=$GITHUB_SHA" --silent
+          echo "Tagged $tag." >> "$GITHUB_STEP_SUMMARY"

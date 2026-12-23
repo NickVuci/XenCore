@@ -1,39 +1,43 @@
 {
-  "name": "xen-tune-core",
-  "version": "0.0.0",
+  "name": "xencore",
+  "version": "0.1.0",
   "private": true,
   "type": "module",
-  "main": "./dist/index.js",
-  "types": "./dist/index.d.ts",
+  "description": "XenCore: exact tuning mathematics, musical models, the project file and its edits, rhythm and transport. No sound, no screen.",
+  "license": "MIT",
+  "main": "./packages/xen-math/index.mjs",
   "exports": {
-    ".": {
-      "types": "./dist/index.d.ts",
-      "default": "./dist/index.js"
-    }
+    ".": "./packages/xen-math/index.mjs",
+    "./music": "./packages/xen-music/index.mjs",
+    "./rhythm": "./packages/xen-rhythm/index.mjs",
+    "./transport": "./packages/xen-transport/index.mjs",
+    "./project": "./packages/xen-project/index.mjs",
+    "./samples/*": "./packages/xen-project/samples/*"
+  },
+  "files": [
+    "packages",
+    "!packages/*/tests",
+    "public/xen-tune-core.browser.js"
+  ],
+  "directories": {
+    "doc": "docs"
   },
   "scripts": {
-    "build": "tsc -p tsconfig.json && esbuild src/index.ts --bundle --format=esm --platform=neutral --sourcemap --outfile=dist/index.js",
-    "build:web": "esbuild src/index.ts --bundle --format=esm --platform=browser --outfile=public/xen-tune-core.browser.js",
     "typecheck": "tsc -p tsconfig.json --noEmit",
     "lint": "eslint .",
     "test": "vitest run && node --test packages/*/tests/*.test.mjs",
+    "test:endurance": "node --test packages/*/tests/*.nightly.mjs && node packages/xen-project/tests/persistence-capacity.mjs",
+    "build:web": "esbuild src/index.ts --bundle --format=esm --platform=browser --outfile=public/xen-tune-core.browser.js",
     "build:site": "node scripts/build-site.mjs"
   },
   "devDependencies": {
     "@typescript-eslint/eslint-plugin": "^7.18.0",
     "@typescript-eslint/parser": "^7.18.0",
+    "esbuild": "0.21.5",
     "eslint": "^8.57.1",
     "eslint-config-prettier": "^9.1.0",
     "prettier": "^3.3.3",
     "typescript": "5.5.4",
-    "vitest": "^2.1.1",
-    "esbuild": "0.21.5"
-  },
-  "description": "XenCore provides xenharmonic math, musical models, rhythm and transport logic.",
-  "directories": {
-    "doc": "docs"
-  },
-  "keywords": [],
-  "author": "",
-  "license": "MIT"
+    "vitest": "^2.1.1"
+  }
 }

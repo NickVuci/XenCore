@@ -1,0 +1,220 @@
+[
+ {
+  "name": "01-freeform",
+  "description": "Overlapping absolute notes, nonlinear freeform glides, held tails, unsnapped pitches.",
+  "events": 3,
+  "knots": 8
+ },
+ {
+  "name": "02-12edo",
+  "description": "Major-scale phrase and familiar triad; snapping must remain absolute.",
+  "events": 14,
+  "knots": 14
+ },
+ {
+  "name": "03-22edo",
+  "description": "7-step thirds and 13-step fifths; compare 12edo pitch distances.",
+  "events": 14,
+  "knots": 14
+ },
+ {
+  "name": "04-just-intonation",
+  "description": "Exact 5/4 and 10/8 aliases; 4:5:6 and 4:5:6:7 chords.",
+  "events": 7,
+  "knots": 7
+ },
+ {
+  "name": "05-mos",
+  "description": "5L 2s with 4:1 step weights (22 equal units per octave); inspect actual realized rotation.",
+  "events": 9,
+  "knots": 9
+ },
+ {
+  "name": "06-non-octave",
+  "description": "13edt tritave: terminal frequency 720 Hz, no octave assumption.",
+  "events": 8,
+  "knots": 8
+ },
+ {
+  "name": "07-concurrent-tonal",
+  "description": "Shared R and independent equal-Hz S, tritave T, explicit aliases; R retune must not move S or T.",
+  "events": 3,
+  "knots": 3
+ },
+ {
+  "name": "08-symbolic-anchors",
+  "description": "Mixed degree/interval/absolute pitch identity and mixed time anchors. Preserve/follow, inverse transpose, detach and undo.",
+  "events": 4,
+  "knots": 10
+ },
+ {
+  "name": "09-xen-rhythm",
+  "description": "Concurrent 2+2+3 and phase-shifted 3:4 grids under both tempo ramps, with mixed seconds and beat events.",
+  "events": 4,
+  "knots": 12
+ },
+ {
+  "name": "10-representative-performance",
+  "description": "200 events, 2000 native knots, 40 degree-bound; Safari and mobile pan/zoom/edit benchmark.",
+  "events": 200,
+  "knots": 2000
+ },
+ {
+  "name": "sound-01-freeform",
+  "description": "Overlapping absolute notes, nonlinear freeform glides, held tails, unsnapped pitches.",
+  "events": 3,
+  "knots": 8,
+  "instruments": [
+   "Soft sine",
+   "Free bar"
+  ]
+ },
+ {
+  "name": "sound-02-12edo",
+  "description": "Major-scale phrase and familiar triad; snapping must remain absolute.",
+  "events": 14,
+  "knots": 14,
+  "instruments": [
+   "PM keys",
+   "Reed"
+  ]
+ },
+ {
+  "name": "sound-03-22edo",
+  "description": "7-step thirds and 13-step fifths; compare 12edo pitch distances.",
+  "events": 14,
+  "knots": 14,
+  "instruments": [
+   "Harmonic partials",
+   "PM keys"
+  ]
+ },
+ {
+  "name": "sound-04-just-intonation",
+  "description": "Exact 5/4 and 10/8 aliases; 4:5:6 and 4:5:6:7 chords.",
+  "events": 7,
+  "knots": 7,
+  "instruments": [
+   "Harmonic partials",
+   "Free bar"
+  ]
+ },
+ {
+  "name": "sound-05-mos",
+  "description": "5L 2s with 4:1 step weights (22 equal units per octave); inspect actual realized rotation.",
+  "events": 9,
+  "knots": 9,
+  "instruments": [
+   "PM keys",
+   "Soft sine"
+  ]
+ },
+ {
+  "name": "sound-06-non-octave",
+  "description": "13edt tritave: terminal frequency 720 Hz, no octave assumption.",
+  "events": 8,
+  "knots": 8,
+  "instruments": [
+   "Odd partials",
+   "Free bar"
+  ]
+ },
+ {
+  "name": "sound-07-concurrent-tonal",
+  "description": "Shared R and independent equal-Hz S, tritave T, explicit aliases; R retune must not move S or T.",
+  "events": 3,
+  "knots": 3,
+  "instruments": [
+   "Harmonic partials",
+   "Reed",
+   "Free bar"
+  ]
+ },
+ {
+  "name": "sound-08-symbolic-anchors",
+  "description": "Mixed degree/interval/absolute pitch identity and mixed time anchors. Preserve/follow, inverse transpose, detach and undo.",
+  "events": 4,
+  "knots": 10,
+  "instruments": [
+   "Soft sine",
+   "Free bar",
+   "PM keys"
+  ]
+ },
+ {
+  "name": "sound-09-xen-rhythm",
+  "description": "Concurrent 2+2+3 and phase-shifted 3:4 grids under both tempo ramps, with mixed seconds and beat events.",
+  "events": 4,
+  "knots": 12,
+  "instruments": [
+   "Reed",
+   "PM keys",
+   "Odd partials"
+  ]
+ },
+ {
+  "name": "sound-10-representative-performance",
+  "description": "200 events, 2000 native knots, 40 degree-bound; Safari and mobile pan/zoom/edit benchmark.",
+  "events": 200,
+  "knots": 2000,
+  "instruments": [
+   "Harmonic partials",
+   "Soft sine",
+   "Free bar",
+   "PM keys"
+  ]
+ },
+ {
+  "name": "sound-11-temperament",
+  "description": "Exact quarter-comma meantone pitches and a frozen temperament-derived spectrum.",
+  "events": 3,
+  "knots": 3,
+  "instruments": [
+   "Quarter-comma meantone partials",
+   "Free bar"
+  ]
+ },
+ {
+  "name": "studio-01-22edo-mos",
+  "description": "A 22edo seven-note MOS (steps 3 3 3 4 3 3 3) melody over bass and pad; 22edo lantern lead, porcupine keys pad, satin sub bass.",
+  "events": 30,
+  "knots": 30,
+  "instruments": [
+   "22edo Lantern (xss.22edo-lantern)",
+   "Porcupine Keys (xss.xen-22-porcupine)",
+   "Satin Sub (xss.satin-sub)"
+  ]
+ },
+ {
+  "name": "studio-02-ji-comparison",
+  "description": "Just 4:5:6, 4:5:6:7 and 3:4:5 chords on otonal JI bells (exact partial provenance), then the same chords in 12edo on tine keys.",
+  "events": 20,
+  "knots": 20,
+  "instruments": [
+   "Otonal Organ (xss.xen-ji-otonal)",
+   "Bright Tine (xss.keys-tine)"
+  ]
+ },
+ {
+  "name": "studio-03-13edt-glides",
+  "description": "13edt Bohlen–Pierce glides (no octave); pitch glides keep f0(t) through the clarinet, tritave pad under a 13edt pluck run.",
+  "events": 14,
+  "knots": 23,
+  "instruments": [
+   "Bohlen–Pierce Clarinet (xss.xen-13edt-bp)",
+   "Tritave Pad (xss.xen-13edt-pad)",
+   "Tritave Pluck (xss.xen-13edt-pluck)"
+  ]
+ },
+ {
+  "name": "studio-04-variable-tempo",
+  "description": "Accelerando 80→140 BPM then a step to 100: tempo-synced pluck delay, global-LFO pad and sample-and-hold blips follow the tempo map, including after a seek.",
+  "events": 52,
+  "knots": 52,
+  "instruments": [
+   "Short Pluck (xss.pluck-short)",
+   "Vowel Morph Pad (xss.pad-vowel)",
+   "Random Blips (xss.fx-sh-blips)"
+  ]
+ }
+]

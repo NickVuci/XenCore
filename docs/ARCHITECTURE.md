@@ -290,10 +290,10 @@ Current enforcement in tests:
 
 ## 5) Public API Boundary
 
-- Consumers must import only from `src/index.ts` (or the package export that maps to it).
+- `src/index.ts` is the whole public surface of `src/`. Consumers get it as `xencore`, or as the published browser library.
 - Internal module paths are unstable and not supported as public API.
-- `package.json` currently exports only `"."` and maps it to `./dist/index.js` with types at `./dist/index.d.ts`.
-- `publicApi.test.ts` currently verifies this single-root export contract.
+- `package.json` maps each entry point (`.`, `./music`, `./rhythm`, `./transport`, `./project`, `./samples/*`) to committed files, so the package installs from Git with nothing to build.
+- `publicApi.test.ts` packs XenCore, installs it in an empty folder and checks that those entry points load, share one copy of the mathematics, and expose nothing else.
 
 ## 6) Module Responsibilities (Folder-by-folder)
 

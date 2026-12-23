@@ -1,12 +1,12 @@
 # XenCore
 
-XenCore owns the mathematics and musical logic shared by [XenStudio](https://github.com/NickVuci/XenStudio) and [XenSound](https://github.com/NickVuci/XenSound). Its runtime modules work without the editor, a DOM or an audio context.
+XenCore owns the mathematics and musical logic shared by [XenStudio](https://github.com/NickVuci/XenStudio) and [XenSound](https://github.com/NickVuci/XenSound), including the project file and every edit to it. It works without the editor, a screen or an audio context.
 
 | Repository | Responsibility |
 | --- | --- |
-| XenCore | Exact ratios, JI, equal divisions, MOS, regular temperaments, musical models, pitch, rhythm and transport |
-| [XenSound](https://github.com/NickVuci/XenSound) | Web Audio rendering, voices, instruments, worklets, modulation, mixing and effects |
-| [XenStudio](https://github.com/NickVuci/XenStudio) | The former XenRoll piano roll, tuning controls, recording, editing, project files, recovery, MIDI and WAV export |
+| XenCore | Exact ratios, JI, equal divisions, MOS, regular temperaments, pitch, rhythm and transport; the project file, undo, edits, tracks and MIDI export |
+| [XenSound](https://github.com/NickVuci/XenSound) | Web Audio rendering, voices, instruments, worklets, modulation, mixing and effects; playing a project and rendering it to WAV |
+| [XenStudio](https://github.com/NickVuci/XenStudio) | The piano roll and everything around it: panels, menus, files, recording, lessons |
 
 ## Use it in a page
 
@@ -21,9 +21,26 @@ X.ratioToCents(X.ratioToApproxNumber(fifth));   // 701.955…
 
 [`lib/version.json`](https://nickvuci.github.io/XenCore/lib/version.json) names the commit that is live. For sound, import [XenSound's library](https://github.com/NickVuci/XenSound#readme) from `https://nickvuci.github.io/XenSound/lib/xensound.browser.js`; it takes frequencies in Hz, which `X.pitchToHz` and the ratio functions give you.
 
+## Use it in another repository
+
+Install a [version tag](https://github.com/NickVuci/XenCore/tags) as an ordinary package. Nothing has to be built:
+
+```json
+"xencore": "git+https://github.com/NickVuci/XenCore.git#v0.1.0"
+```
+
+| Import | What it holds |
+| --- | --- |
+| [`xencore`](packages/xen-math/index.mjs) | The mathematics, as in the browser library above |
+| [`xencore/music`](packages/xen-music/index.mjs) | Notes, pitch curves, pitch identity, and strict reading and writing of them |
+| [`xencore/rhythm`](packages/xen-rhythm/index.mjs) | Exact beats, grids and tempo maps |
+| [`xencore/transport`](packages/xen-transport/index.mjs) | Playing, seeking and looping through any audio engine |
+| [`xencore/project`](packages/xen-project/README.md) | The project file, undo, edits, tracks, tuning and rhythm models, MIDI export |
+| [`xencore/samples/…`](packages/xen-project/samples/) | 25 example project files |
+
 ## Develop the library
 
-With Node.js 22 or later run `npm ci`, `npm run build` and `npm test`. The package root exports the math API. The source-relative [math](packages/xen-math/index.mjs), [music](packages/xen-music/index.mjs), [rhythm](packages/xen-rhythm/index.mjs) and [transport](packages/xen-transport/index.mjs) modules also load directly from a checkout. Run `npm run build:web` after changing the TypeScript implementation and commit the generated browser library. How to work here, test and ship: [AGENTS.md](AGENTS.md).
+With Node.js 22 or later run `npm ci` and `npm test`. Run `npm run build:web` after changing the TypeScript implementation and commit the generated browser library. How to work here, test and ship: [AGENTS.md](AGENTS.md).
 
 [Exact tuning and analysis](docs/M01_09_MATHEMATICS.md) · [Architecture](docs/WORKSTATION_ARCHITECTURE.md) · [Documentation](docs/README.md) · [Roadmap](docs/ROADMAP.md)
 

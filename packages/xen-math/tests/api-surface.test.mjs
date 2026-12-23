@@ -8,7 +8,8 @@ import {readFileSync, writeFileSync} from 'node:fs';
 import {fileURLToPath} from 'node:url';
 
 const list = new URL('./api-surface.json', import.meta.url);
-const packages = {math: 'xen-math', music: 'xen-music', rhythm: 'xen-rhythm', transport: 'xen-transport'};
+const packages = {math: 'xen-math', music: 'xen-music', rhythm: 'xen-rhythm', transport: 'xen-transport',
+  project: 'xen-project'};
 const actual = {};
 for (const [name, folder] of Object.entries(packages))
   actual[name] = Object.keys(await import(new URL('../../' + folder + '/index.mjs', import.meta.url))).sort();

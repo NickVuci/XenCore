@@ -1,0 +1,36 @@
+# The project
+
+The file a piece of music is saved in, and everything that opens, edits, undoes and exports it. No screen and no sound: the piano roll, the Studio and XenSound are built on it.
+
+```js
+import * as math from 'xencore';
+import * as music from 'xencore/music';
+import {createPitchDocument, createPitchWorkstationSession, encodePitchDocument} from 'xencore/project';
+
+const note = music.createSecondsEvent({id: 'a', start: 0, duration: 1, amplitude: 0.1,
+  pitchCurve: [{offsetSeconds: 0, pitch: math.hzToPitch(440)}]});
+const session = createPitchWorkstationSession(createPitchDocument({
+  project: music.createPitchContourProject({events: [note]})}));
+
+const plan = session.prepare({kind: 'move', ids: ['a'], deltaCents: 700});  // checked, nothing changed yet
+session.commit(plan, 'Move');                                               // one step to undo
+session.undo();
+const text = encodePitchDocument(session.snapshot().value);                 // the project file
+```
+
+[`index.mjs`](index.mjs) lists every public name, by subject.
+
+- **Documents** are checked and frozen. `decodePitchDocument` rejects a file it doesn't fully understand and never repairs one, and a file that opens is written back byte for byte. [`samples/`](samples/) holds 25 real projects that the tests hold to that; other packages can load them as `xencore/samples/<name>.json`.
+- **Sessions** hold one document and its history. An edit is a plain command: `draw`, `delete`, `paste`, `duplicate`, `move`, `resize`, `set-event`, `gain`, `bind`, `reassign`, `detach`, `transpose`, `convert-degrees`, `quantize-pitch`, `retune-knots`, `move-rhythm`, `convert-time`, `tempo` or `rhythm`. `prepare` checks it against the current document, and `commit` applies it as one undo step or refuses it because something else changed first. Tonal references, tracks, guides and sound have their own edits.
+- **Planning functions** (`planRail`, `planLane`, `planTempoMap` and the rest) turn what someone typed or dragged into such a command, or explain why they can't.
+- **Recovery** keeps working copies in a store the app supplies, such as IndexedDB.
+
+## Sound
+
+A project can say which instrument each note plays, with its expression, mix and samples. XenCore owns the shape of that section, its references and its edits. What a valid instrument is, only a sound engine knows, so the engine registers its rules with `useSoundRules()`; importing `@nickvuci/xensound/project` does that for XenSound. Without an engine those parts are kept exactly as they are in the file, so a page with no sound can still open, edit and save every project. One edit is refused then: moving the start of a note that has sound automation.
+
+A page must load one copy of XenCore. Documents are recognised by identity and the sound rules are registered in the module, so a second copy knows neither.
+
+## Tests
+
+`npm test` at the root runs them. `npm run test:endurance` adds thousands of random edits checked against an independent model, and the largest files the format allows. It takes about half a minute and runs every night.

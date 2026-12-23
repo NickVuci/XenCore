@@ -96,7 +96,7 @@ describe('XenCore module boundary', () => {
   // test everything here. Relative paths, plus Node's own modules inside tests, are all it may import.
   it('imports nothing from XenSound, XenRoll, XenStudio or npm', () => {
     const packages = fs.readdirSync(path.join(rootDir, 'packages'));
-    expect(packages.sort()).toEqual(['xen-math', 'xen-music', 'xen-rhythm', 'xen-transport']);
+    expect(packages.sort()).toEqual(['xen-math', 'xen-music', 'xen-project', 'xen-rhythm', 'xen-transport']);
     for (const pkg of packages) {
       const dir = path.join(rootDir, 'packages', pkg);
       for (const file of fs.readdirSync(dir, { recursive: true, encoding: 'utf8' })) {
@@ -108,6 +108,19 @@ describe('XenCore module boundary', () => {
           expect(spec, pkg + '/' + file).toMatch(isTest ? /^(\.|node:)/ : /^\./);
           expect(spec, pkg + '/' + file).not.toMatch(/xen-?(audio|sound|roll|studio)|apps\//i);
         }
+      }
+    }
+  });
+
+  // A page, a worker, a test and a server must all be able to use it.
+  it('uses no browser or audio API', () => {
+    const browser =
+      /\b(localStorage|sessionStorage|indexedDB|navigator|requestAnimationFrame|HTMLElement|CanvasRenderingContext2D|\w*AudioContext)\b|\b(document|window)\s*\.\s*(document|location|body|head|querySelector|getElementById|createElement|addEventListener)/;
+    for (const pkg of fs.readdirSync(path.join(rootDir, 'packages'))) {
+      const dir = path.join(rootDir, 'packages', pkg);
+      for (const file of fs.readdirSync(dir).filter((name) => name.endsWith('.mjs'))) {
+        const code = fs.readFileSync(path.join(dir, file), 'utf8').replace(/\/\*[\s\S]*?\*\/|(^|\s)\/\/.*$/gm, '');
+        expect(browser.exec(code)?.[0], pkg + '/' + file).toBeUndefined();
       }
     }
   });

@@ -96,12 +96,9 @@ Audio release tails remain an audio-engine concern.
 
 ## Verification
 
-`npm --prefix packages/xen-music test` uses Node's test runner for model and actual
-audio API integration tests. From repository root, run npm ci and npm run build:web
-to regenerate the mathematical bundle; CI tests both the checked-in and rebuilt
-bundle. The integration workflow also bundles the real packages and renders them
-in Chromium OfflineAudioContext at 48 kHz. It checks project playback,
-seeked glides, overlapping fixed tones and silence after release.
+`npm --prefix packages/xen-music test` runs the model tests on their own. XenSound
+tests what a real engine makes of these events: project playback, seeked glides,
+overlapping fixed tones and silence after release, rendered in a browser.
 
 Not included: UI, drawing tools, selection/undo history, transport loop/lookahead,
 scale snapping, tuning metadata, waveform effects, MIDI, or consumer migration.
