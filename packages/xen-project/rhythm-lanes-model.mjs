@@ -9,6 +9,7 @@ import * as r from '../xen-rhythm/index.mjs';
 import {asReferenceCollection} from './rhythm-document.mjs';
 import {exactNumberText,formatExact} from './rhythm-rail-model.mjs';
 import {readGuides,withGuideChange,validateGuides} from './guides-document.mjs';
+import {withTrackChange} from './tracks-document.mjs';
 import {ID_PATTERN,uniqueGridId,exactSignedText} from './rhythm-references-model.mjs';
 const freeze=Object.freeze;
 
@@ -220,8 +221,9 @@ export function planAccentCycle(doc,id,levelId,stepIndex){
 /** The level a strip click accents: the pulse, else the first level. */
 export function accentLevel(grid){return grid.levels.find(l=>l.id==='pulse')??grid.levels[0]??null;}
 
-/** A new lane. `kind`: signature (copy of `fromId`'s signature or 4/4), pulses (`count` against `fromId`'s bar), duplicate. */
-export function planAddLane(doc,{kind,fromId=null,count=3,beats=4,denominator=4}){
+/** A new lane. `kind`: signature (copy of `fromId`'s signature or 4/4), pulses (`count` against `fromId`'s bar), duplicate.
+ * A track with a rhythm of its own shows and snaps to that one alone. `everyTrack` lets every track use every lane, in the same edit. */
+export function planAddLane(doc,{kind,fromId=null,count=3,beats=4,denominator=4,everyTrack=false}){
  const c=collection(doc),from=fromId?c.grids.find(e=>e.id===fromId):null;
  let id,grid,label;
  if(kind==='duplicate'){
@@ -241,7 +243,9 @@ export function planAddLane(doc,{kind,fromId=null,count=3,beats=4,denominator=4}
  const order=[...c.grids.map(e=>({id:e.id,grid:e.grid}))];
  const at=from?order.findIndex(e=>e.id===from.id)+1:order.length;
  order.splice(at,0,{id,grid});
- return freeze({command:freeze({kind:'rhythm',rhythm:r.createReferenceCollection(order),...tempo}),label,gridId:id});
+ let tracks=doc.tracks;
+ if(everyTrack)for(const t of tracks??[])if(t.rhythm)tracks=withTrackChange(tracks,{kind:'set',id:t.id,field:'rhythm',value:null});
+ return freeze({command:freeze({kind:'rhythm',rhythm:r.createReferenceCollection(order),...tempo,...(tracks===doc.tracks?{}:{tracks})}),label,gridId:id});
 }
 /** A plan with ♩ = 120 added when the project has no tempo map yet (B07-D13). */
 export function withDefaultTempo(doc,plan){
