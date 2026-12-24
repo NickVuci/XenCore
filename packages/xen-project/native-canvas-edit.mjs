@@ -321,7 +321,8 @@ const specs={
  // (first quick metre in a project without a tempo map). Omitted = unchanged.
  // B.07.7: optional guides carries a lane's style and Show/Snap/Click choices
  // with a rename or removal, so the lane and its look stay one edit.
- rhythm:[['kind','rhythm'],['tempoMap','guides']]
+ // Optional tracks lets a new lane be shown on tracks that had a rhythm of their own, as part of adding it.
+ rhythm:[['kind','rhythm'],['tempoMap','guides','tracks']]
 };
 export function prepareNativeEdit(doc,settings,op){
  assertPitchDocument(doc);
@@ -361,6 +362,7 @@ export function prepareNativeEdit(doc,settings,op){
    case 'tempo':{const t=boundedTempo(op.tempoMap);document=sameCanonical(t,p.tempoMap)?doc:finish(doc,p.events,{tempoMap:t});break;}
    case 'rhythm':{const r=boundedRhythm(op.rhythm),given=Object.hasOwn(op,'tempoMap')?boundedTempo(op.tempoMap):p.tempoMap,t=sameCanonical(given,p.tempoMap)?p.tempoMap:given;document=sameCanonical(r,doc.rhythm)&&sameCanonical(t,p.tempoMap)?doc:finish(doc,p.events,{rhythmGrid:r,tempoMap:t});
     if(Object.hasOwn(op,'guides')){const g=validateGuides(op.guides);if(JSON.stringify(g)!==JSON.stringify(document.guides))document=createPitchDocument({...document,guides:g});}
+    if(Object.hasOwn(op,'tracks')&&JSON.stringify(op.tracks)!==JSON.stringify(document.tracks))document=createPitchDocument({...document,tracks:op.tracks});
     break;}
   }
   if(['bind','reassign','detach','transpose','convert-degrees'].includes(op.kind))music.validatePitchDependencyProject(document.project);
