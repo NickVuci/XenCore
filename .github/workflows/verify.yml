@@ -1,7 +1,7 @@
 name: Verify XenCore
 # Every pull request and every push to master runs all of XenCore's own tests, about a minute. On master
 # the library then goes live at https://nickvuci.github.io/XenCore/lib/, which lessons and applets load,
-# and gets the version tag that XenSound and XenStudio install, so nothing is released that did not pass.
+# and gets the version tag that XenSound, XenRoll and XenStudio install, so nothing is released that did not pass.
 on:
   pull_request:
   push:

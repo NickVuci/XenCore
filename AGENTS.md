@@ -9,9 +9,10 @@ tuning files (`src/`); pitch, notes, rhythm, tempo and playback position; and th
 edits, tracks and MIDI export (`packages/`). If it is true of the tuning or the music whatever it looks or
 sounds like, it belongs here.
 
-Elsewhere: sound is in [XenSound](https://github.com/NickVuci/XenSound); the piano roll and the app around it
-are in [XenStudio](https://github.com/NickVuci/XenStudio). What a panel says, how big it is and how a guide is
-drawn belong there, not here.
+Elsewhere: sound is in [XenSound](https://github.com/NickVuci/XenSound), the piano roll is in
+[XenRoll](https://github.com/NickVuci/XenRoll), and the app around it is in
+[XenStudio](https://github.com/NickVuci/XenStudio). How a guide is drawn belongs to the roll, and what a panel
+says and how big it is to the app, not here.
 
 ## What it may import
 
@@ -36,6 +37,8 @@ every file those names lead to is committed.
   `packages/xen-project/samples/` must save back byte for byte. Never regenerate one to make a test pass.
 - After a change in `src/`, run `npm run build:web` and commit `public/xen-tune-core.browser.js` with it.
 - Keep published history intact. In the pull request, say which checks ran, and which were skipped or failed.
+- **`docs/` says what is true now.** Update the page that covers your change. What you did and how you tested it
+  goes in the pull request, not in a new file.
 
 ## Test
 
@@ -56,4 +59,4 @@ If the library changed, the merge also gets a version tag: `v0.1.0`, then `v0.1.
 change breaks its users (a public name removed or renamed, or different behaviour), raise the second number of
 `version` in `package.json` in the same pull request, and the next tag is `v0.2.0`.
 
-XenSound and XenStudio keep the tag they are pinned to until their own `package.json` is changed.
+XenSound, XenRoll and XenStudio keep the tag they are pinned to until their own `package.json` is changed.

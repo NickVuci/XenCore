@@ -1,12 +1,13 @@
 # XenCore
 
-XenCore owns the mathematics and musical logic shared by [XenStudio](https://github.com/NickVuci/XenStudio) and [XenSound](https://github.com/NickVuci/XenSound), including the project file and every edit to it. It works without the editor, a screen or an audio context.
+XenCore owns the mathematics and musical logic behind the Nick Vuci tools, including the project file and every edit to it. It needs no screen and makes no sound. The other three repositories are built on it:
 
 | Repository | Responsibility |
 | --- | --- |
 | XenCore | Exact ratios, JI, equal divisions, MOS, regular temperaments, pitch, rhythm and transport; the project file, undo, edits, tracks and MIDI export |
 | [XenSound](https://github.com/NickVuci/XenSound) | Web Audio rendering, voices, instruments, worklets, modulation, mixing and effects; playing a project and rendering it to WAV |
-| [XenStudio](https://github.com/NickVuci/XenStudio) | The piano roll and everything around it: panels, menus, files, recording, lessons |
+| [XenRoll](https://github.com/NickVuci/XenRoll) | The piano roll, for any page: notes and curves over time and pitch, guides, tools, selection |
+| [XenStudio](https://github.com/NickVuci/XenStudio) | The app around the piano roll: panels, menus, files, recording, lessons |
 
 ## Use it in a page
 
@@ -26,7 +27,7 @@ X.ratioToCents(X.ratioToApproxNumber(fifth));   // 701.955…
 Install a [version tag](https://github.com/NickVuci/XenCore/tags) as an ordinary package. Nothing has to be built:
 
 ```json
-"xencore": "git+https://github.com/NickVuci/XenCore.git#v0.1.0"
+"xencore": "git+https://github.com/NickVuci/XenCore.git#v0.1.1"
 ```
 
 | Import | What it holds |
@@ -42,7 +43,7 @@ Install a [version tag](https://github.com/NickVuci/XenCore/tags) as an ordinary
 
 With Node.js 22 or later run `npm ci` and `npm test`. Run `npm run build:web` after changing the TypeScript implementation and commit the generated browser library. How to work here, test and ship: [AGENTS.md](AGENTS.md).
 
-[Exact tuning and analysis](docs/M01_09_MATHEMATICS.md) · [Architecture](docs/WORKSTATION_ARCHITECTURE.md) · [Documentation](docs/README.md) · [Roadmap](docs/ROADMAP.md)
+[Exact tuning and analysis](docs/M01_09_MATHEMATICS.md) · [How it is put together](docs/PACKAGES.md) · [The project file](docs/PROJECT_FILE.md) · [Where it stands](docs/ROADMAP.md) · [All documents](docs/README.md)
 
 ## Addresses that moved
 
