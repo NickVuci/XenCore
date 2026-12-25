@@ -175,11 +175,27 @@ function describeUncachedTuning(ref){
  const preset=JI_PRESETS.find(p=>{try{const list=reduceUnique(parseRatioList(p.ratios),ref.period??parsePeriod(p.period??'2/1'));return list.length===n&&list.every((v,i)=>m.intervalValueKey(v)===m.intervalValueKey(members[i].interval));}catch{return false;}});
  return freeze({family:'just',size:n,period:pText,ratios:ratios.join(' '),preset:preset?.id??'',label:(preset?preset.label.replace(/ \(.*\)$/,''):'Just intonation')+' · '+n});
 }
+/**
+ * Every MOS that a generator makes in a period, from two notes up to `most`, with its steps in cents, and the equal
+ * division that the chain ends in, if it does. It is math.discoverMos in ordinary numbers: exact comparison has a size
+ * limit, which a generator in cents over a period such as 3/1 soon passes. Steps closer than a millionth of a cent count
+ * as equal.
+ */
+export function chainMos(generator,period,most){
+ const p=centsOf(period),g=((centsOf(generator)%p)+p)%p,levels=[];let a=0,b=1,c=1,d=1;
+ if(g<1e-6||p-g<1e-6)return {levels,equalDivision:1};
+ while(b+d<=most){
+  const up=b*g-a*p,down=c*p-d*g;if(Math.abs(up-down)<1e-6)return {levels,equalDivision:b+d};
+  const more=up>down;levels.push({count:b+d,large:more?d:b,small:more?b:d,L:Math.max(up,down),s:Math.min(up,down)});
+  if(more){a+=c;b+=d;}else{c+=a;d+=b;}
+ }
+ return {levels,equalDivision:null};
+}
 // A chain without a name of its own is called after the MOS that it is, such as 5L 2s.
 function mosLabel(generator,period,size,count){
- if(!generator||!period||size!==count||size<2||size>m.MOS_LIMITS.degrees)return null;
- const {levels,equalDivision}=m.discoverMos(generator,period,size),level=levels.find(x=>x.cardinality===size);
- return level?level.pattern.largeCount+'L '+level.pattern.smallCount+'s':equalDivision===size?size+' equal':null;
+ if(!generator||!period||size!==count||size<2)return null;
+ const {levels,equalDivision}=chainMos(generator,period,size),level=levels.find(x=>x.count===size);
+ return level?level.large+'L '+level.small+'s':equalDivision===size?size+' equal':null;
 }
 function normalizeIntervalText(t){try{return m.intervalValueKey(parseIntervalText(t));}catch{return t;}}
 

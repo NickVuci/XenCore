@@ -62,6 +62,20 @@ test('a horogram has the MOS scales of its generator, and no others',()=>{
  assert.equal(C.horogram('2^(7/12)','2/1',{rings:3}).length,3);
 });
 
+test('the MOS of a chain are those that exact comparison finds, and those it is too small for',()=>{
+ for(const [g,p] of [['3/2','2/1'],['5^(1/4)','2/1'],['2^(13/22)','2/1'],['2^(7/12)','2/1'],['2^(697/1200)','2/1'],['9/7','3/1'],['3^(3/13)','3/1'],['7/4','2/1'],['2^(1/2)','2/1']]){
+  const [G,P]=[g,p].map(R.parsePeriod),want=m.discoverMos(G,P,60),got=R.chainMos(G,P,60);
+  assert.deepEqual(got.levels.map(x=>[x.count,x.large,x.small]),want.levels.map(x=>[x.cardinality,x.pattern.largeCount,x.pattern.smallCount]),g);
+  want.levels.forEach((x,i)=>{near(got.levels[i].L,R.centsOf(x.large));near(got.levels[i].s,R.centsOf(x.small));});assert.equal(got.equalDivision,want.equalDivision??null);
+ }
+ // In any period, a generator to the nearest cent makes the scale that its ring shows.
+ for(const p of ['2/1','3/1','3/2','5/2','2^(317/200)']){
+  const P=R.centsOf(R.parsePeriod(p));
+  for(let c=20;c<P-20;c+=67){const g=C.generatorNear(c,p),ring=C.horogram(g,p).at(-1);near(R.centsOf(R.parsePeriod(g)),c,.6);assert.equal(chain(g,ring.count,p),ring.label,g+' in '+p);}
+ }
+ assert.equal(C.generatorNear(700,'2/1'),'2^(7/12)');
+});
+
 test('temperament sizes and chains',()=>{
  const sizes=id=>C.temperamentSizes(R.TEMPERAMENT_PRESETS.find(p=>p.id===id));
  assert.deepEqual(sizes('meantone-quarter'),[5,7,12,19,31]);assert.ok(sizes('porcupine').includes(8));assert.ok(sizes('orwell').includes(9));

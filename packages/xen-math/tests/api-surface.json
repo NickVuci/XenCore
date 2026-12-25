@@ -513,6 +513,7 @@
   "formFromGrid",
   "formatExact",
   "formatTempoEditor",
+  "generatorNear",
   "gridAlignment",
   "gridFromForm",
   "gridLevels",

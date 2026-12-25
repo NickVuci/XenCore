@@ -1,8 +1,8 @@
 // What a panel for choosing a tuning shows: the rings of a horogram, just ratios on a lattice, and the
-// sizes at which a chain of generators is a MOS. Whether a scale is a MOS, and which ratios are neighbours,
-// is decided exactly; places on a picture are ordinary numbers, in cents or in steps of the lattice.
+// sizes at which a chain of generators is a MOS. Ratios are exact; places on a picture are ordinary numbers, in
+// cents or in steps of the lattice.
 import * as m from '../xen-math/index.mjs';
-import {JI_PRESETS,centsOf,parsePeriod} from './tuning-rail-model.mjs';
+import {JI_PRESETS,centsOf,parsePeriod,periodText,chainMos} from './tuning-rail-model.mjs';
 const freeze=Object.freeze;
 
 // ---- Just intonation -----------------------------------------------------
@@ -63,16 +63,23 @@ export function chainCents(generator,period,count,down=0){
  return freeze(Array.from({length:count},(_,i)=>{const c=mod((i-down)*g,p);return p-c<1e-6?0:c;}).sort((a,b)=>a-b));
 }
 /**
+ * The generator nearest a number of cents, to about a cent, as text for tuningSpec. It is a power of the period itself,
+ * such as 3^(5/12) in 3/1, so that the notes of its chain can be compared exactly.
+ */
+export function generatorNear(cents,period){
+ const p=parsePeriod(period),whole=centsOf(p),parts=Math.max(1,Math.round(whole));
+ return periodText(m.powerIntervalValue(p,m.BigRational.from(BigInt(Math.round(cents/whole*parts)),BigInt(parts))));
+}
+/**
  * Wilson's horogram: every MOS that a generator makes in a period, from two notes outwards, as
  * `{count,large,small,equal,label,cents}`. It ends with equal steps, or when a step is under `smallest` cents.
  */
 export function horogram(generator,period,{rings=7,notes=60,smallest=6}={}){
- const p=parsePeriod(period),{levels,equalDivision}=m.discoverMos(parsePeriod(generator),p,notes),out=[];
- for(const level of levels){
+ const p=parsePeriod(period),{levels,equalDivision}=chainMos(parsePeriod(generator),p,notes),out=[];
+ for(const {count,large,small,s} of levels){
   if(out.length===rings)return freeze(out);
-  const {largeCount:large,smallCount:small}=level.pattern;
-  out.push(freeze({count:level.cardinality,large,small,equal:false,label:large+'L '+small+'s',cents:chainCents(generator,period,level.cardinality)}));
-  if(centsOf(level.small)<smallest)return freeze(out);
+  out.push(freeze({count,large,small,equal:false,label:large+'L '+small+'s',cents:chainCents(generator,period,count)}));
+  if(s<smallest)return freeze(out);
  }
  if(equalDivision>1&&out.length<rings)out.push(freeze({count:equalDivision,large:equalDivision,small:0,equal:true,label:equalDivision+' equal',cents:freeze(Array.from({length:equalDivision},(_,i)=>i*centsOf(p)/equalDivision))}));
  return freeze(out);
