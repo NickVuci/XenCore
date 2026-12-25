@@ -31,6 +31,19 @@ function reconcile(settings,doc,{load=false}={}){
   pitchVisible:filterPairs(settings.pitchVisible,p,pk),pitchTargets:filterPairs(settings.pitchTargets,p,pk),
   rhythmTargets:filterPairs(settings.rhythmTargets,r,rk),rhythmVisible:filterPairs(settings.rhythmVisible,r,rk),rhythmClick:filterPairs(settings.rhythmClick,r,rk)});
 }
+// A reference that was shown or snapped to as a whole stays so when undo or redo gives it other members.
+function keepWhole(next,settings,before,after){
+ const now=after.project.context?.collection.references??[],all=pitchPairs(after,'all'),out={...next};
+ for(const old of before.project.context?.collection.references??[]){
+  const ref=now.find(r=>r.id===old.id);if(!ref||ref===old)continue;
+  for(const key of ['pitchVisible','pitchTargets']){
+   const chosen=new Set(settings[key].map(pk));if(!old.members.every(x=>chosen.has(pk({referenceId:old.id,memberId:x.id}))))continue;
+   const has=new Set(out[key].map(pk)),more=all.filter(x=>x.referenceId===ref.id&&!has.has(pk(x)));
+   if(more.length)out[key]=pitchPairs(after,[...out[key],...more]);
+  }
+ }
+ return freeze(out);
+}
 export function createPitchWorkstationSession(initial,{initiallyDirty=false,limit=64,onChange=()=>{},onEffectError=()=>{}}={}){
  const session=createPitchDocumentSession(assertPitchDocument(initial),{initiallyDirty,limit});
  if(typeof onChange!=='function'||typeof onEffectError!=='function')fail('TYPE','Expected effect callbacks.');
@@ -92,9 +105,11 @@ export function createPitchWorkstationSession(initial,{initiallyDirty=false,limi
   if(!p||p.base.value!==now.value||p.base.revision!==now.revision||p.base.generation!==now.generation||p.base.settingsRevision!==settingsRevision)fail('STALE','Stale or invalid workstation plan.');
   return p;
  }
- function commit(plan,label=plan?.kind){
+ /** With `join`, the edit and the one before it are a single step to undo, under this label. */
+ function commit(plan,label=plan?.kind,{join=false}={}){
   return guard(()=>{const p=checkPlan(plan);
    if(typeof label!=='string'||!label.trim())fail('TYPE','Invalid edit label.');
+   if(join&&!session.snapshot().canUndo)fail('STATE','There is no edit to join.');
    const before=snapshot(),next=plan.document;
    // Precompute next session settings before any commit. Temporary
    // dependency history is private and discarded; only session owns undo.
@@ -108,7 +123,10 @@ export function createPitchWorkstationSession(initial,{initiallyDirty=false,limi
    // New notes join the active track and take its instrument in the same step.
    let committed=next;
    if(newEventHook&&plan.kind!=='duplicate'){const adjusted=newEventHook(before.value,next);if(adjusted){if(adjusted.project!==next.project)fail('INVARIANT','Track defaults cannot change music.');committed=adjusted;}}
-   const changed=session.edit(()=>committed,label);plans.delete(plan);
+   plans.delete(plan);
+   if(join&&committed===before.value)return false;
+   if(join)session.undo();
+   const edited=session.edit(()=>committed,label),changed=edited||join;
    if(changed){setSettings(nextSettings);notify('edit',before);}
    return changed;
   });
@@ -157,7 +175,7 @@ export function createPitchWorkstationSession(initial,{initiallyDirty=false,limi
  function cancel(plan){return guard(()=>plans.delete(plan));}
  function step(direction){
   return guard(()=>{const before=snapshot();if(!session[direction]())return false;
-   setSettings(reconcile(settings,session.snapshot().value));notify(direction,before);return true;});
+   const after=session.snapshot().value;setSettings(keepWhole(reconcile(settings,after),settings,before.value,after));notify(direction,before);return true;});
  }
  function commitLoad(candidate,options){
   return guard(()=>{const before=snapshot();
