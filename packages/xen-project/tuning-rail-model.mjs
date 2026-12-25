@@ -168,12 +168,18 @@ function describeUncachedTuning(ref){
    item.mapping.every((row,i)=>row.every((x,j)=>mapping.matrix[i][j]===x)))?.key:'';
   if(mapping&&!mappingKey)return null; // A custom map needs the full reference editor.
   return freeze({family:'temperament',mappingKey,mapping:chain?.mapping,size:n,period:pText,generator:preset?preset.generator:generator,count,down,
-   preset:preset?.id??'',label:(preset?preset.label.split(' · ')[0]:'Generator chain')+' · '+n});
+   preset:preset?.id??'',label:preset?preset.label.split(' · ')[0]+' · '+n:mosLabel(generatorValue,ref.period,n,count)??'Generator chain · '+n});
  }
  if(members.some(x=>x.interval.terms.some(t=>t.exponent.den!==1n)))return null;
  const ratios=members.map(x=>x.label??ratioText(x.interval)??('key:'+m.intervalValueKey(x.interval)));
  const preset=JI_PRESETS.find(p=>{try{const list=reduceUnique(parseRatioList(p.ratios),ref.period??parsePeriod(p.period??'2/1'));return list.length===n&&list.every((v,i)=>m.intervalValueKey(v)===m.intervalValueKey(members[i].interval));}catch{return false;}});
  return freeze({family:'just',size:n,period:pText,ratios:ratios.join(' '),preset:preset?.id??'',label:(preset?preset.label.replace(/ \(.*\)$/,''):'Just intonation')+' · '+n});
+}
+// A chain without a name of its own is called after the MOS that it is, such as 5L 2s.
+function mosLabel(generator,period,size,count){
+ if(!generator||!period||size!==count||size<2||size>m.MOS_LIMITS.degrees)return null;
+ const {levels,equalDivision}=m.discoverMos(generator,period,size),level=levels.find(x=>x.cardinality===size);
+ return level?level.pattern.largeCount+'L '+level.pattern.smallCount+'s':equalDivision===size?size+' equal':null;
 }
 function normalizeIntervalText(t){try{return m.intervalValueKey(parseIntervalText(t));}catch{return t;}}
 

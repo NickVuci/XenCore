@@ -1,0 +1,88 @@
+import {test} from 'node:test';
+import assert from 'node:assert/strict';
+import * as m from '../../xen-math/index.mjs';
+import * as music from '../../xen-music/index.mjs';
+import * as C from '../tuning-choices-model.mjs';
+import * as R from '../tuning-rail-model.mjs';
+import {createPitchDocument} from '../pitch-document.mjs';
+import {createPitchWorkstationSession} from '../pitch-workstation-session.mjs';
+const near=(a,b,tol=1e-6)=>assert.ok(Math.abs(a-b)<=tol,a+' != '+b);
+const context=(tuning,period='2/1',old=null)=>R.planRail(old,{rootHz:220,period,scale:null,tuning}).context;
+const chain=(generator,count,period='2/1',down=0)=>R.readRail(context({family:'temperament',generator,count,down,mappingKey:''},period)).tuning.label;
+const cents=r=>{const [n,d]=r.split('/').map(Number);return 1200*Math.log2(n/d);};
+
+test('the sets of ratios are what they are called',()=>{
+ const get=id=>C.RATIO_SETS.find(s=>s.id===id).ratios;
+ for(const [id,limit] of [['diamond-7',7],['diamond-11',11]]){
+  const want=m.oddLimitDiamond(limit).map(x=>R.ratioText(x.interval));
+  assert.deepEqual(get(id),want);assert.equal(want.length,limit===7?13:29);
+ }
+ // Products of two of 1, 3, 5 and 7, over 1·3.
+ const pairs=[3,5,7,15,21,35].map(n=>{let c=cents(n+'/3');return c-1200*Math.floor(c/1200);}).sort((a,b)=>a-b);
+ get('hexany').forEach((r,i)=>near(cents(r),pairs[i]));
+ assert.deepEqual(get('harmonics-8'),['1/1','9/8','5/4','11/8','3/2','13/8','7/4','15/8']);
+ assert.deepEqual(get('subharmonics-8'),['1/1','16/15','8/7','16/13','4/3','16/11','8/5','16/9']);
+ for(const s of C.RATIO_SETS){assert.equal(s.ratios[0],'1/1');const c=s.ratios.map(cents);assert.ok(c.every((x,i)=>x<1200&&(!i||x>c[i-1])),s.id);}
+});
+
+test('a lattice has 3 across, 5 up, and the ratios that are one step away',()=>{
+ const {nodes,edges}=C.ratioLattice(['1/1','5/4','3/2']),at=r=>nodes.find(n=>n.ratio===r);
+ assert.deepEqual([at('1/1').x,at('1/1').y,at('3/2').x,at('3/2').y,at('5/4').x,at('5/4').y],[0,0,1,0,0,1]);
+ assert.deepEqual(nodes.filter(n=>n.chosen).map(n=>n.ratio),['1/1','5/4','3/2']);
+ assert.deepEqual(nodes.filter(n=>!n.chosen).map(n=>n.ratio).sort(),['15/8','25/16','4/3','5/3','6/5','8/5','9/8']);
+ assert.ok(edges.some(e=>e.prime===3&&e.from==='1/1'&&e.to==='3/2'));assert.ok(edges.some(e=>e.prime===5&&e.from==='3/2'&&e.to==='15/8'));
+ for(const {prime,from,to} of edges){const c=cents(from)+cents(prime+'/1')-cents(to);near(c/1200,Math.round(c/1200));}
+ const seven=C.ratioLattice(['1/1','7/4']).nodes.find(n=>n.ratio==='7/4');near(seven.x,13/40);near(seven.y,11/40);
+ assert.ok(C.ratioLattice(C.RATIO_SETS.at(-1).ratios).nodes.every(n=>n.chosen),'a full lattice has no room for more');
+ assert.equal(C.ratioLattice(['1/1','17/16']),null);assert.throws(()=>C.ratioLattice(['5']),/ratio/);
+});
+
+test('a ratio is added in its place or taken out, but never 1/1 or the last but one',()=>{
+ assert.deepEqual(C.toggleRatio(['1/1','3/2'],'5/2'),['1/1','5/4','3/2']);
+ assert.deepEqual(C.toggleRatio(['1/1','5/4','3/2'],'5/4'),['1/1','3/2']);
+ assert.deepEqual(C.toggleRatio(['1/1','3/2'],'3/2'),['1/1','3/2']);assert.deepEqual(C.toggleRatio(['1/1','5/4','3/2'],'1/1'),['1/1','5/4','3/2']);
+});
+
+test('a horogram has the MOS scales of its generator, and no others',()=>{
+ const labels=(g,p='2/1',o)=>C.horogram(g,p,o).map(r=>r.label);
+ assert.deepEqual(labels('2^(7/12)'),['1L 1s','2L 1s','2L 3s','5L 2s','12 equal']);
+ assert.deepEqual(labels('2^(18/31)'),['1L 1s','2L 1s','2L 3s','5L 2s','7L 5s','12L 7s','31 equal']);
+ assert.deepEqual(labels('2^(3/22)','2/1',{rings:12}),['1L 1s','1L 2s','1L 3s','1L 4s','1L 5s','1L 6s','7L 1s','7L 8s','22 equal']);
+ // Independently: a chain is on the list when its steps have two sizes and it follows from the ring inside it.
+ for(const [g,p] of [['2^(6970/12000)','2/1'],['2^(3160/12000)','2/1'],['2^(5000/12000)','3/1'],['5^(1/4)','2/1']]){
+  const G=R.centsOf(R.parsePeriod(g)),P=R.centsOf(R.parsePeriod(p)),rings=C.horogram(g,p,{rings:20});
+  for(const {count,cents:c,large,small,equal} of rings){
+   const want=Array.from({length:count},(_,i)=>((i*G)%P+P)%P).sort((a,b)=>a-b);want.forEach((x,i)=>near(c[i],x,1e-5));
+   const steps=c.map((x,i)=>(c[i+1]??P)-x),L=Math.max(...steps),s=Math.min(...steps);
+   assert.ok(steps.every(x=>Math.abs(x-L)<1e-5||Math.abs(x-s)<1e-5));
+   if(equal)near(L,s,1e-5);else{assert.equal(steps.filter(x=>Math.abs(x-L)<1e-5).length,large);assert.equal(large+small,count);}
+  }
+  assert.ok(rings.every((r,i)=>!i||r.count>rings[i-1].count));
+ }
+ assert.equal(C.horogram('2^(7/12)','2/1',{rings:3}).length,3);
+});
+
+test('temperament sizes and chains',()=>{
+ const sizes=id=>C.temperamentSizes(R.TEMPERAMENT_PRESETS.find(p=>p.id===id));
+ assert.deepEqual(sizes('meantone-quarter'),[5,7,12,19,31]);assert.ok(sizes('porcupine').includes(8));assert.ok(sizes('orwell').includes(9));
+ for(const p of R.TEMPERAMENT_PRESETS)assert.ok(sizes(p.id).includes(p.count));
+ assert.deepEqual(C.chainCents('3/2','2/1',2,1).map(x=>Math.round(x)),[0,498]);
+});
+
+test('a chain without a name is called after its MOS',()=>{
+ assert.equal(chain('2^(697/1200)',7),'5L 2s');assert.equal(chain('2^(697/1200)',7,'2/1',3),'5L 2s');
+ assert.equal(chain('2^(697/1200)',8),'Generator chain · 8');assert.equal(chain('2^(700/1200)',12),'12 equal');
+ assert.equal(chain('3/2',7),'Pythagorean · 7');assert.equal(chain('2^(5/12)',4,'3/1'),'3L 1s');assert.equal(chain('2^(5/12)',5,'3/1'),'Generator chain · 5');
+});
+
+test('undo gives a changed tuning all its guides and snapping back, and a part of one only that part',()=>{
+ const first=context({family:'equal',divisions:31}),h=createPitchWorkstationSession(createPitchDocument({project:music.createPitchContourProject({context:first})}));
+ const all=()=>h.snapshot().value.project.context.collection.references[0].members.map(x=>({referenceId:'tuning',memberId:x.id}));
+ const change=tuning=>{const next=context(tuning,'2/1',h.snapshot().value.project.context);assert.equal(h.commit(h.prepareReference(next),'Change'),true);};
+ const counts=()=>{const s=h.snapshot().settings;return [s.pitchVisible.length,s.pitchTargets.length,s.snapSource];};
+ h.configure({pitchVisible:all(),pitchTargets:all(),snapSource:'tonal'});
+ change({family:'temperament',generator:'2^(3/22)',count:8,down:0,mappingKey:''});h.configure({pitchVisible:all(),pitchTargets:all()});assert.deepEqual(counts(),[8,8,'tonal']);
+ h.undo();assert.deepEqual(counts(),[31,31,'tonal']);h.redo();assert.deepEqual(counts(),[8,8,'tonal']);
+ h.configure({pitchTargets:all().slice(0,3)});h.undo();assert.deepEqual(counts(),[31,0,'tonal'],'part of a tuning is not all of another');
+ h.configure({pitchVisible:'none'});h.redo();assert.deepEqual(counts(),[0,0,'tonal'],'hidden guides stay hidden');
+});
