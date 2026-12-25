@@ -105,9 +105,11 @@ export function createPitchWorkstationSession(initial,{initiallyDirty=false,limi
   if(!p||p.base.value!==now.value||p.base.revision!==now.revision||p.base.generation!==now.generation||p.base.settingsRevision!==settingsRevision)fail('STALE','Stale or invalid workstation plan.');
   return p;
  }
- function commit(plan,label=plan?.kind){
+ /** With `join`, the edit and the one before it are a single step to undo, under this label. */
+ function commit(plan,label=plan?.kind,{join=false}={}){
   return guard(()=>{const p=checkPlan(plan);
    if(typeof label!=='string'||!label.trim())fail('TYPE','Invalid edit label.');
+   if(join&&!session.snapshot().canUndo)fail('STATE','There is no edit to join.');
    const before=snapshot(),next=plan.document;
    // Precompute next session settings before any commit. Temporary
    // dependency history is private and discarded; only session owns undo.
@@ -121,7 +123,10 @@ export function createPitchWorkstationSession(initial,{initiallyDirty=false,limi
    // New notes join the active track and take its instrument in the same step.
    let committed=next;
    if(newEventHook&&plan.kind!=='duplicate'){const adjusted=newEventHook(before.value,next);if(adjusted){if(adjusted.project!==next.project)fail('INVARIANT','Track defaults cannot change music.');committed=adjusted;}}
-   const changed=session.edit(()=>committed,label);plans.delete(plan);
+   plans.delete(plan);
+   if(join&&committed===before.value)return false;
+   if(join)session.undo();
+   const edited=session.edit(()=>committed,label),changed=edited||join;
    if(changed){setSettings(nextSettings);notify('edit',before);}
    return changed;
   });

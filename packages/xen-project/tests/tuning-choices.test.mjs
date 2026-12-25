@@ -86,3 +86,17 @@ test('undo gives a changed tuning all its guides and snapping back, and a part o
  h.configure({pitchTargets:all().slice(0,3)});h.undo();assert.deepEqual(counts(),[31,0,'tonal'],'part of a tuning is not all of another');
  h.configure({pitchVisible:'none'});h.redo();assert.deepEqual(counts(),[0,0,'tonal'],'hidden guides stay hidden');
 });
+
+test('an edit can join the one before it as one step to undo',()=>{
+ const note=music.createSecondsEvent({id:'a',start:0,duration:1,amplitude:.1,pitchCurve:[{offsetSeconds:0,pitch:m.hzToPitch(300)}]});
+ const h=createPitchWorkstationSession(createPitchDocument({project:music.createPitchContourProject({events:[note],context:context({family:'equal',divisions:31})})})),start=h.snapshot().value;
+ const move=deltaCents=>h.prepare({kind:'move',ids:['a'],deltaCents}),pitch=()=>h.snapshot().realized.events[0].pitchCurve[0].pitch;
+ assert.throws(()=>h.commit(move(10),'Move',{join:true}),/no edit to join/);
+ const seen=[];h.subscribe(({kind})=>seen.push(kind));
+ h.commit(h.prepareReference(context({family:'equal',divisions:19},'2/1',start.project.context)),'Change');
+ assert.equal(h.commit(move(100),'In 19edo',{join:true}),true);near(pitch(),m.hzToPitch(300)+100);assert.deepEqual(seen,['edit','edit']);
+ assert.equal(h.snapshot().value.project.context.collection.references[0].members.length,19);assert.equal(h.snapshot().lastAction,'In 19edo');
+ const end=h.snapshot().value;assert.equal(h.undo(),true);assert.equal(h.snapshot().value,start);assert.equal(h.snapshot().canUndo,false);assert.equal(h.redo(),true);assert.equal(h.snapshot().value,end);
+ assert.equal(h.commit(move(0),'Nothing',{join:true}),false);assert.equal(h.snapshot().value,end);
+ h.commit(move(5),'Move');h.commit(move(5),'Move');assert.equal(h.undo(),true);near(pitch(),m.hzToPitch(300)+105);
+});
