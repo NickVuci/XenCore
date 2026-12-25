@@ -305,7 +305,36 @@ function paste(doc,op){
   ?{...track,events:[...(track.events??[]),...addedByTrack.get(track.id)]}:track)??null;
  return createPitchDocument({...next,tracks,sound:doc.sound?{...doc.sound,events:soundEntries}:null});
 }
+// Give the notes `ids` these pitches, where they start, as one edit. A note already on one of them stays as it is, others
+// move to what is missing, copies of the first are made for the rest, with its sound, and notes left over go.
+function chord(doc,op){
+ const p=doc.project,{events}=select(p,op.ids),{pitches,newIds}=op;
+ if(!Array.isArray(pitches)||!pitches.length||pitches.length>MAX_CHORD||new Set(pitches.map(finite)).size!==pitches.length||pitches.some(x=>x<MIN_PITCH||x>MAX_PITCH))fail('expected different pitches in range.');
+ if(!Array.isArray(newIds)||new Set(newIds).size!==newIds.length)fail('missing chord ids.');
+ const at=new Map(events.map(e=>[nativeEventId(e),native(music.realizeNativePitchContour(e,p.context)).pitchCurve[0].pitch])),kept=new Map(),missing=[];
+ for(const pitch of pitches){const id=op.ids.find(i=>!kept.has(i)&&Math.abs(at.get(i)-pitch)<.01);if(id===undefined)missing.push(pitch);else kept.set(id,at.get(id));}
+ // The first note stays in the chord whenever it can, so that what is copied from it still has its place there.
+ for(const id of op.ids){if(kept.has(id)||!missing.length)continue;const i=missing.reduce((best,x,i)=>Math.abs(x-at.get(id))<Math.abs(missing[best]-at.get(id))?i:best,0);kept.set(id,missing.splice(i,1)[0]);}
+ if(newIds.length<missing.length)fail('missing chord ids.');
+ const used=new Set(projectEventIds(p)),model=events.find(e=>nativeEventId(e)===op.ids[0]),entry=doc.sound&&Object.hasOwn(doc.sound.events,op.ids[0])?doc.sound.events[op.ids[0]]:null;
+ const added=missing.map((pitch,i)=>{
+  const id=string(newIds[i],PERSISTENCE_LIMITS.eventIdBytes,'$.newIds');if(used.has(id))fail('duplicate chord id.');used.add(id);
+  const plain=native(bound(model)?music.detachPitchContour(model,p.context):model),spec={...plain,id};
+  const copy=model.anchor==='seconds'?music.createSecondsEvent(spec):music.createBeatEvent(spec);
+  return music.translatePitchContour(copy,p.context,pitch-at.get(op.ids[0]));
+ });
+ const next=p.events.flatMap(e=>{const id=nativeEventId(e);if(!at.has(id))return [e];if(!kept.has(id))return [];const by=kept.get(id)-at.get(id);return [by?music.translatePitchContour(e,p.context,by):e];});
+ let document=finish(doc,[...next,...added]);
+ const ids=added.map(nativeEventId),owner=ids.length&&doc.tracks?trackOf(doc.tracks,op.ids[0]).id:null;
+ if(ids.length&&(entry||owner))document=createPitchDocument({...document,
+  sound:entry?{...document.sound,events:{...document.sound.events,...Object.fromEntries(ids.map(id=>[id,entry]))}}:document.sound,
+  tracks:document.tracks?.map((t,i)=>i&&t.id===owner?{...t,events:[...(t.events??[]),...ids]}:t)??null});
+ const where=new Map([...kept,...ids.map((id,i)=>[id,missing[i]])]);
+ return {document,details:freeze({ids:freeze([...where].sort((a,b)=>a[1]-b[1]).map(([id])=>id))})};
+}
+const MAX_CHORD=32;
 const specs={
+ chord:[['kind','ids','pitches','newIds'],[]],
  paste:[['kind','source','ids','newIds','target'],[]],
  duplicate:[['kind','source','ids','newIds'],[]],
  draw:[['kind','event'],['snap']],delete:[['kind','ids'],[]],
@@ -333,6 +362,7 @@ export function prepareNativeEdit(doc,settings,op){
   switch(op.kind){
    case 'paste':case 'duplicate':document=paste(doc,op);break;
    case 'draw':document=draw(doc,settings,op);break;
+   case 'chord':({document,details}=chord(doc,op));break;
    case 'delete':{const {set}=select(p,op.ids);document=finish(doc,p.events.filter(e=>!set.has(nativeEventId(e))));break;}
    case 'move':{select(p,op.ids);document=move(doc,op.ids,op.time);if(op.deltaCents!==undefined)document=selectedTransform(document,op.ids,e=>music.translatePitchContour(e,p.context,finite(op.deltaCents)));break;}
    case 'resize':document=resize(doc,op);break;

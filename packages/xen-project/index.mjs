@@ -49,6 +49,10 @@ export {METRE_BOTTOMS, MAX_METRE_TOP, SUBDIVISION_CHOICES, LEVEL_NAMES, grouping
   planAccentCycle, accentLevel, planAddLane, withDefaultTempo, planAddPulses, planRenameLane, planRemoveLane,
   laneSelections, laneChoice, laneState, laneChoiceChange, laneChoiceLabel, applyLaneChoice} from './rhythm-lanes-model.mjs';
 export {RATIO_SETS, ratioLattice, toggleRatio, chainCents, generatorNear, horogram, temperamentSizes} from './tuning-choices-model.mjs';
+
+// Chords by name or by interval, in the tuning at hand. The `chord` command puts one in a project.
+export {CHORD_KINDS, CHORD_INTERVALS, chordCents, chordPitches, nameChord, toggleChordNote, chordIntervals, stepsOver,
+  chordOf} from './chord-entry-model.mjs';
 export {laneSteps, spreadHits, planLaneHits, laneHitsBetween, planBar} from './rhythm-steps-model.mjs';
 export {ID_PATTERN, exactSignedText, gridLevels, gridAlignment, formFromGrid, gridFromForm, strongestRole,
   planPolyrhythm, planAddLevel, planLevelAccents, planShiftGrid, planRotateGrid} from './rhythm-references-model.mjs';
