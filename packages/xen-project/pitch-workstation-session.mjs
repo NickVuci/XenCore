@@ -120,9 +120,9 @@ export function createPitchWorkstationSession(initial,{initiallyDirty=false,limi
    if(p.dependency){p.dependency.dependency.commit(p.dependency.preview,label);
     if(p.dependency.dependency.snapshot().value!==next.project)fail('INVARIANT','Dependency preview mismatch.');
    }else if(next.project.context!==before.value.project.context)fail('INVARIANT','Context changes require reference transaction.');
-   // New notes join the active track and take its instrument in the same step.
+   // New notes join the active track and take its instrument in the same step. Copies stay with what they copy.
    let committed=next;
-   if(newEventHook&&plan.kind!=='duplicate'){const adjusted=newEventHook(before.value,next);if(adjusted){if(adjusted.project!==next.project)fail('INVARIANT','Track defaults cannot change music.');committed=adjusted;}}
+   if(newEventHook&&!['duplicate','chord'].includes(plan.kind)){const adjusted=newEventHook(before.value,next);if(adjusted){if(adjusted.project!==next.project)fail('INVARIANT','Track defaults cannot change music.');committed=adjusted;}}
    plans.delete(plan);
    if(join&&committed===before.value)return false;
    if(join)session.undo();
