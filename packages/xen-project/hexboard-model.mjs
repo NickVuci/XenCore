@@ -77,21 +77,50 @@ function layersOf(ref,members,cents,period){
  });
  return Array(size).fill(0);
 }
-const tunings=new WeakMap();
+// A run of secors along an equal division, such as Blackjack in 72edo, is played as the chain that it is. A note may be missing
+// from it, or two, since a piece can borrow one from beyond the end.
+const RUN=10,GAPS=2;
+/** What a secor can be, in cents. From 3\31 to 4\41, each interval of Miracle is still the one it is called. */
+export const SECOR=freeze([1200*3/31,1200*4/41]);
+/** The chain that a scale of an equal division is, as `{generator,first,last,step}` with the steps in one secor, or null. */
+function secorsIn(ref,scale,period){
+ const info=describeTuning(ref),n=ref.members.length;if(info?.family!=='equal'||Math.abs(period-1200)>1e-6)return null;
+ const index=new Map(ref.members.map((x,i)=>[x.id,i])),steps=scale.members.map(x=>index.get(x.id));if(steps.length<RUN||steps.length>=n||steps.includes(undefined)||!steps.includes(0))return null;
+ const step=Array.from({length:n},(_,i)=>i).find(s=>s*period/n>=SECOR[0]-1e-6&&s*period/n<=SECOR[1]+1e-6&&gcd(s,n)===1);if(!step)return null;
+ // Around the circle of secors, the scale is what is left when its widest gap is taken out.
+ const at=new Map(Array.from({length:n},(_,k)=>[k*step%n,k])),places=steps.map(s=>at.get(s)).sort((a,b)=>a-b);
+ const [,from]=places.map((p,i)=>[(i?p-places[i-1]:p+n-places.at(-1)),p]).reduce((a,b)=>b[0]>a[0]?b:a),along=places.map(p=>mod(p-from,n)),last=Math.max(...along),root=mod(-from,n);
+ return last+1<n&&last+1-steps.length<=GAPS?{generator:step*period/n,first:0-root,last:last-root,step}:null;
+}
+const tunings=new WeakMap(),runs=new WeakMap();
 /**
  * What a board needs of a tuning: `{id,size,period,even,cents,members,layers,chain}`, from its root up over one period.
  * `cents` are over the root, `members` are the names of its steps, and `even` says that they are all one size. `layers` puts
  * each step in one of four groups to colour. `chain` is null, or `{generator,first,last,places,turns}` with the place of each
  * step in the chain of generators that the tuning is. Null for a tuning without a period, which doesn't go on past its last note.
+ *
+ * `scale` is the scale that is chosen in the tuning, if there is one. When it is a chain of secors in an equal division, such as
+ * Blackjack in 72edo, the board needs that chain and not all steps: `members` are then the steps in it, and the chain has
+ * `within`, the size of the division. A step that the scale leaves out between them is there as well.
  */
-export function hexTuning(ref){
+export function hexTuning(ref,scale=null){
  if(!ref?.period)return null;
+ if(scale){
+  if(!runs.has(scale))runs.set(scale,new WeakMap());const known=runs.get(scale);if(!known.has(ref))known.set(ref,runOf(ref,scale));
+  if(known.get(ref))return known.get(ref);
+ }
  if(tunings.has(ref))return tunings.get(ref);
  const period=centsOf(ref.period),sorted=ref.members.map(member=>{const c=mod(centsOf(member.interval),period);return {member,cents:period-c<1e-6?0:c};}).sort((a,b)=>a.cents-b.cents);
  const members=sorted.map(x=>x.member),cents=sorted.map(x=>x.cents),size=members.length;
  const tuning=freeze({id:ref.id,size,period,even:cents.every((c,i)=>Math.abs(c-i*period/size)<1e-6),
   cents:freeze(cents),members:freeze(members.map(x=>x.id)),layers:freeze(layersOf(ref,members,cents,period)),chain:chainOf(ref,members,period)});
  tunings.set(ref,tuning);return tuning;
+}
+function runOf(ref,scale){
+ const period=centsOf(ref.period),run=secorsIn(ref,scale,period);if(!run)return null;
+ const n=ref.members.length,{generator,first,last,step}=run,list=Array.from({length:last-first+1},(_,i)=>first+i).map(place=>({place,at:mod(place*step,n)})).sort((a,b)=>a.at-b.at),places=list.map(x=>x.place);
+ return freeze({id:ref.id,size:list.length,period,even:false,cents:freeze(list.map(x=>x.at*period/n)),members:freeze(list.map(x=>ref.members[x.at].id)),layers:freeze(places.map(chainLayers(generator,period,first,last))),
+  chain:freeze({generator,first,last,places:freeze(places),turns:freeze(places.map(k=>Math.floor(k*generator/period+1e-9)||0)),within:n})});
 }
 
 // ---- Layouts -------------------------------------------------------------------

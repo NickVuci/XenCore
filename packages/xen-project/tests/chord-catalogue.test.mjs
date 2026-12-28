@@ -100,3 +100,22 @@ test('a chord whose notes are on the board has a shape on it, wider than usual o
  // A step that no key has can't be reached by looking further.
  const few=p.createHexBoard(tuning,{root:ROOT,right:7,upRight:7}),gone=tuning.chain.places.findIndex((_,i)=>!few.keys.some(k=>k.degree===i));assert.ok(gone>=0);assert.deepEqual(p.hexChordShapes(few,[gone]),[]);
 });
+
+test('Blackjack that is chosen as a scale of 72edo has the board and the chords of Miracle, on the same pitches',()=>{
+ // A division with some of its steps chosen, by their places in the chain of secors.
+ const chosen=(n,step,places)=>{const steps=places.map(k=>((k*step)%n+n)%n).sort((a,b)=>a-b),refs=p.planRail(null,{rootHz:220,period:'2/1',scale:{kind:'custom',indices:steps},tuning:{family:'equal',divisions:n}}).context.collection.references;return [refs.find(r=>r.id===p.RAIL_TUNING),refs.find(r=>r.id===p.RAIL_SCALE)];};
+ const run=(first,last)=>Array.from({length:last-first+1},(_,i)=>first+i),near=(a,b)=>assert.ok(Math.abs(a-b)<1e-6,a+' != '+b);
+ for(const [count,down] of [[21,7],[21,10],[21,0],[11,0],[31,15]]){
+  const [ref,scale]=chosen(72,7,run(-down,count-1-down)),own=chain(count,down,'2^(7/72)'),a=p.hexTuning(ref,scale),b=p.hexTuning(own);
+  assert.equal(a.size,count);a.cents.forEach((c,i)=>near(c,b.cents[i]));assert.deepEqual(a.layers,b.layers);assert.deepEqual(a.chain.places,b.chain.places);assert.deepEqual(a.chain.turns,b.chain.turns);assert.equal(a.chain.within,72);
+  assert.deepEqual(a.members,scale.members.map(x=>x.id));assert.deepEqual(p.hexLayouts(a),p.hexLayouts(b));
+  const [{right,upRight,chain:up}]=p.hexLayouts(a),at=t=>p.createHexBoard(t,{root:7200,right,upRight,chain:up});at(a).keys.forEach((k,i)=>{const o=at(b).keys[i];assert.equal(k.index,o.index);near(k.pitch,o.pitch);});
+  const [x,y]=[p.chordCatalogue(ref,scale),p.chordCatalogue(own)];assert.deepEqual([x.name,x.scale,x.size,x.first,x.last],[y.name,y.scale,y.size,y.first,y.last]);assert.equal(x.chords,y.chords);
+  assert.equal(p.hexTuning(ref,scale),a);assert.equal(p.chordCatalogue(ref,scale),x);assert.equal(p.hexTuning(ref).size,72,'the division itself is as it was');assert.equal(p.chordCatalogue(ref),null);
+ }
+ // One borrowed from beyond the end leaves a place between, and that step of the division is there too.
+ const [ref,scale]=chosen(72,7,[...run(-10,10),12]),t=p.hexTuning(ref,scale);assert.deepEqual([t.size,t.chain.first,t.chain.last],[23,-10,12]);assert.equal(t.members.filter(id=>!scale.members.some(x=>x.id===id)).join(),'step-'+11*7%72);
+ for(const [n,step,places] of [[31,3,run(-7,13)],[41,4,run(-7,13)]])assert.equal(p.hexTuning(...chosen(n,step,places)).chain.within,n);
+ // Other scales, and too few notes of the chain, are still scales of the whole division.
+ for(const [n,step,places] of [[72,7,run(0,8)],[72,7,[...run(0,9),20]],[72,30,run(-1,10)],[31,18,run(-3,8)],[12,7,run(-1,5)],[53,5,run(0,20)]]){const [r,s]=chosen(n,step,places);assert.equal(p.hexTuning(r,s),p.hexTuning(r),n+' '+places);assert.equal(p.chordCatalogue(r,s),null);}
+});

@@ -6,6 +6,7 @@
 // which is that interval and one more note.
 import * as m from '../xen-math/index.mjs';
 import {centsOf,describeTuning,namedScale,TEMPERAMENT_PRESETS} from './tuning-rail-model.mjs';
+import {SECOR,hexTuning} from './hexboard-model.mjs';
 import {MIRACLE_CHORDS,MIRACLE_KINDS,MIRACLE_COMMAS} from './miracle-chords.mjs';
 const freeze=Object.freeze;
 
@@ -45,20 +46,24 @@ export function chordHarmonics(chord){
 
 // ---- For a tuning ------------------------------------------------------------
 const catalogues=new WeakMap();
-// Between 3\31 and 4\41 each of the intervals is still the one it is called.
-const SECOR=[1200*3/31,1200*4/41];
+function catalogueOf(places){
+ const {id,intervals,chords,byId}=readMiracle(),all=[...places.values()],size=all.length;
+ return freeze({id,name:'Miracle',scale:namedScale(TEMPERAMENT_PRESETS.find(p=>p.id==='miracle'),size)?.name??'Miracle['+size+']',size,first:Math.min(...all),last:Math.max(...all),intervals,kinds:MIRACLE_KINDS,chords,byId,places});
+}
 /**
  * The catalogue for a tuning, or null when there is none for it: `{id,name,scale,first,last,intervals,kinds,chords,places}`.
  * `first` and `last` are the ends of the tuning's chain, `scale` is the name of a scale with as many notes, and `places` has the
  * place in the chain of each of the tuning's members, by its name. The chords are all there are, also those that don't fit.
+ * With a `scale` that is a chain of secors in an equal division, as `hexTuning` finds it, the catalogue is that scale's.
  */
-export function chordCatalogue(ref){
+export function chordCatalogue(ref,scale=null){
+ const tuning=scale?hexTuning(ref,scale):null;
+ if(tuning?.chain?.within){if(!catalogues.has(tuning))catalogues.set(tuning,catalogueOf(new Map(tuning.members.map((id,i)=>[id,tuning.chain.places[i]]))));return catalogues.get(tuning);}
  const info=describeTuning(ref);if(info?.family!=='temperament'||!info.generator||!ref.period)return null;
  if(catalogues.has(ref))return catalogues.get(ref);
  const cents=centsOf(m.parseExactInterval(info.generator)),own=!info.mappingKey||info.mappingKey.startsWith('miracle');let result=null;
  if(own&&Math.abs(centsOf(ref.period)-1200)<1e-6&&cents>=SECOR[0]-1e-6&&cents<=SECOR[1]+1e-6){
-  const {id,intervals,chords,byId}=readMiracle(),places=new Map(ref.members.map(x=>[x.id,Number(x.id.replace(/^g-(neg-)?/,''))*(x.id.startsWith('g-neg-')?-1:1)])),all=[...places.values()];
-  result=freeze({id,name:'Miracle',scale:namedScale(TEMPERAMENT_PRESETS.find(p=>p.id==='miracle'),info.size)?.name??'Miracle['+info.size+']',size:info.size,first:Math.min(...all),last:Math.max(...all),intervals,kinds:MIRACLE_KINDS,chords,byId,places});
+  result=catalogueOf(new Map(ref.members.map(x=>[x.id,Number(x.id.replace(/^g-(neg-)?/,''))*(x.id.startsWith('g-neg-')?-1:1)])));
  }
  catalogues.set(ref,result);return result;
 }
