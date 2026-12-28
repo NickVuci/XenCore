@@ -131,44 +131,6 @@ test('the board moves to where it reaches the most notes, with the root in the m
  assert.equal(H.bestHexShift(t,{root:ROOT,...l},[ROOT+31]),0,'a pitch between the steps has no key anywhere');
 });
 
-test('every pitch of a piece has one key of its own, and never another',()=>{
- const t=H.hexTuning(equal(31)),{right,upRight}=H.hexLayouts(t)[0],at=s=>ROOT+s*1200/31;
- const notes=[[0,0],[0,10],[0,18],[1,13],[1,23],[1,31],[2,18],[2,28],[2,36],[3,0],[3,10],[3,18],[4,400]].map(([start,s])=>({start,pitch:at(s)}));
- const b=H.createHexBoard(t,{root:ROOT,right,upRight,shift:H.bestHexShift(t,{root:ROOT,right,upRight},notes.map(n=>n.pitch))}),f=H.hexFingering(notes,b);
- assert.deepEqual([...f.keys()].sort((x,y)=>x-y),[0,10,13,18,23,28,31,36]);
- for(const [step,index] of f)assert.ok(b.find(at(step)).keys.includes(index));
- assert.deepEqual([...H.hexFingering([...notes].reverse(),b)].sort((x,y)=>x[0]-y[0]),[...f].sort((x,y)=>x[0]-y[0]),'in any order');
- assert.equal(H.hexFingering([{start:0,pitch:at(.5)}],b).size,0);assert.equal(H.hexFingering([],b).size,0);
-});
-
-test('the keys chosen are as easy as any others',()=>{
- // Everything a short piece could be played with, weighed on its own terms: a bend, the reach and the way there.
- const turn=(a,b,c)=>(b.right-a.right)*(c.up-a.up)-(b.up-a.up)*(c.right-a.right)!==0;
- const apart=(a,b)=>{const r=b.right-a.right,u=b.up-a.up;return Math.max(Math.abs(r),Math.abs(u),Math.abs(r+u));};
- function effort(piece,keyOf){
-  let sum=0,before=key(65),line=[];
-  for(const chord of piece){
-   const keys=chord.map(keyOf);sum+=apart(before,keys[0]);
-   if(chord.length>1){
-    for(let i=1;i<keys.length;i++){sum+=apart(keys[i-1],keys[i]);if(i>1&&turn(keys[i-2],keys[i-1],keys[i]))sum+=1.5;}
-    sum+=2*Math.max(...keys.flatMap(a=>keys.map(c=>apart(a,c))));line=[];
-   }else{if(line.length===2&&turn(line[0],line[1],keys[0]))sum+=1.5;if(line.at(-1)!==keys[0])line=[...line,keys[0]].slice(-2);}
-   before=keys[0];
-  }
-  return sum;
- }
- const pieces=[[[0,4,7],[5,9,12],[7,11,14],[0,4,7]],[[0],[2],[4],[5],[7],[5],[4],[2],[0]],[[0,4,7,11],[2,5,9,12]],[[-5],[0,4,7],[-3],[2,5,9]]];
- for(const n of [12,31])for(const l of H.hexLayouts(H.hexTuning(equal(n))).slice(0,4))for(const piece of pieces){
-  const t=H.hexTuning(equal(n)),b=H.createHexBoard(t,{root:ROOT,right:l.right,upRight:l.upRight}),scaled=piece.map(c=>c.map(s=>n===12?s:Math.round(s*31/12)));
-  const steps=[...new Set(scaled.flat())].filter(s=>b.find(ROOT+s*1200/n)),choices=steps.map(s=>b.find(ROOT+s*1200/n).keys.map(key));
-  if(steps.length<new Set(scaled.flat()).size||choices.reduce((x,c)=>x*c.length,1)>60000)continue;
-  let least=Infinity;const pick=new Map();
-  (function each(i){if(i===steps.length){least=Math.min(least,effort(scaled,s=>pick.get(s)));return;}for(const k of choices[i]){pick.set(steps[i],k);each(i+1);}})(0);
-  const f=H.hexFingering(scaled.flatMap((c,start)=>c.map(s=>({start,pitch:ROOT+s*1200/n}))),b);
-  near(effort(scaled,s=>key(f.get(s))),least,.51);
- }
-});
-
 // ---- By generators ----------------------------------------------------------------------
 const SECOR=700/6,miracle=TEMPERAMENT_PRESETS.find(p=>p.id==='miracle'),scaleOf=({count,down})=>H.hexTuning(chain(miracle.generator,count,down)),blackjack=scaleOf({count:21,down:7});
 const layout=(t,id)=>H.hexLayouts(t).find(l=>l.id===id);

@@ -56,8 +56,9 @@ export {CHORD_KINDS, CHORD_INTERVALS, chordCents, chordPitches, nameChord, toggl
 // Every chord of a temperament, sorted, and where each one is in a scale of it.
 export {chordCatalogue, chordHarmonics, chordRoots, chordPlaces, chordAt, chordsWith, placeRatio, groupChords} from './chord-catalogue-model.mjs';
 // The HexBoard: its keys, a tuning laid out on them, which key to use for each pitch of a piece, and the shapes of a chord.
-export {HEX_KEYS, hexTuning, hexLayouts, sameHexLayout, hexNeighbours, createHexBoard, bestHexShift, hexFingering,
+export {HEX_KEYS, hexTuning, hexLayouts, sameHexLayout, hexNeighbours, createHexBoard, bestHexShift,
   hexChordShapes} from './hexboard-model.mjs';
+export {hexFingering, easiestHexShift} from './hex-fingering.mjs';
 // How hard a shape is for a hand.
 export {FINGER_NAMES, createHandRater, rateBothHands} from './hand-model.mjs';
 // The layouts that a song keeps for its tunings.
