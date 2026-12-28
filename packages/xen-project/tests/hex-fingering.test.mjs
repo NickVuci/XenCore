@@ -83,7 +83,7 @@ test('the board begins in the octave where a piece is easiest',()=>{
  const chords=[[-72,23,42],[-65,30,49],[-72,23,42]],notes=voices(72,[0,1,2].map(v=>chords.map(c=>[c[v],1]))),[l]=p.hexLayouts(blackjack),own={root:ROOT,right:l.right,upRight:l.upRight,chain:l.chain},turned={quarters:1};
  const near=p.bestHexShift(blackjack,own,notes.map(n=>n.pitch)),shift=p.easiestHexShift(blackjack,own,notes,turned);assert.notEqual(shift,near);assert.ok(Number.isInteger((shift-near)/21));
  const at=s=>{const b=p.createHexBoard(blackjack,{...own,shift:s}),f=p.hexFingering(notes,b,turned);return {b,f,there:notes.filter(n=>b.find(n.pitch)).length};},best=at(shift);
- assert.equal(best.there,9);for(const by of [-2,-1,0,1,2]){const o=at(near+21*by);assert.ok(o.there<9||o.f.effort>=best.f.effort);}
+ assert.equal(best.there,9);for(const by of [-2,-1,0,1,2]){const o=at(near+21*by);assert.ok(o.there<9||o.b.keys.length<best.b.keys.length||o.f.effort>=best.f.effort);}assert.equal(best.b.keys.length,133,'every key sounds');
  for(const v of [0,1,2]){const [a,c]=notes.filter(n=>n.voice===v).map(n=>KEYS.get(best.f.voices.get(v).get(best.b.find(n.pitch).step)));assert.equal(apart(a,c),1);}
  // Without much to gain, and without notes, it stays where bestHexShift has it.
  assert.equal(p.easiestHexShift(blackjack,own,[],turned),p.bestHexShift(blackjack,own,[]));const t=equal(12),k=p.hexLayouts(t)[0],simple=voices(12,[[[0,1],[2,1],[4,1]]]),there={root:ROOT,right:k.right,upRight:k.upRight};assert.equal(p.easiestHexShift(t,there,simple),p.bestHexShift(t,there,simple.map(n=>n.pitch)));

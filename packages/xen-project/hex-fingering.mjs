@@ -175,12 +175,12 @@ const OCTAVES=[0,-1,1,-2,2];
 /**
  * Where a board begins, as the `shift` of createHexBoard, so that a piece is easiest to play. It is `bestHexShift` or some
  * periods from there, where every key has the same step as before, only higher or lower. Another period is for a piece that has
- * as many of its notes there, and is easier by a tenth or more.
+ * as many of its notes there, and is easier by a tenth or more. It never leaves more keys without a pitch that can sound.
  */
 export function easiestHexShift(tuning,layout,notes,{quarters=0}={}){
- const near=bestHexShift(tuning,layout,notes.map(n=>n.pitch));let best=null;
+ const near=bestHexShift(tuning,layout,notes.map(n=>n.pitch)),keys=createHexBoard(tuning,{...layout,shift:near}).keys.length;let best=null;
  for(const by of OCTAVES){
-  const shift=near+by*tuning.size,board=createHexBoard(tuning,{...layout,shift}),there=notes.filter(n=>board.find(n.pitch)).length;if(!there||best&&there<best.there)continue;
+  const shift=near+by*tuning.size,board=createHexBoard(tuning,{...layout,shift}),there=notes.filter(n=>board.find(n.pitch)).length;if(!there||best&&(there<best.there||there===best.there&&board.keys.length<keys))continue;
   const {effort}=hexFingering(notes,board,{quarters});if(!best||there>best.there||effort<best.effort*(best.by?1:.9))best={by,shift,there,effort};
  }
  return best?.shift??near;

@@ -59,6 +59,8 @@ export {chordCatalogue, chordHarmonics, chordRoots, chordPlaces, chordAt, chords
 export {HEX_KEYS, hexTuning, hexLayouts, sameHexLayout, hexNeighbours, createHexBoard, bestHexShift,
   hexChordShapes} from './hexboard-model.mjs';
 export {hexFingering, easiestHexShift} from './hex-fingering.mjs';
+// Practising a piece: what to play next, what a press is worth, and how it went.
+export {PRACTICE_WINDOWS, createPractice, practiceGrade, practiceTake, practiceBeats} from './practice-model.mjs';
 // How hard a shape is for a hand.
 export {FINGER_NAMES, createHandRater, rateBothHands} from './hand-model.mjs';
 // The layouts that a song keeps for its tunings.
