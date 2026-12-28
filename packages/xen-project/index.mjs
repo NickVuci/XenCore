@@ -33,7 +33,7 @@ export {transformationCommand, transformationReport} from './pitch-transform.mjs
 
 // One tuning with an optional scale: presets, reading it back, and the edits that set it.
 export {RAIL_TUNING, RAIL_SCALE, MAX_RAIL_NOTES, PERIOD_PRESETS, EDO_CHIPS, JI_PRESETS, TEMPERAMENT_PRESETS,
-  presetMappingKey, NAMED_SCALES_12, NOTE_NAMES, centsOf, noteToHz, nearestNote, noteLabel, periodName, periodText,
+  presetMappingKey, namedScale, NAMED_SCALES_12, NOTE_NAMES, centsOf, noteToHz, nearestNote, noteLabel, periodName, periodText,
   ratioText, parseIntervalText, intervalSpecText, parsePeriod, describeTuning, mosOptions, mosModes, scaleIndices,
   scaleLabel, readRail, tuningSpec, planRail, railSelection, memberLabel, memberName, anchorName, guideLabelFor,
   nameRailMembers, planExtraTuning} from './tuning-rail-model.mjs';
@@ -53,8 +53,13 @@ export {RATIO_SETS, ratioLattice, toggleRatio, chainCents, generatorNear, horogr
 // Chords by name or by interval, in the tuning at hand. The `chord` command puts one in a project.
 export {CHORD_KINDS, CHORD_INTERVALS, chordCents, chordPitches, nameChord, toggleChordNote, chordIntervals, stepsOver,
   chordOf} from './chord-entry-model.mjs';
-// The HexBoard: its keys, a tuning laid out on them, and which key to use for each pitch of a piece.
-export {HEX_KEYS, hexTuning, hexLayouts, hexNeighbours, createHexBoard, bestHexShift, hexFingering} from './hexboard-model.mjs';
+// Every chord of a temperament, sorted, and where each one is in a scale of it.
+export {chordCatalogue, chordHarmonics, chordRoots, chordPlaces, chordAt, chordsWith, placeRatio, groupChords} from './chord-catalogue-model.mjs';
+// The HexBoard: its keys, a tuning laid out on them, which key to use for each pitch of a piece, and the shapes of a chord.
+export {HEX_KEYS, hexTuning, hexLayouts, sameHexLayout, hexNeighbours, createHexBoard, bestHexShift, hexFingering,
+  hexChordShapes} from './hexboard-model.mjs';
+// How hard a shape is for a hand.
+export {FINGER_NAMES, createHandRater, rateBothHands} from './hand-model.mjs';
 // The layouts that a song keeps for its tunings.
 export {HEX_LAYOUT_LIMITS, validateHexboard, hexLayoutFor, withHexLayout} from './hexboard-document.mjs';
 export {laneSteps, spreadHits, planLaneHits, laneHitsBetween, planBar} from './rhythm-steps-model.mjs';

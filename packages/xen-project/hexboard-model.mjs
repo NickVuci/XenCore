@@ -5,8 +5,12 @@
 // A layout is two whole numbers: how many steps higher the key to the right is, and the one up and to the right. So every
 // key plays a step of the tuning, whatever tuning it is. In an equal division a chord has one shape all over the board.
 // In a scale with unequal steps a shape keeps its number of steps.
+//
+// A chain of generators, such as Blackjack, can also be laid out by its generators: the two numbers then say how many of them
+// the next keys are along the chain, in the nearest octave, and `chain` is a third number. A chord has one shape as long as
+// its notes are in one stretch of the chain. Beyond the last note the chain begins again, `chain` octaves higher.
 import {MIN_PITCH,MAX_PITCH} from './pitch-range.mjs';
-import {centsOf,describeTuning,mosSizes,ratioText} from './tuning-rail-model.mjs';
+import {centsOf,describeTuning,mosSizes,ratioText,parsePeriod} from './tuning-rail-model.mjs';
 const freeze=Object.freeze,TALL=Math.sqrt(3)/2,SAME=.01;
 function fail(message){throw new RangeError('HexBoard: '+message);}
 const mod=(a,n)=>((a%n)+n)%n,gcd=(a,b)=>{a=Math.abs(a);b=Math.abs(b);while(b)[a,b]=[b,a%b];return a;};
@@ -41,6 +45,13 @@ function chainLayers(generator,period,first,last){
  for(const next of [base,...sizes]){start=Math.max(first,Math.min(start-Math.floor((next-n)/2),last+1-next));n=next;windows.push([start,start+n]);}
  return k=>{const i=windows.findIndex(([from,to])=>k>=from&&k<to);return i<0?windows.length:i;};
 }
+// The chain that a tuning is made of, when each of its generators is a note of its own: `places` has the place of every step
+// in it, with the root at 0, and `turns` how many periods that many generators are beyond the step.
+function chainOf(ref,members,period){
+ const info=describeTuning(ref);if(info?.family!=='temperament'||!info.generator||info.count!==members.length)return null;
+ const generator=centsOf(parsePeriod(info.generator)),places=members.map(x=>Number(x.id.replace(/^g-(neg-)?/,''))*(x.id.startsWith('g-neg-')?-1:1));
+ return freeze({generator,first:Math.min(...places),last:Math.max(...places),places:freeze(places),turns:freeze(places.map(n=>Math.floor(n*generator/period+1e-9)||0))});
+}
 const fifthOf=(size,period)=>Math.round(size*1200*Math.log2(3/2)/period);
 function layersOf(ref,members,cents,period){
  const size=members.length,info=describeTuning(ref);
@@ -68,9 +79,10 @@ function layersOf(ref,members,cents,period){
 }
 const tunings=new WeakMap();
 /**
- * What a board needs of a tuning: `{id,size,period,even,cents,members,layers}`, from its root up over one period. `cents`
- * are over the root, `members` are the names of its steps, and `even` says that they are all one size. `layers` puts each
- * step in one of four groups to colour. Null for a tuning without a period, which doesn't go on past its last note.
+ * What a board needs of a tuning: `{id,size,period,even,cents,members,layers,chain}`, from its root up over one period.
+ * `cents` are over the root, `members` are the names of its steps, and `even` says that they are all one size. `layers` puts
+ * each step in one of four groups to colour. `chain` is null, or `{generator,first,last,places,turns}` with the place of each
+ * step in the chain of generators that the tuning is. Null for a tuning without a period, which doesn't go on past its last note.
  */
 export function hexTuning(ref){
  if(!ref?.period)return null;
@@ -78,7 +90,7 @@ export function hexTuning(ref){
  const period=centsOf(ref.period),sorted=ref.members.map(member=>{const c=mod(centsOf(member.interval),period);return {member,cents:period-c<1e-6?0:c};}).sort((a,b)=>a.cents-b.cents);
  const members=sorted.map(x=>x.member),cents=sorted.map(x=>x.cents),size=members.length;
  const tuning=freeze({id:ref.id,size,period,even:cents.every((c,i)=>Math.abs(c-i*period/size)<1e-6),
-  cents:freeze(cents),members:freeze(members.map(x=>x.id)),layers:freeze(layersOf(ref,members,cents,period))});
+  cents:freeze(cents),members:freeze(members.map(x=>x.id)),layers:freeze(layersOf(ref,members,cents,period)),chain:chainOf(ref,members,period)});
  tunings.set(ref,tuning);return tuning;
 }
 
@@ -92,11 +104,33 @@ function tones({size,period}){
  for(let n=2;n<large;n++)if(gcd(n,large)===1&&Math.abs(n-near(16/15))<Math.abs(small-near(16/15)))small=n;
  return [large,small];
 }
+// Of a chain between 1/11 and 1/10 of the period, as in Miracle. Turned, so with the key to the left of another above it:
+const DECIMAL=[
+ // The hexagonal grid of Erv Wilson's "Mapping of Partch's Scale on Secor's Keyboard" (June 2001), whose three directions are
+ // 1, 10 and 11 generators, with the 1 up to the right.
+ {id:'wilson',label:'Wilson',right:-11,upRight:-10},
+ // Two generators, the whole tone, take 12 the short way round: that is above, one is below right, and 13 above right.
+ {id:'compact',label:'Compact',right:-12,upRight:1},
+ // The Temperament Explorer's own for Miracle: 8 back above right, one generator below right, and 9 back above.
+ {id:'bosanquet',label:'Bosanquet',right:9,upRight:1}
+];
+/** Octaves from one stretch of the chain to the next, so that the board has all of the scale over the widest range. */
+function bestChain(tuning,layout){
+ let best=null;
+ for(const chain of [0,1,-1]){
+  const {notes,degrees}=createHexBoard(tuning,{root:7200,...layout,chain}),steps=new Set(notes.map(n=>n.step));let run=0,longest=0;
+  for(let s=notes[0].step;s<=notes.at(-1).step;s++){run=steps.has(s)?run+1:0;longest=Math.max(longest,run);}
+  const range=Math.min(longest,6*tuning.size);if(!best||degrees>best.degrees||degrees===best.degrees&&range>best.range+tuning.size/6)best={chain,degrees,range};
+ }
+ return best.chain;
+}
+const isDecimal=({chain,period})=>!!chain&&chain.generator>period/11&&chain.generator<period/10&&chain.last-chain.first>=9;
 /**
- * The layouts for a tuning, as `{id,label,right,upRight,turned}`. `turned` ones are meant for a board that is turned a
- * quarter to the right, where the key to the left of another is above it.
+ * The layouts for a tuning, as `{id,label,right,upRight,turned}`, with a `chain` when they go by generators. `turned` ones
+ * are meant for a board that is turned a quarter to the right, where the key to the left of another is above it.
  */
 export function hexLayouts(tuning){
+ if(isDecimal(tuning))return freeze([...DECIMAL.map(l=>freeze({...l,turned:true,chain:bestChain(tuning,l)})),inOrder(tuning)]);
  const {size,period}=tuning,[L,s]=tones(tuning),fifth=fifthOf(size,period),out=[];
  const add=(id,label,right,upRight,turned)=>out.push(freeze({id,label,right,upRight,turned}));
  // Turned, compact has the whole tone above, the semitone below right and their sum above right.
@@ -109,33 +143,49 @@ export function hexLayouts(tuning){
  // would leave steps out, it is the first of 9/7 and 7/6 that doesn't, and the name says so.
  const third=[['5/4',5/4],['9/7',9/7],['7/6',7/6]].map(([name,r])=>({name,steps:Math.round(size*1200*Math.log2(r)/period)})).find(t=>t.steps>0&&t.steps<fifth&&gcd(t.steps,fifth)===1);
  if(third)add('harmonic-table','Harmonic table'+(third.name==='5/4'?'':' '+third.name),-fifth,third.steps-fifth,true);
- // One step to the right. The rows are up to ten apart, so none is missed, and the board covers three and a half octaves
- // when there are few enough steps in them.
- add('in-order','In order',1,Math.max(2,Math.min(10,Math.round((size*4320/period-9.5)/13+.5))),false);
+ out.push(inOrder(tuning));
  return freeze(out);
 }
+// One step to the right. The rows are up to ten apart, so none is missed, and the board covers three and a half octaves when
+// there are few enough steps in them.
+const inOrder=({size,period})=>freeze({id:'in-order',label:'In order',right:1,upRight:Math.max(2,Math.min(10,Math.round((size*4320/period-9.5)/13+.5))),turned:false});
+/** Are two layouts the same keys, wherever the board begins? */
+export const sameHexLayout=(a,b)=>a.right===b.right&&a.upRight===b.upRight&&a.chain===b.chain;
 /** What the six keys around one are to it: `{angle,steps}`, from the right one round to the left, in degrees. */
 export function hexNeighbours({right,upRight}){
  return freeze([right,upRight,upRight-right,-right,-upRight,right-upRight].map((steps,i)=>freeze({angle:i*60,steps:steps||0})));
 }
 
 // ---- The board -------------------------------------------------------------------
+// The step that each key plays. By generators, a key's place in the chain is counted from the middle one's; what lies beyond
+// the ends of the chain is the same chain again.
+function stepsOf({size,period,chain:own},{right,upRight,shift,chain}){
+ if(chain===undefined)return key=>key.right*right+key.up*upRight+shift;
+ const length=own.last-own.first+1,byPlace=new Map(own.places.map((p,degree)=>[p,degree])),turns=n=>-Math.round(n*own.generator/period);
+ const a=turns(right),b=turns(upRight),again=chain-turns(length),middle=mod(shift,size),from=own.places[middle],lift=Math.floor(shift/size)-own.turns[middle];
+ return key=>{
+  const at=from+key.right*right+key.up*upRight,stretch=Math.floor((at-own.first)/length),degree=byPlace.get(at-stretch*length);
+  return degree+size*(lift+key.right*a+key.up*b+stretch*again+own.turns[degree]);
+ };
+}
 /**
- * A tuning on the board. The middle key plays step `shift` over the root, a pitch in cents. Returns:
+ * A tuning on the board. The middle key plays step `shift` over the root, a pitch in cents. With a `chain`, the layout goes by
+ * the generators of the tuning's own. Returns:
  * - `keys`: each of `HEX_KEYS` with its `step`, `degree`, `periodIndex`, `memberId`, `pitch` and `layer`. Keys beyond what
  *   can sound are left out
  * - `notes`: the different pitches from low to high, as `{step,pitch,keys}` with the numbers of the keys that play it
  * - `degrees`: how many steps of the tuning have a key in some octave
  * - `rise`: the way pitch goes up: `x` and `y` are its direction and `cents` is for one key width that way. Along it an
- *   even tuning rises evenly, and an uneven one does on average
+ *   even tuning rises evenly, and an uneven one does on average. Null by generators, where no one way is up
  * - `find(pitch)`: the note at a pitch, or null
  */
-export function createHexBoard(tuning,{root,right,upRight,shift=0}){
+export function createHexBoard(tuning,{root,right,upRight,shift=0,chain}){
  if(![right,upRight,shift].every(Number.isSafeInteger)||!right&&!upRight)fail('a layout is two whole numbers of steps, not both 0.');
+ if(chain!==undefined&&(!Number.isSafeInteger(chain)||!tuning.chain))fail('only a chain of generators can be laid out by them.');
  if(!Number.isFinite(root))fail('expected the pitch of the root.');
- const {size,period}=tuning,keys=[],bySteps=new Map();
+ const {size,period}=tuning,keys=[],bySteps=new Map(),stepOf=stepsOf(tuning,{right,upRight,shift,chain});
  for(const key of HEX_KEYS){
-  const step=key.right*right+key.up*upRight+shift,degree=mod(step,size),periodIndex=Math.floor(step/size),pitch=root+periodIndex*period+tuning.cents[degree];
+  const step=stepOf(key),degree=mod(step,size),periodIndex=Math.floor(step/size),pitch=root+periodIndex*period+tuning.cents[degree];
   if(pitch<MIN_PITCH||pitch>MAX_PITCH)continue;
   keys.push(freeze({...key,step,degree,periodIndex,memberId:tuning.members[degree],pitch,layer:tuning.layers[degree]}));
   if(!bySteps.has(step))bySteps.set(step,{step,pitch,keys:[]});bySteps.get(step).keys.push(key.index);
@@ -147,8 +197,8 @@ export function createHexBoard(tuning,{root,right,upRight,shift=0}){
   while(low<high){const middle=(low+high)>>1;if(notes[middle].pitch<pitch-SAME)low=middle+1;else high=middle;}
   return notes[low]&&Math.abs(notes[low].pitch-pitch)<=SAME?notes[low]:null;
  }
- return freeze({tuning,root,right,upRight,shift,keys:freeze(keys),notes:freeze(notes),degrees:new Set(keys.map(k=>k.degree)).size,
-  rise:freeze({x:x/cents,y:y/cents,cents}),find});
+ return freeze({tuning,root,right,upRight,shift,...(chain===undefined?{}:{chain}),keys:freeze(keys),notes:freeze(notes),degrees:new Set(keys.map(k=>k.degree)).size,
+  rise:chain===undefined?freeze({x:x/cents,y:y/cents,cents}):null,find});
 }
 /** The step of a tuning at a pitch, counted from the root, or null between two. */
 function stepAt({size,period,cents},root,pitch){
@@ -159,11 +209,16 @@ function stepAt({size,period,cents},root,pitch){
  * The `shift` with which a layout reaches the most of these pitches. The root stays in the middle, in some octave, when
  * that reaches as many. Among equals it is the one nearest to them.
  */
-export function bestHexShift(tuning,{root,right,upRight},pitches){
+export function bestHexShift(tuning,{root,right,upRight,chain},pitches){
  const steps=pitches.map(p=>stepAt(tuning,root,p)).filter(s=>s!==null);if(!steps.length)return 0;
  const count=new Map();for(const s of steps)count.set(s,(count.get(s)??0)+1);
- const reach=[...new Set(HEX_KEYS.map(k=>k.right*right+k.up*upRight))],middle=steps.reduce((a,b)=>a+b)/steps.length,found=new Map();
- for(const [step,n] of count)for(const r of reach)found.set(step-r,(found.get(step-r)??0)+n);
+ const middle=steps.reduce((a,b)=>a+b)/steps.length,found=new Map();
+ if(chain===undefined){
+  const reach=[...new Set(HEX_KEYS.map(k=>k.right*right+k.up*upRight))];
+  for(const [step,n] of count)for(const r of reach)found.set(step-r,(found.get(step-r)??0)+n);
+ }else for(let shift=Math.round(middle)-2*tuning.size;shift<=middle+2*tuning.size;shift++){
+  const stepOf=stepsOf(tuning,{right,upRight,shift,chain}),there=new Set(HEX_KEYS.map(stepOf));found.set(shift,[...count].reduce((sum,[step,n])=>sum+(there.has(step)?n:0),0));
+ }
  const most=Math.max(...found.values()),best=[...found].filter(([,n])=>n===most).map(([shift])=>shift),rooted=best.filter(s=>mod(s,tuning.size)===0);
  return (rooted.length?rooted:best).reduce((a,b)=>Math.abs(b-middle)<Math.abs(a-middle)-1e-9?b:a);
 }
@@ -275,4 +330,34 @@ export function hexFingering(notes,board){
   const now=total(chain);if(!result||less(now,result))result={...now,keys:all.map(s=>s.key)};
  }
  put(result.keys);return new Map(all.map(s=>[s.step,s.key.index]));
+}
+
+// ---- Shapes of a chord ---------------------------------------------------------------
+const PARTIAL=500;
+/**
+ * The ways to play some steps of a tuning together on a board, each step in any octave: `degrees` are the steps, the root
+ * first, and the shapes are `{id,keys,low,reach,places}`, the closest together first. `keys` has the number of a key for each
+ * step, `low` says which of the steps is the lowest note, and `reach` is how many keys apart the farthest two are. `places` are
+ * all the places on the board with the same shape, the one nearest to the middle first, which is the one in `keys`. Notes are
+ * at most `reach` keys and `range` cents apart, and there are at most `most` shapes.
+ */
+export function hexChordShapes(board,degrees,{reach=8,range=2700,most=48}={}){
+ const byDegree=new Map();for(const k of board.keys){if(!byDegree.has(k.degree))byDegree.set(k.degree,[]);byDegree.get(k.degree).push(k);}
+ let sets=[{keys:[],size:0}];
+ for(const degree of degrees){
+  const next=[];
+  for(const {keys,size} of sets)for(const k of byDegree.get(degree)??[]){
+   let sum=size;if(keys.every(o=>{const far=apart(o,k);sum+=far*far;return far&&far<=reach&&Math.abs(o.pitch-k.pitch)<=range;}))next.push({keys:[...keys,k],size:sum});
+  }
+  sets=next.length>PARTIAL*4?next.sort((a,b)=>a.size-b.size).slice(0,PARTIAL*4):next;
+ }
+ const shapes=new Map(),far=keys=>keys.reduce((sum,k)=>sum+Math.hypot(k.x,k.y),0);
+ for(const {keys,size} of sets){
+  const [first]=keys,low=keys.reduce((least,k,i)=>k.pitch<keys[least].pitch?i:least,0),id=keys.map(k=>(k.right-first.right)+','+(k.up-first.up)).join(' ')+' '+low;
+  if(!shapes.has(id))shapes.set(id,{id,low,size,all:[]});shapes.get(id).all.push(keys);
+ }
+ return freeze([...shapes.values()].sort((a,b)=>a.size-b.size||(a.id<b.id?-1:1)).slice(0,most).map(({id,low,all})=>{
+  const places=all.sort((a,b)=>far(a)-far(b)||a[0].index-b[0].index),[keys]=places;
+  return freeze({id,low,reach:Math.max(...keys.flatMap(a=>keys.map(b=>apart(a,b)))),keys:freeze(keys.map(k=>k.index)),places:freeze(places.map(p=>freeze(p.map(k=>k.index))))});
+ }));
 }

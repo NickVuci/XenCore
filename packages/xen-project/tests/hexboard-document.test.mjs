@@ -32,6 +32,13 @@ test('it comes back as it was saved, in one form',()=>{
  assert.ok(Object.isFrozen(again.hexboard.layouts.tuning));
 });
 
+test('a layout by generators keeps how the chain goes on, and one without says nothing of it',()=>{
+ const wilson={steps:21,right:-11,upRight:-10,shift:2,chain:1},text=encodePitchDocument(doc({layouts:{tuning:compact,'temperament-1':wilson}}));
+ assert.ok(text.includes('"temperament-1":{"steps":21,"right":-11,"upRight":-10,"shift":2,"chain":1},"tuning":{"steps":31,"right":-5,"upRight":3,"shift":-1}'));assert.equal(encodePitchDocument(decodePitchDocument(text)),text);
+ assert.deepEqual(H.hexLayoutFor(decodePitchDocument(text).hexboard,'temperament-1',21),{right:-11,upRight:-10,shift:2,chain:1});
+ for(const chain of [10,.5,'1',null])assert.throws(()=>doc({layouts:{tuning:{...wilson,chain}}}),/chain/);
+});
+
 test('anything else in it is refused, with its place',()=>{
  const layout=x=>({layouts:{tuning:{...compact,...x}}});
  for(const [bad,where] of [[layout({right:1.5}),/right/],[layout({upRight:'3'}),/upRight/],[layout({shift:null}),/shift/],[layout({steps:0}),/steps/],[layout({steps:513}),/steps/],

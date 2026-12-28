@@ -34,12 +34,19 @@ export const TEMPERAMENT_PRESETS=freeze([
  freeze({id:'mavila',label:'Mavila · 16-EDO fifth',generator:'2^(9/16)',count:9,down:4}),
  freeze({id:'porcupine',label:'Porcupine · 22-EDO 3rd step',generator:'2^(3/22)',count:8,down:0}),
  freeze({id:'orwell',label:'Orwell · 31-EDO 7th step',generator:'2^(7/31)',count:9,down:0}),
- freeze({id:'magic',label:'Magic · 19-EDO 6th step',generator:'2^(6/19)',count:10,down:0})
+ freeze({id:'magic',label:'Magic · 19-EDO 6th step',generator:'2^(6/19)',count:10,down:0}),
+ // Blackjack begins 7 secors below the root, so that the root has both 4:5:6 and 10:12:15. In Canasta it has the whole of
+ // 4:5:6:7:9:11 and its mirror, and in the scales of 10 and 11 it is the lowest of the chain.
+ freeze({id:'miracle',label:'Miracle · 72-EDO 7th step',generator:'2^(7/72)',count:21,down:7,scales:freeze([
+  freeze({name:'Miracle[10]',count:10,down:0}),freeze({name:'Miracle[11]',count:11,down:0}),freeze({name:'Blackjack',count:21,down:7}),
+  freeze({name:'Canasta',count:31,down:15}),freeze({name:'StudLoco',count:41,down:20})])})
 ]);
 export function presetMappingKey(id){
  if(!TEMPERAMENT_PRESETS.some(p=>p.id===id)||id==='pythagorean')return '';
- return id.startsWith('meantone-')?'meantone':id;
+ return id.startsWith('meantone-')?'meantone':id==='miracle'?'miracle11':id;
 }
+/** The scale of a temperament preset with this many notes that has a name of its own, as `{name,count,down}`, or null. */
+export const namedScale=(preset,count)=>preset?.scales?.find(s=>s.count===count)??null;
 export const NAMED_SCALES_12=freeze([
  freeze({id:'major',label:'Major',steps:[0,2,4,5,7,9,11]}),
  freeze({id:'minor',label:'Natural minor',steps:[0,2,3,5,7,8,10]}),
@@ -168,7 +175,7 @@ function describeUncachedTuning(ref){
    item.mapping.every((row,i)=>row.every((x,j)=>mapping.matrix[i][j]===x)))?.key:'';
   if(mapping&&!mappingKey)return null; // A custom map needs the full reference editor.
   return freeze({family:'temperament',mappingKey,mapping:chain?.mapping,size:n,period:pText,generator:preset?preset.generator:generator,count,down,
-   preset:preset?.id??'',label:preset?preset.label.split(' · ')[0]+' · '+n:mosLabel(generatorValue,ref.period,n,count)??'Generator chain · '+n});
+   preset:preset?.id??'',label:preset?preset.label.split(' · ')[0]+' · '+(namedScale(preset,n)?.name.replace(/^.*\[(\d+)\]$/,'$1')||n):mosLabel(generatorValue,ref.period,n,count)??'Generator chain · '+n});
  }
  if(members.some(x=>x.interval.terms.some(t=>t.exponent.den!==1n)))return null;
  const ratios=members.map(x=>x.label??ratioText(x.interval)??('key:'+m.intervalValueKey(x.interval)));

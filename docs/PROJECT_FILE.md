@@ -86,6 +86,7 @@ XenCore checks the shape of this part and that every name in it leads somewhere.
 ```
 
 - A layout says which step of its tuning each key plays: `right` is how many steps higher the next key in a row is, `upRight` the one up and to the right, and `shift` is the step that the middle key plays, counted from the root.
+- With a `chain`, as in `{"steps": 21, "right": -11, "upRight": -10, "shift": 0, "chain": 1}`, `right` and `upRight` count generators along the chain that the tuning is, in the nearest octave, instead of steps. Past the end of the chain it begins again, `chain` octaves higher. Only a tuning made from a generator can have such a layout.
 - `steps` is how many steps a period of the tuning had when the layout was chosen. While the tuning has another number, the layout waits.
 - It changes no note. A song has this part only once someone has chosen a layout in it.
 - A layout for a tuning that no longer exists does no harm. The next change to the layouts removes it.

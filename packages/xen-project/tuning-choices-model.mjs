@@ -84,8 +84,8 @@ export function horogram(generator,period,{rings=7,notes=60,smallest=6}={}){
  if(equalDivision>1&&out.length<rings)out.push(freeze({count:equalDivision,large:equalDivision,small:0,equal:true,label:equalDivision+' equal',cents:freeze(Array.from({length:equalDivision},(_,i)=>i*centsOf(p)/equalDivision))}));
  return freeze(out);
 }
-/** The sizes from five notes up at which a temperament preset is a MOS, with the preset's own. */
+/** The sizes from five notes up at which a temperament preset is a MOS, with the preset's own and those that have a name. */
 export function temperamentSizes(preset,{notes=46}={}){
  const sizes=horogram(preset.generator,preset.period??'2/1',{rings:12,notes}).map(r=>r.count).filter(n=>n>=5);
- return freeze([...new Set([...sizes,preset.count])].sort((a,b)=>a-b));
+ return freeze([...new Set([...sizes,preset.count,...(preset.scales??[]).map(s=>s.count)])].sort((a,b)=>a-b));
 }

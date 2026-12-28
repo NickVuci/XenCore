@@ -1,0 +1,89 @@
+import {test} from 'node:test';
+import assert from 'node:assert/strict';
+import * as p from '../index.mjs';
+const miracle=p.TEMPERAMENT_PRESETS.find(x=>x.id==='miracle');
+const reference=(tuning,period='2/1')=>p.planRail(null,{rootHz:220,period,scale:null,tuning}).context.collection.references[0];
+const chain=(count,down,generator=miracle.generator,mappingKey='miracle11')=>reference({family:'temperament',generator,count,down,mappingKey});
+const blackjack=p.chordCatalogue(chain(21,7)),chord=id=>blackjack.byId.get(id),named=name=>blackjack.chords.find(c=>c.name===name);
+
+// The chords again, from nothing but the odd numbers and 72edo's nearest steps to the primes (114 for 3, 167 for 5, 202 for 7
+// and 249 for 11), in which a secor is 7 steps. 31 times 7 is one more than 3 times 72, so 31 undoes it.
+const ODD=[1,3,5,7,9,11,15],STEPS={2:72,3:114,5:167,7:202,11:249},gcd=(a,b)=>b?gcd(b,a%b):a,mod=(a,n)=>((a%n)+n)%n;
+const steps=n=>{let s=0;for(const q of [2,3,5,7,11])while(n%q===0){n/=q;s+=STEPS[q];}return s;};
+const secors=(n,d)=>{const s=mod((steps(n)-steps(d))*31,72);return s>36?s-72:s;};
+const ratios=[];for(const a of ODD)for(const b of ODD)if(a!==b&&gcd(a,b)===1)ratios.push([a,b]);
+const apart=new Set(ratios.map(([a,b])=>secors(a,b)));
+/** All sets that hold 0 in which any two are `allowed` apart, by size, each once however it is moved. */
+function sets(allowed,key,add){
+ const out=new Map();let level=[[...key.zero]];
+ for(let size=2;level.length;size++){
+  const next=new Map();for(const set of level)for(const x of allowed)if(!set.some(y=>key.same(x,y))&&set.every(y=>key.allowed(x,y))){const all=add([...set,x]);next.set(all.id,all.set);}
+  level=[...next.values()];if(level.length)out.set(size,[...next.keys()]);
+ }
+ return out;
+}
+test('the catalogue has every chord whose pairs are all intervals of the 15-odd limit without 13, once',()=>{
+ assert.deepEqual([...apart].filter(x=>x>0).sort((a,b)=>a-b),[1,2,3,5,6,7,8,9,12,13,14,15,16,17,19,22]);
+ const lowest=set=>{const s=[...set].sort((a,b)=>a-b).map((x,_,all)=>x-all[0]);return {id:s.join('-'),set:s};};
+ const all=sets([...apart],{zero:[0],same:(x,y)=>x===y,allowed:(x,y)=>apart.has(x-y)},lowest);all.delete(2);
+ const want=[...all.values()].flat();assert.equal(want.length,1250);assert.deepEqual(blackjack.chords.map(c=>c.id).sort(),want.sort());
+ assert.deepEqual([3,4,5,6,7,8,9].map(n=>blackjack.chords.filter(c=>c.size===n).length),[3,4,5,6,7,8,9].map(n=>all.get(n).length));
+});
+test('the just ones are those that whole numbers make, and no others',()=>{
+ // Chords of ratios, as sets of fractions within an octave, and the places in the chain that they come to.
+ const within=([n,d])=>{while(n>=2*d)d*=2;while(n<d)n*=2;const g=gcd(n,d);return n/g+'/'+d/g;},read=t=>t.split('/').map(Number),over=(x,y)=>{const [a,b]=read(x),[c,d]=read(y);return within([a*d,b*c]);};
+ const intervals=[...new Set(ratios.map(within))],there=new Set(intervals);
+ const form=set=>{const all=set.map(r=>set.map(x=>over(x,r)).sort().join(' ')).sort();return {id:all[0],set:all[0].split(' ')};};
+ const just=sets(intervals,{zero:['1/1'],same:(x,y)=>x===y,allowed:(x,y)=>there.has(over(x,y))},form);just.delete(2);
+ const ids=new Set([...just.values()].flat().map(id=>{const at=id.split(' ').map(r=>secors(...read(r))),low=Math.min(...at);return at.map(x=>x-low).sort((a,b)=>a-b).join('-');}));
+ assert.deepEqual(blackjack.chords.filter(c=>c.just).map(c=>c.id).sort(),[...ids].sort());assert.equal(ids.size,200);
+ for(const c of blackjack.chords)assert.equal(c.just,['otonal','utonal','ambitonal'].includes(c.kind),c.name);
+});
+test('a name says what the notes are, and each chord has one of its own',()=>{
+ assert.equal(new Set(blackjack.chords.map(c=>c.name)).size,1250);
+ for(const c of blackjack.chords){
+  const cents=p.chordCents(c.name);assert.equal(cents.length,c.size);
+  c.ratios.forEach((r,i)=>{const [n,d]=r.split('/').map(Number);assert.ok(Math.abs(1200*Math.log2(n/d)-cents[i])<1e-6);assert.equal(secors(n,d),c.powers[i]-c.powers[0]);});
+  assert.equal(chord(c.mirror).mirror,c.id);assert.equal(c.inCore.filter(Boolean).length,3);assert.ok(chord(c.core));
+  // The simplest interval in it is the one that it is filed under.
+  assert.equal(c.family,blackjack.intervals[c.has.findIndex(Boolean)].ratio);
+ }
+ for(const c of blackjack.chords.filter(c=>!c.just)){
+  // Each comma that a tempered chord is named for is nothing in Miracle.
+  for(const comma of c.commas){const [n,d]=comma.split('/').map(Number);assert.equal(steps(n),steps(d),comma);assert.equal(secors(n,d),0);}
+  assert.ok(c.commas.length,c.name);
+ }
+});
+test('just chords know their harmonics',()=>{
+ assert.deepEqual(p.chordHarmonics(named('4:5:6:7')),{over:[1,3,5,7],under:[15,21,35,105]});assert.deepEqual(p.chordHarmonics(named('10:12:15')).under,[1,3,5]);assert.equal(p.chordHarmonics(chord('0-3-6')),null);
+ for(const c of blackjack.chords.filter(c=>c.just&&c.id!=='0-1-2')){const {over,under}=p.chordHarmonics(c),high=x=>x.at(-1);assert.equal(c.kind,high(over)<high(under)?'otonal':high(over)>high(under)?'utonal':'ambitonal',c.name);}
+});
+test('Blackjack has 939 of them, and its root both 4:5:6 and 10:12:15',()=>{
+ assert.equal(blackjack.scale,'Blackjack');assert.deepEqual([blackjack.first,blackjack.last],[-7,13]);
+ assert.equal(blackjack.chords.filter(c=>p.chordRoots(blackjack,c).length).length,939);
+ assert.deepEqual(p.chordRoots(blackjack,named('4:5:6')),[0,1,2,3,4,5,6,7]);assert.deepEqual(p.chordRoots(blackjack,named('10:12:15')),[-7,-6,-5,-4,-3,-2,-1,0]);
+ // No hexad of 11 fits, and in Canasta the root has both of them.
+ assert.equal(p.chordRoots(blackjack,named('4:5:6:7:9:11')).length,0);const canasta=p.chordCatalogue(chain(31,15));assert.equal(canasta.scale,'Canasta');
+ for(const c of [named('4:5:6:7:9:11'),chord(named('4:5:6:7:9:11').mirror)])assert.ok(p.chordRoots(canasta,c).some(r=>p.chordPlaces(c,r).includes(0)),c.name);
+ for(const c of blackjack.chords)for(const root of p.chordRoots(blackjack,c)){const own=p.chordPlaces(c,root);assert.equal(own[0],root);assert.ok(own.every(x=>x>=-7&&x<=13));assert.deepEqual(p.chordAt(blackjack,own),{chord:c,root});}
+});
+test('notes tell which chords they are in',()=>{
+ assert.equal(p.chordAt(blackjack,[0,-7,6,0]).chord.name,'4:5:6');assert.equal(p.chordAt(blackjack,[0,4,6]),null);assert.equal(p.chordAt(blackjack,[]),null);
+ const some=p.chordsWith(blackjack,[0,6]);assert.ok(some.length>100);
+ for(const {chord:c,roots} of some)for(const r of roots)assert.ok([0,6].every(x=>p.chordPlaces(c,r).includes(x)));
+ const brute=blackjack.chords.filter(c=>p.chordRoots(blackjack,c).some(r=>[0,6].every(x=>p.chordPlaces(c,r).includes(x))));assert.deepEqual(some.map(x=>x.chord.id),brute.map(c=>c.id));
+ assert.deepEqual([0,6,-7,-2,13,-6,4,12].map(x=>p.placeRatio(blackjack,x)),['1/1','3/2','5/4','7/4','6/5','4/3',null,'9/8']);
+});
+test('the groups hold every chord once, in order',()=>{
+ for(const by of ['interval','kind','notes','scale']){const g=p.groupChords(blackjack,blackjack.chords,by);assert.equal(new Set(g.flatMap(x=>x.chords)).size,1250);assert.equal(g.reduce((n,x)=>n+x.chords.length,0),1250);}
+ const by=what=>p.groupChords(blackjack,blackjack.chords,what);
+ assert.deepEqual(by('interval').slice(0,5).map(g=>g.core.name),['4:5:6','10:12:15','6:7:9','14:18:21','1:11/9:3/2']);assert.deepEqual(by('kind').slice(0,3).map(g=>[g.kind,g.chords.length]),[['otonal',96],['utonal',96],['ambitonal',8]]);
+ assert.deepEqual(by('scale').map(g=>g.scale),['Miracle[10]','Blackjack','Canasta']);const families=by('interval').map(g=>g.family);assert.equal(families.filter((f,i)=>f!==families[i-1]).length,new Set(families).size);
+ assert.throws(()=>by('colour'),RangeError);
+});
+test('only tunings in which the intervals are what they are called have the catalogue',()=>{
+ for(const ref of [reference({family:'equal',divisions:72}),chain(12,3,'2^(18/31)',''),chain(10,0,'2^(6/19)','magic'),reference({family:'just',ratios:'1/1 5/4 3/2'}),null])assert.equal(p.chordCatalogue(ref),null);
+ // Another generator of the same temperament will do, but not one of 10edo or 11edo, and not the same size in another one.
+ for(const g of ['2^(3/31)','2^(4/41)','2^(11664/120000)'])assert.equal(p.chordCatalogue(chain(21,7,g,''))?.scale,'Blackjack',g);
+ for(const g of ['2^(1/10)','2^(1/11)','2^(5/52)'])assert.equal(p.chordCatalogue(chain(10,0,g,'')),null,g);assert.equal(p.chordCatalogue(chain(21,7,miracle.generator,'magic')),null);
+});

@@ -168,3 +168,67 @@ test('the keys chosen are as easy as any others',()=>{
   near(effort(scaled,s=>key(f.get(s))),least,.51);
  }
 });
+
+// ---- By generators ----------------------------------------------------------------------
+const SECOR=700/6,miracle=TEMPERAMENT_PRESETS.find(p=>p.id==='miracle'),scaleOf=({count,down})=>H.hexTuning(chain(miracle.generator,count,down)),blackjack=scaleOf({count:21,down:7});
+const layout=(t,id)=>H.hexLayouts(t).find(l=>l.id===id);
+
+test('Miracle begins with the grid of Wilson, and has every step of its scales on the board',()=>{
+ const l=layout(blackjack,'wilson');assert.equal(H.hexLayouts(blackjack)[0].id,'wilson');
+ // The three directions of his hexagons are 1, 10 and 11 secors. On the turned board the 11 are above.
+ assert.deepEqual(H.hexNeighbours(l).map(x=>x.steps),[-11,-10,1,11,10,-1]);
+ for(const s of miracle.scales)for(const o of H.hexLayouts(scaleOf(s))){const b=H.createHexBoard(scaleOf(s),{root:ROOT,...o});assert.equal(b.degrees,s.count,s.name+' '+o.label);assert.equal(b.rise===null,o.chain!==undefined);}
+ // Without a chain between 1/11 and 1/10 of the period, nothing is different.
+ for(const ref of all.filter(r=>r.members.length!==21))assert.ok(H.hexLayouts(H.hexTuning(ref)).every(o=>o.chain===undefined));
+});
+
+test('by generators, the keys around one are as many places along the chain as the layout says',()=>{
+ for(const s of miracle.scales)for(const o of H.hexLayouts(scaleOf(s)).filter(l=>l.chain!==undefined))for(const shift of [0,s.count,-5]){
+  const t=scaleOf(s),b=H.createHexBoard(t,{root:ROOT,...o,shift}),at=new Map(b.keys.map(k=>[k.right+','+k.up,k])),place=k=>t.chain.places[k.degree],near1200=x=>x-1200*Math.round(x/1200);
+  if(at.has('0,0'))assert.equal(at.get('0,0').step,shift);
+  for(const k of b.keys){
+   near(k.pitch,ROOT+Math.floor(k.step/t.size)*1200+t.cents[k.degree]);near(near1200(k.pitch-ROOT-place(k)*SECOR),0);
+   for(const [dr,du,n] of [[1,0,o.right],[0,1,o.upRight],[-1,1,o.upRight-o.right]]){
+    const next=at.get((k.right+dr)+','+(k.up+du));if(!next)continue;const moved=place(next)-place(k)-n;
+    // In one stretch of the chain the interval is that many generators, the short way. At its ends the chain begins again.
+    if(!moved)near(next.pitch-k.pitch,near1200(n*SECOR));else assert.ok(moved%s.count===0,s.name+' '+moved);
+   }
+  }
+ }
+});
+
+test('the next stretch of the chain is as many octaves higher as the layout says',()=>{
+ for(const c of [0,1,-1,2]){
+  // Two keys up in Wilson's grid, and one to the right, are 21 secors: the same note of Blackjack.
+  const {right,upRight}=layout(blackjack,'wilson'),b=H.createHexBoard(blackjack,{root:ROOT,right,upRight,chain:c}),at=new Map(b.keys.map(k=>[k.right+','+k.up,k]));let seen=0;
+  for(const k of b.keys){const next=at.get((k.right-1)+','+(k.up-1));if(!next)continue;seen++;assert.equal(next.degree,k.degree);near(next.pitch-k.pitch,c*1200);}
+  assert.ok(seen>60);
+ }
+});
+
+test('the layouts of Miracle that are called Compact and Bosanquet have their tones where the others do',()=>{
+ const around=id=>{const l=layout(blackjack,id),[right,upRight,upLeft]=H.hexNeighbours(l).map(x=>{const c=x.steps*SECOR;return Math.round(c-1200*Math.round(c/1200));});return {above:-right,aboveRight:upLeft,belowRight:upRight};};
+ // 9/8 is 200 cents here, 16/15 is 117 and 6/5 is 317. 7/6 is 267, and 150 lies between it and 16/15.
+ assert.deepEqual(around('compact'),{above:200,aboveRight:317,belowRight:117});assert.deepEqual(around('bosanquet'),{above:150,aboveRight:267,belowRight:117});
+});
+
+test('a board by generators also moves to where it reaches the most notes',()=>{
+ const l=layout(blackjack,'wilson'),reach=shift=>H.createHexBoard(blackjack,{root:ROOT,...l,shift}),at=s=>ROOT+Math.floor(s/21)*1200+blackjack.cents[mod(s,21)];
+ for(const low of [-60,-21,30]){const pitches=Array.from({length:12},(_,i)=>at(low+i*3)),shift=H.bestHexShift(blackjack,{root:ROOT,...l},pitches),count=s=>{const b=reach(s);return pitches.filter(p=>b.find(p)).length;};
+  for(let s=low-20;s<low+56;s++)assert.ok(count(s)<=count(shift));}
+ assert.equal(H.bestHexShift(blackjack,{root:ROOT,...l},[]),0);
+ assert.throws(()=>H.createHexBoard(H.hexTuning(equal(21)),{root:ROOT,...l}),/chain of generators/);
+});
+
+test('the shapes of a chord are all the ways to play it within reach, each once',()=>{
+ for(const [id,reach] of [['wilson',7],['compact',5]])for(const places of [[0,-7,6],[0,-7,6,-2]]){
+  const b=H.createHexBoard(blackjack,{root:ROOT,...layout(blackjack,id)}),degrees=places.map(x=>blackjack.chain.places.indexOf(x)),shapes=H.hexChordShapes(b,degrees,{reach,most:9999}),byIndex=new Map(b.keys.map(k=>[k.index,k]));
+  const far=(a,c)=>{const r=c.right-a.right,u=c.up-a.up;return Math.max(Math.abs(r),Math.abs(u),Math.abs(r+u));},found=new Set();
+  for(const s of shapes)for(const place of s.places){
+   const keys=place.map(i=>byIndex.get(i));keys.forEach((k,i)=>assert.equal(k.degree,degrees[i]));assert.equal(s.low,keys.reduce((m,k,i)=>k.pitch<keys[m].pitch?i:m,0));
+   assert.deepEqual(keys.map(k=>[k.right-keys[0].right,k.up-keys[0].up]),s.keys.map(i=>byIndex.get(i)).map((k,_,all)=>[k.right-all[0].right,k.up-all[0].up]));assert.ok(!found.has(place.join()));found.add(place.join());
+  }
+  let want=0;(function each(i,keys){if(i===degrees.length){want++;assert.ok(found.has(keys.map(k=>k.index).join()));return;}for(const k of b.keys)if(k.degree===degrees[i]&&keys.every(o=>far(o,k)<=reach&&Math.abs(o.pitch-k.pitch)<=2700))each(i+1,[...keys,k]);})(0,[]);
+  assert.equal(found.size,want);assert.ok(want>10);assert.equal(H.hexChordShapes(b,degrees,{reach,most:3}).length,3);
+ }
+});
