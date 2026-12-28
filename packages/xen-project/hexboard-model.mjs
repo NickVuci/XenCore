@@ -333,16 +333,18 @@ export function hexFingering(notes,board){
 }
 
 // ---- Shapes of a chord ---------------------------------------------------------------
-const PARTIAL=500;
+const PARTIAL=500,WIDEST=Math.max(...HEX_KEYS.flatMap(a=>HEX_KEYS.map(b=>apart(a,b))));
 /**
  * The ways to play some steps of a tuning together on a board, each step in any octave: `degrees` are the steps, the root
  * first, and the shapes are `{id,keys,low,reach,places}`, the closest together first. `keys` has the number of a key for each
  * step, `low` says which of the steps is the lowest note, and `reach` is how many keys apart the farthest two are. `places` are
  * all the places on the board with the same shape, the one nearest to the middle first, which is the one in `keys`. Notes are
- * at most `reach` keys and `range` cents apart, and there are at most `most` shapes.
+ * at most `reach` keys and `range` cents apart, and there are at most `most` shapes. Where none are that close, `reach` grows
+ * a key at a time until some are, so steps that are on the board have a shape on it.
  */
 export function hexChordShapes(board,degrees,{reach=8,range=2700,most=48}={}){
  const byDegree=new Map();for(const k of board.keys){if(!byDegree.has(k.degree))byDegree.set(k.degree,[]);byDegree.get(k.degree).push(k);}
+ if(!degrees.every(d=>byDegree.has(d)))return freeze([]);
  let sets=[{keys:[],size:0}];
  for(const degree of degrees){
   const next=[];
@@ -351,6 +353,7 @@ export function hexChordShapes(board,degrees,{reach=8,range=2700,most=48}={}){
   }
   sets=next.length>PARTIAL*4?next.sort((a,b)=>a.size-b.size).slice(0,PARTIAL*4):next;
  }
+ if(!sets.length&&reach<WIDEST)return hexChordShapes(board,degrees,{reach:reach+1,range,most});
  const shapes=new Map(),far=keys=>keys.reduce((sum,k)=>sum+Math.hypot(k.x,k.y),0);
  for(const {keys,size} of sets){
   const [first]=keys,low=keys.reduce((least,k,i)=>k.pitch<keys[least].pitch?i:least,0),id=keys.map(k=>(k.right-first.right)+','+(k.up-first.up)).join(' ')+' '+low;

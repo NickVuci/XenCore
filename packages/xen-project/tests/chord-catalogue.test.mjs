@@ -87,3 +87,16 @@ test('only tunings in which the intervals are what they are called have the cata
  for(const g of ['2^(3/31)','2^(4/41)','2^(11664/120000)'])assert.equal(p.chordCatalogue(chain(21,7,g,''))?.scale,'Blackjack',g);
  for(const g of ['2^(1/10)','2^(1/11)','2^(5/52)'])assert.equal(p.chordCatalogue(chain(10,0,g,'')),null,g);assert.equal(p.chordCatalogue(chain(21,7,miracle.generator,'magic')),null);
 });
+
+test('a chord whose notes are on the board has a shape on it, wider than usual only where it must be',()=>{
+ const tuning=p.hexTuning(chain(21,7)),ROOT=1200*Math.log2(220),stretched=new Set();let tried=0;
+ for(const id of ['wilson','compact','bosanquet']){
+  const {right,upRight,chain:up}=p.hexLayouts(tuning).find(x=>x.id===id),own={root:ROOT,right,upRight,chain:up},b=p.createHexBoard(tuning,{...own,shift:p.bestHexShift(tuning,own,[])});
+  for(const c of blackjack.chords)for(const root of p.chordRoots(blackjack,c)){
+   const shapes=p.hexChordShapes(b,p.chordPlaces(c,root).map(x=>tuning.chain.places.indexOf(x)),{most:1});tried++;assert.equal(shapes.length,1,id+' '+c.name+' on '+root);if(shapes[0].reach>8)stretched.add(id);
+  }
+ }
+ assert.equal(tried,3*5327);assert.deepEqual([...stretched],['wilson']);
+ // A step that no key has can't be reached by looking further.
+ const few=p.createHexBoard(tuning,{root:ROOT,right:7,upRight:7}),gone=tuning.chain.places.findIndex((_,i)=>!few.keys.some(k=>k.degree===i));assert.ok(gone>=0);assert.deepEqual(p.hexChordShapes(few,[gone]),[]);
+});
