@@ -176,13 +176,11 @@ function describeUncachedTuning(ref){
  return freeze({family:'just',size:n,period:pText,ratios:ratios.join(' '),preset:preset?.id??'',label:(preset?preset.label.replace(/ \(.*\)$/,''):'Just intonation')+' · '+n});
 }
 /**
- * Every MOS that a generator makes in a period, from two notes up to `most`, with its steps in cents, and the equal
- * division that the chain ends in, if it does. It is math.discoverMos in ordinary numbers: exact comparison has a size
- * limit, which a generator in cents over a period such as 3/1 soon passes. Steps closer than a millionth of a cent count
- * as equal.
+ * Every MOS that a generator makes in a period, from two notes up to `most`, with its steps, and the equal division that
+ * the chain ends in, if it does. The generator, the period and the steps are ordinary numbers of one unit, such as cents.
  */
-export function chainMos(generator,period,most){
- const p=centsOf(period),g=((centsOf(generator)%p)+p)%p,levels=[];let a=0,b=1,c=1,d=1;
+export function mosSizes(generator,p,most){
+ const g=((generator%p)+p)%p,levels=[];let a=0,b=1,c=1,d=1;
  if(g<1e-6||p-g<1e-6)return {levels,equalDivision:1};
  while(b+d<=most){
   const up=b*g-a*p,down=c*p-d*g;if(Math.abs(up-down)<1e-6)return {levels,equalDivision:b+d};
@@ -191,6 +189,12 @@ export function chainMos(generator,period,most){
  }
  return {levels,equalDivision:null};
 }
+/**
+ * The same for exact intervals, with the steps in cents. It is math.discoverMos in ordinary numbers: exact comparison has
+ * a size limit, which a generator in cents over a period such as 3/1 soon passes. Steps closer than a millionth of a cent
+ * count as equal.
+ */
+export const chainMos=(generator,period,most)=>mosSizes(centsOf(generator),centsOf(period),most);
 // A chain without a name of its own is called after the MOS that it is, such as 5L 2s.
 function mosLabel(generator,period,size,count){
  if(!generator||!period||size!==count||size<2)return null;

@@ -53,6 +53,10 @@ export {RATIO_SETS, ratioLattice, toggleRatio, chainCents, generatorNear, horogr
 // Chords by name or by interval, in the tuning at hand. The `chord` command puts one in a project.
 export {CHORD_KINDS, CHORD_INTERVALS, chordCents, chordPitches, nameChord, toggleChordNote, chordIntervals, stepsOver,
   chordOf} from './chord-entry-model.mjs';
+// The HexBoard: its keys, a tuning laid out on them, and which key to use for each pitch of a piece.
+export {HEX_KEYS, hexTuning, hexLayouts, hexNeighbours, createHexBoard, bestHexShift, hexFingering} from './hexboard-model.mjs';
+// The layouts that a song keeps for its tunings.
+export {HEX_LAYOUT_LIMITS, validateHexboard, hexLayoutFor, withHexLayout} from './hexboard-document.mjs';
 export {laneSteps, spreadHits, planLaneHits, laneHitsBetween, planBar} from './rhythm-steps-model.mjs';
 export {ID_PATTERN, exactSignedText, gridLevels, gridAlignment, formFromGrid, gridFromForm, strongestRole,
   planPolyrhythm, planAddLevel, planLevelAccents, planShiftGrid, planRotateGrid} from './rhythm-references-model.mjs';

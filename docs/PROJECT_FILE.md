@@ -42,6 +42,7 @@ This is a whole file with one tuning, a grid and two notes. The second note is b
 | `sound` | Optional. The instrument each note plays, expression, routing, the mix, and a record of each sample | 4,096 instruments |
 | `guides` | Optional. How guide lines are shown | 256 styles of each kind |
 | `tracks` | Optional. Notes in groups with defaults for new ones | 64 tracks |
+| `hexboard` | Optional. The layout chosen for each tuning on a HexBoard | 256 layouts |
 
 A note's time is in seconds, or in exact beats that follow the tempo map. Its pitch is `absolute`, in cents above 1 Hz (440 Hz is 10537.63), or `anchored` to a degree of a tuning or to an interval above a root, with the curve in cents around that pitch. Between two points a curve is a straight line in cents.
 
@@ -77,6 +78,17 @@ XenCore checks the shape of this part and that every name in it leads somewhere.
 - The first track holds every note that no other track lists, so it never has `events` itself. A project from before tracks is simply one track.
 - A default that names something that no longer exists is ignored. A note listed twice stays with the first track that lists it.
 - Which track is active, what is muted and the track levels are not saved.
+
+## `hexboard`
+
+```json
+"hexboard": {"layouts": {"tuning": {"steps": 31, "right": -5, "upRight": 3, "shift": -1}}}
+```
+
+- A layout says which step of its tuning each key plays: `right` is how many steps higher the next key in a row is, `upRight` the one up and to the right, and `shift` is the step that the middle key plays, counted from the root.
+- `steps` is how many steps a period of the tuning had when the layout was chosen. While the tuning has another number, the layout waits.
+- It changes no note. A song has this part only once someone has chosen a layout in it.
+- A layout for a tuning that no longer exists does no harm. The next change to the layouts removes it.
 
 ## Rules
 

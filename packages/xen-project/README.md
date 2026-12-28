@@ -24,6 +24,7 @@ const text = encodePitchDocument(session.snapshot().value);                 // t
 - **Sessions** hold one document and its history. An edit is a plain command: `draw`, `chord`, `delete`, `paste`, `duplicate`, `move`, `resize`, `set-event`, `gain`, `bind`, `reassign`, `detach`, `transpose`, `convert-degrees`, `quantize-pitch`, `retune-knots`, `move-rhythm`, `convert-time`, `tempo` or `rhythm`. `prepare` checks it against the current document, and `commit` applies it as one undo step or refuses it because something else changed first. `subscribe` tells any number of views about every change, whoever made it. Tonal references, tracks, guides and sound have their own edits.
 - **Planning functions** (`planRail`, `planLane`, `planTempoMap` and the rest) turn what someone typed or dragged into such a command, or explain why they can't.
 - **Choices to show** (`horogram`, `ratioLattice`, `chainCents`, `generatorNear`, `RATIO_SETS`) are what a panel draws when someone picks a tuning: MOS rings, just ratios on Wilson's lattice in Kraig Grady's coordinates, and chains of generators.
+- **The HexBoard** (`hexTuning`, `hexLayouts`, `createHexBoard`, `hexFingering`) is a tuning laid out on its 133 keys: which step each one plays, the layouts to choose from, and which key to use for a pitch that several play. `hexLayoutFor` and `withHexLayout` read and change the layout that a song keeps.
 - **Recovery** keeps working copies in a store the app supplies, such as IndexedDB.
 
 ## Sound
