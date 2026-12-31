@@ -53,7 +53,7 @@ export function temperamentTunings(id){
  add('best','cwe','CWE','Best over all intervals, with pure octaves',pure,sized(m.constrainedWeilEuclideanTuning(mapping).generatorsCents[1]));
  add('best','we','WE','Best over all intervals, with the octave stretched or squeezed too',sized(p),sized(g));
  add('best','minimax','Minimax','The smallest largest error in the '+limit,pure,sized(m.minimaxTuning(mapping,list).generatorsCents[1]));
- add('best','least-squares','Least squares','The smallest squared errors in the '+limit,pure,sized(m.targetLeastSquaresTuning(mapping,list).generatorsCents[1]));
+ add('best','least-squares','LS','Least squares: the smallest squared errors in the '+limit,pure,sized(m.targetLeastSquaresTuning(mapping,list).generatorsCents[1]));
  for(const n of m.supportingEdos(mapping,99n)){
   const steps=m.edGeneratorSteps(mapping,m.patentVal(n,mapping.subgroup).entries);
   // 62 has the same secor as 31, and is not another tuning.
