@@ -175,7 +175,7 @@ function describeUncachedTuning(ref){
    item.mapping.every((row,i)=>row.every((x,j)=>mapping.matrix[i][j]===x)))?.key:'';
   if(mapping&&!mappingKey)return null; // A custom map needs the full reference editor.
   return freeze({family:'temperament',mappingKey,mapping:chain?.mapping,size:n,period:pText,generator:preset?preset.generator:generator,count,down,
-   preset:preset?.id??'',label:preset?preset.label.split(' · ')[0]+' · '+(namedScale(preset,n)?.name.replace(/^.*\[(\d+)\]$/,'$1')||n):mosLabel(generatorValue,ref.period,n,count)??'Generator chain · '+n});
+   preset:preset?.id??'',label:preset?preset.label.split(' · ')[0]+' · '+(namedScale(preset,n)?.name.replace(/^.*\[(\d+)\]$/,'$1')||n):mappingKey?mappedLabel(mappingKey,count):mosLabel(generatorValue,ref.period,n,count)??'Generator chain · '+n});
  }
  if(members.some(x=>x.interval.terms.some(t=>t.exponent.den!==1n)))return null;
  const ratios=members.map(x=>x.label??ratioText(x.interval)??('key:'+m.intervalValueKey(x.interval)));
@@ -202,6 +202,11 @@ export function mosSizes(generator,p,most){
  * count as equal.
  */
 export const chainMos=(generator,period,most)=>mosSizes(centsOf(generator),centsOf(period),most);
+// A temperament in any of its tunings, with the notes that a scale of it has in the octave.
+function mappedLabel(key,count){
+ const {name,mapping}=m.TEMPERAMENT_CATALOG.find(t=>t.key===key),notes=count*Number(mapping[0][0]),named=key.startsWith('miracle')?namedScale(TEMPERAMENT_PRESETS.find(p=>p.id==='miracle'),count):null;
+ return name.replace(/ \(.*\)$/,'').replace(/^Septimal meantone$/,'Meantone')+' · '+(named?.name.replace(/^.*\[(\d+)\]$/,'$1')||notes);
+}
 // A chain without a name of its own is called after the MOS that it is, such as 5L 2s.
 function mosLabel(generator,period,size,count){
  if(!generator||!period||size!==count||size<2)return null;

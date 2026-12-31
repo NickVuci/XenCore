@@ -632,11 +632,25 @@ function ivGcd(a, b) {
   }
   return a;
 }
+function ivCertainSign(q2) {
+  const terms = q2.terms, up = terms.every((t) => t.exponent.num > 0n), down = terms.every((t) => t.exponent.num < 0n);
+  if (up) return 1;
+  if (down) return -1;
+  let sum = 0, magnitude = 0;
+  for (const t of terms) {
+    const term = Number(t.exponent.num) / Number(t.exponent.den) * Math.log2(Number(t.prime));
+    sum += term;
+    magnitude += Math.abs(term);
+  }
+  const bound = (64 + 4 * terms.length) * Number.EPSILON * magnitude;
+  return Number.isFinite(magnitude) && Math.abs(sum) > bound ? sum > 0 ? 1 : -1 : 0;
+}
 function compareIntervalValues(a, b) {
   chargeSymbolicDocumentWork("comparisons", 1);
   if (equalIntervalValues(a, b)) return 0;
-  const q2 = divideIntervalValues(a, b);
+  const q2 = divideIntervalValues(a, b), sign = ivCertainSign(q2);
   let common = 1n;
+  if (sign) return sign;
   for (const t of q2.terms) {
     common = common / ivGcd(common, t.exponent.den) * t.exponent.den;
     ivInt(common, INTERVAL_VALUE_LIMITS.exponentBits);
@@ -5228,6 +5242,65 @@ function compareGeneratorTunings(mapping, tunings) {
     };
   }).sort((a, b) => a.rmsError - b.rmsError);
 }
+function generatorTargets(mapping, intervals) {
+  const [periodRow, generatorRow] = mapping.matrix;
+  const reference = mapping.subgroup.basis[0];
+  if (mapping.matrix.length !== 2 || !periodRow || !generatorRow || !reference || generatorRow[0] !== 0n || !((periodRow[0] ?? 0n) > 0n)) {
+    throw new InvariantViolationError("Expected a rank-2 mapping in period-generator form.");
+  }
+  const period = evaluateIntervalValueCents(reference) / Number(periodRow[0]);
+  const targets = intervals.map((interval) => {
+    const [periods, count] = mapTemperamentInterval(mapping, interval).generatorCoordinates;
+    return {
+      count: Number(count),
+      size: evaluateIntervalValueCents(interval) - Number(periods) * period
+    };
+  });
+  if (!targets.some((t) => t.count !== 0)) {
+    throw new InvariantViolationError("None of these intervals depends on the generator.");
+  }
+  return { period, targets };
+}
+function targetLeastSquaresTuning(mapping, intervals) {
+  const { period, targets } = generatorTargets(mapping, intervals);
+  const top = targets.reduce((sum, t) => sum + t.count * t.size, 0);
+  const bottom = targets.reduce((sum, t) => sum + t.count * t.count, 0);
+  return { generatorsCents: [period, top / bottom] };
+}
+function minimaxTuning(mapping, intervals) {
+  const { period, targets } = generatorTargets(mapping, intervals);
+  if (targets.length > 256) throw new InvariantViolationError("At most 256 intervals.");
+  const worst = (g) => targets.reduce((most, t) => Math.max(most, Math.abs(t.count * g - t.size)), 0);
+  const crossings = [];
+  targets.forEach((a, i) => {
+    if (a.count !== 0) crossings.push(a.size / a.count);
+    for (const b of targets.slice(0, i)) {
+      if (a.count !== b.count) crossings.push((a.size - b.size) / (a.count - b.count));
+      if (a.count !== -b.count) crossings.push((a.size + b.size) / (a.count + b.count));
+    }
+  });
+  const errors = crossings.map(worst);
+  const least = errors.reduce((a, b) => Math.min(a, b), Infinity);
+  const good = crossings.filter((_, i) => errors[i] <= least + 1e-9);
+  const low = Math.min(...good);
+  const high = Math.max(...good);
+  const middle = targetLeastSquaresTuning(mapping, intervals).generatorsCents[1];
+  return { generatorsCents: [period, Math.min(high, Math.max(low, middle))] };
+}
+function edGeneratorSteps(mapping, val) {
+  const [periodRow, generatorRow] = mapping.matrix;
+  const q2 = periodRow?.[0];
+  if (mapping.matrix.length !== 2 || !periodRow || !generatorRow || !q2 || generatorRow[0] !== 0n) {
+    throw new InvariantViolationError("Expected a rank-2 mapping in period-generator form.");
+  }
+  if (val.length !== periodRow.length || val[0] % q2 !== 0n) return null;
+  const period = val[0] / q2;
+  const i = generatorRow.findIndex((x) => x !== 0n);
+  const rest = val[i] - period * periodRow[i];
+  if (rest % generatorRow[i] !== 0n) return null;
+  const generator = rest / generatorRow[i];
+  return val.every((x, k) => x === period * periodRow[k] + generator * generatorRow[k]) ? { period, generator } : null;
+}
 
 // src/equaldiv/analysis.ts
 function commonEd(a, b) {
@@ -5357,7 +5430,7 @@ function chainConstruction(t) {
   return chains.get(t);
 }
 function createChainTuning(id, rootHz, recipe) {
-  const { period, generator, count, down, mapping } = recipe;
+  const { period, generator, count, down, mapping, aliases } = recipe;
   if (!Number.isSafeInteger(down) || down < 0 || down >= count)
     throw new InvariantViolationError("Expected a generator chain including the root.");
   if (mapping) createTemperamentGeneratorTuning(mapping, [period, generator]);
@@ -5366,9 +5439,22 @@ function createChainTuning(id, rootHz, recipe) {
     id,
     rootHz,
     period,
-    members: chain.degrees.map((d) => ({ id: d.id, interval: d.interval }))
+    members: chain.degrees.flatMap(
+      (d) => (aliases ? d.provenance : [d]).map((x) => ({ id: x.id, interval: d.interval }))
+    )
   });
-  chains.set(t, Object.freeze({ period, generator, count, down, ...mapping ? { mapping } : {} }));
+  const merged = !!aliases && chain.degrees.length < count;
+  chains.set(
+    t,
+    Object.freeze({
+      period,
+      generator,
+      count,
+      down,
+      ...mapping ? { mapping } : {},
+      ...merged ? { aliases: true } : {}
+    })
+  );
   return t;
 }
 export {
@@ -5468,6 +5554,7 @@ export {
   divisionConstruction,
   dotInteger,
   dualIntervalDivision,
+  edGeneratorSteps,
   edStepToRationalExact,
   edValTuning,
   equalIntervalExpr,
@@ -5561,6 +5648,7 @@ export {
   meetTemperaments,
   midiByte,
   minGeneratorForm,
+  minimaxTuning,
   mosBrightness,
   mosConstruction,
   mosDaughters,
@@ -5629,6 +5717,7 @@ export {
   stableHashString,
   subgroupCoordinates,
   supportingEdos,
+  targetLeastSquaresTuning,
   temperamentComplexity,
   temperamentKernelBasis,
   temperedMonzoCents,

@@ -69,7 +69,7 @@ function construct(spec,root,c){
   const p=period(spec.period);if(!p)fail('chain requires a period.');
   const generator=parseTonalInterval(spec.generator);
   const mapping=spec.mappingKey?m.catalogMapping(spec.mappingKey):undefined;
-  const tuning=m.createChainTuning(referenceId,rootHz,{period:p,generator,count:int(spec.count,1,512),down:int(spec.down,0,511),mapping});
+  const tuning=m.createChainTuning(referenceId,rootHz,{period:p,generator,count:int(spec.count,1,512),down:int(spec.down,0,511),mapping,aliases:!!mapping});
   return {ref:m.createTuningPitchReference(referenceId,tuning),summary:mapping?'Mapped generator chain':'Generator chain'};
  }
  if(kind==='ratios'){

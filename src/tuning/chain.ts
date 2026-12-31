@@ -13,13 +13,15 @@ export interface ChainSpec {
   readonly count: number;
   readonly down: number;
   readonly mapping?: RegularTemperamentMapping;
+  /** Keep every note of the chain as a member, also those that fall on the same pitch, as 21 notes do in 10-EDO. */
+  readonly aliases?: boolean;
 }
 const chains = new WeakMap<TuningReference, ChainSpec>();
 export function chainConstruction(t: TuningReference) {
   return chains.get(t);
 }
 export function createChainTuning(id: string, rootHz: number, recipe: ChainSpec) {
-  const { period, generator, count, down, mapping } = recipe;
+  const { period, generator, count, down, mapping, aliases } = recipe;
   if (!Number.isSafeInteger(down) || down < 0 || down >= count)
     throw new InvariantViolationError('Expected a generator chain including the root.');
   if (mapping) createTemperamentGeneratorTuning(mapping, [period, generator]);
@@ -28,8 +30,21 @@ export function createChainTuning(id: string, rootHz: number, recipe: ChainSpec)
     id,
     rootHz,
     period,
-    members: chain.degrees.map((d) => ({ id: d.id, interval: d.interval })),
+    members: chain.degrees.flatMap((d) =>
+      (aliases ? d.provenance : [d]).map((x) => ({ id: x.id, interval: d.interval }))
+    ),
   });
-  chains.set(t, Object.freeze({ period, generator, count, down, ...(mapping ? { mapping } : {}) }));
+  const merged = !!aliases && chain.degrees.length < count;
+  chains.set(
+    t,
+    Object.freeze({
+      period,
+      generator,
+      count,
+      down,
+      ...(mapping ? { mapping } : {}),
+      ...(merged ? { aliases: true } : {}),
+    })
+  );
   return t;
 }

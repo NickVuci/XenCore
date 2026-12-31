@@ -12,6 +12,8 @@ for(const [label,m] of [['source',source],['browser',browser]] as const){
  const ed=(s:number,d:number,p=R(2))=>m.makeEdStepExpr(BigInt(s),BigInt(d),p);
  const v=m.normalizeIntervalValue;
  const key=m.intervalValueKey;
+ // A convergent of log2 3, by continued fraction to 80 digits: this many threes are almost exactly that many twos.
+ const CLOSE=[137528045312n,217976794617n];
  describe('B.03.2a '+label,()=>{
   it('keeps AST identity separate from exact value, and reduces products of radicals',()=>{
    expect(m.equalIntervalExpr(ed(1,12),ed(2,24))).toBe(false);
@@ -73,7 +75,10 @@ for(const [label,m] of [['source',source],['browser',browser]] as const){
    (cyclic as {base:source.IntervalExpr}).base=cyclic;
    expect(()=>v(cyclic)).toThrow(/depth/);
    expect(()=>m.intervalValueToRational(v(m.makePowExpr(r(2),40000n)))).toThrow(/expanded integer size limit/);
-   expect(()=>m.compareIntervalValues(v(m.makePowExpr(r(2),40000n)),v(r(3)))).toThrow(/expanded integer size limit/);
+   // Once refused for its size. Order is now certain here without expanding the powers. What is too close to call still rejects.
+   expect(m.compareIntervalValues(v(m.makePowExpr(r(2),40000n)),v(r(3)))).toBe(1);
+   expect(m.compareIntervalValues(v(r(3)),v(m.makePowExpr(r(2),40000n)))).toBe(-1);
+   expect(()=>m.compareIntervalValues(v(m.makePowExpr(r(3),CLOSE[0]!)),v(m.makePowExpr(r(2),CLOSE[1]!)))).toThrow(/expanded integer size limit/);
    expect(()=>m.powerIntervalValue(v(r(2)),R(2n**256n))).toThrow(/size limit/);
    expect(()=>m.intervalValueKey({terms:[]})).toThrow(/normalized value/);
    expect(()=>v({kind:'rational',value:R(-1)})).toThrow(/positive/);

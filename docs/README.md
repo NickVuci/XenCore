@@ -11,6 +11,7 @@ What is true now comes first. The second half is how things were worked out: dat
 | Where it stands: what is done, what is next, known problems | [ROADMAP.md](ROADMAP.md) |
 | The five parts and what each may use | [PACKAGES.md](PACKAGES.md) |
 | The mathematics: conventions, with examples | [M01_09_MATHEMATICS.md](M01_09_MATHEMATICS.md) |
+| Temperaments, their tunings and scales, and notes that keep their place | [TEMPERAMENTS.md](TEMPERAMENTS.md) |
 | Its principles | [EXACTNESS.md](EXACTNESS.md), [DETERMINISM.md](DETERMINISM.md), [CONTINUOUS_PITCH.md](CONTINUOUS_PITCH.md), and the layout of `src/` in [ARCHITECTURE.md](ARCHITECTURE.md) |
 | The project file, with guides and tracks | [PROJECT_FILE.md](PROJECT_FILE.md) |
 | MIDI export | [MIDI_EXPORT.md](MIDI_EXPORT.md) |

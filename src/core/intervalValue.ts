@@ -150,10 +150,26 @@ export function intervalValueToRational(value: ExactIntervalValue): BigRational{
  return ivExpand(value,1n);
 }
 function ivGcd(a: bigint,b: bigint): bigint{while(b){const r=a%b;a=b;b=r;}return a;}
+// The sign of log2(q), when it can be known for certain without expanding q. Every term with the same sign, or one prime
+// alone, is exact. Otherwise binary64 decides only when the sum is far outside a bound on all of its rounding: each term has
+// at most a few units of error (two conversions, a division, log2 and a product) and each addition one more. 0 means unknown.
+function ivCertainSign(q: ExactIntervalValue): -1|0|1{
+ const terms=q.terms,up=terms.every(t=>t.exponent.num>0n),down=terms.every(t=>t.exponent.num<0n);
+ if(up)return 1;
+ if(down)return -1;
+ let sum=0,magnitude=0;
+ for(const t of terms){
+  const term=Number(t.exponent.num)/Number(t.exponent.den)*Math.log2(Number(t.prime));
+  sum+=term;magnitude+=Math.abs(term);
+ }
+ const bound=(64+4*terms.length)*Number.EPSILON*magnitude;
+ return Number.isFinite(magnitude)&&Math.abs(sum)>bound?(sum>0?1:-1):0;
+}
 export function compareIntervalValues(a: ExactIntervalValue,b: ExactIntervalValue): -1|0|1{
  chargeSymbolicDocumentWork('comparisons',1);
  if(equalIntervalValues(a,b))return 0;
- const q=divideIntervalValues(a,b);let common=1n;
+ const q=divideIntervalValues(a,b),sign=ivCertainSign(q);let common=1n;
+ if(sign)return sign;
  for(const t of q.terms){
   common=common/ivGcd(common,t.exponent.den)*t.exponent.den;
   ivInt(common,INTERVAL_VALUE_LIMITS.exponentBits);

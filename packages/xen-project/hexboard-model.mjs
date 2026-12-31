@@ -9,6 +9,7 @@
 // A chain of generators, such as Blackjack, can also be laid out by its generators: the two numbers then say how many of them
 // the next keys are along the chain, in the nearest octave, and `chain` is a third number. A chord has one shape as long as
 // its notes are in one stretch of the chain. Beyond the last note the chain begins again, `chain` octaves higher.
+import * as m from '../xen-math/index.mjs';
 import {MIN_PITCH,MAX_PITCH} from './pitch-range.mjs';
 import {centsOf,describeTuning,mosSizes,ratioText,parsePeriod} from './tuning-rail-model.mjs';
 const freeze=Object.freeze,TALL=Math.sqrt(3)/2,SAME=.01;
@@ -111,10 +112,12 @@ export function hexTuning(ref,scale=null){
   if(known.get(ref))return known.get(ref);
  }
  if(tunings.has(ref))return tunings.get(ref);
- const period=centsOf(ref.period),sorted=ref.members.map(member=>{const c=mod(centsOf(member.interval),period);return {member,cents:period-c<1e-6?0:c};}).sort((a,b)=>a.cents-b.cents);
+ const period=centsOf(ref.period),all=ref.members.map(member=>{const c=mod(centsOf(member.interval),period);return {member,cents:period-c<1e-6?0:c};}).sort((a,b)=>a.cents-b.cents);
+ // Notes of a chain that sound alike, as Blackjack's do in 10-EDO, are one step here, and the steps are then all there are.
+ const merged=ref.source.kind==='tuning'&&!!m.chainConstruction(ref.source.tuning)?.aliases,sorted=merged?all.filter((x,i)=>!i||x.cents-all[i-1].cents>1e-6):all;
  const members=sorted.map(x=>x.member),cents=sorted.map(x=>x.cents),size=members.length;
  const tuning=freeze({id:ref.id,size,period,even:cents.every((c,i)=>Math.abs(c-i*period/size)<1e-6),
-  cents:freeze(cents),members:freeze(members.map(x=>x.id)),layers:freeze(layersOf(ref,members,cents,period)),chain:chainOf(ref,members,period)});
+  cents:freeze(cents),members:freeze(members.map(x=>x.id)),layers:freeze(layersOf(ref,members,cents,period)),chain:merged?null:chainOf(ref,members,period)});
  tunings.set(ref,tuning);return tuning;
 }
 function runOf(ref,scale){

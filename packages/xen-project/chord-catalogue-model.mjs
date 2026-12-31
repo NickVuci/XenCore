@@ -1,5 +1,6 @@
 // A catalogue of the chords of a temperament, for the tuning at hand: what each one is, how they are sorted, where in the scale
-// one fits, and which chords some notes belong to. So far there is one, of Miracle. A note is a place in the chain of
+// one fits, and which chords some notes belong to. Miracle has Nick's own catalogue, and the chords of other temperaments whose period
+// is the octave are searched from their mappings (chord-search.mjs). A note is a place in the chain of
 // generators, counted from the root of the tuning. How a chord looks and sounds is an app's.
 //
 // The sorting is that of Nick's Miracle chord catalog: a chord is filed under the simplest interval in it, then under its core,
@@ -7,6 +8,8 @@
 import * as m from '../xen-math/index.mjs';
 import {centsOf,describeTuning,namedScale,TEMPERAMENT_PRESETS} from './tuning-rail-model.mjs';
 import {SECOR,hexTuning} from './hexboard-model.mjs';
+import {searchChords} from './chord-search.mjs';
+import {findTemperament,scaleCounts,temperamentTunings,tuningErrors} from './temperament-model.mjs';
 import {MIRACLE_CHORDS,MIRACLE_KINDS,MIRACLE_COMMAS} from './miracle-chords.mjs';
 const freeze=Object.freeze;
 
@@ -21,7 +24,7 @@ const reduced=(n,d)=>{const g=gcd(n,d);return n/g+'/'+d/g;};
 let miracle=null;
 function readMiracle(){
  if(miracle)return miracle;
- const intervals=freeze(INTERVALS.map((ratio,index)=>{const n=secors(ratio),prime=Math.max(...ratio.split('/').map(x=>[11,7,5,3].find(p=>Number(x)%p===0)??1));return freeze({index,ratio,also:ratio==='15/8'?'15/14':null,steps:Math.abs(n),prime});}));
+ const intervals=freeze(INTERVALS.map((ratio,index)=>{const n=secors(ratio),prime=Math.max(...ratio.split('/').map(x=>[11,7,5,3].find(p=>Number(x)%p===0)??1));return freeze({index,ratio,also:ratio==='15/8'?'15/14':null,steps:Math.abs(n),place:n,prime});}));
  const rank=new Map(intervals.map(i=>[i.steps,i.index])),byId=new Map();
  const chords=MIRACLE_CHORDS.trim().split('\n').map((line,index)=>{
   const [name,kind,core,commas='',title='',from='']=line.split('|'),parts=name.split(':'),first=Number(parts[0]);
@@ -34,7 +37,7 @@ function readMiracle(){
    title:title||null,titleFrom:from===''?null:ratios[powers.indexOf(Number(from))]});
   byId.set(chord.id,chord);return chord;
  });
- miracle=freeze({id:'miracle',intervals,chords:freeze(chords),byId});return miracle;
+ miracle=freeze({id:'miracle',name:'Miracle',kinds:MIRACLE_KINDS,sizes:freeze([10,11,21,31]),intervals,chords:freeze(chords),byId});return miracle;
 }
 /** The odd numbers of a just chord as harmonics, and as subharmonics, from low to high: `{over,under}`. Null for others. */
 export function chordHarmonics(chord){
@@ -45,10 +48,19 @@ export function chordHarmonics(chord){
 }
 
 // ---- For a tuning ------------------------------------------------------------
-const catalogues=new WeakMap();
-function catalogueOf(places){
- const {id,intervals,chords,byId}=readMiracle(),all=[...places.values()],size=all.length;
- return freeze({id,name:'Miracle',scale:namedScale(TEMPERAMENT_PRESETS.find(p=>p.id==='miracle'),size)?.name??'Miracle['+size+']',size,first:Math.min(...all),last:Math.max(...all),intervals,kinds:MIRACLE_KINDS,chords,byId,places});
+const catalogues=new WeakMap(),searched=new Map(),FAR=50;   // cents
+/** The chords of any temperament of XenCore's catalogue whose period is the octave, or null. */
+function readTemperament(key){
+ if(!searched.has(key)){
+  const t=findTemperament(key),found=t?.periods===1?searchChords(m.catalogMapping(key)):null;
+  searched.set(key,found?.chords.length?freeze({id:key,name:t.name,sizes:scaleCounts(key,temperamentTunings(key)[0]),...found}):null);
+ }
+ return searched.get(key);
+}
+const scaleName=(book,count)=>(book.id==='miracle'?namedScale(TEMPERAMENT_PRESETS.find(p=>p.id==='miracle'),count)?.name:null)??book.name+'['+count+']';
+function catalogueOf(places,book=readMiracle()){
+ const {id,name,intervals,kinds,sizes,chords,byId}=book,all=[...places.values()],size=all.length;
+ return freeze({id,name,scale:scaleName(book,size),size,first:Math.min(...all),last:Math.max(...all),intervals,kinds,sizes,chords,byId,places});
 }
 /**
  * The catalogue for a tuning, or null when there is none for it: `{id,name,scale,first,last,intervals,kinds,chords,places}`.
@@ -61,10 +73,15 @@ export function chordCatalogue(ref,scale=null){
  if(tuning?.chain?.within){if(!catalogues.has(tuning))catalogues.set(tuning,catalogueOf(new Map(tuning.members.map((id,i)=>[id,tuning.chain.places[i]]))));return catalogues.get(tuning);}
  const info=describeTuning(ref);if(info?.family!=='temperament'||!info.generator||!ref.period)return null;
  if(catalogues.has(ref))return catalogues.get(ref);
- const cents=centsOf(m.parseExactInterval(info.generator)),own=!info.mappingKey||info.mappingKey.startsWith('miracle');let result=null;
- if(own&&Math.abs(centsOf(ref.period)-1200)<1e-6&&cents>=SECOR[0]-1e-6&&cents<=SECOR[1]+1e-6){
-  result=catalogueOf(new Map(ref.members.map(x=>[x.id,Number(x.id.replace(/^g-(neg-)?/,''))*(x.id.startsWith('g-neg-')?-1:1)])));
+ // Notes that sound alike, such as Blackjack's in 10-EDO, are no longer the chord's.
+ if(m.chainConstruction(ref.source.tuning)?.aliases)return null;
+ const placesOf=()=>new Map(ref.members.map(x=>[x.id,Number(x.id.replace(/^g-(neg-)?/,''))*(x.id.startsWith('g-neg-')?-1:1)]));
+ if(info.mappingKey){
+  // With a generator from somewhere else, the mapping's intervals are not what they are called.
+  if(tuningErrors(info.mappingKey,{period:info.period,generator:info.generator}).some(e=>Math.abs(e.cents)>FAR)){catalogues.set(ref,null);return null;}
+  const book=info.mappingKey.startsWith('miracle')?readMiracle():readTemperament(info.mappingKey),made=book?catalogueOf(placesOf(),book):null;catalogues.set(ref,made);return made;
  }
+ const cents=centsOf(m.parseExactInterval(info.generator)),result=Math.abs(centsOf(ref.period)-1200)<1e-6&&cents>=SECOR[0]-1e-6&&cents<=SECOR[1]+1e-6?catalogueOf(placesOf()):null;
  catalogues.set(ref,result);return result;
 }
 /** Where a chord fits: the places its root can have, from low to high along the chain. */
@@ -90,14 +107,15 @@ export function chordsWith(catalogue,places){
 /** The simplest ratio of the catalogue that a place is over the root, or null: 6 is 3/2 in Miracle, and 4 is none of them. */
 export function placeRatio({intervals},place){
  if(!place)return '1/1';const found=intervals.find(i=>i.steps===Math.abs(place));if(!found)return null;
- const [n,d]=found.ratio.split('/').map(Number);if(secors(found.ratio)===place)return found.ratio;
+ const [n,d]=found.ratio.split('/').map(Number);if(found.place===place)return found.ratio;
  return 2*d>n?reduced(2*d,n):reduced(d,n);
 }
 const orders={
  interval:({byId,chords})=>{const at=new Map();for(const c of chords)if(!at.has(c.core))at.set(c.core,at.size);return {key:c=>c.core,at:k=>at.get(k),tell:k=>({core:byId.get(k),family:byId.get(k).family})};},
  kind:({kinds})=>({key:c=>c.kind,at:k=>kinds.indexOf(k),tell:k=>({kind:k})}),
  notes:()=>({key:c=>c.size,at:k=>k,tell:k=>({size:k})}),
- scale:()=>{const sizes=[10,11,21,31];return {key:c=>sizes.find(n=>c.span<n),at:k=>k,tell:k=>({count:k,scale:namedScale(TEMPERAMENT_PRESETS.find(p=>p.id==='miracle'),k).name})};}
+ // The first of its scales that has the chord, or for a longer one as many notes as it needs.
+ scale:book=>({key:c=>book.sizes.find(n=>c.span<n)??c.span+1,at:k=>k,tell:k=>({count:k,scale:scaleName(book,k)})})
 };
 /**
  * Chords of a catalogue in groups, by 'interval', 'kind', 'notes' or 'scale'. Each is `{id,chords}` with what its chords

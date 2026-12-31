@@ -82,10 +82,31 @@ test('the groups hold every chord once, in order',()=>{
  assert.throws(()=>by('colour'),RangeError);
 });
 test('only tunings in which the intervals are what they are called have the catalogue',()=>{
- for(const ref of [reference({family:'equal',divisions:72}),chain(12,3,'2^(18/31)',''),chain(10,0,'2^(6/19)','magic'),reference({family:'just',ratios:'1/1 5/4 3/2'}),null])assert.equal(p.chordCatalogue(ref),null);
+ for(const ref of [reference({family:'equal',divisions:72}),chain(12,3,'2^(18/31)',''),reference({family:'just',ratios:'1/1 5/4 3/2'}),null])assert.equal(p.chordCatalogue(ref),null);
  // Another generator of the same temperament will do, but not one of 10edo or 11edo, and not the same size in another one.
  for(const g of ['2^(3/31)','2^(4/41)','2^(11664/120000)'])assert.equal(p.chordCatalogue(chain(21,7,g,''))?.scale,'Blackjack',g);
  for(const g of ['2^(1/10)','2^(1/11)','2^(5/52)'])assert.equal(p.chordCatalogue(chain(10,0,g,'')),null,g);assert.equal(p.chordCatalogue(chain(21,7,miracle.generator,'magic')),null);
+});
+
+test('any temperament has its chords, searched from the mapping: Miracle’s are the catalogue’s own',async()=>{
+ const {searchChords}=await import('../chord-search.mjs'),m=await import('../../xen-math/index.mjs'),found=searchChords(m.catalogMapping('miracle11'));
+ assert.deepEqual(found.chords.map(c=>c.id).sort(),blackjack.chords.map(c=>c.id).sort());
+ for(const c of found.chords)assert.equal(c.just,chord(c.id).just,c.name);
+ for(const t of p.TEMPERAMENTS.filter(t=>t.periods===1)){
+  const map=m.catalogMapping(t.key),at=text=>m.mapTemperamentInterval(map,m.parseExactInterval(text)).generatorCoordinates,book=searchChords(map);assert.ok(book.chords.length,t.key);assert.equal(new Set(book.chords.map(c=>c.name)).size,book.chords.length);
+  for(const c of book.chords){
+   const cents=p.chordCents(c.name),low=Math.min(...c.ratios.map(r=>Number(at(r)[1])));
+   c.ratios.forEach((r,i)=>{const [n,d]=r.split('/').map(Number);assert.ok(Math.abs(1200*Math.log2(n/d)-cents[i])<1e-6,c.name);assert.equal(Number(at(r)[1])-low,c.powers[i],t.key+' '+c.name);});
+   for(const comma of c.commas)assert.ok(at(comma).every(x=>x===0n),t.key+' tempers out '+comma);
+   assert.equal(c.just,!c.commas.length);
+  }
+ }
+ // 19-EDO's magic scale of ten, meantone and orwell.
+ const magic=p.chordCatalogue(chain(10,0,'2^(6/19)','magic'));assert.equal(magic.scale,'Magic[10]');assert.equal(magic.chords[0].name,'4:5:6');
+ for(const key of ['septimal','orwell11']){const tuning=p.temperamentTunings(key)[0],v=p.temperamentValues(key,tuning,p.usualCount(key)),book=p.chordCatalogue(reference(v,v.period));for(const name of ['4:5:6','10:12:15'])assert.ok(p.chordRoots(book,book.chords.find(c=>c.name===name)).includes(0),key+' '+name);
+  for(const by of ['interval','kind','notes','scale'])assert.equal(p.groupChords(book,book.chords,by).flatMap(g=>g.chords).length,book.chords.length);}
+ // A period of half an octave has no list yet, and neither has a scale whose notes have run together.
+ const v=p.temperamentValues('pajara11',p.temperamentTunings('pajara11')[0],6);assert.equal(p.chordCatalogue(reference(v,v.period)),null);assert.equal(p.chordCatalogue(chain(21,7,'2^(1/10)')),null);
 });
 
 test('a chord whose notes are on the board has a shape on it, wider than usual only where it must be',()=>{

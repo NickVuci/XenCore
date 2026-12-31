@@ -91,6 +91,9 @@ Layers that must never see evaluators:
 
 Evaluator access is an architectural boundary, not a style guideline.
 
+## Order
+`compareIntervalValues` is exact. When every prime of the quotient points the same way, the sign is known from the exponents alone. Otherwise a binary64 sum of logarithms decides, but only when it is outside a bound on all of its own rounding, so the answer is certain and the same everywhere. What is closer than that is settled by whole numbers, or refused when those would be too large. Until December 2026 everything went that way, and a generator of 116.647¢ was refused.
+
 ## Precision and Rounding Policy
 All universal outputs must specify precision and rounding.
 
