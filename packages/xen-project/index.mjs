@@ -58,6 +58,7 @@ export {chordCatalogue, chordHarmonics, chordRoots, chordPlaces, chordAt, chords
 // The HexBoard: its keys, a tuning laid out on them, which key to use for each pitch of a piece, and the shapes of a chord.
 export {HEX_KEYS, hexTuning, hexLayouts, sameHexLayout, hexNeighbours, createHexBoard, bestHexShift,
   hexChordShapes} from './hexboard-model.mjs';
+export {createHexLayout, fitHexRegister, flipHexPlacement, hexBoardMap, hexScaleOptions} from './hexboard-scales.mjs';
 export {hexFingering, easiestHexShift} from './hex-fingering.mjs';
 // Practising a piece: what to play next, what a press is worth, and how it went.
 export {PRACTICE_WINDOWS, createPractice, practiceGrade, practiceTake, practiceBeats} from './practice-model.mjs';

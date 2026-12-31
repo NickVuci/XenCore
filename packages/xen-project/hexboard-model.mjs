@@ -36,13 +36,13 @@ export const apart=(a,b)=>{const right=b.right-a.right,up=b.up-a.up;return Math.
 // ---- The steps of a tuning -----------------------------------------------------
 // Which of up to four groups a step is in: the scale that a chain of generators begins with, such as the seven naturals,
 // then what each larger scale of the same chain adds. `first` and `last` are the ends of the chain, with the root at 0.
-function chainLayers(generator,period,first,last){
+export function chainLayers(generator,period,first,last,subset){
  const most=last-first+1,{levels,equalDivision}=mosSizes(generator,period,most),some=levels.filter(x=>x.count>=5&&x.count<=12);
  // A scale with more than one of both steps says more than one that is a run of generators with a gap.
  const plain=some.filter(x=>Math.min(x.large,x.small)>1).sort((a,b)=>Math.abs(a.count-7)-Math.abs(b.count-7)||b.count-a.count);
- const base=(plain[0]??some.sort((a,b)=>a.L/a.s-b.L/b.s)[0])?.count;if(!base)return ()=>0;
+ const base=subset?.count??(plain[0]??some.sort((a,b)=>a.L/a.s-b.L/b.s)[0])?.count;if(!base)return ()=>0;
  // Each scale lies around the one before it. The first begins one generator below the root, like C major with its F.
- const windows=[],sizes=[...levels.map(x=>x.count),equalDivision].filter(n=>n>base&&n<=most).slice(0,2);let start=Math.max(first,Math.min(-1,last+1-base)),n=base;
+ const windows=[],sizes=[...levels.map(x=>x.count),equalDivision].filter(n=>n>base&&n<=most).slice(0,2);let start=subset?.start??Math.max(first,Math.min(-1,last+1-base)),n=base;
  for(const next of [base,...sizes]){start=Math.max(first,Math.min(start-Math.floor((next-n)/2),last+1-next));n=next;windows.push([start,start+n]);}
  return k=>{const i=windows.findIndex(([from,to])=>k>=from&&k<to);return i<0?windows.length:i;};
 }
@@ -189,7 +189,7 @@ export function hexNeighbours({right,upRight}){
 // ---- The board -------------------------------------------------------------------
 // The step that each key plays. By generators, a key's place in the chain is counted from the middle one's; what lies beyond
 // the ends of the chain is the same chain again.
-function stepsOf({size,period,chain:own},{right,upRight,shift,chain}){
+export function stepsOf({size,period,chain:own},{right,upRight,shift,chain}){
  if(chain===undefined)return key=>key.right*right+key.up*upRight+shift;
  const length=own.last-own.first+1,byPlace=new Map(own.places.map((p,degree)=>[p,degree])),turns=n=>-Math.round(n*own.generator/period);
  const a=turns(right),b=turns(upRight),again=chain-turns(length),middle=mod(shift,size),from=own.places[middle],lift=Math.floor(shift/size)-own.turns[middle];
@@ -213,22 +213,28 @@ export function createHexBoard(tuning,{root,right,upRight,shift=0,chain}){
  if(![right,upRight,shift].every(Number.isSafeInteger)||!right&&!upRight)fail('a layout is two whole numbers of steps, not both 0.');
  if(chain!==undefined&&(!Number.isSafeInteger(chain)||!tuning.chain))fail('only a chain of generators can be laid out by them.');
  if(!Number.isFinite(root))fail('expected the pitch of the root.');
- const {size,period}=tuning,keys=[],bySteps=new Map(),stepOf=stepsOf(tuning,{right,upRight,shift,chain});
+ const each=tuning.period/tuning.size,x=right*each,y=(upRight-right/2)*each/TALL,cents=Math.hypot(x,y);
+ const layout={right,upRight,shift,...(chain===undefined?{}:{chain})};
+ return boardOfSteps(tuning,root,stepsOf(tuning,layout),{...layout,rise:chain===undefined?freeze({x:x/cents,y:y/cents,cents}):null});
+}
+
+// Quick layouts and explicit maps share the same pitch bounds, lookup, and identity for repeated keys.
+export function boardOfSteps(tuning,root,stepOf,layout){
+ const {size,period}=tuning,keys=[],bySteps=new Map();
  for(const key of HEX_KEYS){
-  const step=stepOf(key),degree=mod(step,size),periodIndex=Math.floor(step/size),pitch=root+periodIndex*period+tuning.cents[degree];
+  const step=stepOf(key);if(step==null)continue;
+  const degree=mod(step,size),periodIndex=Math.floor(step/size),pitch=root+periodIndex*period+tuning.cents[degree];
   if(pitch<MIN_PITCH||pitch>MAX_PITCH)continue;
   keys.push(freeze({...key,step,degree,periodIndex,memberId:tuning.members[degree],pitch,layer:tuning.layers[degree]}));
   if(!bySteps.has(step))bySteps.set(step,{step,pitch,keys:[]});bySteps.get(step).keys.push(key.index);
  }
  const notes=[...bySteps.values()].sort((a,b)=>a.step-b.step).map(n=>freeze({...n,keys:freeze(n.keys)}));
- const each=period/size,x=right*each,y=(upRight-right/2)*each/TALL,cents=Math.hypot(x,y);
  function find(pitch){
   let low=0,high=notes.length-1;
   while(low<high){const middle=(low+high)>>1;if(notes[middle].pitch<pitch-SAME)low=middle+1;else high=middle;}
   return notes[low]&&Math.abs(notes[low].pitch-pitch)<=SAME?notes[low]:null;
  }
- return freeze({tuning,root,right,upRight,shift,...(chain===undefined?{}:{chain}),keys:freeze(keys),notes:freeze(notes),degrees:new Set(keys.map(k=>k.degree)).size,
-  rise:chain===undefined?freeze({x:x/cents,y:y/cents,cents}):null,find});
+ return freeze({tuning,root,...layout,keys:freeze(keys),notes:freeze(notes),degrees:new Set(keys.map(k=>k.degree)).size,find});
 }
 /** The step of a tuning at a pitch, counted from the root, or null between two. */
 function stepAt({size,period,cents},root,pitch){
