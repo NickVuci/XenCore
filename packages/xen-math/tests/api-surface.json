@@ -532,6 +532,7 @@
   "exactSignedText",
   "exportMidi",
   "feltPulse",
+  "fitHexLayout",
   "fitHexRegister",
   "flipHexPlacement",
   "formFromGrid",

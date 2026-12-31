@@ -1,7 +1,7 @@
 // Finite, generated scales on the HexBoard. As in Temperament Lab, the two musical
 // coordinates are periods and generators. Moving a copy of the scale is a separate
 // operation on the physical grid. It doesn't change the generator or the tuning.
-import {HEX_KEYS,boardOfSteps,chainLayers,stepsOf} from './hexboard-model.mjs';
+import {HEX_KEYS,apart,boardOfSteps,chainLayers,stepsOf} from './hexboard-model.mjs';
 import {mosSizes} from './tuning-rail-model.mjs';
 
 const freeze=Object.freeze, range=n=>Array.from({length:n},(_,i)=>i);
@@ -233,19 +233,44 @@ export function createHexLayout(tuning,cfg){
  return boardOfSteps(boardTuning,root,key=>steps.get(key.index),{rise:null,center,target,subset,wrapping:wrap,conflicts:freeze(conflicts)});
 }
 
-/** The register that brings the most notes onto this map, with the tonic kept
- * near the middle of the piece. Only move by whole periods, preserving the mode. */
-export function fitHexRegister(tuning,cfg,pitches){
- const {root}=cfg,{period}=tuning;
- let best=0,most=-1,least=Infinity;
+function fitAtCenters(tuning,cfg,pitches,centers){
+ const {root,register:initialRegister=0}=cfg,{period}=tuning;
+ const weights=new Map();
+ for(const pitch of pitches)weights.set(pitch,(weights.get(pitch)??0)+1);
  const middle=pitches.length?pitches.reduce((a,b)=>a+b)/pitches.length:root;
- for(let register=-8;register<=8;register++){
-  const board=createHexLayout(tuning,{...cfg,register});
+ const registers=range(17).map(i=>i-8).sort((a,b)=>
+  Math.abs(root+period*a-middle)-Math.abs(root+period*b-middle)||
+  Math.abs(a-initialRegister)-Math.abs(b-initialRegister));
+ let best={center:centers[0].index,register:initialRegister,covered:0},found=false;
+ for(const {index:center} of centers)for(const register of registers){
+  const board=createHexLayout(tuning,{...cfg,center,register});
   if(!board.keys.length)continue;
-  const hits=pitches.filter(p=>board.find(p)).length,distance=Math.abs(root+period*register-middle);
-  if(hits>most||hits===most&&distance<least){best=register;most=hits;least=distance;}
+  let covered=0;
+  for(const [pitch,count] of weights)if(board.find(pitch))covered+=count;
+  if(!found||covered>best.covered){best={center,register,covered};found=true;}
+  if(covered===pitches.length)return best;
  }
  return best;
+}
+
+function fitAnchor(center){
+ const anchor=HEX_KEYS.find(key=>key.index===center);
+ if(!anchor)fail('Choose a tonic button from 1 to 139, excluding the command buttons.');
+ return anchor;
+}
+
+/** Fit the register without moving the tonic button. */
+export function fitHexRegister(tuning,cfg,pitches){
+ return fitAtCenters(tuning,cfg,pitches,[fitAnchor(cfg.center??65)]).register;
+}
+
+/** Fit the tonic button and register without changing the tuning or axes.
+ * Keep the current button if it covers as much music as any other. */
+export function fitHexLayout(tuning,cfg,pitches){
+ const anchor=fitAnchor(cfg.center??65);
+ if(!pitches.length)return {center:anchor.index,register:cfg.register??0,covered:0};
+ const centers=[...HEX_KEYS].sort((a,b)=>apart(a,anchor)-apart(b,anchor));
+ return fitAtCenters(tuning,cfg,pitches,centers);
 }
 
 /** The finite tuning and signed pitch indices for a HexBoard v2 tuning bundle.

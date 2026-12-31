@@ -1,6 +1,6 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
-import {createHexBoard,createHexLayout,fitHexRegister,flipHexPlacement,hexBoardMap,hexLayouts,hexScaleOptions,hexTuning} from '../index.mjs';
+import {createHexBoard,createHexLayout,fitHexLayout,fitHexRegister,flipHexPlacement,hexBoardMap,hexLayouts,hexScaleOptions,hexTuning} from '../index.mjs';
 import {planRail} from '../tuning-rail-model.mjs';
 
 const tuning=(tuning,period='2/1')=>hexTuning(planRail(null,{rootHz:220,period,scale:null,tuning}).context.collection.references[0]);
@@ -134,4 +134,21 @@ test('the Miracle grids retain the buttons of Blackjack but wrap in scale order'
    if(quick.id==='wilson')assert.equal(k.step,k.up-k.right);
   }
  }
+});
+
+test('Fit moves the tonic only when it can reach more music',()=>{
+ const t=equal(31),options={...cfg,style:'period',periodWrapping:false,center:65,mode:0,register:0};
+ const edge=createHexLayout(t,{...options,center:1});
+ const pitches=[root,...[130,131,132,133].map(index=>key(edge,index).pitch)];
+ const register=fitHexRegister(t,options,pitches);
+ assert.ok(pitches.some(pitch=>!createHexLayout(t,{...options,register}).find(pitch)));
+ const fit=fitHexLayout(t,options,pitches);
+ assert.notEqual(fit.center,65);
+ assert.notEqual(fit.center%20,0);
+ assert.equal(fit.covered,pitches.length);
+ const board=createHexLayout(t,{...options,...fit});
+ assert.ok(pitches.every(pitch=>board.find(pitch)));
+ close(key(board,fit.center).pitch,root+fit.register*t.period);
+ assert.equal(fitHexLayout(t,{...options,...fit},pitches).center,fit.center);
+ assert.deepEqual(fitHexLayout(t,options,[]),{center:65,register:0,covered:0});
 });
