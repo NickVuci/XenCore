@@ -8,6 +8,7 @@
 import * as m from '../xen-math/index.mjs';
 import {centsOf,describeTuning,namedScale,TEMPERAMENT_PRESETS} from './tuning-rail-model.mjs';
 import {SECOR,hexTuning} from './hexboard-model.mjs';
+import {temperamentMapping} from './temperament-key.mjs';
 import {searchChords} from './chord-search.mjs';
 import {findTemperament,scaleCounts,temperamentTunings,tuningErrors} from './temperament-model.mjs';
 import {MIRACLE_CHORDS,MIRACLE_KINDS,MIRACLE_COMMAS} from './miracle-chords.mjs';
@@ -52,7 +53,7 @@ const catalogues=new WeakMap(),searched=new Map(),FAR=50;   // cents
 /** The chords of any temperament of XenCore's catalogue whose period is the octave, or null. */
 function readTemperament(key){
  if(!searched.has(key)){
-  const t=findTemperament(key),found=t?.periods===1?searchChords(m.catalogMapping(key)):null;
+  const t=findTemperament(key),found=t?.periods===1?searchChords(temperamentMapping(key)):null;
   searched.set(key,found?.chords.length?freeze({id:key,name:t.name,sizes:scaleCounts(key,temperamentTunings(key)[0]),...found}):null);
  }
  return searched.get(key);

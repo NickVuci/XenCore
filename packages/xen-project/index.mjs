@@ -50,9 +50,13 @@ export {METRE_BOTTOMS, MAX_METRE_TOP, SUBDIVISION_CHOICES, LEVEL_NAMES, grouping
   laneSelections, laneChoice, laneState, laneChoiceChange, laneChoiceLabel, applyLaneChoice} from './rhythm-lanes-model.mjs';
 export {RATIO_SETS, ratioLattice, toggleRatio, chainCents, generatorNear, horogram, temperamentSizes} from './tuning-choices-model.mjs';
 
+export {temperamentFromCommas, temperamentFromEqual} from './temperament-key.mjs';
 // A temperament, its tunings and its scales as separate choices, and notes that keep their place when the tuning changes.
 export {TEMPERAMENTS, findTemperament, temperamentTunings, ownTuning, identifyTuning, tuningErrors, scaleBelow, scaleCounts,
   usualCount, temperamentValues, sameTemperament, placeNotes, placeCommand} from './temperament-model.mjs';
+
+// A progression that goes round a comma: it drifts in just intonation and closes in a temperament without the comma.
+export {commaPump, pumpNotes} from './comma-pump-model.mjs';
 
 // Chords by name or by interval, in the tuning at hand. The `chord` command puts one in a project.
 export {CHORD_KINDS, CHORD_INTERVALS, chordCents, chordPitches, nameChord, toggleChordNote, chordIntervals, stepsOver,

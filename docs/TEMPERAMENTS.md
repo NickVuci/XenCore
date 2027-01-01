@@ -34,7 +34,23 @@ A note of a temperament is a place in its chain. `placeNotes` finds the places b
 
 `chordCatalogue` lists every chord in which any two notes are an interval of the 15-odd limit within the temperament's primes. Miracle has Nick's own catalogue, and the others are searched from their mappings (`chord-search.mjs`). The same search finds exactly Miracle's 1,250. A temperament whose period is part of an octave, such as Pajara, has no list yet.
 
+## Temperaments of your own
+
+`temperamentFromCommas('81/80 126/125')` and `temperamentFromEqual(31, 41, 11)` answer with a key that every function here takes. When it is one of the catalogue's, that is the catalogue's key. Any other is `own:` with its primes and its mapping, such as `own:2.3.5:1,0,-4/0,1,4`, and is named for two equal divisions that make it, as in 31 & 41.
+
+- With too few commas the answer is `more`: how many are missing, and some that would do. With too many it is `equal`: the one division that is left.
+- Commas may have primes up to 13 and be up to 150¢ wide.
+- A project already saves a tuning's mapping, so its file has not changed. Nothing is saved about the commas: `findTemperament` works them out again, in their simplest form.
+
+## Commas as music
+
+`commaPump(key, comma)` makes a progression whose roots move by simple intervals that add up to the comma. Kept just, each round ends a comma away. Tempered, it ends where it began. For 81/80 in meantone it is I vi ii V I.
+
+- Each chord shares a note with the next, in tune. Among the ways round with the fewest moves that allow this, it is the one with the plainest chords and the shortest stretch of the chain.
+- Every comma in the catalogue has one. For the eight commas of Miracle that Nick's study counted, the number of root moves is the same.
+- `pumpNotes(pump, {rounds, tuning})` gives its notes, just or in the sizes of a tuning, and the `insert` edit puts them in a project.
+
 ## Not here yet
 
-- Temperaments of your own, from commas or from two equal divisions. `mappingFromCommas` and `joinVals` can already make them, but a project can only name those in the catalogue.
+- Chords for periods that are part of an octave.
 - Rank 3 and up.

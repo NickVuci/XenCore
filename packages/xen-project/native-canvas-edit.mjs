@@ -356,7 +356,7 @@ const specs={
  chord:[['kind','ids','pitches','newIds'],[]],
  paste:[['kind','source','ids','newIds','target'],[]],
  duplicate:[['kind','source','ids','newIds'],[]],
- draw:[['kind','event'],['snap']],delete:[['kind','ids'],[]],
+ draw:[['kind','event'],['snap']],insert:[['kind','events'],[]],delete:[['kind','ids'],[]],
  move:[['kind','ids'],['time','deltaCents']],resize:[['kind','id','side','edge'],[]],
  'set-event':[['kind','id'],['start','duration','amplitude','firstPitch']],gain:[['kind','ids','amplitude'],[]],bind:[['kind','id','identity'],['knotIndex','mode']],
  reassign:[['kind','id','identity','mode'],[]],detach:[['kind','ids'],[]],transpose:[['kind','ids','interval'],['degreePolicy']],
@@ -381,6 +381,11 @@ export function prepareNativeEdit(doc,settings,op){
   switch(op.kind){
    case 'paste':case 'duplicate':document=paste(doc,op);break;
    case 'draw':document=draw(doc,settings,op);break;
+   // Several new notes as one edit, as they are, such as a progression.
+   case 'insert':{
+    if(!Array.isArray(op.events)||!op.events.length||op.events.length>512)fail('expected 1 to 512 notes to insert.');
+    document=doc;for(const event of op.events)document=draw(document,settings,{kind:'draw',event});break;
+   }
    case 'chord':({document,details}=chord(doc,op));break;
    case 'delete':{const {set}=select(p,op.ids);document=finish(doc,p.events.filter(e=>!set.has(nativeEventId(e))));break;}
    case 'move':{select(p,op.ids);document=move(doc,op.ids,op.time);if(op.deltaCents!==undefined)document=selectedTransform(document,op.ids,e=>music.translatePitchContour(e,p.context,finite(op.deltaCents)));break;}

@@ -4,6 +4,7 @@
 // saved projects reopen with the same rail state. All changes are expressed as
 // proposeTonalContext commands and committed through the coordinator.
 import * as m from '../xen-math/index.mjs';
+import {temperamentKey,temperamentMapping,describeOwn} from './temperament-key.mjs';
 import {proposeTonalContext,parseTonalInterval} from './tonal-reference.mjs';
 const freeze=Object.freeze;
 export const RAIL_TUNING='tuning',RAIL_SCALE='scale';
@@ -169,10 +170,7 @@ function describeUncachedTuning(ref){
   const generator=generatorValue?formatInterval(generatorValue):null;
   const preset=TEMPERAMENT_PRESETS.find(p=>generatorValue&&normalizeIntervalText(p.generator)===m.intervalValueKey(generatorValue));
   const mapping=chain?.mapping;
-  const mappingKey=mapping?m.TEMPERAMENT_CATALOG.find(item=>
-   item.basis.length===mapping.subgroup.dimension&&
-   item.basis.every((prime,i)=>m.intervalValueKey(mapping.subgroup.basis[i])===prime+':1/1')&&
-   item.mapping.every((row,i)=>row.every((x,j)=>mapping.matrix[i][j]===x)))?.key:'';
+  const mappingKey=mapping?temperamentKey(mapping):'';
   if(mapping&&!mappingKey)return null; // A custom map needs the full reference editor.
   return freeze({family:'temperament',mappingKey,mapping:chain?.mapping,size:n,period:pText,generator:preset?preset.generator:generator,count,down,
    preset:preset?.id??'',label:preset?preset.label.split(' · ')[0]+' · '+(namedScale(preset,n)?.name.replace(/^.*\[(\d+)\]$/,'$1')||n):mappingKey?mappedLabel(mappingKey,count):mosLabel(generatorValue,ref.period,n,count)??'Generator chain · '+n});
@@ -204,7 +202,7 @@ export function mosSizes(generator,p,most){
 export const chainMos=(generator,period,most)=>mosSizes(centsOf(generator),centsOf(period),most);
 // A temperament in any of its tunings, with the notes that a scale of it has in the octave.
 function mappedLabel(key,count){
- const {name,mapping}=m.TEMPERAMENT_CATALOG.find(t=>t.key===key),notes=count*Number(mapping[0][0]),named=key.startsWith('miracle')?namedScale(TEMPERAMENT_PRESETS.find(p=>p.id==='miracle'),count):null;
+ const name=key.startsWith('own:')?describeOwn(key).name:m.TEMPERAMENT_CATALOG.find(t=>t.key===key).name,notes=count*Number(temperamentMapping(key).matrix[0][0]),named=key.startsWith('miracle')?namedScale(TEMPERAMENT_PRESETS.find(p=>p.id==='miracle'),count):null;
  return name.replace(/ \(.*\)$/,'').replace(/^Septimal meantone$/,'Meantone')+' · '+(named?.name.replace(/^.*\[(\d+)\]$/,'$1')||notes);
 }
 // A chain without a name of its own is called after the MOS that it is, such as 5L 2s.

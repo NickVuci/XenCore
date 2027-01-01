@@ -7,6 +7,7 @@
 // places, and the `place` command puts the notes on them again after a change.
 import * as m from '../xen-math/index.mjs';
 import {realizePitchContourProject,isPitchAnchoredContour} from '../xen-music/index.mjs';
+import {temperamentMapping,describeOwn} from './temperament-key.mjs';
 import {TEMPERAMENT_PRESETS,centsOf,chainMos,namedScale,parsePeriod} from './tuning-rail-model.mjs';
 import {readTracks,trackOf} from './tracks-document.mjs';
 const freeze=Object.freeze,mod=(a,n)=>((a%n)+n)%n;
@@ -22,8 +23,12 @@ const entries=new Map(m.TEMPERAMENT_CATALOG.map(t=>[t.key,freeze({key:t.key,name
  primes:freeze(t.basis.map(Number)),periods:Number(t.mapping[0][0]),first:FIRST.includes(t.key),scales:t.key==='miracle11'?TEMPERAMENT_PRESETS.find(p=>p.id==='miracle').scales:null})]));
 /** Every temperament of the catalogue, those to offer first at the start: `{key,name,fullName,commas,primes,periods,first,scales}`. */
 export const TEMPERAMENTS=freeze([...FIRST.map(k=>entries.get(k)),...[...entries.values()].filter(t=>!t.first)]);
-export function findTemperament(id){return entries.get(id)??null;}
-function entry(id){const t=entries.get(id);if(!t)fail('unknown temperament '+id+'.');return t;}
+/** One of them, or one of your own by its key from temperamentFromCommas() or temperamentFromEqual(), or null. */
+export function findTemperament(id){
+ if(!entries.has(id)&&String(id).startsWith('own:')){let t=null;try{const own=describeOwn(id);t=freeze({key:id,...own,fullName:own.name,first:false,scales:null,own:true});}catch{}entries.set(id,t);}
+ return entries.get(id)??null;
+}
+function entry(id){const t=findTemperament(id);if(!t)fail('unknown temperament '+id+'.');return t;}
 
 // ---- Tunings -----------------------------------------------------------------
 // A size that was worked out is kept to a ten-thousandth of a cent, as a power of two. Pure and equal ones are exact.
@@ -44,7 +49,7 @@ const known=new Map();
  */
 export function temperamentTunings(id){
  if(known.has(id))return known.get(id);
- const t=entry(id),mapping=m.catalogMapping(id),pure=octavePart(t.periods),out=[],seen=new Set();
+ const t=entry(id),mapping=temperamentMapping(id),pure=octavePart(t.periods),out=[],seen=new Set();
  const add=(group,name,label,title,period,generator,divisions=null)=>{
   const same=key(period)+'|'+m.intervalValueKey(m.parseExactInterval(generator));if(seen.has(same))return;seen.add(same);
   out.push(freeze({id:name,group,label,title,period,generator,cents:centsOf(m.parseExactInterval(generator)),divisions}));
@@ -82,7 +87,7 @@ export function identifyTuning(id,period,generator){
 }
 /** How far a tuning is from each prime's simplest interval: `[{ratio,cents}]`, with the error in cents. */
 export function tuningErrors(id,{period,generator}){
- const t=entry(id),mapping=m.catalogMapping(id),p=centsOf(parsePeriod(period)),g=centsOf(m.parseExactInterval(generator)),out=[];
+ const t=entry(id),mapping=temperamentMapping(id),p=centsOf(parsePeriod(period)),g=centsOf(m.parseExactInterval(generator)),out=[];
  for(const [prime,ratio] of [[3,'3/2'],[5,'5/4'],[7,'7/4'],[11,'11/8'],[13,'13/8']]){
   if(!t.primes.includes(prime))continue;const value=m.parseExactInterval(ratio),[a,b]=m.mapTemperamentInterval(mapping,value).generatorCoordinates;
   out.push(freeze({ratio,cents:Number(a)*p+Number(b)*g-centsOf(value)}));
@@ -93,7 +98,7 @@ export function tuningErrors(id,{period,generator}){
 // ---- Scales --------------------------------------------------------------------
 /** How far along the chain the notes of 4:5:6 and 10:12:15 over the root are, as `[lowest,highest]`, or null without prime 5. */
 function triads(id){
- const mapping=m.catalogMapping(id);
+ const mapping=temperamentMapping(id);
  try{const [f,t,s]=['3/2','5/4','6/5'].map(r=>Number(m.mapTemperamentInterval(mapping,m.parseExactInterval(r)).generatorCoordinates[1]));
   return {major:[Math.min(0,f,t),Math.max(0,f,t)],both:[Math.min(0,f,t,s),Math.max(0,f,t,s)]};}catch{return null;}
 }

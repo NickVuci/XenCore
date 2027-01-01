@@ -1,6 +1,7 @@
 // B.03.6d pure authoring commands. These produce proposed contexts only;
 // the workstation coordinator is the sole authority for dependency commits.
 import * as m from '../xen-math/index.mjs';
+import {temperamentMapping} from './temperament-key.mjs';
 import {identity,record,string,bigintString} from '../xen-music/strict-json.mjs';
 const freeze=Object.freeze;
 const empty=()=>m.createPitchIdentityContext([],m.createPitchReferenceCollection(),[]);
@@ -68,7 +69,7 @@ function construct(spec,root,c){
  if(kind==='chain'){
   const p=period(spec.period);if(!p)fail('chain requires a period.');
   const generator=parseTonalInterval(spec.generator);
-  const mapping=spec.mappingKey?m.catalogMapping(spec.mappingKey):undefined;
+  const mapping=spec.mappingKey?temperamentMapping(spec.mappingKey):undefined;
   const tuning=m.createChainTuning(referenceId,rootHz,{period:p,generator,count:int(spec.count,1,512),down:int(spec.down,0,511),mapping,aliases:!!mapping});
   return {ref:m.createTuningPitchReference(referenceId,tuning),summary:mapping?'Mapped generator chain':'Generator chain'};
  }
@@ -182,7 +183,7 @@ export function exactIntervalLabel(interval){
 }
 
 function mappedScale(spec){
- const map=m.catalogMapping(spec.mappingKey),period=m.parseExactInterval('2');
+ const map=temperamentMapping(spec.mappingKey),period=m.parseExactInterval('2');
  const generator=m.parseExactInterval(spec.generator);
  const tuning=m.createTemperamentGeneratorTuning(map,[m.powerIntervalValue(period,m.BigRational.from(1n,map.matrix[0][0])),generator]);
  const ratios=spec.members.trim().split(/\s+/);
