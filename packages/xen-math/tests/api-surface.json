@@ -592,6 +592,7 @@
   "newReferenceVisibility",
   "noteLabel",
   "noteToHz",
+  "octaveNotes",
   "ownTuning",
   "parseIdentityTarget",
   "parseIntervalText",

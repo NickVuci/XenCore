@@ -62,7 +62,7 @@ export {commaPump, pumpNotes} from './comma-pump-model.mjs';
 export {CHORD_KINDS, CHORD_INTERVALS, chordCents, chordPitches, nameChord, toggleChordNote, chordIntervals, stepsOver,
   chordOf} from './chord-entry-model.mjs';
 // Every chord of a temperament, sorted, and where each one is in a scale of it.
-export {chordCatalogue, chordHarmonics, chordRoots, chordPlaces, chordAt, chordsWith, placeRatio, groupChords} from './chord-catalogue-model.mjs';
+export {chordCatalogue, chordHarmonics, octaveNotes, chordRoots, chordPlaces, chordAt, chordsWith, placeRatio, groupChords} from './chord-catalogue-model.mjs';
 // The HexBoard: its keys, a tuning laid out on them, which key to use for each pitch of a piece, and the shapes of a chord.
 export {HEX_KEYS, hexTuning, hexLayouts, sameHexLayout, hexNeighbours, createHexBoard, bestHexShift,
   hexChordShapes} from './hexboard-model.mjs';

@@ -29,7 +29,7 @@ test('a temperament of one’s own is a full one: tunings, scales, chords, place
   const all=p.temperamentTunings(key),count=p.usualCount(key),v=p.temperamentValues(key,all[0],count),{context}=p.planRail(null,{rootHz:220,period:v.period,tuning:v,scale:null}),read=p.readRail(context).tuning;
   assert.equal(read.mappingKey,key);assert.equal(read.label,t.name+' · '+count*t.periods);assert.equal(p.identifyTuning(key,read.period,read.generator).id,'cwe');
   const saved=p.encodePitchDocument(p.createPitchDocument({project:createPitchContourProject({context})})),again=p.decodePitchDocument(saved);assert.equal(p.encodePitchDocument(again),saved);assert.equal(p.readRail(again.project.context).tuning.mappingKey,key);
-  if(t.periods===1)assert.ok(p.chordCatalogue(context.collection.references[0]).chords.length);
+  assert.ok(p.chordCatalogue(context.collection.references[0]).chords.length);
  }
  for(const key of ['own:','own:2.3.5:1,0/0,1','own:2.4.5:1,0,0/0,1,4','own:2.3.5:0,1,0/0,1,4','own:2.3.5:1,0,0/1,1,4'])assert.equal(p.findTemperament(key),null,key);
 });

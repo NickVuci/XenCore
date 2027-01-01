@@ -32,7 +32,9 @@ A note of a temperament is a place in its chain. `placeNotes` finds the places b
 
 ## Chords
 
-`chordCatalogue` lists every chord in which any two notes are an interval of the 15-odd limit within the temperament's primes. Miracle has Nick's own catalogue, and the others are searched from their mappings (`chord-search.mjs`). The same search finds exactly Miracle's 1,250. A temperament whose period is part of an octave, such as Pajara, has no list yet.
+`chordCatalogue` lists every chord in which any two notes are an interval of the 15-odd limit within the temperament's primes. Miracle has Nick's own catalogue, and the others are searched from their mappings (`chord-search.mjs`). The same search finds exactly Miracle's 1,250.
+
+Where the octave is several periods, as in Pajara, there is a chain from each of them. A note of a chord is then one number that holds both its place in the chain and which period it is in (`chord-place.mjs`). With one period it is the place alone. `octaveNotes` gives a tuning's notes over an octave in these numbers, and `hexChordShapes` takes `periods`, so that it doesn't play a tritone for an octave.
 
 ## Temperaments of your own
 
@@ -52,5 +54,4 @@ A note of a temperament is a place in its chain. `placeNotes` finds the places b
 
 ## Not here yet
 
-- Chords for periods that are part of an octave.
 - Rank 3 and up.

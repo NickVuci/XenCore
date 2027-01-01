@@ -105,8 +105,8 @@ test('any temperament has its chords, searched from the mapping: Miracle’s are
  const magic=p.chordCatalogue(chain(10,0,'2^(6/19)','magic'));assert.equal(magic.scale,'Magic[10]');assert.equal(magic.chords[0].name,'4:5:6');
  for(const key of ['septimal','orwell11']){const tuning=p.temperamentTunings(key)[0],v=p.temperamentValues(key,tuning,p.usualCount(key)),book=p.chordCatalogue(reference(v,v.period));for(const name of ['4:5:6','10:12:15'])assert.ok(p.chordRoots(book,book.chords.find(c=>c.name===name)).includes(0),key+' '+name);
   for(const by of ['interval','kind','notes','scale'])assert.equal(p.groupChords(book,book.chords,by).flatMap(g=>g.chords).length,book.chords.length);}
- // A period of half an octave has no list yet, and neither has a scale whose notes have run together.
- const v=p.temperamentValues('pajara11',p.temperamentTunings('pajara11')[0],6);assert.equal(p.chordCatalogue(reference(v,v.period)),null);assert.equal(p.chordCatalogue(chain(21,7,'2^(1/10)')),null);
+ // A scale whose notes have run together has none.
+ assert.equal(p.chordCatalogue(chain(21,7,'2^(1/10)')),null);
 });
 
 test('a chord whose notes are on the board has a shape on it, wider than usual only where it must be',()=>{
@@ -139,4 +139,50 @@ test('Blackjack that is chosen as a scale of 72edo has the board and the chords 
  for(const [n,step,places] of [[31,3,run(-7,13)],[41,4,run(-7,13)]])assert.equal(p.hexTuning(...chosen(n,step,places)).chain.within,n);
  // Other scales, and too few notes of the chain, are still scales of the whole division.
  for(const [n,step,places] of [[72,7,run(0,8)],[72,7,[...run(0,9),20]],[72,30,run(-1,10)],[31,18,run(-3,8)],[12,7,run(-1,5)],[53,5,run(0,20)]]){const [r,s]=chosen(n,step,places);assert.equal(p.hexTuning(r,s),p.hexTuning(r),n+' '+places);assert.equal(p.chordCatalogue(r,s),null);}
+});
+
+const split=p.TEMPERAMENTS.filter(t=>t.periods>1);
+test('where the period is part of an octave, the chords are those that pairs of generators and periods give',async()=>{
+ const m=await import('../../xen-math/index.mjs'),LIMIT=[1,3,5,7,9,11,13,15];assert.equal(split.length,12);
+ for(const t of split){
+  // Another way to the same: a note is a pair, and a chord is the first of its forms from each of its own notes.
+  const q=t.periods,map=m.catalogMapping(t.key),pair=text=>{const [part,place]=m.mapTemperamentInterval(map,m.parseExactInterval(text)).generatorCoordinates.map(Number);return [place,mod(part,q)];};
+  const fits=n=>{for(const x of t.primes)while(n%x===0)n/=x;return n===1;},less=(x,y)=>[x[0]-y[0],mod(x[1]-y[1],q)],word=x=>x.join(','),order=(x,y)=>x[0]-y[0]||x[1]-y[1];
+  const all=new Map();for(const a of LIMIT)for(const b of LIMIT)if(a!==b&&fits(a)&&fits(b)){const x=pair(a+'/'+b);if(word(x)!=='0,0')all.set(word(x),x);}
+  const form=set=>{const forms=set.map(o=>{const own=set.map(x=>less(x,o)).sort(order);return {id:own.map(word).join(' '),set:own};}).sort((x,y)=>x.id<y.id?-1:1);return forms[0];};
+  const found=sets([...all.values()],{zero:[[0,0]],same:(x,y)=>word(x)===word(y),allowed:(x,y)=>all.has(word(less(x,y)))},form);found.delete(2);
+  const v=p.temperamentValues(t.key,p.temperamentTunings(t.key)[0],p.usualCount(t.key)),book=p.chordCatalogue(reference(v,v.period)),pairs=c=>c.powers.map(n=>[Math.floor(n/q),mod(n,q)]);
+  assert.equal(book.periods,q);assert.deepEqual(book.chords.map(c=>form(pairs(c)).id).sort(),[...found.values()].flat().sort(),t.key);
+  assert.equal(new Set(book.chords.map(c=>c.name)).size,book.chords.length);
+  for(const c of book.chords){
+   const own=pairs(c);c.ratios.forEach((r,i)=>assert.equal(word(pair(r)),word(less(own[i],own[0])),t.key+' '+c.name));
+   for(const comma of c.commas)assert.equal(word(pair(comma)),'0,0',t.key+' '+comma);
+   assert.equal(c.just,!c.commas.length);assert.ok(book.byId.get(c.core),c.core);assert.equal(book.byId.get(c.mirror).mirror,c.id);assert.equal(c.family,book.intervals[c.has.findIndex(Boolean)].ratio);
+  }
+  for(const by of ['interval','kind','notes','scale'])assert.equal(p.groupChords(book,book.chords,by).flatMap(g=>g.chords).length,book.chords.length);
+ }
+});
+test('a chord of a tuning with several periods is in tune over each root, has keys, and is found again from them',()=>{
+ for(const t of split)for(const tuned of p.temperamentTunings(t.key).filter(x=>['cwe','we'].includes(x.id))){
+  const v=p.temperamentValues(t.key,tuned,p.usualCount(t.key)),ref=reference(v,v.period),book=p.chordCatalogue(ref),tuning=p.hexTuning(ref),{notes,cents}=p.octaveNotes(book,tuning),octave=tuning.period*t.periods;
+  assert.equal(notes.length,tuning.size*t.periods);assert.equal(new Set(notes).size,notes.length);assert.ok(cents.every((c,i)=>!i||c>cents[i-1]));
+  const layout=p.hexLayouts(tuning)[0],own={root:1200*Math.log2(220),right:layout.right,upRight:layout.upRight,...(layout.chain===undefined?{}:{chain:layout.chain})},board=p.createHexBoard(tuning,own),keys=new Map(board.keys.map(k=>[k.index,k]));
+  const errors=p.tuningErrors(t.key,{period:v.period,generator:v.generator}),most=Math.max(...errors.map(e=>Math.abs(e.cents)));let sounded=0;
+  for(const c of book.chords){
+   const roots=p.chordRoots(book,c);assert.equal(roots.length,Math.max(0,book.size-c.span)*t.periods);assert.equal(new Set(roots).size,roots.length);
+   for(const root of roots){
+    const steps=p.chordPlaces(c,root).map(n=>notes.indexOf(n));assert.ok(!steps.includes(-1),t.key+' '+c.name);
+    steps.forEach((s,i)=>{const [n,d]=c.ratios[i].split('/').map(Number),off=mod(cents[s]-cents[steps[0]]-1200*Math.log2(n/d)+octave/2,octave)-octave/2;assert.ok(Math.abs(off)<4*most+1,t.key+' '+c.name+' '+off);});
+    const again=p.chordAt(book,steps.map(s=>notes[s]));assert.equal(again.chord,c);
+   }
+   if(!roots.length||sounded>40)continue;sounded++;
+   // The keys are as far apart as the notes, whole octaves aside. A tritone must not be taken for an octave.
+   const root=roots[0],steps=p.chordPlaces(c,root).map(n=>notes.indexOf(n)),[shape]=p.hexChordShapes(board,steps,{most:1,periods:t.periods});
+   if(shape)shape.keys.forEach((k,i)=>{const off=mod(keys.get(k).pitch-own.root-cents[steps[i]]+octave/2,octave)-octave/2;assert.ok(Math.abs(off)<1e-6,t.key+' '+c.name);});
+  }
+  assert.ok(sounded);
+ }
+ // The fifth and the tritone of Pajara are in one stretch of both chains.
+ const v=p.temperamentValues('pajara11',p.temperamentTunings('pajara11')[0],6),book=p.chordCatalogue(reference(v,v.period)),named=name=>book.chords.find(c=>c.name===name);
+ assert.equal(book.scale,'Pajara[12]');assert.equal(p.placeRatio(book,1),'7/5');assert.equal(p.chordRoots(book,named('4:5:6:7')).length,2*(6-named('4:5:6:7').span));
 });
