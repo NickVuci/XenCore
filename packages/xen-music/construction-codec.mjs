@@ -64,6 +64,8 @@ export function readConstructedTuning(t, r, read, p) {
       count: r.count,
       down: r.down,
       mapping,
+      // Not a field of its own: the members that are saved say whether notes on one pitch were kept apart.
+      aliases: t.members.length === r.count,
     });
   } else reject('KIND', p, 'unknown tuning construction.');
   if (

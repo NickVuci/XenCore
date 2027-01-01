@@ -33,9 +33,9 @@ export {transformationCommand, transformationReport} from './pitch-transform.mjs
 
 // One tuning with an optional scale: presets, reading it back, and the edits that set it.
 export {RAIL_TUNING, RAIL_SCALE, MAX_RAIL_NOTES, PERIOD_PRESETS, EDO_CHIPS, JI_PRESETS, TEMPERAMENT_PRESETS,
-  presetMappingKey, NAMED_SCALES_12, NOTE_NAMES, centsOf, noteToHz, nearestNote, noteLabel, periodName, periodText,
+  presetMappingKey, namedScale, NAMED_SCALES_12, NOTE_NAMES, centsOf, noteToHz, nearestNote, noteLabel, periodName, periodText,
   ratioText, parseIntervalText, intervalSpecText, parsePeriod, describeTuning, mosOptions, mosModes, scaleIndices,
-  scaleLabel, readRail, tuningSpec, planRail, railSelection, memberLabel, memberName, anchorName, guideLabelFor,
+  scaleLabel, readRail, tuningSpec, planRail, railSelection, memberLabel, memberName, anchorName, guideLabelFor, octavePeriods,
   nameRailMembers, planExtraTuning} from './tuning-rail-model.mjs';
 
 // Metre presets, a constant tempo, and exact numbers as text.
@@ -50,9 +50,30 @@ export {METRE_BOTTOMS, MAX_METRE_TOP, SUBDIVISION_CHOICES, LEVEL_NAMES, grouping
   laneSelections, laneChoice, laneState, laneChoiceChange, laneChoiceLabel, applyLaneChoice} from './rhythm-lanes-model.mjs';
 export {RATIO_SETS, ratioLattice, toggleRatio, chainCents, generatorNear, horogram, temperamentSizes} from './tuning-choices-model.mjs';
 
+export {temperamentFromCommas, temperamentFromEqual} from './temperament-key.mjs';
+// A temperament, its tunings and its scales as separate choices, and notes that keep their place when the tuning changes.
+export {TEMPERAMENTS, findTemperament, temperamentTunings, ownTuning, identifyTuning, tuningErrors, scaleBelow, scaleCounts,
+  usualCount, temperamentValues, sameTemperament, placeNotes, placeCommand} from './temperament-model.mjs';
+
+// A progression that goes round a comma: it drifts in just intonation and closes in a temperament without the comma.
+export {commaPump, pumpNotes} from './comma-pump-model.mjs';
+
 // Chords by name or by interval, in the tuning at hand. The `chord` command puts one in a project.
 export {CHORD_KINDS, CHORD_INTERVALS, chordCents, chordPitches, nameChord, toggleChordNote, chordIntervals, stepsOver,
   chordOf} from './chord-entry-model.mjs';
+// Every chord of a temperament, sorted, and where each one is in a scale of it.
+export {chordCatalogue, chordHarmonics, octaveNotes, chordRoots, chordPlaces, chordAt, chordsWith, placeRatio, groupChords} from './chord-catalogue-model.mjs';
+// The HexBoard: its keys, a tuning laid out on them, which key to use for each pitch of a piece, and the shapes of a chord.
+export {HEX_KEYS, hexTuning, hexLayouts, sameHexLayout, hexNeighbours, createHexBoard, bestHexShift,
+  hexChordShapes} from './hexboard-model.mjs';
+export {createHexLayout, fitHexLayout, fitHexRegister, flipHexPlacement, hexBoardMap, hexScaleOptions} from './hexboard-scales.mjs';
+export {hexFingering, easiestHexShift} from './hex-fingering.mjs';
+// Practising a piece: what to play next, what a press is worth, and how it went.
+export {PRACTICE_WINDOWS, createPractice, practiceGrade, practiceTake, practiceBeats} from './practice-model.mjs';
+// How hard a shape is for a hand.
+export {FINGER_NAMES, createHandRater, rateBothHands} from './hand-model.mjs';
+// The layouts that a song keeps for its tunings.
+export {HEX_LAYOUT_LIMITS, validateHexboard, hexLayoutFor, withHexLayout} from './hexboard-document.mjs';
 export {laneSteps, spreadHits, planLaneHits, laneHitsBetween, planBar} from './rhythm-steps-model.mjs';
 export {ID_PATTERN, exactSignedText, gridLevels, gridAlignment, formFromGrid, gridFromForm, strongestRole,
   planPolyrhythm, planAddLevel, planLevelAccents, planShiftGrid, planRotateGrid} from './rhythm-references-model.mjs';

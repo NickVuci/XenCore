@@ -9,7 +9,8 @@ import {
   createRegularTemperamentMapping,
   RegularTemperamentMapping as TemperamentMapping,
 } from '../mapping';
-import { evaluateIntervalValueCents } from '../../core/intervalValue';
+import { mapTemperamentInterval } from '../mapping';
+import { ExactIntervalValue, evaluateIntervalValueCents } from '../../core/intervalValue';
 
 /** Sizes of the mapping's generators, in cents, in the order of its rows. */
 export interface GeneratorTuning {
@@ -234,4 +235,105 @@ export function compareGeneratorTunings(
       };
     })
     .sort((a, b) => a.rmsError - b.rmsError);
+}
+
+// ---- Rank 2 with a pure period: tunings for chosen intervals ----------------
+// The first basis interval stays pure, so the period is known and only the generator is open.
+// Interval i then has the error b·g − c: b generators of it, and c is what they should add up to.
+
+interface GeneratorTargets {
+  period: number;
+  targets: { count: number; size: number }[];
+}
+
+function generatorTargets(
+  mapping: TemperamentMapping,
+  intervals: readonly ExactIntervalValue[]
+): GeneratorTargets {
+  const [periodRow, generatorRow] = mapping.matrix;
+  const reference = mapping.subgroup.basis[0];
+  if (
+    mapping.matrix.length !== 2 ||
+    !periodRow ||
+    !generatorRow ||
+    !reference ||
+    generatorRow[0] !== 0n ||
+    !((periodRow[0] ?? 0n) > 0n)
+  ) {
+    throw new InvariantViolationError('Expected a rank-2 mapping in period-generator form.');
+  }
+  const period = evaluateIntervalValueCents(reference) / Number(periodRow[0]);
+  const targets = intervals.map((interval) => {
+    const [periods, count] = mapTemperamentInterval(mapping, interval).generatorCoordinates;
+    return {
+      count: Number(count),
+      size: evaluateIntervalValueCents(interval) - Number(periods) * period,
+    };
+  });
+  if (!targets.some((t) => t.count !== 0)) {
+    throw new InvariantViolationError('None of these intervals depends on the generator.');
+  }
+  return { period, targets };
+}
+
+/** The first basis interval pure, and the unweighted squared cents errors of the intervals minimised. */
+export function targetLeastSquaresTuning(
+  mapping: TemperamentMapping,
+  intervals: readonly ExactIntervalValue[]
+): GeneratorTuning {
+  const { period, targets } = generatorTargets(mapping, intervals);
+  const top = targets.reduce((sum, t) => sum + t.count * t.size, 0);
+  const bottom = targets.reduce((sum, t) => sum + t.count * t.count, 0);
+  return { generatorsCents: [period, top / bottom] };
+}
+
+/**
+ * The first basis interval pure, and the largest cents error among the intervals as small as it can be. That error is
+ * convex in the generator, so its least value is where two of the lines ±(b·g − c) cross. When a range of generators is
+ * equally good, because an interval without the generator has the largest error, the one nearest least squares is taken.
+ */
+export function minimaxTuning(
+  mapping: TemperamentMapping,
+  intervals: readonly ExactIntervalValue[]
+): GeneratorTuning {
+  const { period, targets } = generatorTargets(mapping, intervals);
+  if (targets.length > 256) throw new InvariantViolationError('At most 256 intervals.');
+  const worst = (g: number) =>
+    targets.reduce((most, t) => Math.max(most, Math.abs(t.count * g - t.size)), 0);
+  const crossings: number[] = [];
+  targets.forEach((a, i) => {
+    if (a.count !== 0) crossings.push(a.size / a.count);
+    for (const b of targets.slice(0, i)) {
+      if (a.count !== b.count) crossings.push((a.size - b.size) / (a.count - b.count));
+      if (a.count !== -b.count) crossings.push((a.size + b.size) / (a.count + b.count));
+    }
+  });
+  const errors = crossings.map(worst);
+  const least = errors.reduce((a, b) => Math.min(a, b), Infinity);
+  const good = crossings.filter((_, i) => errors[i]! <= least + 1e-9);
+  const low = Math.min(...good);
+  const high = Math.max(...good);
+  const middle = targetLeastSquaresTuning(mapping, intervals).generatorsCents[1]!;
+  return { generatorsCents: [period, Math.min(high, Math.max(low, middle))] };
+}
+
+/** What an equal division gives the period and the generator, in its steps, or null when it doesn't support the mapping. */
+export function edGeneratorSteps(
+  mapping: TemperamentMapping,
+  val: readonly bigint[]
+): { period: bigint; generator: bigint } | null {
+  const [periodRow, generatorRow] = mapping.matrix;
+  const q = periodRow?.[0];
+  if (mapping.matrix.length !== 2 || !periodRow || !generatorRow || !q || generatorRow[0] !== 0n) {
+    throw new InvariantViolationError('Expected a rank-2 mapping in period-generator form.');
+  }
+  if (val.length !== periodRow.length || val[0]! % q !== 0n) return null;
+  const period = val[0]! / q;
+  const i = generatorRow.findIndex((x) => x !== 0n);
+  const rest = val[i]! - period * periodRow[i]!;
+  if (rest % generatorRow[i]! !== 0n) return null;
+  const generator = rest / generatorRow[i]!;
+  return val.every((x, k) => x === period * periodRow[k]! + generator * generatorRow[k]!)
+    ? { period, generator }
+    : null;
 }

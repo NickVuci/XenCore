@@ -55,7 +55,7 @@ function finish(doc,events,{tempoMap=doc.project.tempoMap,rhythmGrid=doc.rhythm,
  for(const e of events)if(!original.has(e))checkNativeTimes(e);
  const project=events.length===p.events.length&&events.every((e,i)=>e===p.events[i])&&tempoMap===p.tempoMap?p:music.createPitchContourProject({context:p.context,tempoMap,events});
  // Sound follows its events in the same transaction (B.05.8b, proposal §3.2).
- return createPitchDocument({project,rhythm:rhythmGrid,sound:carrySound(doc.sound,projectEventIds(project),{resized}),guides:doc.guides,tracks:doc.tracks});
+ return createPitchDocument({project,rhythm:rhythmGrid,sound:carrySound(doc.sound,projectEventIds(project),{resized}),guides:doc.guides,tracks:doc.tracks,hexboard:doc.hexboard});
 }
 function selectedTransform(doc,ids,fn,options){const {set}=select(doc.project,ids);return finish(doc,doc.project.events.map(e=>set.has(nativeEventId(e))?fn(e):e),options);}
 function transformTime(e,c,start,duration){
@@ -209,7 +209,12 @@ function convert(doc,op){
   // The old converter may insert warp vertices or round original native
   // coordinates. Until selected-knot correspondence is proven, refuse
   // conversions of bound events, even when a particular fixture is affine.
-  if(bound(e))fail('bound temporal conversion is not yet verified; detach explicitly or retain native time.');
+  // A note of one pitch has no knots whose places could be in doubt.
+  if(bound(e)){
+   if(e.offsets.some(k=>k.cents!==0))fail('bound temporal conversion is not yet verified; detach explicitly or retain native time.');
+   const plain=music.detachPitchContour(e,p.context),next=op.anchor==='beats'?music.anchorEventToBeats(plain,p.tempoMap,{mode:op.mode??'exact'}):music.anchorEventToSeconds(plain,p.tempoMap);
+   return music.translatePitchContour(music.bindPitchContour(next,p.context,e.pitchAnchor,{knotIndex:0,mode:'align'}),p.context,e.displacementCents);
+  }
   return op.anchor==='beats'?music.anchorEventToBeats(e,p.tempoMap,{mode:op.mode??'exact'}):music.anchorEventToSeconds(e,p.tempoMap);
  });
 }
@@ -226,6 +231,20 @@ function retuneKnots(doc,settings,op){
   });
   if(curve.every((k,i)=>k.pitch===points(a)[i].pitch))return a;
   return replaceNative(a,p.context,{curve});
+ });
+}
+// Notes that go to a place of their own, tied to a member of a tuning (`identity`) or as `pitches`, one for each point.
+function place(doc,op){
+ const p=doc.project;if(!Array.isArray(op.notes)||!op.notes.length)fail('expected notes to place.');
+ for(const n of op.notes)record(n,['id'],['identity','pitches'],'$.notes');
+ const to=new Map(op.notes.map(n=>[n.id,n]));
+ return selectedTransform(doc,op.notes.map(n=>n.id),e=>{
+  const {identity,pitches}=to.get(nativeEventId(e));if(!!identity===!!pitches)fail('expected an identity or pitches.');
+  if(identity&&bound(e)&&e.displacementCents===0&&e.pitchAnchor.kind==='degree'&&math.qualifiedPitchPositionKey(e.pitchAnchor.position)===math.qualifiedPitchPositionKey(identity.position))return e;
+  const plain=bound(e)?music.detachPitchContour(e,p.context):e,curve=native(plain).pitchCurve;
+  if(identity){if(curve.some(k=>k.pitch!==curve[0].pitch))fail('only a note of one pitch has one place.');return music.bindPitchContour(plain,p.context,identity,{knotIndex:0,mode:'align'});}
+  if(pitches.length!==curve.length)fail('expected a pitch for each point.');
+  return replaceNative(plain,p.context,{curve:curve.map((k,i)=>({...k,pitch:finite(pitches[i])}))});
  });
 }
 // Validated tempo maps and rhythm grids/collections serialize canonically
@@ -337,13 +356,13 @@ const specs={
  chord:[['kind','ids','pitches','newIds'],[]],
  paste:[['kind','source','ids','newIds','target'],[]],
  duplicate:[['kind','source','ids','newIds'],[]],
- draw:[['kind','event'],['snap']],delete:[['kind','ids'],[]],
+ draw:[['kind','event'],['snap']],insert:[['kind','events'],[]],delete:[['kind','ids'],[]],
  move:[['kind','ids'],['time','deltaCents']],resize:[['kind','id','side','edge'],[]],
  'set-event':[['kind','id'],['start','duration','amplitude','firstPitch']],gain:[['kind','ids','amplitude'],[]],bind:[['kind','id','identity'],['knotIndex','mode']],
  reassign:[['kind','id','identity','mode'],[]],detach:[['kind','ids'],[]],transpose:[['kind','ids','interval'],['degreePolicy']],
  'convert-degrees':[['kind','ids','confirmed'],[]],
  'quantize-pitch':[['kind','ids','anchor'],['targetPitch']],
- 'retune-knots':[['kind','ids'],['detach']],
+ 'retune-knots':[['kind','ids'],['detach']],place:[['kind','notes'],[]],
  'move-rhythm':[['kind','ids'],['targetSeconds','snap','tie','deltaCents']],
  'convert-time':[['kind','ids','anchor'],['mode']],tempo:[['kind','tempoMap'],[]],
  // B07-D13: optional tempoMap sets tempo and reference together as one edit
@@ -362,6 +381,11 @@ export function prepareNativeEdit(doc,settings,op){
   switch(op.kind){
    case 'paste':case 'duplicate':document=paste(doc,op);break;
    case 'draw':document=draw(doc,settings,op);break;
+   // Several new notes as one edit, as they are, such as a progression.
+   case 'insert':{
+    if(!Array.isArray(op.events)||!op.events.length||op.events.length>512)fail('expected 1 to 512 notes to insert.');
+    document=doc;for(const event of op.events)document=draw(document,settings,{kind:'draw',event});break;
+   }
    case 'chord':({document,details}=chord(doc,op));break;
    case 'delete':{const {set}=select(p,op.ids);document=finish(doc,p.events.filter(e=>!set.has(nativeEventId(e))));break;}
    case 'move':{select(p,op.ids);document=move(doc,op.ids,op.time);if(op.deltaCents!==undefined)document=selectedTransform(document,op.ids,e=>music.translatePitchContour(e,p.context,finite(op.deltaCents)));break;}
@@ -387,6 +411,7 @@ export function prepareNativeEdit(doc,settings,op){
    }
    case 'quantize-pitch':({document,details}=quantize(doc,settings,op));break;
    case 'retune-knots':document=retuneKnots(doc,settings,op);break;
+   case 'place':document=place(doc,op);break;
    case 'move-rhythm':({document,details}=rhythmicMove(doc,op.ids,op,settings));if(op.deltaCents!==undefined)document=selectedTransform(document,op.ids,e=>music.translatePitchContour(e,p.context,finite(op.deltaCents)));break;
    case 'convert-time':document=convert(doc,op);break;
    case 'tempo':{const t=boundedTempo(op.tempoMap);document=sameCanonical(t,p.tempoMap)?doc:finish(doc,p.events,{tempoMap:t});break;}
@@ -395,7 +420,7 @@ export function prepareNativeEdit(doc,settings,op){
     if(Object.hasOwn(op,'tracks')&&JSON.stringify(op.tracks)!==JSON.stringify(document.tracks))document=createPitchDocument({...document,tracks:op.tracks});
     break;}
   }
-  if(['bind','reassign','detach','transpose','convert-degrees'].includes(op.kind))music.validatePitchDependencyProject(document.project);
+  if(['bind','reassign','detach','transpose','convert-degrees','place'].includes(op.kind))music.validatePitchDependencyProject(document.project);
   if(document.project.context!==p.context)fail('context changes require dependency transaction.');
   return freeze({document,realized:music.realizePitchContourProject(document.project),details});
  }));

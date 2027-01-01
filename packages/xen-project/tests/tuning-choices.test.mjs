@@ -114,3 +114,13 @@ test('an edit can join the one before it as one step to undo',()=>{
  assert.equal(h.commit(move(0),'Nothing',{join:true}),false);assert.equal(h.snapshot().value,end);
  h.commit(move(5),'Move');h.commit(move(5),'Move');assert.equal(h.undo(),true);near(pitch(),m.hzToPitch(300)+105);
 });
+
+test('Miracle has the sizes that have names, and a tuning is called after them',()=>{
+ const preset=R.TEMPERAMENT_PRESETS.find(p=>p.id==='miracle'),sizes=C.temperamentSizes(preset);near(R.centsOf(R.parsePeriod(preset.generator)),700/6);
+ for(const s of preset.scales){assert.ok(sizes.includes(s.count),s.name+' is a MOS');assert.ok(s.down<s.count);assert.equal(R.namedScale(preset,s.count),s);}
+ assert.equal(R.namedScale(preset,12),null);assert.equal(R.namedScale(R.TEMPERAMENT_PRESETS[0],12),null);assert.equal(R.namedScale(undefined,21),null);
+ const label=count=>R.readRail(context({family:'temperament',generator:preset.generator,count,down:0,mappingKey:R.presetMappingKey('miracle')})).tuning.label;
+ assert.deepEqual([10,21,31,41,12].map(label),['Miracle · 10','Miracle · Blackjack','Miracle · Canasta','Miracle · StudLoco','Miracle · 12']);
+ // The secor tempers out the commas of the mapping that it is given.
+ assert.equal(R.presetMappingKey('miracle'),'miracle11');assert.deepEqual(m.TEMPERAMENT_CATALOG.find(t=>t.key==='miracle11').mapping.map(row=>row.map(Number)),[[1,1,3,3,2],[0,6,-7,-2,15]]);
+});

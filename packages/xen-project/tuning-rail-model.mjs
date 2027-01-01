@@ -4,6 +4,7 @@
 // saved projects reopen with the same rail state. All changes are expressed as
 // proposeTonalContext commands and committed through the coordinator.
 import * as m from '../xen-math/index.mjs';
+import {temperamentKey,temperamentMapping,describeOwn} from './temperament-key.mjs';
 import {proposeTonalContext,parseTonalInterval} from './tonal-reference.mjs';
 const freeze=Object.freeze;
 export const RAIL_TUNING='tuning',RAIL_SCALE='scale';
@@ -34,12 +35,19 @@ export const TEMPERAMENT_PRESETS=freeze([
  freeze({id:'mavila',label:'Mavila · 16-EDO fifth',generator:'2^(9/16)',count:9,down:4}),
  freeze({id:'porcupine',label:'Porcupine · 22-EDO 3rd step',generator:'2^(3/22)',count:8,down:0}),
  freeze({id:'orwell',label:'Orwell · 31-EDO 7th step',generator:'2^(7/31)',count:9,down:0}),
- freeze({id:'magic',label:'Magic · 19-EDO 6th step',generator:'2^(6/19)',count:10,down:0})
+ freeze({id:'magic',label:'Magic · 19-EDO 6th step',generator:'2^(6/19)',count:10,down:0}),
+ // Blackjack begins 7 secors below the root, so that the root has both 4:5:6 and 10:12:15. In Canasta it has the whole of
+ // 4:5:6:7:9:11 and its mirror, and in the scales of 10 and 11 it is the lowest of the chain.
+ freeze({id:'miracle',label:'Miracle · 72-EDO 7th step',generator:'2^(7/72)',count:21,down:7,scales:freeze([
+  freeze({name:'Miracle[10]',count:10,down:0}),freeze({name:'Miracle[11]',count:11,down:0}),freeze({name:'Blackjack',count:21,down:7}),
+  freeze({name:'Canasta',count:31,down:15}),freeze({name:'StudLoco',count:41,down:20})])})
 ]);
 export function presetMappingKey(id){
  if(!TEMPERAMENT_PRESETS.some(p=>p.id===id)||id==='pythagorean')return '';
- return id.startsWith('meantone-')?'meantone':id;
+ return id.startsWith('meantone-')?'meantone':id==='miracle'?'miracle11':id;
 }
+/** The scale of a temperament preset with this many notes that has a name of its own, as `{name,count,down}`, or null. */
+export const namedScale=(preset,count)=>preset?.scales?.find(s=>s.count===count)??null;
 export const NAMED_SCALES_12=freeze([
  freeze({id:'major',label:'Major',steps:[0,2,4,5,7,9,11]}),
  freeze({id:'minor',label:'Natural minor',steps:[0,2,3,5,7,8,10]}),
@@ -162,13 +170,10 @@ function describeUncachedTuning(ref){
   const generator=generatorValue?formatInterval(generatorValue):null;
   const preset=TEMPERAMENT_PRESETS.find(p=>generatorValue&&normalizeIntervalText(p.generator)===m.intervalValueKey(generatorValue));
   const mapping=chain?.mapping;
-  const mappingKey=mapping?m.TEMPERAMENT_CATALOG.find(item=>
-   item.basis.length===mapping.subgroup.dimension&&
-   item.basis.every((prime,i)=>m.intervalValueKey(mapping.subgroup.basis[i])===prime+':1/1')&&
-   item.mapping.every((row,i)=>row.every((x,j)=>mapping.matrix[i][j]===x)))?.key:'';
+  const mappingKey=mapping?temperamentKey(mapping):'';
   if(mapping&&!mappingKey)return null; // A custom map needs the full reference editor.
   return freeze({family:'temperament',mappingKey,mapping:chain?.mapping,size:n,period:pText,generator:preset?preset.generator:generator,count,down,
-   preset:preset?.id??'',label:preset?preset.label.split(' · ')[0]+' · '+n:mosLabel(generatorValue,ref.period,n,count)??'Generator chain · '+n});
+   preset:preset?.id??'',label:preset?preset.label.split(' · ')[0]+' · '+(namedScale(preset,n)?.name.replace(/^.*\[(\d+)\]$/,'$1')||n):mappingKey?mappedLabel(mappingKey,count):mosLabel(generatorValue,ref.period,n,count)??'Generator chain · '+n});
  }
  if(members.some(x=>x.interval.terms.some(t=>t.exponent.den!==1n)))return null;
  const ratios=members.map(x=>x.label??ratioText(x.interval)??('key:'+m.intervalValueKey(x.interval)));
@@ -176,13 +181,11 @@ function describeUncachedTuning(ref){
  return freeze({family:'just',size:n,period:pText,ratios:ratios.join(' '),preset:preset?.id??'',label:(preset?preset.label.replace(/ \(.*\)$/,''):'Just intonation')+' · '+n});
 }
 /**
- * Every MOS that a generator makes in a period, from two notes up to `most`, with its steps in cents, and the equal
- * division that the chain ends in, if it does. It is math.discoverMos in ordinary numbers: exact comparison has a size
- * limit, which a generator in cents over a period such as 3/1 soon passes. Steps closer than a millionth of a cent count
- * as equal.
+ * Every MOS that a generator makes in a period, from two notes up to `most`, with its steps, and the equal division that
+ * the chain ends in, if it does. The generator, the period and the steps are ordinary numbers of one unit, such as cents.
  */
-export function chainMos(generator,period,most){
- const p=centsOf(period),g=((centsOf(generator)%p)+p)%p,levels=[];let a=0,b=1,c=1,d=1;
+export function mosSizes(generator,p,most){
+ const g=((generator%p)+p)%p,levels=[];let a=0,b=1,c=1,d=1;
  if(g<1e-6||p-g<1e-6)return {levels,equalDivision:1};
  while(b+d<=most){
   const up=b*g-a*p,down=c*p-d*g;if(Math.abs(up-down)<1e-6)return {levels,equalDivision:b+d};
@@ -190,6 +193,17 @@ export function chainMos(generator,period,most){
   if(more){a+=c;b+=d;}else{c+=a;d+=b;}
  }
  return {levels,equalDivision:null};
+}
+/**
+ * The same for exact intervals, with the steps in cents. It is math.discoverMos in ordinary numbers: exact comparison has
+ * a size limit, which a generator in cents over a period such as 3/1 soon passes. Steps closer than a millionth of a cent
+ * count as equal.
+ */
+export const chainMos=(generator,period,most)=>mosSizes(centsOf(generator),centsOf(period),most);
+// A temperament in any of its tunings, with the notes that a scale of it has in the octave.
+function mappedLabel(key,count){
+ const name=key.startsWith('own:')?describeOwn(key).name:m.TEMPERAMENT_CATALOG.find(t=>t.key===key).name,notes=count*Number(temperamentMapping(key).matrix[0][0]),named=key.startsWith('miracle')?namedScale(TEMPERAMENT_PRESETS.find(p=>p.id==='miracle'),count):null;
+ return name.replace(/ \(.*\)$/,'').replace(/^Septimal meantone$/,'Meantone')+' · '+(named?.name.replace(/^.*\[(\d+)\]$/,'$1')||notes);
 }
 // A chain without a name of its own is called after the MOS that it is, such as 5L 2s.
 function mosLabel(generator,period,size,count){
@@ -421,9 +435,23 @@ export function anchorName(context,anchor){
  const {referenceId,memberId}=anchor.position,id=referenceId===RAIL_SCALE?RAIL_TUNING:referenceId;
  return memberName(context?.collection.references.find(r=>r.id===id)?.members.find(x=>x.id===memberId));
 }
+const mod=(a,n)=>((a%n)+n)%n;
+/**
+ * How many periods of a tuning make its octave: 2 for Pajara, and 1 when its period is the octave or isn't an equal part of it.
+ * An octave that the tuning stretches counts as one too, when a temperament says so.
+ */
+export function octavePeriods(ref){
+ // The steps of an equal division are named for the division: 3\7<3/2>.
+ if(!ref?.period||['equal','division',undefined].includes(describeTuning(ref)?.family))return 1;
+ const mapping=m.chainConstruction(ref.source.tuning)?.mapping;if(mapping)return Number(mapping.matrix[0][0])||1;
+ const cents=centsOf(ref.period),n=Math.round(1200/cents);return n>1&&Math.abs(n*cents-1200)<1e-6?n:1;
+}
 // Gutter label for a guide member of any tuning: its own label if it has one,
 // else the step as i\N for equal divisions (with the period when it is not 2/1),
-// otherwise the degree number. Null for non-tuning references.
+// otherwise the degree number. Null for non-tuning references. Where several periods
+// make the octave, degrees are counted on through all of them, so a number is one
+// interval over the root. `member.periodIndex` says which period it is, `part` is that
+// period within its octave, and only the first has the root.
 export function guideLabelFor(context,member){
  const own=member.referenceId===RAIL_TUNING||member.referenceId===RAIL_SCALE;
  const ref=context?.collection.references.find(r=>r.id===(own?RAIL_TUNING:member.referenceId));if(!ref)return null;
@@ -431,6 +459,9 @@ export function guideLabelFor(context,member){
  const index=ref.members.findIndex(x=>x.id===member.memberId);if(index<0)return null;
  const text=memberLabel(ref.members[index])??(info.family==='division'?info.division+' '+(info.direction==='descending'?'−':'')+member.memberId.slice(5)+'/'+info.divisions:info.family==='equal'?index+'\\'+info.divisions+(info.period&&info.period!=='2/1'?'<'+info.period+'>':''):
   String(index));
+ const periods=octavePeriods(ref);
+ if(periods>1){const part=mod(Number(member.periodIndex??0),periods),step=index+part*ref.members.length,name=memberLabel(ref.members[index]);
+  return {text:name??String(step),index:step,root:step===0,family:info.family,referenceId:ref.id,periods,part,...(memberName(ref.members[index])?{named:true}:{})};}
  return {text,index,root:index===0,family:info.family,referenceId:ref.id,...(memberName(ref.members[index])?{named:true}:{})};
 }
 // The rail's equal tuning, and its scale when only some steps are named, with a
