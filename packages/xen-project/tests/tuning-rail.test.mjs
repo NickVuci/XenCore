@@ -157,3 +157,16 @@ test('guide labels name equal steps as i\\N and just members by ratio, for extra
  const t=R.planExtraTuning(c,{family:'equal',value:'13',period:'3/1'});
  assert.equal(R.guideLabelFor(t.context,{referenceId:t.referenceId,memberId:'step-1'}).text,'1\\13<3/1>');
 });
+
+test('where several periods make the octave, each number is one interval over the root',async()=>{
+ const p=await import('../index.mjs');
+ for(const t of p.TEMPERAMENTS)for(const tuned of p.temperamentTunings(t.key).filter(x=>['cwe','we'].includes(x.id))){
+  const v=p.temperamentValues(t.key,tuned,p.usualCount(t.key)),context=p.planRail(null,{rootHz:220,period:v.period,tuning:v,scale:null}).context,ref=context.collection.references[0],n=ref.members.length;
+  assert.equal(p.octavePeriods(ref),t.periods,t.key);const seen=new Set();
+  for(let period=-2*t.periods;period<2*t.periods;period++)ref.members.forEach((x,i)=>{
+   const l=p.guideLabelFor(context,{referenceId:ref.id,memberId:x.id,periodIndex:BigInt(period)}),part=((period%t.periods)+t.periods)%t.periods;
+   assert.equal(l.text,String(i+part*n));assert.equal(l.root,!i&&!part);assert.equal(l.part,t.periods>1?part:undefined);seen.add(l.text);
+  });
+  assert.equal(seen.size,n*t.periods);
+ }
+});

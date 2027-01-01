@@ -36,6 +36,8 @@ A note of a temperament is a place in its chain. `placeNotes` finds the places b
 
 Where the octave is several periods, as in Pajara, there is a chain from each of them. A note of a chord is then one number that holds both its place in the chain and which period it is in (`chord-place.mjs`). With one period it is the place alone. `octaveNotes` gives a tuning's notes over an octave in these numbers, and `hexChordShapes` takes `periods`, so that it doesn't play a tritone for an octave.
 
+To people, steps are numbered through the octave too. `guideLabelFor` takes the `periodIndex` of a member, `octavePeriods` says how many periods there are, and a board's keys have `root` for the root in any octave. The identity of a note is still its member and its period, so nothing about this is saved.
+
 ## Temperaments of your own
 
 `temperamentFromCommas('81/80 126/125')` and `temperamentFromEqual(31, 41, 11)` answer with a key that every function here takes. When it is one of the catalogue's, that is the catalogue's key. Any other is `own:` with its primes and its mapping, such as `own:2.3.5:1,0,-4/0,1,4`, and is named for two equal divisions that make it, as in 31 & 41.

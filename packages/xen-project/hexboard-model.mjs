@@ -11,7 +11,7 @@
 // its notes are in one stretch of the chain. Beyond the last note the chain begins again, `chain` octaves higher.
 import * as m from '../xen-math/index.mjs';
 import {MIN_PITCH,MAX_PITCH} from './pitch-range.mjs';
-import {centsOf,describeTuning,mosSizes,ratioText,parsePeriod} from './tuning-rail-model.mjs';
+import {centsOf,describeTuning,octavePeriods,mosSizes,ratioText,parsePeriod} from './tuning-rail-model.mjs';
 const freeze=Object.freeze,TALL=Math.sqrt(3)/2,SAME=.01;
 function fail(message){throw new RangeError('HexBoard: '+message);}
 const mod=(a,n)=>((a%n)+n)%n,gcd=(a,b)=>{a=Math.abs(a);b=Math.abs(b);while(b)[a,b]=[b,a%b];return a;};
@@ -96,7 +96,8 @@ function secorsIn(ref,scale,period){
 }
 const tunings=new WeakMap(),runs=new WeakMap();
 /**
- * What a board needs of a tuning: `{id,size,period,even,cents,members,layers,chain}`, from its root up over one period.
+ * What a board needs of a tuning: `{id,size,period,periods,even,cents,members,layers,chain}`, from its root up over one period,
+ * of which `periods` make the octave.
  * `cents` are over the root, `members` are the names of its steps, and `even` says that they are all one size. `layers` puts
  * each step in one of four groups to colour. `chain` is null, or `{generator,first,last,places,turns}` with the place of each
  * step in the chain of generators that the tuning is. Null for a tuning without a period, which doesn't go on past its last note.
@@ -116,14 +117,14 @@ export function hexTuning(ref,scale=null){
  // Notes of a chain that sound alike, as Blackjack's do in 10-EDO, are one step here, and the steps are then all there are.
  const merged=ref.source.kind==='tuning'&&!!m.chainConstruction(ref.source.tuning)?.aliases,sorted=merged?all.filter((x,i)=>!i||x.cents-all[i-1].cents>1e-6):all;
  const members=sorted.map(x=>x.member),cents=sorted.map(x=>x.cents),size=members.length;
- const tuning=freeze({id:ref.id,size,period,even:cents.every((c,i)=>Math.abs(c-i*period/size)<1e-6),
+ const tuning=freeze({id:ref.id,size,period,periods:octavePeriods(ref),even:cents.every((c,i)=>Math.abs(c-i*period/size)<1e-6),
   cents:freeze(cents),members:freeze(members.map(x=>x.id)),layers:freeze(layersOf(ref,members,cents,period)),chain:merged?null:chainOf(ref,members,period)});
  tunings.set(ref,tuning);return tuning;
 }
 function runOf(ref,scale){
  const period=centsOf(ref.period),run=secorsIn(ref,scale,period);if(!run)return null;
  const n=ref.members.length,{generator,first,last,step}=run,list=Array.from({length:last-first+1},(_,i)=>first+i).map(place=>({place,at:mod(place*step,n)})).sort((a,b)=>a.at-b.at),places=list.map(x=>x.place);
- return freeze({id:ref.id,size:list.length,period,even:false,cents:freeze(list.map(x=>x.at*period/n)),members:freeze(list.map(x=>ref.members[x.at].id)),layers:freeze(places.map(chainLayers(generator,period,first,last))),
+ return freeze({id:ref.id,size:list.length,period,periods:1,even:false,cents:freeze(list.map(x=>x.at*period/n)),members:freeze(list.map(x=>ref.members[x.at].id)),layers:freeze(places.map(chainLayers(generator,period,first,last))),
   chain:freeze({generator,first,last,places:freeze(places),turns:freeze(places.map(k=>Math.floor(k*generator/period+1e-9)||0)),within:n})});
 }
 
@@ -204,7 +205,7 @@ export function stepsOf({size,period,chain:own},{right,upRight,shift,chain}){
 /**
  * A tuning on the board. The middle key plays step `shift` over the root, a pitch in cents. With a `chain`, the layout goes by
  * the generators of the tuning's own. Returns:
- * - `keys`: each of `HEX_KEYS` with its `step`, `degree`, `periodIndex`, `memberId`, `pitch` and `layer`. Keys beyond what
+ * - `keys`: each of `HEX_KEYS` with its `step`, `degree`, `periodIndex`, `memberId`, `pitch` and `layer`, and `root` for the root in any octave. Keys beyond what
  *   can sound are left out
  * - `notes`: the different pitches from low to high, as `{step,pitch,keys}` with the numbers of the keys that play it
  * - `degrees`: how many steps of the tuning have a key in some octave
@@ -228,7 +229,7 @@ export function boardOfSteps(tuning,root,stepOf,layout){
   const step=stepOf(key);if(step==null)continue;
   const degree=mod(step,size),periodIndex=Math.floor(step/size),pitch=root+periodIndex*period+tuning.cents[degree];
   if(pitch<MIN_PITCH||pitch>MAX_PITCH)continue;
-  keys.push(freeze({...key,step,degree,periodIndex,memberId:tuning.members[degree],pitch,layer:tuning.layers[degree]}));
+  keys.push(freeze({...key,step,degree,periodIndex,root:mod(step,size*(tuning.periods??1))===0,memberId:tuning.members[degree],pitch,layer:tuning.layers[degree]}));
   if(!bySteps.has(step))bySteps.set(step,{step,pitch,keys:[]});bySteps.get(step).keys.push(key.index);
  }
  const notes=[...bySteps.values()].sort((a,b)=>a.step-b.step).map(n=>freeze({...n,keys:freeze(n.keys)}));

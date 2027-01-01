@@ -35,7 +35,7 @@ export {transformationCommand, transformationReport} from './pitch-transform.mjs
 export {RAIL_TUNING, RAIL_SCALE, MAX_RAIL_NOTES, PERIOD_PRESETS, EDO_CHIPS, JI_PRESETS, TEMPERAMENT_PRESETS,
   presetMappingKey, namedScale, NAMED_SCALES_12, NOTE_NAMES, centsOf, noteToHz, nearestNote, noteLabel, periodName, periodText,
   ratioText, parseIntervalText, intervalSpecText, parsePeriod, describeTuning, mosOptions, mosModes, scaleIndices,
-  scaleLabel, readRail, tuningSpec, planRail, railSelection, memberLabel, memberName, anchorName, guideLabelFor,
+  scaleLabel, readRail, tuningSpec, planRail, railSelection, memberLabel, memberName, anchorName, guideLabelFor, octavePeriods,
   nameRailMembers, planExtraTuning} from './tuning-rail-model.mjs';
 
 // Metre presets, a constant tempo, and exact numbers as text.

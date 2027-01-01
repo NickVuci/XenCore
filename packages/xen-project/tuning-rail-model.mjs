@@ -435,9 +435,23 @@ export function anchorName(context,anchor){
  const {referenceId,memberId}=anchor.position,id=referenceId===RAIL_SCALE?RAIL_TUNING:referenceId;
  return memberName(context?.collection.references.find(r=>r.id===id)?.members.find(x=>x.id===memberId));
 }
+const mod=(a,n)=>((a%n)+n)%n;
+/**
+ * How many periods of a tuning make its octave: 2 for Pajara, and 1 when its period is the octave or isn't an equal part of it.
+ * An octave that the tuning stretches counts as one too, when a temperament says so.
+ */
+export function octavePeriods(ref){
+ // The steps of an equal division are named for the division: 3\7<3/2>.
+ if(!ref?.period||['equal','division',undefined].includes(describeTuning(ref)?.family))return 1;
+ const mapping=m.chainConstruction(ref.source.tuning)?.mapping;if(mapping)return Number(mapping.matrix[0][0])||1;
+ const cents=centsOf(ref.period),n=Math.round(1200/cents);return n>1&&Math.abs(n*cents-1200)<1e-6?n:1;
+}
 // Gutter label for a guide member of any tuning: its own label if it has one,
 // else the step as i\N for equal divisions (with the period when it is not 2/1),
-// otherwise the degree number. Null for non-tuning references.
+// otherwise the degree number. Null for non-tuning references. Where several periods
+// make the octave, degrees are counted on through all of them, so a number is one
+// interval over the root. `member.periodIndex` says which period it is, `part` is that
+// period within its octave, and only the first has the root.
 export function guideLabelFor(context,member){
  const own=member.referenceId===RAIL_TUNING||member.referenceId===RAIL_SCALE;
  const ref=context?.collection.references.find(r=>r.id===(own?RAIL_TUNING:member.referenceId));if(!ref)return null;
@@ -445,6 +459,9 @@ export function guideLabelFor(context,member){
  const index=ref.members.findIndex(x=>x.id===member.memberId);if(index<0)return null;
  const text=memberLabel(ref.members[index])??(info.family==='division'?info.division+' '+(info.direction==='descending'?'−':'')+member.memberId.slice(5)+'/'+info.divisions:info.family==='equal'?index+'\\'+info.divisions+(info.period&&info.period!=='2/1'?'<'+info.period+'>':''):
   String(index));
+ const periods=octavePeriods(ref);
+ if(periods>1){const part=mod(Number(member.periodIndex??0),periods),step=index+part*ref.members.length,name=memberLabel(ref.members[index]);
+  return {text:name??String(step),index:step,root:step===0,family:info.family,referenceId:ref.id,periods,part,...(memberName(ref.members[index])?{named:true}:{})};}
  return {text,index,root:index===0,family:info.family,referenceId:ref.id,...(memberName(ref.members[index])?{named:true}:{})};
 }
 // The rail's equal tuning, and its scale when only some steps are named, with a
