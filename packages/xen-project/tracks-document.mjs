@@ -21,6 +21,7 @@
 //   default, so a project without tracks is byte-identical to before.
 // Tracks never change music, rhythm, tuning or sound by themselves.
 import {record,reject} from '../xen-music/strict-json.mjs';
+import {trackSettings} from './song-document.mjs';
 
 export const TRACK_LIMITS=Object.freeze({tracks:64,name:80,id:64});
 const ID=/^[A-Za-z0-9_-]+$/;
@@ -88,12 +89,12 @@ export function eventsOf(tracks,trackId,eventIds){
  return eventIds.filter(id=>trackOf(tracks,id).id===trackId);
 }
 /**
- * The frequency a track's pitches are counted from: its own root, else its tuning's, else the project's first
+ * The frequency a track's pitches are counted from: its own root, else that of the tuning it goes by, else the project's first
  * root. Null when the project has none.
  */
 export function trackRootHz(doc,trackId){
- const list=readTracks(doc.tracks),track=list.find(t=>t.id===trackId)??list[0],context=doc.project.context;
- return track.rootHz??context?.collection.references.find(r=>r.id===track.tuning)?.rootHz??context?.roots[0]?.hz??null;
+ const list=readTracks(doc.tracks),track=list.find(t=>t.id===trackId)??list[0],context=doc.project.context,{tuning}=trackSettings(doc,track);
+ return track.rootHz??context?.collection.references.find(r=>r.id===tuning)?.rootHz??context?.roots[0]?.hz??null;
 }
 function freshId(list){let n=list.length+1;while(list.some(t=>t.id==='t'+n))n++;return 't'+n;}
 

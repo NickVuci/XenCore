@@ -483,6 +483,7 @@
   "RAIL_SCALE",
   "RAIL_TUNING",
   "RATIO_SETS",
+  "SONG_LIMITS",
   "SOUND_VERSION",
   "SUBDIVISIONS",
   "SUBDIVISION_CHOICES",
@@ -685,6 +686,7 @@
   "trackCollection",
   "trackOf",
   "trackRootHz",
+  "trackSettings",
   "transformationCommand",
   "transformationReport",
   "tuningErrors",
@@ -692,10 +694,12 @@
   "useSoundRules",
   "usualCount",
   "validateHexboard",
+  "validateSong",
   "withDefaultTempo",
   "withGuideChange",
   "withHexLayout",
   "withNewEvents",
+  "withSongChange",
   "withTrackChange"
  ]
 }
