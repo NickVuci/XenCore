@@ -43,6 +43,7 @@ This is a whole file with one tuning, a grid and two notes. The second note is b
 | `guides` | Optional. How guide lines are shown | 256 styles of each kind |
 | `tracks` | Optional. Notes in groups with defaults for new ones | 64 tracks |
 | `hexboard` | Optional. The layout chosen for each tuning on a HexBoard | 256 layouts |
+| `song` | Optional. The title, and the tuning and rhythm that tracks go by without their own | A title of 120 characters |
 
 A note's time is in seconds, or in exact beats that follow the tempo map. Its pitch is `absolute`, in cents above 1 Hz (440 Hz is 10537.63), or `anchored` to a degree of a tuning or to an interval above a root, with the curve in cents around that pitch. Between two points a curve is a straight line in cents.
 
@@ -90,6 +91,16 @@ XenCore checks the shape of this part and that every name in it leads somewhere.
 - `steps` is how many steps a period of the tuning had when the layout was chosen. While the tuning has another number, the layout waits.
 - It changes no note. A song has this part only once someone has chosen a layout in it.
 - A layout for a tuning that no longer exists does no harm. The next change to the layouts removes it.
+
+## `song`
+
+```json
+"song": {"title": "Nocturne", "tuning": "tuning", "rhythm": "main"}
+```
+
+- A track without a `tuning` or `rhythm` of its own goes by these. One that has its own doesn't. Without either, a track goes by whatever is shown and locked.
+- The default instrument isn't here but in `sound`, as `defaultInstrument`.
+- An id that no longer exists is ignored. By themselves these change no note that is already there.
 
 ## Rules
 

@@ -73,6 +73,7 @@ export {PRACTICE_WINDOWS, createPractice, practiceGrade, practiceTake, practiceB
 // How hard a shape is for a hand.
 export {FINGER_NAMES, createHandRater, rateBothHands} from './hand-model.mjs';
 // The layouts that a song keeps for its tunings.
+export {SONG_LIMITS, validateSong, withSongChange, trackSettings} from './song-document.mjs';
 export {HEX_LAYOUT_LIMITS, validateHexboard, hexLayoutFor, withHexLayout} from './hexboard-document.mjs';
 export {laneSteps, spreadHits, planLaneHits, laneHitsBetween, planBar} from './rhythm-steps-model.mjs';
 export {ID_PATTERN, exactSignedText, gridLevels, gridAlignment, formFromGrid, gridFromForm, strongestRole,

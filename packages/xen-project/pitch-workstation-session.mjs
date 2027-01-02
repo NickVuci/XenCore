@@ -181,6 +181,17 @@ export function createPitchWorkstationSession(initial,{initiallyDirty=false,limi
    return changed;
   });
  }
+ /** The title and the defaults of the song (the optional `song` section); one labelled history entry. */
+ function editSong(transform,label='Song settings'){
+  return guard(()=>{
+   if(typeof transform!=='function'||typeof label!=='string'||!label.trim())fail('TYPE','Invalid song edit.');
+   const before=snapshot(),doc=before.value,next=createPitchDocument({...doc,song:transform(doc.song)});
+   if(JSON.stringify(next.song)===JSON.stringify(doc.song))return false;
+   const changed=session.edit(()=>next,label);
+   if(changed)notify('edit',before);
+   return changed;
+  });
+ }
  /** (before, next) => adjusted document or null; runs on every music commit. */
  function onNewEvents(hook){if(hook!==null&&typeof hook!=='function')fail('TYPE','Expected a function.');newEventHook=hook;}
  function cancel(plan){return guard(()=>plans.delete(plan));}
@@ -203,7 +214,7 @@ export function createPitchWorkstationSession(initial,{initiallyDirty=false,limi
   return freeze({...tonal,guides:freeze(tonal.guides.map(g=>stableGroups(g,c)))});
  }
  function snap(pitch,min,max){if(settings.snapSource==='off')return null;return snapGuide(session.snapshot().value,settings,pitch,min,max);}
- return freeze({snapshot,subscribe,configure,prepare,prepareReference,commit,cancel,editSound,editGuides,editTracks,editHexboard,onNewEvents,guides,snap,
+ return freeze({snapshot,subscribe,configure,prepare,prepareReference,commit,cancel,editSound,editGuides,editTracks,editHexboard,editSong,onNewEvents,guides,snap,
   undo:()=>step('undo'),redo:()=>step('redo'),
   beginLoad:()=>guard(session.beginLoad),prepareLoad:(...a)=>guard(()=>session.prepareLoad(...a)),
   prepareValidatedLoad:(...a)=>guard(()=>session.prepareValidatedLoad(...a)),commitLoad,cancelLoad:t=>guard(()=>session.cancelLoad(t)),

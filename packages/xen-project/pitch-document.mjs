@@ -11,6 +11,7 @@ import {validateSound,isEmptySound} from './sound-document.mjs';
 import {validateGuides} from './guides-document.mjs';
 import {validateTracks} from './tracks-document.mjs';
 import {validateHexboard} from './hexboard-document.mjs';
+import {validateSong} from './song-document.mjs';
 
 export const PROJECT_FILE_FORMAT=PITCH_WORKSTATION_FORMAT;
 const docs=new WeakSet();
@@ -29,12 +30,12 @@ export function checkDocumentSound(sound,project){
  }else{sound=validateSound(JSON.parse(JSON.stringify(sound)),projectEventIds(project));validatedSounds.add(sound);}
  return isEmptySound(sound)?null:sound;
 }
-export function createPitchDocument({project,rhythm=null,sound=null,guides=null,tracks=null,hexboard=null}={}){
+export function createPitchDocument({project,rhythm=null,sound=null,guides=null,tracks=null,hexboard=null,song=null}={}){
  at('$.music',()=>validatePitchDependencyProject(project));
  const r=at('$.rhythm',()=>validateDocumentRhythm(rhythm));
  if(r!==null&&project.tempoMap===null)reject('DEPENDENCY','$.rhythm','rhythm requires tempo map.');
  // Guides are display-only and reference ids loosely (stale styles are harmless). So do the layouts of a HexBoard.
- const result=freeze({project,rhythm:r,sound:checkDocumentSound(sound,project),guides:validateGuides(guides),tracks:at('$.tracks',()=>validateTracks(tracks,projectEventIds(project))),hexboard:validateHexboard(hexboard)});
+ const result=freeze({project,rhythm:r,sound:checkDocumentSound(sound,project),guides:validateGuides(guides),tracks:at('$.tracks',()=>validateTracks(tracks,projectEventIds(project))),hexboard:validateHexboard(hexboard),song:validateSong(song)});
  docs.add(result);return result;
 }
 function anchorWire(a){
@@ -61,7 +62,7 @@ export function decodePitchDocument(input){
  return withParsedPitchWorkstationEnvelope(strictParseJSON(input),(wire,context,identities)=>{
   const events=wire.music.events.map((w,i)=>nativeEvent(w,identities[i],context,'$.music.events['+i+']'));
   const project=at('$.music',()=>createPitchContourProject({context,tempoMap:wire.music.tempoMap,events}));
-  return createPitchDocument({project,rhythm:wire.rhythm,sound:Object.hasOwn(wire,'sound')?wire.sound:null,guides:Object.hasOwn(wire,'guides')?wire.guides:null,tracks:Object.hasOwn(wire,'tracks')?wire.tracks:null,hexboard:Object.hasOwn(wire,'hexboard')?wire.hexboard:null});
+  return createPitchDocument({project,rhythm:wire.rhythm,sound:Object.hasOwn(wire,'sound')?wire.sound:null,guides:Object.hasOwn(wire,'guides')?wire.guides:null,tracks:Object.hasOwn(wire,'tracks')?wire.tracks:null,hexboard:Object.hasOwn(wire,'hexboard')?wire.hexboard:null,song:Object.hasOwn(wire,'song')?wire.song:null});
  });
 }
 export function encodePitchDocument(doc){
@@ -75,6 +76,8 @@ export function encodePitchDocument(doc){
  if(d.tracks!==null)wire.tracks=d.tracks;
  // The layouts of a HexBoard likewise: only when one was chosen.
  if(d.hexboard!==null)wire.hexboard=d.hexboard;
+ // The title and the defaults likewise: only when one was given.
+ if(d.song!==null)wire.song=d.song;
  const text=checkedJSON(wire);
  // Validate that our encoder emits a complete playable document within the
  // same budgets as the decoder. Native numeric/identity values are not inferred.
